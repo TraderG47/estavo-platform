@@ -1,0 +1,18 @@
+[project]
+name = "estate_ops"
+authors = [
+    { name = "Kingsbay Estate", email = "admin@kingsbayestate.com.ng" }
+]
+description = "WhatsApp resident commands for Kingsbay Estate operations"
+requires-python = ">=3.10"
+readme = "README.md"
+dynamic = ["version"]
+dependencies = [
+    # frappe is installed and managed by bench itself.
+]
+
+[build-system]
+requires = ["flit_core>=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[tool.bench.dev-dependencies]
