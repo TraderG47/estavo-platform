@@ -1,0 +1,72 @@
+[
+ {
+  "doctype": "Custom Field",
+  "name": "Company-access_code_requester_limit",
+  "dt": "Company",
+  "fieldname": "access_code_requester_limit",
+  "label": "Access Code Requester Limit",
+  "fieldtype": "Int",
+  "default": "3",
+  "insert_after": "company_name",
+  "description": "Max number of occupants per Unit who may be authorised to request visitor access codes."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Company-grace_period_days",
+  "dt": "Company",
+  "fieldname": "grace_period_days",
+  "label": "Grace Period (Days)",
+  "fieldtype": "Int",
+  "default": "14",
+  "insert_after": "access_code_requester_limit",
+  "description": "Days an overdue invoice is tolerated before a Customer's account status moves from Grace to Suspended."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Customer-estate_status_override",
+  "dt": "Customer",
+  "fieldname": "estate_status_override",
+  "label": "Estate Status Override",
+  "fieldtype": "Select",
+  "options": "\nForce Active\nForce Suspended",
+  "insert_after": "customer_name"
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Customer-estate_status_override_reason",
+  "dt": "Customer",
+  "fieldname": "estate_status_override_reason",
+  "label": "Override Reason",
+  "fieldtype": "Small Text",
+  "depends_on": "eval:doc.estate_status_override",
+  "insert_after": "estate_status_override"
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Customer-virtual_account_number",
+  "dt": "Customer",
+  "fieldname": "virtual_account_number",
+  "label": "Virtual Account Number",
+  "fieldtype": "Data",
+  "insert_after": "estate_status_override_reason",
+  "description": "Squad (or other) virtual account for this customer. If blank, PAY falls back to the estate's bank account."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Customer-virtual_account_bank",
+  "dt": "Customer",
+  "fieldname": "virtual_account_bank",
+  "label": "Virtual Account Bank",
+  "fieldtype": "Data",
+  "insert_after": "virtual_account_number"
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Customer-virtual_account_name",
+  "dt": "Customer",
+  "fieldname": "virtual_account_name",
+  "label": "Virtual Account Name",
+  "fieldtype": "Data",
+  "insert_after": "virtual_account_bank"
+ }
+]

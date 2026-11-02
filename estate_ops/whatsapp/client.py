@@ -1,0 +1,85 @@
+import mimetypes
+import os
+import tempfile
+
+import frappe
+import requests
+
+GRAPH_API_VERSION = "v21.0"
+
+
+def _config():
+	access_token = frappe.conf.get("whatsapp_access_token")
+	phone_number_id = frappe.conf.get("whatsapp_phone_number_id")
+	if not access_token or not phone_number_id:
+		frappe.throw(
+			"whatsapp_access_token / whatsapp_phone_number_id not set in site_config.json"
+		)
+	return access_token, phone_number_id
+
+
+def send_text_message(to: str, body: str):
+	access_token, phone_number_id = _config()
+	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
+	response = requests.post(
+		url,
+		json={
+			"messaging_product": "whatsapp",
+			"to": to,
+			"type": "text",
+			"text": {"body": body},
+		},
+		headers={"Authorization": f"Bearer {access_token}"},
+		timeout=15,
+	)
+	response.raise_for_status()
+	return response.json()
+
+
+def upload_media(file_path: str, filename: str) -> str:
+	access_token, phone_number_id = _config()
+	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/media"
+	mime_type = mimetypes.guess_type(filename)[0] or "application/pdf"
+	with open(file_path, "rb") as f:
+		response = requests.post(
+			url,
+			headers={"Authorization": f"Bearer {access_token}"},
+			data={"messaging_product": "whatsapp"},
+			files={"file": (filename, f, mime_type)},
+			timeout=30,
+		)
+	response.raise_for_status()
+	return response.json()["id"]
+
+
+def send_document_message(to: str, media_id: str, filename: str, caption: str = None):
+	access_token, phone_number_id = _config()
+	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
+	document = {"id": media_id, "filename": filename}
+	if caption:
+		document["caption"] = caption
+	response = requests.post(
+		url,
+		json={
+			"messaging_product": "whatsapp",
+			"to": to,
+			"type": "document",
+			"document": document,
+		},
+		headers={"Authorization": f"Bearer {access_token}"},
+		timeout=15,
+	)
+	response.raise_for_status()
+	return response.json()
+
+
+def send_pdf(to: str, pdf_bytes: bytes, filename: str, caption: str = None):
+	"""Writes pdf_bytes to a temp file, uploads it, sends it as a document."""
+	with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
+		f.write(pdf_bytes)
+		tmp_path = f.name
+	try:
+		media_id = upload_media(tmp_path, filename)
+		return send_document_message(to, media_id, filename, caption=caption)
+	finally:
+		os.unlink(tmp_path)

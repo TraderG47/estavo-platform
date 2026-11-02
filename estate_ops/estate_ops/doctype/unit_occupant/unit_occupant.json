@@ -1,0 +1,85 @@
+{
+ "actions": [],
+ "creation": "2026-11-02 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "contact",
+  "role",
+  "active_from",
+  "active_to",
+  "can_generate_codes",
+  "whatsapp_verified",
+  "authorised_by",
+  "authorised_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "contact",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Contact",
+   "options": "Contact",
+   "reqd": 1
+  },
+  {
+   "default": "Household",
+   "fieldname": "role",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Role",
+   "options": "Owner\nTenant\nHousehold\nStaff",
+   "reqd": 1
+  },
+  {
+   "fieldname": "active_from",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Active From"
+  },
+  {
+   "fieldname": "active_to",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Active To"
+  },
+  {
+   "default": "0",
+   "fieldname": "can_generate_codes",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Can Generate Access Codes"
+  },
+  {
+   "default": "0",
+   "description": "Set once this person has messaged the estate WhatsApp number and confirmed a one-time code, or an admin confirms it manually.",
+   "fieldname": "whatsapp_verified",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "WhatsApp Verified"
+  },
+  {
+   "depends_on": "can_generate_codes",
+   "fieldname": "authorised_by",
+   "fieldtype": "Link",
+   "label": "Authorised By",
+   "options": "Contact"
+  },
+  {
+   "depends_on": "can_generate_codes",
+   "fieldname": "authorised_on",
+   "fieldtype": "Datetime",
+   "label": "Authorised On"
+  }
+ ],
+ "istable": 1,
+ "modified": "2026-11-02 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Unit Occupant",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

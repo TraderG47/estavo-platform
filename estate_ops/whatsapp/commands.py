@@ -1,0 +1,206 @@
+import frappe
+from frappe.utils import fmt_money
+
+from estate_ops.estate_ops.utils.account_status import get_customer_account_status
+from estate_ops.whatsapp import client
+from estate_ops.whatsapp.pdfs import get_receipt_pdf, get_statement_pdf
+
+UNREGISTERED_REPLY = "This number isn't registered, contact the estate office."
+
+STATUS_MESSAGES = {
+	"Active": "Your account is in good standing.",
+	"Grace": "Your account has an overdue balance, but you're still within the grace period.",
+	"Suspended": "Your account is suspended due to an overdue balance beyond the grace period. Please contact the estate office.",
+}
+
+
+def handle_help(contact, customer, args):
+	lines = ["Reply with any of these (number or word both work):"]
+	for cmd in COMMANDS:
+		lines.append(f"{cmd['menu']}. {cmd['label']}")
+	return ["\n".join(lines)]
+
+
+def handle_balance(contact, customer, args):
+	outstanding = (
+		frappe.db.sql(
+			"""
+			select sum(outstanding_amount)
+			from `tabSales Invoice`
+			where customer = %s and docstatus = 1
+			""",
+			customer,
+		)[0][0]
+		or 0
+	)
+	return [f"Your outstanding balance is {fmt_money(outstanding)}."]
+
+
+def handle_status(contact, customer, args):
+	status = get_customer_account_status(customer)
+	return [STATUS_MESSAGES[status]]
+
+
+def handle_statement(contact, customer, args):
+	result = get_statement_pdf(customer)
+	return [("pdf", result[0], result[1], "Statement of account - last 3 months")]
+
+
+def handle_receipt(contact, customer, args):
+	result = get_receipt_pdf(customer)
+	if not result:
+		return ["No payments on file yet."]
+	pdf_bytes, filename = result
+	return [("pdf", pdf_bytes, filename, "Your most recent payment receipt")]
+
+
+def handle_pay(contact, customer, args):
+	outstanding = (
+		frappe.db.sql(
+			"""
+			select sum(outstanding_amount)
+			from `tabSales Invoice`
+			where customer = %s and docstatus = 1
+			""",
+			customer,
+		)[0][0]
+		or 0
+	)
+	amount_line = f"Amount due: {fmt_money(outstanding)}."
+
+	account_number, bank, account_name = frappe.db.get_value(
+		"Customer",
+		customer,
+		["virtual_account_number", "virtual_account_bank", "virtual_account_name"],
+	)
+	if account_number:
+		return [
+			"\n".join(
+				[
+					"Pay to:",
+					f"Account Name: {account_name}",
+					f"Account Number: {account_number}",
+					f"Bank: {bank}",
+					amount_line,
+				]
+			)
+		]
+
+	# No virtual account set up yet — fall back to the estate's own bank
+	# account via its Company. Design note: once Squad DVA creation + its
+	# payment webhook exist, they populate the fields above and this
+	# fallback simply stops being used — no change needed here.
+	company = _get_customer_company(customer)
+	bank_account = (
+		frappe.db.get_value(
+			"Bank Account",
+			{"company": company, "is_company_account": 1},
+			"name",
+			order_by="is_default desc",
+		)
+		if company
+		else None
+	)
+	if bank_account:
+		bank_account_no, bank_name = frappe.db.get_value(
+			"Bank Account", bank_account, ["bank_account_no", "bank"]
+		)
+		return [
+			"\n".join(
+				[
+					"Pay to the estate account:",
+					f"Account Number: {bank_account_no}",
+					f"Bank: {bank_name}",
+					f"Use your Customer ID ({customer}) as the payment reference.",
+					amount_line,
+				]
+			)
+		]
+
+	return [
+		"Payment details aren't set up yet — please contact the estate office.",
+		amount_line,
+	]
+
+
+def handle_report(contact, customer, args):
+	description = args.strip()
+	if not description:
+		return ["Please describe the issue, e.g. REPORT Water leak in bathroom"]
+
+	issue = frappe.get_doc(
+		{
+			"doctype": "Issue",
+			"customer": customer,
+			"contact": contact,
+			"subject": description[:60],
+			"description": description,
+			"priority": "Medium",
+		}
+	).insert(ignore_permissions=True)
+	_notify_support_team(issue)
+	return [f"Your report {issue.name} has been logged."]
+
+
+def _notify_support_team(issue):
+	support_email = frappe.conf.get("estate_ops_support_email")
+	if not support_email:
+		return
+	frappe.sendmail(
+		recipients=[support_email],
+		subject=f"New resident report: {issue.name}",
+		message=f"<p>{frappe.utils.escape_html(issue.description)}</p><p>Customer: {issue.customer}</p>",
+	)
+
+
+def _get_customer_company(customer):
+	return frappe.db.get_value(
+		"Unit",
+		{"owner": customer},
+		"company",
+	) or frappe.db.get_value(
+		"Unit",
+		{"occupant": customer},
+		"company",
+	)
+
+
+COMMANDS = [
+	{"menu": "0", "keys": ["0", "HELP"], "label": "HELP - show this list", "handler": handle_help},
+	{"menu": "1", "keys": ["1", "BALANCE"], "label": "BALANCE - your outstanding balance", "handler": handle_balance},
+	{"menu": "2", "keys": ["2", "STATUS"], "label": "STATUS - your account status", "handler": handle_status},
+	{"menu": "3", "keys": ["3", "STATEMENT"], "label": "STATEMENT - statement of account (last 3 months, PDF)", "handler": handle_statement},
+	{"menu": "4", "keys": ["4", "RECEIPT"], "label": "RECEIPT - your most recent payment receipt (PDF)", "handler": handle_receipt},
+	{"menu": "5", "keys": ["5", "PAY"], "label": "PAY - how to pay", "handler": handle_pay},
+	{"menu": "6", "keys": ["6", "REPORT"], "label": "REPORT <description> - log a maintenance/issue report", "handler": handle_report},
+	# CODE <visitor name> is deferred until the Access Code doctype exists.
+	# Slots in here as one more entry once it's built — nothing above needs
+	# to change.
+]
+
+_KEY_TO_COMMAND = {key.upper(): cmd for cmd in COMMANDS for key in cmd["keys"]}
+
+
+def dispatch(contact: str, customer: str, message_body: str):
+	"""Returns (matched_command_label_or_None, reply_parts list).
+
+	reply_parts is a list where each item is either a plain string (send as
+	a text message) or a ("pdf", bytes, filename, caption) tuple (send as a
+	document).
+	"""
+	first_word, _, rest = message_body.strip().partition(" ")
+	command = _KEY_TO_COMMAND.get(first_word.upper())
+	if not command:
+		return None, ["Unknown command. Reply HELP to see what I can do."]
+
+	reply_parts = command["handler"](contact, customer, rest)
+	return command["menu"] + " " + command["keys"][-1], reply_parts
+
+
+def send_reply(to: str, reply_parts):
+	for part in reply_parts:
+		if isinstance(part, tuple) and part[0] == "pdf":
+			_, pdf_bytes, filename, caption = part
+			client.send_pdf(to, pdf_bytes, filename, caption=caption)
+		else:
+			client.send_text_message(to, part)

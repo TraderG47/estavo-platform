@@ -5,7 +5,23 @@ app_description = "WhatsApp resident commands for Kingsbay Estate operations"
 app_email = "admin@kingsbayestate.com.ng"
 app_license = "mit"
 
-# Intentionally minimal — no doctypes/pages/hooks wired up yet. This app
-# exists so apps.json has a real repo to install; the actual WhatsApp
-# resident-command logic (replacing estate-platform v1's messaging/svc-gate
-# services) is separate, later work.
+fixtures = [
+	{
+		"doctype": "Custom Field",
+		"filters": [
+			[
+				"name",
+				"in",
+				[
+					"Company-access_code_requester_limit",
+					"Company-grace_period_days",
+					"Customer-estate_status_override",
+					"Customer-estate_status_override_reason",
+					"Customer-virtual_account_number",
+					"Customer-virtual_account_bank",
+					"Customer-virtual_account_name",
+				],
+			]
+		],
+	}
+]
