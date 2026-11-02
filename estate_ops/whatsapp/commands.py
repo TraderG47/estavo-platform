@@ -3,9 +3,13 @@ from frappe.utils import fmt_money
 
 from estate_ops.estate_ops.utils.account_status import get_customer_account_status
 from estate_ops.whatsapp import client
+from estate_ops.whatsapp.auth_links import generate_login_link, generate_reset_link
 from estate_ops.whatsapp.pdfs import get_receipt_pdf, get_statement_pdf
+from estate_ops.whatsapp.ratelimit import check_rate_limit
 
 UNREGISTERED_REPLY = "This number isn't registered, contact the estate office."
+NOT_PORTAL_ENABLED_REPLY = "You're not set up for portal login yet — contact the estate office."
+RATE_LIMITED_REPLY = "Too many login requests — please try again in a bit."
 
 STATUS_MESSAGES = {
 	"Active": "Your account is in good standing.",
@@ -21,6 +25,16 @@ def handle_help(contact, customer, args):
 	return ["\n".join(lines)]
 
 
+def _pay_now_link(contact):
+	"""A deep link that signs the resident straight into the pay page, if
+	they have portal access set up (LOGIN gets them one if not)."""
+	user = frappe.db.get_value("Contact", contact, "user")
+	if not user:
+		return None
+	link, _expiry = generate_login_link(user, redirect_to="/my-estate/pay")
+	return link
+
+
 def handle_balance(contact, customer, args):
 	outstanding = (
 		frappe.db.sql(
@@ -33,7 +47,10 @@ def handle_balance(contact, customer, args):
 		)[0][0]
 		or 0
 	)
-	return [f"Your outstanding balance is {fmt_money(outstanding)}."]
+	lines = [f"Your outstanding balance is {fmt_money(outstanding)}."]
+	pay_link = _pay_now_link(contact)
+	lines.append(f"Pay now: {pay_link}" if pay_link else "Reply LOGIN to set up portal access and pay online.")
+	return ["\n".join(lines)]
 
 
 def handle_status(contact, customer, args):
@@ -67,6 +84,8 @@ def handle_pay(contact, customer, args):
 		or 0
 	)
 	amount_line = f"Amount due: {fmt_money(outstanding)}."
+	pay_link = _pay_now_link(contact)
+	pay_link_line = f"Pay online: {pay_link}" if pay_link else "Reply LOGIN to pay online instead."
 
 	account_number, bank, account_name = frappe.db.get_value(
 		"Customer",
@@ -82,6 +101,7 @@ def handle_pay(contact, customer, args):
 					f"Account Number: {account_number}",
 					f"Bank: {bank}",
 					amount_line,
+					pay_link_line,
 				]
 			)
 		]
@@ -113,13 +133,19 @@ def handle_pay(contact, customer, args):
 					f"Bank: {bank_name}",
 					f"Use your Customer ID ({customer}) as the payment reference.",
 					amount_line,
+					pay_link_line,
 				]
 			)
 		]
 
 	return [
-		"Payment details aren't set up yet — please contact the estate office.",
-		amount_line,
+		"\n".join(
+			[
+				"Payment details aren't set up yet — please contact the estate office.",
+				amount_line,
+				pay_link_line,
+			]
+		)
 	]
 
 
@@ -140,6 +166,26 @@ def handle_report(contact, customer, args):
 	).insert(ignore_permissions=True)
 	_notify_support_team(issue)
 	return [f"Your report {issue.name} has been logged."]
+
+
+def handle_login(contact, customer, args):
+	user = frappe.db.get_value("Contact", contact, "user")
+	if not user:
+		return [NOT_PORTAL_ENABLED_REPLY]
+	if not check_rate_limit(f"login:{contact}"):
+		return [RATE_LIMITED_REPLY]
+	link, expiry = generate_login_link(user)
+	return [f"Tap to log in (expires in {expiry} minutes, one-time use):\n{link}"]
+
+
+def handle_reset(contact, customer, args):
+	user = frappe.db.get_value("Contact", contact, "user")
+	if not user:
+		return [NOT_PORTAL_ENABLED_REPLY]
+	if not check_rate_limit(f"reset:{contact}"):
+		return [RATE_LIMITED_REPLY]
+	link = generate_reset_link(user)
+	return [f"Set or reset your password here (one-time use):\n{link}"]
 
 
 def _notify_support_team(issue):
@@ -173,6 +219,8 @@ COMMANDS = [
 	{"menu": "4", "keys": ["4", "RECEIPT"], "label": "RECEIPT - your most recent payment receipt (PDF)", "handler": handle_receipt},
 	{"menu": "5", "keys": ["5", "PAY"], "label": "PAY - how to pay", "handler": handle_pay},
 	{"menu": "6", "keys": ["6", "REPORT"], "label": "REPORT <description> - log a maintenance/issue report", "handler": handle_report},
+	{"menu": "7", "keys": ["7", "LOGIN"], "label": "LOGIN - get a one-time portal login link", "handler": handle_login},
+	{"menu": "8", "keys": ["8", "RESET"], "label": "RESET - set or reset your portal password", "handler": handle_reset},
 	# CODE <visitor name> is deferred until the Access Code doctype exists.
 	# Slots in here as one more entry once it's built — nothing above needs
 	# to change.

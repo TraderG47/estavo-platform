@@ -85,6 +85,37 @@ Occupant` model above so they don't need reshaping later:
 - Unregistered or unauthorised numbers get a polite refusal naming who can
   authorise them, and nothing else.
 
+## Roles, resident portal & login
+
+See **docs/roles.md** (roles/permissions/2FA/per-estate scoping),
+**docs/bulk-onboarding.md** (CSV import + the single-resident Onboard
+Resident action), and **docs/squad-integration-plan.md** (planned, not
+built).
+
+- A Website User is auto-created for a resident once their Unit Occupant
+  row's `whatsapp_verified` is set — real email if they have one, else a
+  placeholder `<customer-id>@<Company.resident_email_domain>` flagged
+  `is_placeholder_email`.
+- `LOGIN` (WhatsApp) sends a one-time sign-in link reusing Frappe's own
+  "Login With Email Link" mechanism (`whatsapp/auth_links.py`) — signed,
+  single-use, expires per `System Settings.login_with_email_link_expiry`.
+  `RESET` reuses core `User._reset_password()` the same way, for residents
+  whose placeholder email can't receive a real reset email. Both are
+  rate-limited independently (`whatsapp/ratelimit.py`), since calling the
+  core mechanism directly bypasses its own endpoint-level rate limit.
+- `BALANCE`/`PAY` replies include a "Pay now" deep link (login link that
+  redirects to `/my-estate/pay`) when the resident has portal access.
+- **My Estate** portal (`www/my-estate/`) — mobile-first, PWA manifest +
+  minimal service worker (installable, though real icon PNGs still need
+  to be added at `public/estate_ops/icon-192.png` / `icon-512.png` — the
+  manifest references them but they don't exist as files yet).
+- No self-registration: `after_install` sets `Website Settings.disable_signup`.
+- Move-out is an **Archive**, never a delete — see docs/roles.md and the
+  "Archive / Move Out" button on Unit. WhatsApp number lookup
+  (`whatsapp/contacts.py`) only matches a Contact with a currently-active
+  Unit Occupant row, so a reused phone number can never surface a previous
+  occupant's data.
+
 ## Site config required (`bench set-config`, not committed anywhere)
 
 | Key | Purpose |

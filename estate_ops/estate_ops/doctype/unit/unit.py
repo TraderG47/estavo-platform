@@ -9,6 +9,11 @@ class Unit(Document):
 	def validate(self):
 		self.validate_access_code_requester_limit()
 
+	def on_update(self):
+		from estate_ops.portal.website_users import sync_verified_occupants
+
+		sync_verified_occupants(self)
+
 	def validate_access_code_requester_limit(self):
 		limit = (
 			frappe.db.get_value(

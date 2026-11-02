@@ -1,0 +1,26 @@
+[
+ {
+  "doctype": "Role",
+  "name": "Estate Manager",
+  "role_name": "Estate Manager",
+  "desk_access": 1
+ },
+ {
+  "doctype": "Role",
+  "name": "Estate Accountant",
+  "role_name": "Estate Accountant",
+  "desk_access": 1
+ },
+ {
+  "doctype": "Role",
+  "name": "Estate Office",
+  "role_name": "Estate Office",
+  "desk_access": 1
+ },
+ {
+  "doctype": "Role",
+  "name": "Security Gate",
+  "role_name": "Security Gate",
+  "desk_access": 0
+ }
+]

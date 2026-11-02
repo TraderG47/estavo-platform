@@ -68,5 +68,59 @@
   "label": "Virtual Account Name",
   "fieldtype": "Data",
   "insert_after": "virtual_account_bank"
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Customer-moved_out",
+  "dt": "Customer",
+  "fieldname": "moved_out",
+  "label": "Moved Out",
+  "fieldtype": "Check",
+  "default": "0",
+  "insert_after": "virtual_account_name",
+  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` — a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Company-resident_email_domain",
+  "dt": "Company",
+  "fieldname": "resident_email_domain",
+  "label": "Resident Placeholder Email Domain",
+  "fieldtype": "Data",
+  "insert_after": "grace_period_days",
+  "description": "Used to build a placeholder login email (<customer-id>@<this domain>) for residents who don't give us a real email address."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "User-estate_company",
+  "dt": "User",
+  "fieldname": "estate_company",
+  "label": "Estate (Company)",
+  "fieldtype": "Link",
+  "options": "Company",
+  "insert_after": "role_profile_name",
+  "description": "Set on estate staff users (not residents). A User Permission restricting them to this Company is created automatically."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Subscription-unit",
+  "dt": "Subscription",
+  "fieldname": "unit",
+  "label": "Unit",
+  "fieldtype": "Link",
+  "options": "Unit",
+  "insert_after": "party",
+  "description": "Which Unit this recurring billing is for — used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "User-is_placeholder_email",
+  "dt": "User",
+  "fieldname": "is_placeholder_email",
+  "label": "Placeholder Email (No Mail)",
+  "fieldtype": "Check",
+  "default": "0",
+  "insert_after": "estate_company",
+  "description": "Set when this User's email is a generated placeholder, not a real address the resident reads. Our own notifications skip emailing these users; use WhatsApp RESET instead of Forgot Password for their login."
  }
 ]

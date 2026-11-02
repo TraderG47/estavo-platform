@@ -1,0 +1,38 @@
+[
+ {
+  "doctype": "Role Profile",
+  "name": "Estate Manager",
+  "role_profile": "Estate Manager",
+  "roles": [
+   {"doctype": "Has Role", "role": "Estate Manager"},
+   {"doctype": "Has Role", "role": "Accounts Manager"},
+   {"doctype": "Has Role", "role": "Sales Manager"},
+   {"doctype": "Has Role", "role": "Support Team"}
+  ]
+ },
+ {
+  "doctype": "Role Profile",
+  "name": "Estate Accountant",
+  "role_profile": "Estate Accountant",
+  "roles": [
+   {"doctype": "Has Role", "role": "Estate Accountant"},
+   {"doctype": "Has Role", "role": "Accounts User"}
+  ]
+ },
+ {
+  "doctype": "Role Profile",
+  "name": "Estate Office",
+  "role_profile": "Estate Office",
+  "roles": [
+   {"doctype": "Has Role", "role": "Estate Office"}
+  ]
+ },
+ {
+  "doctype": "Role Profile",
+  "name": "Security Gate",
+  "role_profile": "Security Gate",
+  "roles": [
+   {"doctype": "Has Role", "role": "Security Gate"}
+  ]
+ }
+]
