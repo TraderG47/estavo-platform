@@ -1,0 +1,23 @@
+import frappe
+from frappe.model.document import Document
+
+DEFAULTS = {
+	"grace_days": 14,
+	"max_code_requesters_per_unit": 3,
+	"special_code_max_validity_days": 10,
+	"special_code_max_uses": 12,
+}
+
+
+class EstateSettings(Document):
+	pass
+
+
+def get_setting(company: str, fieldname: str):
+	"""Returns an Estate Settings value for a Company, falling back to the
+	documented default if no Estate Settings row exists yet for it (so a
+	newly-added estate isn't broken before anyone fills this in)."""
+	value = frappe.db.get_value("Estate Settings", company, fieldname)
+	if value not in (None, ""):
+		return value
+	return DEFAULTS.get(fieldname)

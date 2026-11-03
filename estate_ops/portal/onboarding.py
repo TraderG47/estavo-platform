@@ -50,7 +50,9 @@ def onboard_resident(
 		"occupants",
 		{
 			"contact": contact.name,
+			"customer": customer,
 			"role": role,
+			"is_primary": role in ("Owner", "Tenant"),
 			"active_from": frappe.utils.today(),
 		},
 	)

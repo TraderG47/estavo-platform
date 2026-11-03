@@ -1,28 +1,6 @@
 [
  {
   "doctype": "Custom Field",
-  "name": "Company-access_code_requester_limit",
-  "dt": "Company",
-  "fieldname": "access_code_requester_limit",
-  "label": "Access Code Requester Limit",
-  "fieldtype": "Int",
-  "default": "3",
-  "insert_after": "company_name",
-  "description": "Max number of occupants per Unit who may be authorised to request visitor access codes."
- },
- {
-  "doctype": "Custom Field",
-  "name": "Company-grace_period_days",
-  "dt": "Company",
-  "fieldname": "grace_period_days",
-  "label": "Grace Period (Days)",
-  "fieldtype": "Int",
-  "default": "14",
-  "insert_after": "access_code_requester_limit",
-  "description": "Days an overdue invoice is tolerated before a Customer's account status moves from Grace to Suspended."
- },
- {
-  "doctype": "Custom Field",
   "name": "Customer-estate_status_override",
   "dt": "Customer",
   "fieldname": "estate_status_override",
@@ -33,9 +11,9 @@
  },
  {
   "doctype": "Custom Field",
-  "name": "Customer-estate_status_override_reason",
+  "name": "Customer-estate_status_reason",
   "dt": "Customer",
-  "fieldname": "estate_status_override_reason",
+  "fieldname": "estate_status_reason",
   "label": "Override Reason",
   "fieldtype": "Small Text",
   "depends_on": "eval:doc.estate_status_override",
@@ -48,7 +26,7 @@
   "fieldname": "virtual_account_number",
   "label": "Virtual Account Number",
   "fieldtype": "Data",
-  "insert_after": "estate_status_override_reason",
+  "insert_after": "estate_status_reason",
   "description": "Squad (or other) virtual account for this customer. If blank, PAY falls back to the estate's bank account."
  },
  {
@@ -79,16 +57,6 @@
   "default": "0",
   "insert_after": "virtual_account_name",
   "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` — a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
- },
- {
-  "doctype": "Custom Field",
-  "name": "Company-resident_email_domain",
-  "dt": "Company",
-  "fieldname": "resident_email_domain",
-  "label": "Resident Placeholder Email Domain",
-  "fieldtype": "Data",
-  "insert_after": "grace_period_days",
-  "description": "Used to build a placeholder login email (<customer-id>@<this domain>) for residents who don't give us a real email address."
  },
  {
   "doctype": "Custom Field",

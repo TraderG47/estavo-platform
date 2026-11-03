@@ -6,10 +6,16 @@ sequence and templates for it.
 
 ## Import order (dependencies matter)
 
-1. **Block** — see `templates/block_template.csv`.
+1. **Block** — see `templates/block_template.csv`. Optional grouping level
+   above Building (e.g. "Block A") — skip this step for estates that don't
+   use blocks; Building's `Block` field isn't required.
 2. **Customer** — the billable party per household/landlord. See
-   `templates/customer_template.csv`.
-3. **Contact** — one per person, with their WhatsApp number. **Don't
+   `templates/customer_template.csv`. Owners (of Buildings) and tenants both
+   go through this step — create the owner's Customer before step 3.
+3. **Building** — see `templates/building_template.csv`. `Block` references
+   step 1 (optional); `Owner (Customer)` references a Customer from step 2;
+   a Unit's own `owner_customer` defaults from this if left blank.
+4. **Contact** — one per person, with their WhatsApp number. **Don't
    hand-edit a CSV for this one** — in Desk, start a Data Import for
    Contact and use its own **Download Template** button. That gives you
    the exact column format for `phone_nos` (child table: `phone`,
@@ -19,17 +25,23 @@ sequence and templates for it.
    `is_primary_mobile_no = 1` on the WhatsApp number's row — that's the
    field the webhook actually reads (`mobile_no` itself is read-only,
    derived from this).
-4. **Unit** — see `templates/unit_template.csv`. `Owner (Customer)` /
-   `Billed Occupant (Customer)` reference the Customer names from step 2.
-5. **Unit Occupant** — this is Unit's child table, not a standalone
+5. **Unit** — see `templates/unit_template.csv`. `Building` references
+   step 3; `Owner (Customer)` / `Billed Occupant (Customer)` reference
+   Customers from step 2 (owner can be left blank to inherit the
+   Building's).
+6. **Unit Occupant** — this is Unit's child table, not a standalone
    doctype, so it's imported *as part of* the Unit import, not separately.
    In the Unit Data Import template, the `Occupants` columns follow Frappe's
-   child-table convention: `Occupants.1.Contact`, `Occupants.1.Role`,
-   `Occupants.1.Active From`, `Occupants.1.Can Generate Access Codes`, etc.
-   (repeat the `.1.`, `.2.`, ... prefix per occupant row). Use Desk's
-   **Download Template** for Unit (with "Unit Occupant" ticked as a child
-   table to include) to get these columns exactly right rather than typing
-   them from scratch.
+   child-table convention: `Occupants.1.Contact`, `Occupants.1.Customer`,
+   `Occupants.1.Role`, `Occupants.1.Is Primary`, `Occupants.1.Active From`,
+   `Occupants.1.Can Generate Access Codes`, etc. (repeat the `.1.`, `.2.`,
+   ... prefix per occupant row). Use Desk's **Download Template** for Unit
+   (with "Unit Occupant" ticked as a child table to include) to get these
+   columns exactly right rather than typing them from scratch. `Customer`
+   on each occupant row is what the WhatsApp webhook and portal actually
+   use to resolve billing — it doesn't have to match the Unit's own
+   owner/occupant fields (e.g. a Household member's row still needs
+   *some* Customer, usually the same one as the primary occupant).
 
 ## Single resident
 

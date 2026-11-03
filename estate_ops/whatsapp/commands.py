@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import fmt_money
 
-from estate_ops.estate_ops.utils.account_status import get_customer_account_status
+from estate_ops.utils.account_status import get_customer_account_status
 from estate_ops.whatsapp import client
 from estate_ops.whatsapp.auth_links import generate_login_link, generate_reset_link
 from estate_ops.whatsapp.pdfs import get_receipt_pdf, get_statement_pdf
@@ -54,8 +54,14 @@ def handle_balance(contact, customer, args):
 
 
 def handle_status(contact, customer, args):
-	status = get_customer_account_status(customer)
-	return [STATUS_MESSAGES[status]]
+	result = get_customer_account_status(customer)
+	lines = [STATUS_MESSAGES[result["status"]]]
+	if result["oldest_overdue_invoice"]:
+		lines.append(
+			f"Oldest overdue invoice: {result['oldest_overdue_invoice']} "
+			f"({result['days_overdue']} day(s) overdue)."
+		)
+	return ["\n".join(lines)]
 
 
 def handle_statement(contact, customer, args):
@@ -202,7 +208,7 @@ def _notify_support_team(issue):
 def _get_customer_company(customer):
 	return frappe.db.get_value(
 		"Unit",
-		{"owner": customer},
+		{"owner_customer": customer},
 		"company",
 	) or frappe.db.get_value(
 		"Unit",

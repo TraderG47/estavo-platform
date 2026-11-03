@@ -1,2 +1,3 @@
-Unit Name,Estate (Company),Block,Unit Type,Owner (Customer),Billed Occupant (Customer)
-A1,Kingsbay Estate,A,Duplicate,Jane Doe,Jane Doe
+Unit Label,Estate (Company),Building,Unit Type,Owner Occupied,Owner (Customer),Billed Occupant (Customer),Status
+A1,Kingsbay Estate,A1,Duplicate,1,Jane Doe,Jane Doe,Occupied
+Flat 1,Kingsbay Estate,B4,Flat,0,,,Vacant

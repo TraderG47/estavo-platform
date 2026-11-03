@@ -1,26 +1,28 @@
 import frappe
 from frappe.utils import date_diff, today
 
-DEFAULT_GRACE_DAYS = 14
+from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 
 
 def get_customer_account_status(customer):
-	"""Returns 'Active', 'Grace', or 'Suspended' for a Customer.
+	"""Returns a dict: {"status": "Active"|"Grace"|"Suspended",
+	"oldest_overdue_invoice": name or None, "days_overdue": int or None}.
 
 	Shared between the WhatsApp STATUS command and (later) access code
 	generation — do not duplicate this logic elsewhere. Not stored; computed
 	fresh on every call from the Customer's own ledger, so it can never go
-	stale.
+	stale. Never uses Customer.disabled — that field blocks invoicing and
+	payments entirely, which is a different thing from account status.
 	"""
 	override = frappe.db.get_value("Customer", customer, "estate_status_override")
 	if override == "Force Active":
-		return "Active"
+		return {"status": "Active", "oldest_overdue_invoice": None, "days_overdue": None}
 	if override == "Force Suspended":
-		return "Suspended"
+		return {"status": "Suspended", "oldest_overdue_invoice": None, "days_overdue": None}
 
 	oldest_overdue = frappe.db.sql(
 		"""
-		select company, due_date
+		select name, company, due_date
 		from `tabSales Invoice`
 		where customer = %s
 			and docstatus = 1
@@ -33,12 +35,14 @@ def get_customer_account_status(customer):
 		as_dict=True,
 	)
 	if not oldest_overdue:
-		return "Active"
+		return {"status": "Active", "oldest_overdue_invoice": None, "days_overdue": None}
 
 	row = oldest_overdue[0]
-	grace_days = (
-		frappe.db.get_value("Company", row.company, "grace_period_days")
-		or DEFAULT_GRACE_DAYS
-	)
+	grace_days = get_setting(row.company, "grace_days")
 	days_overdue = date_diff(today(), row.due_date)
-	return "Suspended" if days_overdue > grace_days else "Grace"
+	status = "Suspended" if days_overdue > grace_days else "Grace"
+	return {
+		"status": status,
+		"oldest_overdue_invoice": row.name,
+		"days_overdue": days_overdue,
+	}

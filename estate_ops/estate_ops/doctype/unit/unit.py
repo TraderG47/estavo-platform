@@ -2,29 +2,57 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-DEFAULT_ACCESS_CODE_REQUESTER_LIMIT = 3
+from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 
 
 class Unit(Document):
 	def validate(self):
+		self.apply_owner_defaults()
 		self.validate_access_code_requester_limit()
+		self.validate_special_code_rights()
+
+	def apply_owner_defaults(self):
+		if not self.owner_customer and self.building:
+			self.owner_customer = frappe.db.get_value("Building", self.building, "owner_customer")
+		if self.owner_occupied:
+			self.occupant = self.owner_customer
+
+	def validate_access_code_requester_limit(self):
+		limit = get_setting(self.company, "max_code_requesters_per_unit")
+		requesters = [row for row in self.occupants if row.can_generate_codes]
+		if len(requesters) > limit:
+			frappe.throw(
+				_(
+					"This household already has {0} authorised users. Remove one first"
+				).format(limit)
+			)
+
+	def validate_special_code_rights(self):
+		is_manager = "Estate Manager" in frappe.get_roles() or frappe.session.user == "Administrator"
+		before = self.get_doc_before_save()
+		previous = (
+			{row.name: row.can_generate_special_codes for row in before.occupants}
+			if before
+			else {}
+		)
+
+		for row in self.occupants:
+			was_set = previous.get(row.name, 0)
+			if row.can_generate_special_codes and not was_set:
+				if not is_manager:
+					frappe.throw(
+						_("Only an Estate Manager can grant special-code rights."),
+						frappe.PermissionError,
+					)
+				row.special_codes_granted_by = frappe.session.user
+				row.special_codes_granted_on = frappe.utils.now_datetime()
+			elif not row.can_generate_special_codes and was_set:
+				row.special_codes_granted_by = None
+				row.special_codes_granted_on = None
+				# Cancelling their active Special codes happens here once
+				# the Access Code doctype exists (Phase 3) — no-op for now.
 
 	def on_update(self):
 		from estate_ops.portal.website_users import sync_verified_occupants
 
 		sync_verified_occupants(self)
-
-	def validate_access_code_requester_limit(self):
-		limit = (
-			frappe.db.get_value(
-				"Company", self.company, "access_code_requester_limit"
-			)
-			or DEFAULT_ACCESS_CODE_REQUESTER_LIMIT
-		)
-		requesters = [row for row in self.occupants if row.can_generate_codes]
-		if len(requesters) > limit:
-			frappe.throw(
-				_(
-					"This household already has {0} authorised users, remove one first"
-				).format(limit)
-			)

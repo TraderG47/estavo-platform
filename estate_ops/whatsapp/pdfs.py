@@ -1,5 +1,6 @@
 import frappe
-from frappe.utils import add_months, get_pdf, getdate, today
+from frappe.utils import add_months, getdate, today
+from frappe.utils.pdf import get_pdf
 
 
 def get_receipt_pdf(customer: str):

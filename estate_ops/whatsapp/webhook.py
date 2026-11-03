@@ -3,7 +3,7 @@ import json
 import frappe
 
 from estate_ops.whatsapp import commands
-from estate_ops.whatsapp.contacts import find_contact_by_phone, get_linked_customer
+from estate_ops.whatsapp.contacts import resolve_sender
 from estate_ops.whatsapp.security import verify_webhook_signature
 
 
@@ -42,41 +42,55 @@ def _handle_incoming():
 			for message in value.get("messages", []):
 				if message.get("type") != "text":
 					continue
-				wa_id = message["from"]
-				body = message.get("text", {}).get("body", "")
-				frappe.enqueue(
-					"estate_ops.whatsapp.webhook.process_message",
-					queue="short",
-					wa_id=wa_id,
-					body=body,
-				)
+				log_name = _record_inbound(message)
+				if log_name:
+					frappe.enqueue(
+						"estate_ops.whatsapp.webhook.process_message",
+						queue="short",
+						log_name=log_name,
+					)
 	return "OK"
 
 
-def process_message(wa_id: str, body: str):
-	contact = find_contact_by_phone(wa_id)
-	customer = get_linked_customer(contact) if contact else None
+def _record_inbound(message: dict):
+	"""Creates the log row immediately, using message_id's unique
+	constraint for idempotency. Returns None (and does nothing else) for a
+	message we've already seen — Meta's webhook can redeliver the same
+	message, and this is what stops it being processed twice."""
+	try:
+		log = frappe.get_doc(
+			{
+				"doctype": "WhatsApp Message Log",
+				"message_id": message["id"],
+				"phone_number": message["from"],
+				"message_body": message.get("text", {}).get("body", ""),
+			}
+		)
+		log.insert(ignore_permissions=True)
+		frappe.db.commit()
+		return log.name
+	except frappe.DuplicateEntryError:
+		frappe.db.rollback()
+		return None
+
+
+def process_message(log_name: str):
+	log = frappe.get_doc("WhatsApp Message Log", log_name)
+	contact, customer = resolve_sender(log.phone_number)
 
 	if not contact or not customer:
 		reply_parts = [commands.UNREGISTERED_REPLY]
 		matched_command = None
 	else:
-		matched_command, reply_parts = commands.dispatch(contact, customer, body)
+		matched_command, reply_parts = commands.dispatch(contact, customer, log.message_body)
 
-	commands.send_reply(wa_id, reply_parts)
+	commands.send_reply(log.phone_number, reply_parts)
 
-	frappe.get_doc(
-		{
-			"doctype": "WhatsApp Message Log",
-			"phone_number": wa_id,
-			"contact": contact,
-			"registered": 1 if (contact and customer) else 0,
-			"message_body": body,
-			"matched_command": matched_command,
-			"reply_body": "\n---\n".join(
-				part if isinstance(part, str) else f"[PDF: {part[2]}]"
-				for part in reply_parts
-			),
-		}
-	).insert(ignore_permissions=True)
+	log.contact = contact
+	log.registered = 1 if (contact and customer) else 0
+	log.matched_command = matched_command
+	log.reply_body = "\n---\n".join(
+		part if isinstance(part, str) else f"[PDF: {part[2]}]" for part in reply_parts
+	)
+	log.save(ignore_permissions=True)
 	frappe.db.commit()

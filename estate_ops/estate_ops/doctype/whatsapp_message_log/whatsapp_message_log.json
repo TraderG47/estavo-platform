@@ -4,6 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "message_id",
   "phone_number",
   "contact",
   "registered",
@@ -12,6 +13,14 @@
   "reply_body"
  ],
  "fields": [
+  {
+   "fieldname": "message_id",
+   "fieldtype": "Data",
+   "label": "WhatsApp Message ID",
+   "unique": 1,
+   "reqd": 1,
+   "description": "Meta's own message id — the unique constraint here is what makes inbound processing idempotent against webhook retries/redelivery."
+  },
   {
    "fieldname": "phone_number",
    "fieldtype": "Data",

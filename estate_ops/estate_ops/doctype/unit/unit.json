@@ -8,10 +8,12 @@
  "field_order": [
   "unit_name",
   "company",
-  "block",
+  "building",
   "unit_type",
-  "owner",
+  "owner_occupied",
+  "owner_customer",
   "occupant",
+  "status",
   "occupants"
  ],
  "fields": [
@@ -19,9 +21,10 @@
    "fieldname": "unit_name",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Unit Name",
+   "label": "Unit Label",
    "reqd": 1,
-   "unique": 1
+   "unique": 1,
+   "description": "e.g. \"Flat 2\" for a unit within a building of flats, or the building name itself for a standalone house."
   },
   {
    "fieldname": "company",
@@ -32,11 +35,12 @@
    "reqd": 1
   },
   {
-   "fieldname": "block",
+   "fieldname": "building",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Block",
-   "options": "Block"
+   "label": "Building",
+   "options": "Building",
+   "reqd": 1
   },
   {
    "fieldname": "unit_type",
@@ -45,11 +49,19 @@
    "options": "Bungalow\nDuplicate\nTerrace\nFlat\nOther"
   },
   {
-   "fieldname": "owner",
+   "default": "0",
+   "fieldname": "owner_occupied",
+   "fieldtype": "Check",
+   "label": "Owner Occupied",
+   "description": "When set, owner and occupant are kept as the same Customer — every fee lands on one account whichever party a fee bills."
+  },
+  {
+   "fieldname": "owner_customer",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Owner (Customer)",
-   "options": "Customer"
+   "options": "Customer",
+   "description": "Defaults from the Building's owner if left blank. Named owner_customer, not owner — that's Frappe's own reserved meta-field (record creator)."
   },
   {
    "fieldname": "occupant",
@@ -57,6 +69,14 @@
    "in_list_view": 1,
    "label": "Billed Occupant (Customer)",
    "options": "Customer"
+  },
+  {
+   "default": "Vacant",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Occupied\nVacant"
   },
   {
    "fieldname": "occupants",

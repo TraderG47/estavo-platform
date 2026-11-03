@@ -5,19 +5,8 @@ def sync_verified_occupants(unit_doc):
 	"""Called from Unit.on_update() for every occupant row, since child-table
 	rows don't reliably get their own hooks.py doc_events dispatched."""
 	for row in unit_doc.occupants:
-		if not row.whatsapp_verified or not row.contact:
-			continue
-		customer = frappe.db.get_value(
-			"Dynamic Link",
-			{
-				"parenttype": "Contact",
-				"parent": row.contact,
-				"link_doctype": "Customer",
-			},
-			"link_name",
-		)
-		if customer:
-			ensure_website_user(row.contact, customer)
+		if row.whatsapp_verified and row.contact and row.customer:
+			ensure_website_user(row.contact, row.customer)
 
 
 def ensure_website_user(contact_name: str, customer_name: str):
@@ -61,8 +50,10 @@ def ensure_website_user(contact_name: str, customer_name: str):
 
 
 def _resident_email_domain(customer_name: str) -> str:
+	from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
+
 	company = frappe.db.get_value(
-		"Unit", {"owner": customer_name}, "company"
+		"Unit", {"owner_customer": customer_name}, "company"
 	) or frappe.db.get_value("Unit", {"occupant": customer_name}, "company")
-	domain = company and frappe.db.get_value("Company", company, "resident_email_domain")
+	domain = company and get_setting(company, "resident_email_domain")
 	return domain or "residents.invalid"

@@ -11,60 +11,54 @@ def normalize_phone(phone: str) -> str:
 	return digits[-10:] if len(digits) >= 10 else digits
 
 
-def find_contact_by_phone(wa_id: str):
-	"""Returns the Contact name for a WhatsApp sender's phone number, or
-	None if no *currently active* registered Contact matches.
+def active_customer_for_contact(contact_name: str):
+	"""The customer from this Contact's currently-active Unit Occupant row
+	(first match if there's more than one active occupancy) — the single
+	source of truth for "which Customer does this person's occupancy bill
+	to," used by both the WhatsApp webhook and the portal. Returns None if
+	there's no currently-active occupancy."""
+	today_ = today()
+	row = frappe.db.sql(
+		"""
+		select customer
+		from `tabUnit Occupant`
+		where parenttype = 'Unit'
+			and contact = %(contact)s
+			and (active_from is null or active_from <= %(today)s)
+			and (active_to is null or active_to >= %(today)s)
+		limit 1
+		""",
+		{"contact": contact_name, "today": today_},
+		as_dict=True,
+	)
+	return row[0].customer if row else None
 
-	Phone numbers get reused after a resident moves out, so matching on
-	mobile_no alone isn't enough — a stale Contact record for the old
-	occupant could still have the same number. Only a Contact with at
-	least one currently-active Unit Occupant row counts as registered;
-	this is what stops a new number-holder from ever seeing a previous
-	occupant's data.
+
+def resolve_sender(wa_id: str):
+	"""Resolves an inbound WhatsApp sender to (contact, customer).
+
+	Returns (None, None) if there's no currently active, registered
+	occupant for this number. Phone numbers get reused after a resident
+	moves out, so matching on mobile_no alone isn't enough — a stale
+	Contact record for the old occupant could still have the same number.
+	Only a currently-active Unit Occupant row counts as registered; this is
+	what stops a new number-holder from ever seeing a previous occupant's
+	data.
 	"""
 	target = normalize_phone(wa_id)
 	if not target:
-		return None
+		return None, None
 
 	candidates = frappe.get_all(
 		"Contact", filters=[["mobile_no", "like", f"%{target}"]], pluck="name"
 	)
-	matching = [
+	matching_contacts = [
 		name
 		for name in candidates
 		if normalize_phone(frappe.db.get_value("Contact", name, "mobile_no") or "") == target
 	]
-	for contact in matching:
-		if _has_active_occupancy(contact):
-			return contact
-	return None
-
-
-def _has_active_occupancy(contact_name: str) -> bool:
-	today_ = today()
-	rows = frappe.get_all(
-		"Unit Occupant",
-		filters={"contact": contact_name, "parenttype": "Unit"},
-		fields=["active_from", "active_to"],
-	)
-	for row in rows:
-		if row.active_to and row.active_to < today_:
-			continue
-		if row.active_from and row.active_from > today_:
-			continue
-		return True
-	return False
-
-
-def get_linked_customer(contact_name: str):
-	"""Returns the Customer name linked to a Contact via its dynamic links,
-	or None if the Contact isn't linked to any Customer."""
-	return frappe.db.get_value(
-		"Dynamic Link",
-		{
-			"parenttype": "Contact",
-			"parent": contact_name,
-			"link_doctype": "Customer",
-		},
-		"link_name",
-	)
+	for contact in matching_contacts:
+		customer = active_customer_for_contact(contact)
+		if customer:
+			return contact, customer
+	return None, None

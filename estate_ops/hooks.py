@@ -11,7 +11,10 @@ doc_events = {
 	"User": {
 		"after_insert": "estate_ops.portal.user_scoping.apply_company_user_permission",
 		"on_update": "estate_ops.portal.user_scoping.apply_company_user_permission",
-	}
+	},
+	"Payment Entry": {
+		"on_submit": "estate_ops.portal.archive.on_payment_entry_submit",
+	},
 }
 
 fixtures = [
@@ -22,11 +25,8 @@ fixtures = [
 				"name",
 				"in",
 				[
-					"Company-access_code_requester_limit",
-					"Company-grace_period_days",
-					"Company-resident_email_domain",
 					"Customer-estate_status_override",
-					"Customer-estate_status_override_reason",
+					"Customer-estate_status_reason",
 					"Customer-virtual_account_number",
 					"Customer-virtual_account_bank",
 					"Customer-virtual_account_name",

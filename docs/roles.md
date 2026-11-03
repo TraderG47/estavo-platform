@@ -11,7 +11,7 @@ controlled, not something to click together by hand in Desk.
 |---|---|---|
 | Estate Manager | Yes | Full estate oversight |
 | Estate Accountant | Yes | Billing/financial, read-only on the household structure |
-| Estate Office | Yes | Day-to-day resident/unit admin, no financial-ledger access |
+| Estate Office | Yes | Unit/Building/Occupant/Issue admin — no financial-ledger access |
 | Security Gate | **No** | Gate staff — no back-office access at all |
 
 ## Role Profiles (bundle a custom role with standard ERPNext roles)
@@ -29,21 +29,30 @@ controlled, not something to click together by hand in Desk.
 |---|---|---|---|---|
 | Unit | read/write/create | read/write/create | **read only** | none |
 | Block | read/write/create | read/write/create | read only | none |
+| Building | read/write/create | read/write/create | read only | none |
 | Unit Occupant | read/write/create | read/write/create | read only | none |
-| Customer | read/write/create | read/write/create | read/write/create | none |
-| Contact | read/write/create | read/write/create | read/write/create | none |
-| Sales Invoice | *(none directly)* | read/write/create/submit/cancel | read/write/create/submit | none |
-| Payment Entry | *(none directly)* | read/write/create/submit/cancel | read/write/create/submit | none |
+| Issue | read/write/create | *(via Support Team)* | none | none |
+| Customer | **none directly** † | read/write/create | read/write/create | none |
+| Contact | **none directly** † | read/write/create | read/write/create | none |
+| Sales Invoice | none | read/write/create/submit/cancel | read/write/create/submit | none |
+| Payment Entry | none | read/write/create/submit/cancel | read/write/create/submit | none |
+| Estate Settings | none | read/write/create | read only | none |
 | GL Entry | **none** | *(via Accounts Manager)* | *(via Accounts User)* | none |
 | Journal Entry | **none** | *(via Accounts Manager)* | *(via Accounts User)* | none |
 
-Estate Office deliberately has no row at all for GL Entry / Payment Entry /
-Journal Entry — Frappe permissions are opt-in per role, so simply never
-granting access is enough; there's nothing to "revoke."
+† Estate Office creates Customer/Contact records through the **Onboard
+Resident** action (`estate_ops.portal.onboarding.onboard_resident`), which
+runs with `ignore_permissions=True` — so this works without granting
+direct Desk-level Customer/Contact access, keeping Estate Office's
+footprint to Unit/Building/Occupant/Issue as scoped.
 
-**Delete is off** (`delete: 0`) on every Custom DocPerm row above, on
-Customer/Contact/Unit/Unit Occupant/Sales Invoice/Payment Entry, matching
-"history is never destroyed." **Caveat:** Estate Manager's Role Profile also
+Estate Office deliberately has no row at all for GL Entry / Payment Entry /
+Journal Entry / Customer / Contact — Frappe permissions are opt-in per
+role, so simply never granting access is enough; there's nothing to
+"revoke."
+
+**Delete is off** (`delete: 0`) on every Custom DocPerm row above, matching
+"nothing is ever deleted." **Caveat:** Estate Manager's Role Profile also
 bundles standard roles (Accounts Manager, Sales Manager) which carry their
 own permissions on some of these doctypes in stock ERPNext — this fixture
 only restricts the *new* custom roles, not the standard ones, since editing
@@ -59,14 +68,28 @@ to. Intended matrix once they exist, so there's no re-design needed later:
 | DocType | Estate Office | Estate Manager | Estate Accountant | Security Gate |
 |---|---|---|---|---|
 | Levy Run | read | read/write/create | read/write/create | none |
-| Access Code | read/write/create (their own estate's) | read/write/create | read | **verification lookup only, not Desk access** |
+| Access Code | read/write/create (authorising requesters) | read/write/create | read | **verification lookup only, not Desk access** |
 
 ### Security Gate
 
 No Desk access at all (`desk_access: 0` on the Role itself). Once Access
 Code exists, gate staff get a dedicated portal-style verification page +
 API endpoint (not the Desk UI) to check a code — scoped narrowly to "is
-this code valid right now," nothing else about the resident.
+this code valid right now, how many uses are left," nothing else about the
+resident.
+
+## Estate Settings (one row per Company)
+
+Settings that used to be considered as Company custom fields now live in
+their own doctype, `Estate Settings`, keyed 1:1 to Company
+(`estate_ops.estate_ops.doctype.estate_settings.estate_settings.get_setting(company, fieldname)`
+reads a value with a documented fallback default if no row exists yet for
+that estate — so a newly-added Company isn't broken before anyone
+configures it): `grace_days` (14), `max_code_requesters_per_unit` (3),
+`standard_code_validity_options`, `standard_code_default_validity`,
+`special_code_max_validity_days` (10), `special_code_max_uses` (12),
+WhatsApp sender details, and branding (`brand_color`, used by the My Estate
+portal page).
 
 ## Per-estate scoping (User Permission)
 
@@ -78,10 +101,14 @@ Permission automatically — so staff only ever see their own estate's
 records, without anyone having to remember to set this up by hand in
 Permission Manager each time.
 
-## Two-factor authentication
+## Two-factor authentication & password policy
 
-`after_install` sets `System Settings.enable_two_factor_auth = 1`. This
-only affects **System Users** (Desk login) — residents are Website Users
-and use WhatsApp magic links / portal password login instead, which is a
-separate flow (see the main README's "Site config required" section and
-the login design below).
+`after_install` (`estate_ops/install.py`) sets:
+- `System Settings.enable_two_factor_auth = 1` — **System Users** only
+  (Desk login). Residents are Website Users and use WhatsApp magic links /
+  portal password login instead (separate flow — see the main README).
+- `enable_password_policy = 1`, `minimum_password_score = 2` — explicit,
+  not just relying on Frappe's current defaults.
+- `session_expiry = 72:00` (tightened from Frappe's default ~7 days to 3).
+- `login_with_email_link = 1`, `login_with_email_link_expiry = 10` — the
+  core mechanism WhatsApp `LOGIN` reuses directly (see the main README).

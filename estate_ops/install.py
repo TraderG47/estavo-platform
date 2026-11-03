@@ -4,6 +4,9 @@ import frappe
 def after_install():
 	enable_two_factor_auth()
 	disable_signup()
+	set_password_policy()
+	set_session_expiry()
+	enable_login_with_email_link()
 
 
 def enable_two_factor_auth():
@@ -14,3 +17,24 @@ def disable_signup():
 	# No self-registration — every resident is pre-provisioned by estate
 	# staff (bulk import or the Onboard Resident action).
 	frappe.db.set_single_value("Website Settings", "disable_signup", 1)
+
+
+def set_password_policy():
+	# Frappe defaults these to sensible values already (enabled, score 2) —
+	# set explicitly so it's not dependent on future Frappe defaults
+	# changing underneath us.
+	frappe.db.set_single_value("System Settings", "enable_password_policy", 1)
+	frappe.db.set_single_value("System Settings", "minimum_password_score", "2")
+
+
+def set_session_expiry():
+	# Frappe's own default is 170:00 (~7 days) — tightened to 3 days.
+	frappe.db.set_single_value("System Settings", "session_expiry", "72:00")
+
+
+def enable_login_with_email_link():
+	# LOGIN (WhatsApp) reuses this core mechanism directly (see
+	# whatsapp/auth_links.py) — this is what also makes the *email* version
+	# of the same link available at /login for anyone with a real address.
+	frappe.db.set_single_value("System Settings", "login_with_email_link", 1)
+	frappe.db.set_single_value("System Settings", "login_with_email_link_expiry", 10)

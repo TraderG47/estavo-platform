@@ -11,12 +11,20 @@ def get_context(context):
 	context.update(get_dashboard_data(customer))
 	context.customer_name = frappe.db.get_value("Customer", customer, "customer_name")
 	context.is_primary_occupant = is_primary_occupant(contact, customer)
-	context.company = _get_company(customer)
+	context.company, context.estate_settings = _get_company_and_settings(customer)
 	return context
 
 
-def _get_company(customer):
-	company = frappe.db.get_value("Unit", {"owner": customer}, "company") or frappe.db.get_value(
-		"Unit", {"occupant": customer}, "company"
+def _get_company_and_settings(customer):
+	company_name = frappe.db.get_value(
+		"Unit", {"owner_customer": customer}, "company"
+	) or frappe.db.get_value("Unit", {"occupant": customer}, "company")
+	if not company_name:
+		return None, None
+	company = frappe.get_cached_doc("Company", company_name)
+	settings = (
+		frappe.get_cached_doc("Estate Settings", company_name)
+		if frappe.db.exists("Estate Settings", company_name)
+		else None
 	)
-	return frappe.get_cached_doc("Company", company) if company else None
+	return company, settings

@@ -4,7 +4,7 @@
 
 {% block page_content %}
 <link rel="manifest" href="/assets/estate_ops/manifest.json">
-<meta name="theme-color" content="{{ company.brand_color if company and company.get('brand_color') else '#1a73e8' }}">
+<meta name="theme-color" content="{{ estate_settings.brand_color if estate_settings and estate_settings.get('brand_color') else '#1a73e8' }}">
 
 <div class="my-estate">
 	<header class="my-estate-header">

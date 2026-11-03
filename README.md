@@ -7,34 +7,42 @@ services.
 ## Data model
 
 - **Estate = ERPNext Company.** Separate books, bank accounts, numbering per
-  estate.
+  estate. Per-estate tunables live on the new **Estate Settings** doctype
+  (one row per Company), not as Company custom fields.
 - **Customer** = the billable party (household, or landlord where the owner
   pays). Invoices/subscriptions/payments all link to Customer unchanged —
   ERPNext's own billing, receipts, statements, portal keep working.
 - **Contact** = each person, WhatsApp number in the standard `mobile_no`
-  field. The webhook resolves sender → Contact → linked Customer (via
-  Contact's Dynamic Link to Customer). One Customer can have several
-  Contacts.
-- **Block**, **Unit** (new doctypes in this app): Unit links to Company +
-  Block, has `owner`/`occupant` Customer links, plus a child table
-  **Unit Occupant** (Contact, role, active_from/active_to,
-  `can_generate_codes`, `whatsapp_verified`, `authorised_by`,
-  `authorised_on`) for the individual people tied to that unit.
-- Custom fields added only where nothing existing covers it: `Company`
-  (`access_code_requester_limit` default 3, `grace_period_days` default 14),
-  `Customer` (`estate_status_override` + reason, `virtual_account_number` /
-  `_bank` / `_name` for Squad virtual accounts).
+  field. The webhook resolves sender → Contact → the Customer billing for
+  their *currently active* occupancy row (`whatsapp/contacts.py`), not a
+  generic Dynamic Link lookup — see "reused phone number" note below.
+- **Building**, **Unit** (new doctypes in this app): Building has
+  `owner_customer` (the field is **not** named `owner` — that's Frappe's
+  own reserved creator field and colliding with it breaks saves). Unit links
+  to Company + Building, has `owner_customer`/`occupant` Customer links
+  (owner_customer defaults from the Building when unset), plus a child
+  table **Unit Occupant** (`contact`, `customer` — the explicit billing
+  party for that occupancy, `role`, `is_primary`, `active_from`/`active_to`,
+  `can_generate_codes`, `can_generate_special_codes` +
+  `special_codes_granted_by`/`_on`, `whatsapp_verified`, `authorised_by`,
+  `authorised_on`).
+- Custom fields added only where nothing existing covers it: `Customer`
+  (`estate_status_override` + `estate_status_reason`,
+  `virtual_account_number` / `_bank` / `_name` for Squad virtual accounts,
+  `moved_out`), `Subscription.unit`, `User.estate_company` /
+  `is_placeholder_email`.
 
 ## Account status (shared logic — also used by access codes later)
 
-`estate_ops.estate_ops.utils.account_status.get_customer_account_status(customer)`
-returns `"Active"` / `"Grace"` / `"Suspended"`, computed fresh from the
-ledger every call (never stored):
+`estate_ops.utils.account_status.get_customer_account_status(customer)`
+returns a dict — `{"status": "Active"|"Grace"|"Suspended", "oldest_overdue_invoice": name|None, "days_overdue": int|None}`
+— computed fresh from the ledger every call (never stored):
 
 - `Customer.estate_status_override` (Force Active / Force Suspended) wins
   if set.
 - Otherwise: no overdue invoice → Active. Oldest overdue invoice within the
-  Company's `grace_period_days` → Grace. Beyond it → Suspended.
+  owning Company's `Estate Settings.grace_days` → Grace. Beyond it →
+  Suspended. `disabled` on the Customer is never consulted for this.
 
 ## WhatsApp commands (v1)
 
@@ -64,9 +72,13 @@ The `Access Code` doctype and the `CODE`/`ADD`/`REMOVE` commands aren't
 built yet, but the supporting rules are already in the `Unit`/`Unit
 Occupant` model above so they don't need reshaping later:
 
-- Up to `Company.access_code_requester_limit` (default 3) occupants per Unit
-  may have `can_generate_codes = 1`. Enforced today — `Unit.validate()`
-  throws on save if a 4th requester would be authorised.
+- Up to `Estate Settings.max_code_requesters_per_unit` (default 3) occupants
+  per Unit may have `can_generate_codes = 1`. Enforced today —
+  `Unit.validate()` throws on save if a 4th requester would be authorised.
+  Granting `can_generate_special_codes` is further restricted to an Estate
+  Manager (or Administrator); `Unit.validate()` throws
+  `frappe.PermissionError` otherwise and stamps
+  `special_codes_granted_by`/`_on` when a grant is accepted.
 - A requester needs `can_generate_codes = 1` **and** `whatsapp_verified = 1`
   to actually request a code (once that command exists). Verification: the
   person messages the estate number and confirms a one-time code, or an
@@ -109,12 +121,34 @@ built).
   minimal service worker (installable, though real icon PNGs still need
   to be added at `public/estate_ops/icon-192.png` / `icon-512.png` — the
   manifest references them but they don't exist as files yet).
-- No self-registration: `after_install` sets `Website Settings.disable_signup`.
+- No self-registration: `after_install` sets `Website Settings.disable_signup`,
+  plus `enable_two_factor_auth`, `enable_password_policy`, `session_expiry`
+  ("72:00"), and `login_with_email_link` (10 min expiry).
 - Move-out is an **Archive**, never a delete — see docs/roles.md and the
   "Archive / Move Out" button on Unit. WhatsApp number lookup
   (`whatsapp/contacts.py`) only matches a Contact with a currently-active
-  Unit Occupant row, so a reused phone number can never surface a previous
-  occupant's data.
+  Unit Occupant row (`active_customer_for_contact`/`resolve_sender`), so a
+  reused phone number can never surface a previous occupant's data — this
+  is covered by `whatsapp/test_contacts.py::TestActiveOccupancyResolution`.
+  A moved-out Customer with an outstanding balance is retroactively
+  disabled once that balance clears (`portal/archive.py`'s
+  `Payment Entry.on_submit` hook).
+
+## Phase 1 status (data model, status function, roles, onboarding, move-out)
+
+Complete. `bench --site <site> run-tests --app estate_ops` passes (3 unit +
+11 integration tests — unit tests use `UnitTestCase`, not
+`IntegrationTestCase`, where the doctype-named test file would otherwise
+trigger Frappe's automatic global-test-record generation and crash on the
+unrelated, uninstalled "payments" app's `Payment Gateway` doctype).
+`scripts/e2e_check.sh <site>` additionally exercises the WhatsApp webhook's
+GET verification handshake and POST signature rejection against a live
+bench. Both were run against a dedicated throwaway site (`test-estate.local`)
+to avoid colliding with production seed data.
+
+WhatsApp webhook + commands + portal login (originally scoped as Phase 2 in
+earlier notes) are already built and covered by the same test run, since
+the data model and the webhook were developed together.
 
 ## Site config required (`bench set-config`, not committed anywhere)
 

@@ -6,13 +6,18 @@
  "engine": "InnoDB",
  "field_order": [
   "contact",
+  "customer",
   "role",
+  "is_primary",
   "active_from",
   "active_to",
   "can_generate_codes",
   "whatsapp_verified",
   "authorised_by",
-  "authorised_on"
+  "authorised_on",
+  "can_generate_special_codes",
+  "special_codes_granted_by",
+  "special_codes_granted_on"
  ],
  "fields": [
   {
@@ -24,6 +29,15 @@
    "reqd": 1
   },
   {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Customer",
+   "options": "Customer",
+   "reqd": 1,
+   "description": "Which Customer this occupancy is billed under — recorded explicitly rather than inferred, since one Contact can relate to more than one Customer."
+  },
+  {
    "default": "Household",
    "fieldname": "role",
    "fieldtype": "Select",
@@ -31,6 +45,14 @@
    "label": "Role",
    "options": "Owner\nTenant\nHousehold\nStaff",
    "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "is_primary",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Primary Occupant",
+   "description": "The unit's primary occupant: the Owner, or the main Tenant if the Owner doesn't live there. Can authorise other requesters."
   },
   {
    "fieldname": "active_from",
@@ -71,6 +93,26 @@
    "fieldname": "authorised_on",
    "fieldtype": "Datetime",
    "label": "Authorised On"
+  },
+  {
+   "default": "0",
+   "description": "Only an Estate Manager can set this.",
+   "fieldname": "can_generate_special_codes",
+   "fieldtype": "Check",
+   "label": "Can Generate Special Codes"
+  },
+  {
+   "depends_on": "can_generate_special_codes",
+   "fieldname": "special_codes_granted_by",
+   "fieldtype": "Link",
+   "label": "Special Codes Granted By",
+   "options": "User"
+  },
+  {
+   "depends_on": "can_generate_special_codes",
+   "fieldname": "special_codes_granted_on",
+   "fieldtype": "Datetime",
+   "label": "Special Codes Granted On"
   }
  ],
  "istable": 1,

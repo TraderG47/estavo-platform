@@ -1,27 +1,23 @@
 import frappe
 from frappe.utils import fmt_money
 
-from estate_ops.estate_ops.utils.account_status import get_customer_account_status
+from estate_ops.utils.account_status import get_customer_account_status
+from estate_ops.whatsapp.contacts import active_customer_for_contact
 
 
 def get_portal_customer():
-	"""Resolves the logged-in Website User to their Contact + Customer.
-	Redirects to login if there's no session; throws PermissionError if the
-	user is logged in but isn't a resident (no linked Contact/Customer) —
-	residents only ever see their own Customer's documents, nothing else."""
+	"""Resolves the logged-in Website User to their Contact + Customer,
+	via the same currently-active-occupancy lookup the WhatsApp webhook
+	uses (not a generic Dynamic Link, which could be ambiguous if a
+	Contact ever has more than one Customer relationship). Redirects to
+	login if there's no session; throws PermissionError if the user is
+	logged in but isn't a currently-active resident — residents only ever
+	see their own Customer's documents, nothing else."""
 	if frappe.session.user == "Guest":
 		frappe.redirect("/login?redirect-to=/my-estate")
 
 	contact = frappe.db.get_value("Contact", {"user": frappe.session.user}, "name")
-	customer = (
-		frappe.db.get_value(
-			"Dynamic Link",
-			{"parenttype": "Contact", "parent": contact, "link_doctype": "Customer"},
-			"link_name",
-		)
-		if contact
-		else None
-	)
+	customer = active_customer_for_contact(contact) if contact else None
 	if not contact or not customer:
 		frappe.throw("This login isn't linked to a resident account.", frappe.PermissionError)
 
@@ -29,24 +25,22 @@ def get_portal_customer():
 
 
 def is_primary_occupant(contact, customer):
-	"""Primary occupant = the Owner, or the main Tenant if the Owner doesn't
-	live there — used to gate household-management UI."""
-	rows = frappe.get_all(
-		"Unit Occupant",
-		filters={"contact": contact, "parenttype": "Unit"},
-		fields=["parent", "role"],
+	"""Reads the explicit is_primary flag on this Contact's active
+	occupancy row for this Customer — used to gate household-management
+	UI. (The flag itself is maintained on Unit Occupant, e.g. by Onboard
+	Resident or set directly by estate staff.)"""
+	return bool(
+		frappe.db.get_value(
+			"Unit Occupant",
+			{"contact": contact, "customer": customer, "parenttype": "Unit"},
+			"is_primary",
+		)
 	)
-	for row in rows:
-		unit = frappe.db.get_value("Unit", row.parent, ["owner", "occupant"], as_dict=True)
-		if unit and unit.owner == customer and row.role == "Owner":
-			return True
-		if unit and unit.occupant == customer and row.role == "Tenant":
-			return True
-	return False
 
 
 def get_dashboard_data(customer):
-	status = get_customer_account_status(customer)
+	status_result = get_customer_account_status(customer)
+	status = status_result["status"]
 	outstanding = (
 		frappe.db.sql(
 			"""

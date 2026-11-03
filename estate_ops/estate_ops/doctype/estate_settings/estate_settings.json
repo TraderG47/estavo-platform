@@ -1,0 +1,139 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:company",
+ "creation": "2026-11-02 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "status_section",
+  "grace_days",
+  "access_codes_section",
+  "max_code_requesters_per_unit",
+  "standard_code_validity_options",
+  "standard_code_default_validity",
+  "special_code_max_validity_days",
+  "special_code_max_uses",
+  "whatsapp_section",
+  "whatsapp_sender_number",
+  "whatsapp_phone_number_id",
+  "resident_email_domain",
+  "branding_section",
+  "brand_color"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Estate (Company)",
+   "options": "Company",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "status_section",
+   "fieldtype": "Section Break",
+   "label": "Account Status"
+  },
+  {
+   "default": "14",
+   "fieldname": "grace_days",
+   "fieldtype": "Int",
+   "label": "Grace Period (Days)",
+   "description": "Days an overdue invoice is tolerated before account status moves from Grace to Suspended."
+  },
+  {
+   "fieldname": "access_codes_section",
+   "fieldtype": "Section Break",
+   "label": "Access Codes"
+  },
+  {
+   "default": "3",
+   "fieldname": "max_code_requesters_per_unit",
+   "fieldtype": "Int",
+   "label": "Max Code Requesters Per Unit"
+  },
+  {
+   "default": "15 min\n20 min\n1 hr\n6 hr\n1 day",
+   "fieldname": "standard_code_validity_options",
+   "fieldtype": "Small Text",
+   "label": "Standard Code Validity Options",
+   "description": "One per line. Shown as the choices for a Standard access code's validity."
+  },
+  {
+   "default": "1 hr",
+   "fieldname": "standard_code_default_validity",
+   "fieldtype": "Data",
+   "label": "Standard Code Default Validity"
+  },
+  {
+   "default": "10",
+   "fieldname": "special_code_max_validity_days",
+   "fieldtype": "Int",
+   "label": "Special Code Max Validity (Days)"
+  },
+  {
+   "default": "12",
+   "fieldname": "special_code_max_uses",
+   "fieldtype": "Int",
+   "label": "Special Code Max Uses"
+  },
+  {
+   "fieldname": "whatsapp_section",
+   "fieldtype": "Section Break",
+   "label": "WhatsApp"
+  },
+  {
+   "fieldname": "whatsapp_sender_number",
+   "fieldtype": "Data",
+   "label": "WhatsApp Sender Number"
+  },
+  {
+   "fieldname": "whatsapp_phone_number_id",
+   "fieldtype": "Data",
+   "label": "WhatsApp Phone Number ID",
+   "description": "Meta Cloud API phone number ID. Access token / app secret stay in site_config.json, never here."
+  },
+  {
+   "fieldname": "resident_email_domain",
+   "fieldtype": "Data",
+   "label": "Resident Placeholder Email Domain",
+   "description": "Used to build a placeholder login email (<customer-id>@<this domain>) for residents who don't give us a real email."
+  },
+  {
+   "fieldname": "branding_section",
+   "fieldtype": "Section Break",
+   "label": "Branding"
+  },
+  {
+   "fieldname": "brand_color",
+   "fieldtype": "Color",
+   "label": "Brand Color"
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-02 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Estate Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}
