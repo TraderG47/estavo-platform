@@ -61,7 +61,39 @@ class TestAccountStatus(IntegrationTestCase):
 	# -- fixtures --------------------------------------------------------
 
 	def _make_company(self):
-		name = "Test Estate Co"
+		# Company.create_default_warehouses() hardcodes a Warehouse Type
+		# "Transit" link, and several tests create Items, which need an
+		# Item Group and UOM to exist. None of these are seeded outside
+		# the Setup Wizard, which these tests bypass entirely.
+		if not frappe.db.exists("Warehouse Type", "Transit"):
+			frappe.get_doc({"doctype": "Warehouse Type", "name": "Transit"}).insert(ignore_permissions=True)
+		if not frappe.db.exists("Item Group", "All Item Groups"):
+			frappe.get_doc({"doctype": "Item Group", "item_group_name": "All Item Groups", "is_group": 1}).insert(ignore_permissions=True)
+		if not frappe.db.exists("UOM", "Nos"):
+			frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert(ignore_permissions=True)
+		for year in ("2025", "2026", "2027"):
+			if not frappe.db.exists("Fiscal Year", year):
+				frappe.get_doc(
+					{
+						"doctype": "Fiscal Year",
+						"year": year,
+						"year_start_date": f"{year}-01-01",
+						"year_end_date": f"{year}-12-31",
+					}
+				).insert(ignore_permissions=True)
+		if not frappe.db.exists("Price List", "Standard Selling"):
+			frappe.get_doc(
+				{
+					"doctype": "Price List",
+					"price_list_name": "Standard Selling",
+					"currency": "NGN",
+					"selling": 1,
+				}
+			).insert(ignore_permissions=True)
+		for priority in ("Low", "Medium", "High", "Urgent"):
+			if not frappe.db.exists("Issue Priority", priority):
+				frappe.get_doc({"doctype": "Issue Priority", "name": priority}).insert(ignore_permissions=True)
+		name = "Test Estate Co 2"
 		if frappe.db.exists("Company", name):
 			return name
 		return frappe.get_doc(
@@ -77,6 +109,10 @@ class TestAccountStatus(IntegrationTestCase):
 			).insert(ignore_permissions=True)
 
 	def _make_overdue_invoice(self, due_days_ago):
+		# income_account is set explicitly rather than relying on ERPNext's
+		# Item/Item Group default-account resolution, which depends on
+		# Setup Wizard state these tests don't go through.
+		income_account = frappe.db.get_value("Company", self.company, "default_income_account")
 		back_then = add_days(today(), -due_days_ago)
 		invoice = frappe.get_doc(
 			{
@@ -86,12 +122,14 @@ class TestAccountStatus(IntegrationTestCase):
 				"posting_date": back_then,
 				"due_date": back_then,
 				"currency": "NGN",
+				"selling_price_list": "Standard Selling",
 				"set_posting_time": 1,
 				"items": [
 					{
 						"item_code": self._test_item(),
 						"qty": 1,
 						"rate": 1000,
+						"income_account": income_account,
 					}
 				],
 			}

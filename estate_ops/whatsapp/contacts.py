@@ -34,20 +34,23 @@ def active_customer_for_contact(contact_name: str):
 	return row[0].customer if row else None
 
 
-def resolve_sender(wa_id: str):
-	"""Resolves an inbound WhatsApp sender to (contact, customer).
+def resolve_active_occupant_row(wa_id: str):
+	"""Returns the currently-active Unit Occupant row (as a dict: name,
+	unit, contact, customer, whatsapp_verified, whatsapp_verified_on) for
+	this WhatsApp number, or None if there's no currently-active occupancy
+	at all. Doesn't care whether whatsapp_verified is set — that's a
+	separate axis callers branch on themselves (the whole point of keeping
+	this distinct from "unknown/moved-out" is the self-verification flow:
+	an active-but-unverified number must get a confirmation prompt, not
+	the same flat refusal a genuinely unregistered number gets).
 
-	Returns (None, None) if there's no currently active, registered
-	occupant for this number. Phone numbers get reused after a resident
-	moves out, so matching on mobile_no alone isn't enough — a stale
-	Contact record for the old occupant could still have the same number.
-	Only a currently-active Unit Occupant row counts as registered; this is
-	what stops a new number-holder from ever seeing a previous occupant's
-	data.
+	Only a currently-active Unit Occupant row is considered at all; this is
+	what stops a new number-holder (phone numbers get recycled) from ever
+	being matched to a previous occupant's row.
 	"""
 	target = normalize_phone(wa_id)
 	if not target:
-		return None, None
+		return None
 
 	candidates = frappe.get_all(
 		"Contact", filters=[["mobile_no", "like", f"%{target}"]], pluck="name"
@@ -57,8 +60,35 @@ def resolve_sender(wa_id: str):
 		for name in candidates
 		if normalize_phone(frappe.db.get_value("Contact", name, "mobile_no") or "") == target
 	]
-	for contact in matching_contacts:
-		customer = active_customer_for_contact(contact)
-		if customer:
-			return contact, customer
+	if not matching_contacts:
+		return None
+
+	today_ = today()
+	rows = frappe.db.sql(
+		"""
+		select uo.name, uo.parent as unit, uo.contact, uo.customer,
+			uo.whatsapp_verified, uo.whatsapp_verified_on
+		from `tabUnit Occupant` uo
+		where uo.parenttype = 'Unit'
+			and uo.contact in %(contacts)s
+			and (uo.active_from is null or uo.active_from <= %(today)s)
+			and (uo.active_to is null or uo.active_to >= %(today)s)
+		limit 1
+		""",
+		{"contacts": matching_contacts, "today": today_},
+		as_dict=True,
+	)
+	return rows[0] if rows else None
+
+
+def resolve_sender(wa_id: str):
+	"""Resolves an inbound WhatsApp sender to (contact, customer) —
+	**only** for a currently-active, WhatsApp-verified occupant. An active
+	but unverified occupant still returns (None, None) here; the webhook
+	routes those to the self-verification flow instead
+	(whatsapp/verification.py), not to normal command dispatch.
+	"""
+	row = resolve_active_occupant_row(wa_id)
+	if row and row.whatsapp_verified:
+		return row.contact, row.customer
 	return None, None

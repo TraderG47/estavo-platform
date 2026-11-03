@@ -2,8 +2,8 @@ import json
 
 import frappe
 
-from estate_ops.whatsapp import commands
-from estate_ops.whatsapp.contacts import resolve_sender
+from estate_ops.whatsapp import commands, verification
+from estate_ops.whatsapp.contacts import resolve_active_occupant_row
 from estate_ops.whatsapp.security import verify_webhook_signature
 
 
@@ -76,18 +76,27 @@ def _record_inbound(message: dict):
 
 def process_message(log_name: str):
 	log = frappe.get_doc("WhatsApp Message Log", log_name)
-	contact, customer = resolve_sender(log.phone_number)
+	row = resolve_active_occupant_row(log.phone_number)
 
-	if not contact or not customer:
+	if not row:
+		# No currently-active occupancy at all — unknown number or a
+		# former occupant whose phone got recycled. Flat refusal, nothing
+		# else revealed.
+		contact, registered, matched_command = None, 0, None
 		reply_parts = [commands.UNREGISTERED_REPLY]
-		matched_command = None
+	elif not row.whatsapp_verified:
+		# Active, but hasn't confirmed who they are yet — self-verification
+		# flow (whatsapp/verification.py), never normal command dispatch.
+		contact, registered, matched_command = row.contact, 0, "VERIFY"
+		reply_parts = verification.handle_unverified_message(row, log.message_body)
 	else:
-		matched_command, reply_parts = commands.dispatch(contact, customer, log.message_body)
+		contact, registered = row.contact, 1
+		matched_command, reply_parts = commands.dispatch(row.contact, row.customer, log.message_body)
 
 	commands.send_reply(log.phone_number, reply_parts)
 
 	log.contact = contact
-	log.registered = 1 if (contact and customer) else 0
+	log.registered = registered
 	log.matched_command = matched_command
 	log.reply_body = "\n---\n".join(
 		part if isinstance(part, str) else f"[PDF: {part[2]}]" for part in reply_parts

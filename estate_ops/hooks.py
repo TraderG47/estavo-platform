@@ -7,6 +7,12 @@ app_license = "mit"
 
 after_install = "estate_ops.install.after_install"
 
+scheduler_events = {
+	"hourly": [
+		"estate_ops.whatsapp.verification.check_verification_timeouts",
+	],
+}
+
 doc_events = {
 	"User": {
 		"after_insert": "estate_ops.portal.user_scoping.apply_company_user_permission",

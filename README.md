@@ -44,12 +44,67 @@ returns a dict — `{"status": "Active"|"Grace"|"Suspended", "oldest_overdue_inv
   owning Company's `Estate Settings.grace_days` → Grace. Beyond it →
   Suspended. `disabled` on the Customer is never consulted for this.
 
+## Self-verification (WhatsApp)
+
+A number only reaches the command table below once its occupancy row is
+`whatsapp_verified`. Unknown numbers, moved-out former occupants, and
+active-but-unverified occupants are all handled before dispatch even sees
+the message (`whatsapp/webhook.py` branches on
+`contacts.resolve_active_occupant_row()`):
+
+- **No currently-active occupancy at all** (unknown, or a recycled phone
+  number whose previous occupant moved out): the fixed refusal, nothing
+  else revealed.
+- **Active but not yet verified**: `whatsapp/verification.py` sends
+  `"Welcome to <Company>. Are you <first name> of <Unit>? Reply YES to
+  confirm or NO if this is wrong."` — no account data before they answer.
+  - `YES` sets `whatsapp_verified` (Unit.validate() stamps
+    `whatsapp_verified_on` and on_update() creates their Website User —
+    the same code path as a staff hand-verification, so both stay in
+    sync), then sends the HELP menu.
+  - `NO` alerts the estate office immediately (an Issue, priority High,
+    plus an email if `estate_ops_support_email` is set) and tells the
+    resident it's been flagged — the record needs fixing before they can
+    try again.
+  - No reply within 24 hours of the most recent prompt gets the same
+    office alert, via an hourly scheduled job
+    (`verification.check_verification_timeouts`).
+  - Anything else (including the very first message) gets prompted again,
+    capped at `verification.MAX_PROMPTS_PER_DAY` (3) prompts per number
+    per day — the 4th+ falls back to the same fixed refusal.
+  - Office staff can still verify someone by hand at any time by ticking
+    `whatsapp_verified` directly on the Unit Occupant row.
+
+Covered by `whatsapp/test_verification.py`: unknown number, active +
+unverified, verified, moved-out, and NO. Building this surfaced a real bug
+fixed in the same pass — `portal/website_users.py`'s placeholder-email
+generation used the Customer's raw name as the email local part
+unsanitized; a free-text name like "Mrs. Adebayo" (or Frappe's own
+auto-dedup suffix, e.g. "Household - 2") produced an invalid email and
+broke verification outright. It's now slugified
+(`_safe_email_local_part`).
+
+**Writing tests against a from-scratch site:** `bench new-site` +
+`install-app erpnext` without running the Setup Wizard leaves out several
+master records real usage takes for granted — Warehouse Type "Transit",
+Item Group "All Item Groups", UOM "Nos", a Fiscal Year covering the test
+dates, Price List "Standard Selling", and Issue Priority "Low"/"Medium"/
+"High"/"Urgent". Every test file's `_make_company()` seeds these first.
+Also: this app's own code intentionally commits mid-transaction in a few
+places (`whatsapp/webhook.py`'s inbound dedup, `whatsapp/verification.py`'s
+prompt/confirm/deny steps) for real idempotency against webhook retries —
+which means a test exercising those paths can't rely on `tearDown`'s
+`frappe.db.rollback()` to undo it. Use a phone number/identifier generated
+fresh per test run (see `test_verification.py`'s `self.phone`) rather than
+a fixed literal, so leftover committed rows from earlier runs can't
+collide.
+
 ## WhatsApp commands (v1)
 
 Case-insensitive; a numeric menu reply (`1`, `2`, ...) works identically to
-the typed keyword. Only registered Contacts with a linked Customer get
-answers — unknown numbers get a fixed refusal and nothing else. Every
-inbound message + reply is logged to **WhatsApp Message Log**.
+the typed keyword. Only verified, currently-active occupants get answers —
+everyone else is handled by self-verification above. Every inbound message
++ reply is logged to **WhatsApp Message Log**.
 
 | # | Keyword | Does |
 |---|---|---|
@@ -80,9 +135,8 @@ Occupant` model above so they don't need reshaping later:
   `frappe.PermissionError` otherwise and stamps
   `special_codes_granted_by`/`_on` when a grant is accepted.
 - A requester needs `can_generate_codes = 1` **and** `whatsapp_verified = 1`
-  to actually request a code (once that command exists). Verification: the
-  person messages the estate number and confirms a one-time code, or an
-  admin confirms manually.
+  to actually request a code (once that command exists). Verification is
+  built — see "Self-verification (WhatsApp)" above.
 - Who can authorise a requester: the unit's primary occupant (Owner, or main
   Tenant if the Owner doesn't live there) or an estate admin.
 - Revoking (removed, or `active_to` reached) takes effect immediately,

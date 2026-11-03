@@ -75,7 +75,39 @@ class TestUnit(UnitTestCase):
 			unit.insert(ignore_permissions=True)
 
 	def _make_company(self):
-		name = "Test Estate Co"
+		# Company.create_default_warehouses() hardcodes a Warehouse Type
+		# "Transit" link, and several tests create Items, which need an
+		# Item Group and UOM to exist. None of these are seeded outside
+		# the Setup Wizard, which these tests bypass entirely.
+		if not frappe.db.exists("Warehouse Type", "Transit"):
+			frappe.get_doc({"doctype": "Warehouse Type", "name": "Transit"}).insert(ignore_permissions=True)
+		if not frappe.db.exists("Item Group", "All Item Groups"):
+			frappe.get_doc({"doctype": "Item Group", "item_group_name": "All Item Groups", "is_group": 1}).insert(ignore_permissions=True)
+		if not frappe.db.exists("UOM", "Nos"):
+			frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert(ignore_permissions=True)
+		for year in ("2025", "2026", "2027"):
+			if not frappe.db.exists("Fiscal Year", year):
+				frappe.get_doc(
+					{
+						"doctype": "Fiscal Year",
+						"year": year,
+						"year_start_date": f"{year}-01-01",
+						"year_end_date": f"{year}-12-31",
+					}
+				).insert(ignore_permissions=True)
+		if not frappe.db.exists("Price List", "Standard Selling"):
+			frappe.get_doc(
+				{
+					"doctype": "Price List",
+					"price_list_name": "Standard Selling",
+					"currency": "NGN",
+					"selling": 1,
+				}
+			).insert(ignore_permissions=True)
+		for priority in ("Low", "Medium", "High", "Urgent"):
+			if not frappe.db.exists("Issue Priority", priority):
+				frappe.get_doc({"doctype": "Issue Priority", "name": priority}).insert(ignore_permissions=True)
+		name = "Test Estate Co 2"
 		if frappe.db.exists("Company", name):
 			return name
 		return frappe.get_doc(

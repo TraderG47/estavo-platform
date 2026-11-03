@@ -10,6 +10,7 @@ class Unit(Document):
 		self.apply_owner_defaults()
 		self.validate_access_code_requester_limit()
 		self.validate_special_code_rights()
+		self.stamp_whatsapp_verification()
 
 	def apply_owner_defaults(self):
 		if not self.owner_customer and self.building:
@@ -51,6 +52,23 @@ class Unit(Document):
 				row.special_codes_granted_on = None
 				# Cancelling their active Special codes happens here once
 				# the Access Code doctype exists (Phase 3) — no-op for now.
+
+	def stamp_whatsapp_verification(self):
+		"""Stamps whatsapp_verified_on the moment whatsapp_verified turns on,
+		regardless of whether that happened via the WhatsApp YES
+		self-confirmation (whatsapp/verification.py sets the checkbox and
+		saves) or an office staffer ticking it by hand in the desk — single
+		place, so neither path can drift out of sync with the other."""
+		before = self.get_doc_before_save()
+		previous = (
+			{row.name: row.whatsapp_verified for row in before.occupants} if before else {}
+		)
+		for row in self.occupants:
+			was_set = previous.get(row.name, 0)
+			if row.whatsapp_verified and not was_set:
+				row.whatsapp_verified_on = frappe.utils.now_datetime()
+			elif not row.whatsapp_verified and was_set:
+				row.whatsapp_verified_on = None
 
 	def on_update(self):
 		from estate_ops.portal.website_users import sync_verified_occupants

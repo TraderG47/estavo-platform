@@ -13,6 +13,9 @@
   "active_to",
   "can_generate_codes",
   "whatsapp_verified",
+  "whatsapp_verified_on",
+  "verification_prompt_sent_on",
+  "verification_alert_sent",
   "authorised_by",
   "authorised_on",
   "can_generate_special_codes",
@@ -80,6 +83,29 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "WhatsApp Verified"
+  },
+  {
+   "depends_on": "whatsapp_verified",
+   "fieldname": "whatsapp_verified_on",
+   "fieldtype": "Datetime",
+   "label": "WhatsApp Verified On",
+   "read_only": 1,
+   "description": "Stamped automatically (Unit.validate()) the moment whatsapp_verified turns on, whether that happened via the WhatsApp YES self-confirmation or an office staffer ticking the box directly."
+  },
+  {
+   "fieldname": "verification_prompt_sent_on",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Verification Prompt Sent On",
+   "description": "Internal bookkeeping for the self-verification flow: when the most recent 'Are you X of Y' prompt went out, so the hourly timeout check knows which pending prompts are past 24h with no reply."
+  },
+  {
+   "default": "0",
+   "fieldname": "verification_alert_sent",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Verification Alert Sent",
+   "description": "Internal bookkeeping: set once an office alert has fired for the current pending prompt, so NO and the 24h timeout job don't both fire it, and the timeout job doesn't re-fire on every run."
   },
   {
    "depends_on": "can_generate_codes",

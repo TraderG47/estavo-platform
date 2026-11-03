@@ -57,21 +57,21 @@ def get_dashboard_data(customer):
 		filters={"customer": customer, "docstatus": 1},
 		fields=["name", "posting_date", "grand_total", "outstanding_amount"],
 		order_by="posting_date desc",
-		limit_page_length=20,
+		limit=20,
 	)
 	payments = frappe.get_all(
 		"Payment Entry",
 		filters={"party_type": "Customer", "party": customer, "docstatus": 1},
 		fields=["name", "posting_date", "paid_amount"],
 		order_by="posting_date desc",
-		limit_page_length=20,
+		limit=20,
 	)
 	issues = frappe.get_all(
 		"Issue",
 		filters={"customer": customer},
 		fields=["name", "subject", "status", "opening_date"],
 		order_by="opening_date desc",
-		limit_page_length=20,
+		limit=20,
 	)
 	return {
 		"status": status,

@@ -1,3 +1,5 @@
+import re
+
 import frappe
 
 
@@ -23,7 +25,7 @@ def ensure_website_user(contact_name: str, customer_name: str):
 	is_placeholder = not bool(real_email)
 	if is_placeholder:
 		domain = _resident_email_domain(customer_name)
-		email = f"{customer_name}@{domain}"
+		email = f"{_safe_email_local_part(customer_name)}@{domain}"
 	else:
 		email = real_email
 
@@ -47,6 +49,14 @@ def ensure_website_user(contact_name: str, customer_name: str):
 
 	frappe.db.set_value("Contact", contact_name, "user", user_name)
 	return user_name
+
+
+def _safe_email_local_part(customer_name: str) -> str:
+	"""Customer names are free text (e.g. "Mrs. Adebayo", "The Okonkwo
+	Family") and Frappe may itself append " - 2" etc. to dedupe — neither
+	is a valid email local part as-is. Collapse to a safe slug."""
+	slug = re.sub(r"[^a-zA-Z0-9]+", ".", customer_name).strip(".").lower()
+	return slug or frappe.generate_hash(length=10)
 
 
 def _resident_email_domain(customer_name: str) -> str:
