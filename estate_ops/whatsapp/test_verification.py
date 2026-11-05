@@ -102,7 +102,11 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		self.assertEqual(occupant.verification_alert_sent, 1)
 		self.assertEqual(frappe.db.count("Issue"), before_issue_count + 1)
 
-		issue = frappe.get_last_doc("Issue")
+		# Look the Issue up by this test's unit, not "the last one created": leaked
+		# rows from other runs can sort after it (e.g. stamped before a time-zone change).
+		issue = frappe.get_doc(
+			"Issue", frappe.get_all("Issue", filters={"subject": ["like", f"%{self.unit.name}%"]}, pluck="name")[0]
+		)
 		self.assertEqual(issue.priority, "High")
 		self.assertIn(self.unit.name, issue.subject)
 

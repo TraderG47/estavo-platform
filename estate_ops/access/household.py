@@ -7,10 +7,11 @@ currently-active occupant and returns the reply text.
 import frappe
 from frappe.utils import add_days, now_datetime, today
 
-from estate_ops.access import service
+from estate_ops.access import history, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.whatsapp import client
 from estate_ops.whatsapp.contacts import normalize_phone, resolve_active_occupant_row
+from estate_ops.whatsapp.ratelimit import check_rate_limit
 
 NOT_PRIMARY_REPLY = "Only the primary occupant can manage who is authorised in your household."
 LIMIT_REPLY = "This household already has {0} authorised users. Remove one first."
@@ -98,6 +99,52 @@ def list_active_codes(contact, customer) -> str:
 		uses = f", {doc.max_uses - doc.uses_count}/{doc.max_uses} uses left" if doc.code_type == "Special" else ""
 		lines.append(f"{doc.code} - {doc.visitor} ({doc.code_type}{uses}, {service.time_left_text(doc.valid_to)} left)")
 	return "\n".join(lines)
+
+
+REPORTS_PER_DAY = 5
+
+
+def request_codes_report(contact, customer, args):
+	"""`CODES REPORT [1w|2w|3w|4w]`: a PDF of the access code history. The primary
+	occupant gets every code for the household; other authorised requesters get
+	only the codes they created. Returns a reply part (text, or a ("pdf", ...)
+	tuple that send_reply delivers as a WhatsApp document)."""
+	occ = service.get_occupancy(contact, customer)
+	refusal = service.refusal_for_standard(occ)
+	if refusal:
+		return refusal
+
+	weeks = history.parse_period_weeks(args)
+	if weeks is None:
+		return history.PERIOD_HINT
+
+	is_primary = bool(occ.is_primary)
+	period_from, period_to = history.weeks_window(weeks)
+	rows = history.collect(
+		unit=occ.unit,
+		requested_by=None if is_primary else contact,
+		from_datetime=period_from,  # no upper bound needed: nothing is created in the future
+	)
+	if not rows:
+		return f"You have no access codes in the last {weeks} week(s)."
+
+	if not check_rate_limit(f"codes_report:{contact}", limit=REPORTS_PER_DAY, window_seconds=86400):
+		return f"You can request up to {REPORTS_PER_DAY} code reports a day. Please try again tomorrow."
+
+	company_name = frappe.db.get_value("Company", occ.company, "company_name") or occ.company
+	requester = frappe.db.get_value("Contact", contact, "full_name") or contact
+	pdf = history.build_pdf(
+		estate=company_name,
+		unit=occ.unit,
+		requester=requester,
+		scope="all codes for the household" if is_primary else "codes created by you",
+		weeks=weeks,
+		period_from=period_from,
+		period_to=period_to,
+		rows=rows,
+	)
+	filename = f"Access-codes-{occ.unit}-{frappe.utils.today()}.pdf".replace(" ", "-")
+	return ("pdf", pdf, filename, f"Access code history - last {weeks} week(s), {len(rows)} code(s)")
 
 
 # -- ADD / REMOVE ---------------------------------------------------------------

@@ -64,9 +64,38 @@ Invalid-code attempts are rate limited per guard (10 per 5 minutes).
 Expired codes are marked by the 5-minute scheduler job `expire_codes` and also at
 verification time.
 
+## Time zone
+
+Frappe stores naive datetimes in the **system** time zone, which is
+`Africa/Lagos` (set by `install.set_regional_defaults` on new sites and by the
+one-off patch `patches/set_lagos_time_zone.py` on existing ones; the patch also
+converts the app's stored timestamps and `Scheduled Job Type.last_execution`,
+otherwise the scheduler stalls for the offset). Nothing in the app uses
+`datetime.now`/`utcnow`: everything goes through `frappe.utils.now_datetime()`
+and friends, i.e. the system zone. The host and containers stay on UTC; the
+user-crontab backup and ofelia run on UTC and are unaffected.
+
+## Gate confirmation
+
+`check_in` returns `entered_at`, `admitted`, `uses_remaining`; the page shows a
+green "Entry recorded" panel from that response and clears the code box. It
+never calls `lookup` afterwards (a test guards this), so red "already used" only
+appears when a guard checks a used code.
+
+## History: `CODES REPORT` and the Desk report
+
+`access/history.py` builds the rows once: masked code (`79••53`), visitor, type,
+created by, created at, validity chosen, valid until, final status (Used /
+Expired (time ran out) / Cancelled (reason) / Still active - computed, so a code
+past `valid_to` reads Expired even before the 5-minute job marks it) and all
+check-ins. WhatsApp `CODES REPORT [1w-4w]` renders it to a PDF (primary: whole
+household; others: codes they created; 5 per person per day) and
+`Access Code History` (Script Report, Estate Manager / Estate Office / System
+Manager) shows the same rows for any unit.
+
 ## Tests
 
-`estate_ops/access/test_access_codes.py` (38 tests): presets, single use, expiry
+`estate_ops/access/test_access_codes.py` (38 tests) and `test_phase3b.py` (time zone, gate panel, history PDF and Desk report): presets, single use, expiry
 at verification, special bounds/headcount, eligibility (suspended, unverified,
 no right), ADD/REMOVE and the limit, cancellation on remove/move-out/revoked
 right, HELP eligibility, gate permissions and what the guard can see.

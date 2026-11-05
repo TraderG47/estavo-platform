@@ -2,6 +2,7 @@ import frappe
 
 
 def after_install():
+	set_regional_defaults()
 	enable_two_factor_auth()
 	disable_signup()
 	set_password_policy()
@@ -38,3 +39,13 @@ def enable_login_with_email_link():
 	# of the same link available at /login for anyone with a real address.
 	frappe.db.set_single_value("System Settings", "login_with_email_link", 1)
 	frappe.db.set_single_value("System Settings", "login_with_email_link_expiry", 10)
+
+
+def set_regional_defaults():
+	"""Frappe stores naive datetimes in the *system* time zone, and the setup
+	wizard/sites created without it default to Asia/Kolkata. Every estate runs on
+	Lagos time (codes' valid-until, reports, scheduler cron times)."""
+	frappe.db.set_single_value(
+		"System Settings",
+		{"time_zone": "Africa/Lagos", "country": "Nigeria", "date_format": "dd-mm-yyyy"},
+	)

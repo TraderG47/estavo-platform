@@ -20,7 +20,11 @@
 	.result dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
 	.result dt { color: #475569; }
 	.result dd { margin: 0; font-weight: 600; }
-	.toast { padding: 10px 12px; border-radius: 8px; background: #dcfce7; margin: 10px 0; }
+	.recorded { border: 3px solid #15803d; background: #f0fdf4; border-radius: 10px; padding: 14px; margin: 14px 0; }
+	.recorded h2 { margin: 0 0 6px; font-size: 1.5rem; color: #15803d; }
+	.recorded dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+	.recorded dt { color: #475569; }
+	.recorded dd { margin: 0; font-weight: 600; }
 </style>
 
 <div class="gate">
@@ -97,6 +101,25 @@
 		$("check").disabled = false;
 	}
 
+	function renderRecorded(r) {
+		let html = '<div class="recorded" id="recorded"><h2>&#10003; Entry recorded</h2><dl>';
+		html += "<dt>Visitor</dt><dd>" + esc(r.visitor) + "</dd>";
+		html += "<dt>Unit</dt><dd>" + esc(r.unit) + "</dd>";
+		html += "<dt>People admitted</dt><dd>" + esc(r.admitted) + "</dd>";
+		html += "<dt>Time</dt><dd>" + esc(r.entered_at) + "</dd>";
+		if (r.type === "Special") {
+			html += "<dt>Uses remaining</dt><dd>" + esc(r.uses_remaining) + " of " + esc(r.max_uses) + "</dd>";
+		}
+		html += "</dl></div>";
+		$("out").innerHTML = html;
+	}
+
+	function resetForm() {
+		// Ready for the next visitor; the green panel stays until the next check.
+		$("code").value = "";
+		$("code").focus();
+	}
+
 	async function doCheckIn(code) {
 		const confirm = $("confirm"); confirm.disabled = true;
 		try {
@@ -107,8 +130,11 @@
 				note: $("note") ? $("note").value : "",
 			});
 			if (r.ok) {
-				render(r, '<div class="toast">Entry recorded: ' + esc(r.admitted) + " person(s) admitted.</div>");
-				$("code").value = "";
+				// Show what was recorded. Do NOT re-check the code here: a used
+				// code would come back red "already used", which is only right
+				// when a guard checks a used code.
+				renderRecorded(r);
+				resetForm();
 			} else {
 				render(r, '<div class="result invalid"><p>' + esc(r.error) + "</p></div>");
 			}

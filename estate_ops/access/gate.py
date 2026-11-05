@@ -15,7 +15,7 @@ type, time left, uses remaining. Nothing about the resident.
 
 import frappe
 from frappe import _
-from frappe.utils import cint, get_datetime, now_datetime
+from frappe.utils import cint, format_datetime, get_datetime, now_datetime
 
 from estate_ops.access.service import time_left_text
 from estate_ops.whatsapp.ratelimit import check_rate_limit
@@ -119,10 +119,11 @@ def check_in(code: str, headcount: int = 1, gate: str = "", note: str = "") -> d
 			**summary,
 		}
 
+	entered_at = now_datetime()
 	doc.append(
 		"uses",
 		{
-			"used_on": now_datetime(),
+			"used_on": entered_at,
 			"headcount": headcount,
 			"gate": (gate or "")[:140],
 			"guard": frappe.session.user,
@@ -134,4 +135,9 @@ def check_in(code: str, headcount: int = 1, gate: str = "", note: str = "") -> d
 		doc.status = "Used"
 	doc.save(ignore_permissions=True)
 	frappe.db.commit()
-	return {"ok": True, "admitted": headcount, **_summary(doc)}
+	return {
+		"ok": True,
+		"admitted": headcount,
+		"entered_at": format_datetime(entered_at, "d MMM yyyy, h:mm:ss a"),
+		**_summary(doc),
+	}
