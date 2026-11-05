@@ -1,2 +1,7 @@
+[pre_model_sync]
 estate_ops.patches.set_lagos_time_zone
 estate_ops.patches.clear_role_home_pages
+estate_ops.patches.migrate_occupant_roles
+
+[post_model_sync]
+estate_ops.patches.occupancy_model_data

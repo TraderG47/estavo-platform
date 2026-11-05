@@ -42,7 +42,7 @@ so if it doesn't deliver, the primary occupant is told to have them send `HI`,
 which starts the normal YES/NO verification. A number already registered to any
 active household is refused without saying whose.
 
-`REMOVE <n>` / `REMOVE <phone>` **always asks first**: "Remove <name> (<role>, <masked
+`REMOVE <n>` / `REMOVE <phone>` (Household and Staff members only; the Primary Resident can never be removed through WhatsApp) **always asks first**: "Remove <name> (<role>, <masked
 phone>)? Reply YES to confirm or NO to cancel." (state in the cache, 10-minute expiry;
 `NO` or a timeout cancels). After `YES` the member's occupancy is ended (`active_to` =
 yesterday, so it takes effect immediately), their code rights are cleared, their unused
@@ -54,14 +54,20 @@ happens. The primary can't be removed (not even by a stale number).
 
 ## `USERS` / `LIST`
 
-Active members of the unit only. The **primary occupant** gets a header
-("Household members - <unit>"), "N of L authorised to request codes" (N = active members
-with `can_generate_codes`, L = `max_code_requesters_per_unit`), then for each person:
-name, role (Owner / Tenant / Household / Staff), primary yes/no, phone masked as
-`0803•••3624` (first 4 and last 4 digits), WhatsApp verified, can request codes,
-special-code right, date added (`authorised_on` if added by `ADD`, else `active_from`),
-and a closing line "To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>". **Other members** get only
-their own entry plus who the primary occupant is (no count, no other members' details).
+For the **Primary Resident** only (Household and Staff members get "Only the primary
+resident, <first name>, can view or manage household members."). Active members of the unit:
+a header ("Household members - <unit>"), "N of L authorised to request codes" (N = active
+members with `can_generate_codes`, L = `max_code_requesters_per_unit`), then per person:
+name, role, primary yes/no, phone masked as `0803•••3624`, WhatsApp verified, can request
+codes, special-code right, date added, and the footer "To remove someone: REMOVE <number>
+(e.g. REMOVE 2). To add: ADD <phone> <name>."
+
+## Who may do what
+
+See roles.md ("WhatsApp menus by role"). Short version: the Primary Resident runs the
+household; Household and Staff members may use CODE, CODES, CODES REPORT (their own codes),
+REPORT and, with the Estate Manager's grant, SPECIAL (if they are authorised requesters);
+a non-resident landlord has **no** access-code rights and is a visitor at the gate.
 
 ## Cancellation (immediate, one place: `Unit.on_update`)
 

@@ -5,9 +5,12 @@ import frappe
 
 def sync_verified_occupants(unit_doc):
 	"""Called from Unit.on_update() for every occupant row, since child-table
-	rows don't reliably get their own hooks.py doc_events dispatched."""
+	rows don't reliably get their own hooks.py doc_events dispatched.
+
+	Portal access is for the **Primary Resident only** (Household and Staff
+	members use WhatsApp), so only that row gets a Website User."""
 	for row in unit_doc.occupants:
-		if row.whatsapp_verified and row.contact and row.customer:
+		if row.is_primary and row.whatsapp_verified and row.contact and row.customer and not row.active_to:
 			ensure_website_user(row.contact, row.customer)
 
 

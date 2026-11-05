@@ -36,6 +36,30 @@ def send_text_message(to: str, body: str):
 	return response.json()
 
 
+def send_template_message(to: str, template: str, body_params: list, language: str = "en"):
+	"""An approved message template (needed to start a conversation outside the
+	24h window). `body_params` fill the template's {{1}}, {{2}}... text variables."""
+	access_token, phone_number_id = _config()
+	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
+	response = requests.post(
+		url,
+		json={
+			"messaging_product": "whatsapp",
+			"to": to,
+			"type": "template",
+			"template": {
+				"name": template,
+				"language": {"code": language},
+				"components": [{"type": "body", "parameters": [{"type": "text", "text": str(p)} for p in body_params]}],
+			},
+		},
+		headers={"Authorization": f"Bearer {access_token}"},
+		timeout=15,
+	)
+	response.raise_for_status()
+	return response.json()
+
+
 def upload_media(file_path: str, filename: str) -> str:
 	access_token, phone_number_id = _config()
 	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/media"

@@ -1,6 +1,7 @@
 import frappe
 
 ONBOARD_ROLES = {"Estate Office", "Estate Manager", "System Manager"}
+OCCUPANT_ROLES = ("Primary Resident", "Household", "Staff")
 
 
 @frappe.whitelist()
@@ -18,6 +19,20 @@ def onboard_resident(
 	Estate Office role."""
 	if not ONBOARD_ROLES & set(frappe.get_roles()):
 		frappe.throw("Not permitted", frappe.PermissionError)
+
+	if role not in OCCUPANT_ROLES:
+		frappe.throw(f"Role must be one of: {', '.join(OCCUPANT_ROLES)}")
+
+	unit_doc = frappe.get_doc("Unit", unit_name)
+	if role == "Primary Resident":
+		if any(r.is_primary and not r.active_to for r in unit_doc.occupants):
+			frappe.throw("This unit already has a Primary Resident. Move them out or regroup them first.")
+	else:
+		# Household/Staff share the Primary Resident's Customer (their billing account).
+		primary = next((r for r in unit_doc.occupants if r.is_primary and not r.active_to), None)
+		if not primary:
+			frappe.throw("Add the Primary Resident first: Household and Staff belong to the primary resident's household.")
+		existing_customer = primary.customer
 
 	if existing_customer:
 		customer = existing_customer
@@ -45,14 +60,14 @@ def onboard_resident(
 	contact.append("links", {"link_doctype": "Customer", "link_name": customer})
 	contact.insert(ignore_permissions=True)
 
-	unit = frappe.get_doc("Unit", unit_name)
+	unit = unit_doc
 	unit.append(
 		"occupants",
 		{
 			"contact": contact.name,
 			"customer": customer,
 			"role": role,
-			"is_primary": role in ("Owner", "Tenant"),
+			"is_primary": 1 if role == "Primary Resident" else 0,
 			"active_from": frappe.utils.today(),
 		},
 	)

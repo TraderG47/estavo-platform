@@ -9,6 +9,8 @@ readme = "README.md"
 dynamic = ["version"]
 dependencies = [
     # frappe is installed and managed by bench itself.
+    "pyrage>=1.2",   # age encryption of Former Resident archive exports
+    "boto3",         # upload of those exports to Cloudflare R2 (S3 API)
 ]
 
 [build-system]

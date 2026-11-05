@@ -19,7 +19,7 @@ class RemoveBase(AccessTestBase):
 		self.bola = make_contact("Bola Member", self.bola_phone)
 		unit = frappe.get_doc("Unit", self.unit.name)
 		add_occupant(unit, self.ada, self.customer, role="Household", can_generate_codes=1)
-		add_occupant(unit, self.bola, self.customer, role="Tenant", can_generate_codes=0)
+		add_occupant(unit, self.bola, self.customer, role="Staff", can_generate_codes=0)
 		self.ada_mask = household.mask_phone(self.ada_phone)
 
 	def _active(self, contact):
@@ -33,7 +33,7 @@ class RemoveBase(AccessTestBase):
 class TestRemoveByNumber(RemoveBase):
 	def test_users_footer_explains_remove_by_number(self):
 		text = self._usable_numbers()
-		self.assertTrue(text.rstrip().endswith("To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>"))
+		self.assertTrue(text.rstrip().endswith("To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>."))
 
 	def test_remove_by_number_asks_first_then_removes_on_yes(self):
 		send(self.ada, self.customer, "CODE Friend one")
@@ -62,9 +62,9 @@ class TestRemoveByNumber(RemoveBase):
 
 	def test_a_member_without_code_rights_can_be_removed_too(self):
 		self._usable_numbers()
-		self.assertIn("Remove Bola Member (Tenant,", send(self.primary, self.customer, "REMOVE 3"))
+		self.assertIn("Remove Bola Member (Staff,", send(self.primary, self.customer, "REMOVE 3"))
 		reply = send(self.primary, self.customer, "YES")
-		self.assertIn("Removed Bola Member (Tenant). 0 unused access code(s) cancelled.", reply)
+		self.assertIn("Removed Bola Member (Staff). 0 unused access code(s) cancelled.", reply)
 		self.assertIsNone(self._active(self.bola))
 
 	def test_menu_number_form(self):
@@ -125,7 +125,9 @@ class TestConfirmation(RemoveBase):
 	def test_pending_is_per_person(self):
 		self._usable_numbers()
 		send(self.primary, self.customer, "REMOVE 2")
-		self.assertIn("Unknown command", send(self.ada, self.customer, "YES"))  # not hers to confirm
+		reply = send(self.ada, self.customer, "YES")  # not hers to confirm: a member just gets her own menu
+		self.assertIn("Reply with any of these", reply)
+		self.assertNotIn("Removed", reply)
 		self.assertIsNotNone(self._active(self.ada))
 
 
@@ -134,7 +136,7 @@ class TestRefusals(RemoveBase):
 		self._usable_numbers()
 		for text in ("REMOVE 1", f"REMOVE {self.primary_phone}"):
 			reply = send(self.primary, self.customer, text)
-			self.assertIn("can't remove yourself", reply, text)
+			self.assertIn("can't be removed through WhatsApp", reply, text)
 			self.assertIn("estate office", reply, text)
 		self.assertIsNotNone(self._active(self.primary))
 		self.assertIn("Unknown command", send(self.primary, self.customer, "YES"))  # nothing was queued
@@ -155,7 +157,7 @@ class TestRefusals(RemoveBase):
 		for text in ("REMOVE 2", "REMOVE 3", f"REMOVE {self.bola_phone}", "REMOVE"):
 			self.assertEqual(
 				send(self.ada, self.customer, text),
-				"Only the primary occupant can manage who is authorised in your household.",
+				"Only the primary resident, Primary, can view or manage household members.",
 				text,
 			)
 		self.assertIsNotNone(self._active(self.bola))
@@ -204,4 +206,4 @@ class TestListChangedBetweenUsersAndRemove(RemoveBase):
 			if row.contact == self.ada.name:
 				row.active_to = frappe.utils.add_days(frappe.utils.today(), -1)
 		unit.save()
-		self.assertIn("can't remove yourself", send(self.primary, self.customer, "REMOVE 1"))
+		self.assertIn("can't be removed through WhatsApp", send(self.primary, self.customer, "REMOVE 1"))

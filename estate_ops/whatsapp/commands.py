@@ -3,6 +3,7 @@ from frappe.utils import fmt_money
 
 from estate_ops.access import household, service as access_service
 from estate_ops.utils.account_status import get_customer_account_status
+from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import client
 from estate_ops.whatsapp.auth_links import generate_login_link, generate_reset_link
 from estate_ops.whatsapp.pdfs import get_receipt_pdf, get_statement_pdf
@@ -22,8 +23,11 @@ STATUS_MESSAGES = {
 def handle_help(contact, customer, args):
 	"""Lists only the commands this sender may actually use: the Phase 3
 	commands carry an `eligible(contact, customer)` check."""
+	audience = aud.audience_for(contact, customer) or aud.PRIMARY
 	lines = ["Reply with any of these (number or word both work):"]
 	for cmd in COMMANDS:
+		if audience not in cmd.get("audiences", PRIMARY_ONLY):
+			continue
 		eligible = cmd.get("eligible")
 		if eligible and not eligible(contact, customer):
 			continue
@@ -55,7 +59,12 @@ def handle_balance(contact, customer, args):
 	)
 	lines = [f"Your outstanding balance is {fmt_money(outstanding)}."]
 	pay_link = _pay_now_link(contact)
-	lines.append(f"Pay now: {pay_link}" if pay_link else "Reply LOGIN to set up portal access and pay online.")
+	if pay_link:
+		lines.append(f"Pay now: {pay_link}")
+	elif aud.audience_for(contact, customer) == aud.PRIMARY:
+		lines.append("Reply LOGIN to set up portal access and pay online.")
+	else:
+		lines.append("Reply PAY for how to pay.")
 	return ["\n".join(lines)]
 
 
@@ -97,7 +106,12 @@ def handle_pay(contact, customer, args):
 	)
 	amount_line = f"Amount due: {fmt_money(outstanding)}."
 	pay_link = _pay_now_link(contact)
-	pay_link_line = f"Pay online: {pay_link}" if pay_link else "Reply LOGIN to pay online instead."
+	if pay_link:
+		pay_link_line = f"Pay online: {pay_link}"
+	elif aud.audience_for(contact, customer) == aud.PRIMARY:
+		pay_link_line = "Reply LOGIN to pay online instead."
+	else:
+		pay_link_line = "Use the transfer details above (or contact the estate office)."
 
 	account_number, bank, account_name = frappe.db.get_value(
 		"Customer",
@@ -166,12 +180,17 @@ def handle_report(contact, customer, args):
 	if not description:
 		return ["Please describe the issue, e.g. REPORT Water leak in bathroom"]
 
+	subject = description[:60]
+	if aud.audience_for(contact, customer) == aud.LANDLORD:
+		building = frappe.db.get_value("Building", {"owner_contact": contact}, "name")
+		subject = f"Property issue ({building}): {description}"[:140]
+		description = f"Reported by the property owner for building {building}.\n\n{description}"
 	issue = frappe.get_doc(
 		{
 			"doctype": "Issue",
 			"customer": customer,
 			"contact": contact,
-			"subject": description[:60],
+			"subject": subject,
 			"description": description,
 			"priority": "Medium",
 		}
@@ -254,26 +273,31 @@ def _get_customer_company(customer):
 	)
 
 
+PRIMARY_ONLY = {aud.PRIMARY}
+PRIMARY_AND_MEMBERS = {aud.PRIMARY, aud.MEMBER}
+EVERYONE = {aud.PRIMARY, aud.MEMBER, aud.LANDLORD}
+BILLING_AUDIENCES = {aud.PRIMARY, aud.LANDLORD}
+
 COMMANDS = [
-	{"menu": "0", "keys": ["0", "HELP"], "label": "HELP - show this list", "handler": handle_help},
-	{"menu": "1", "keys": ["1", "BALANCE"], "label": "BALANCE - your outstanding balance", "handler": handle_balance},
-	{"menu": "2", "keys": ["2", "STATUS"], "label": "STATUS - your account status", "handler": handle_status},
-	{"menu": "3", "keys": ["3", "STATEMENT"], "label": "STATEMENT - statement of account (last 3 months, PDF)", "handler": handle_statement},
-	{"menu": "4", "keys": ["4", "RECEIPT"], "label": "RECEIPT - your most recent payment receipt (PDF)", "handler": handle_receipt},
-	{"menu": "5", "keys": ["5", "PAY"], "label": "PAY - how to pay", "handler": handle_pay},
-	{"menu": "6", "keys": ["6", "REPORT"], "label": "REPORT <description> - log a maintenance/issue report", "handler": handle_report},
-	{"menu": "7", "keys": ["7", "LOGIN"], "label": "LOGIN - get a one-time portal login link", "handler": handle_login},
-	{"menu": "8", "keys": ["8", "RESET"], "label": "RESET - set or reset your portal password", "handler": handle_reset},
+	{"menu": "0", "keys": ["0", "HELP"], "label": "HELP - show this list", "handler": handle_help, "audiences": EVERYONE},
+	{"menu": "1", "keys": ["1", "BALANCE"], "label": "BALANCE - your outstanding balance", "handler": handle_balance, "audiences": BILLING_AUDIENCES, "area": "billing"},
+	{"menu": "2", "keys": ["2", "STATUS"], "label": "STATUS - your account status", "handler": handle_status, "audiences": PRIMARY_ONLY, "area": "billing"},
+	{"menu": "3", "keys": ["3", "STATEMENT"], "label": "STATEMENT - statement of account (last 3 months, PDF)", "handler": handle_statement, "audiences": BILLING_AUDIENCES, "area": "billing"},
+	{"menu": "4", "keys": ["4", "RECEIPT"], "label": "RECEIPT - your most recent payment receipt (PDF)", "handler": handle_receipt, "audiences": BILLING_AUDIENCES, "area": "billing"},
+	{"menu": "5", "keys": ["5", "PAY"], "label": "PAY - how to pay", "handler": handle_pay, "audiences": BILLING_AUDIENCES, "area": "billing"},
+	{"menu": "6", "keys": ["6", "REPORT"], "label": "REPORT <description> - log a maintenance/issue report", "handler": handle_report, "audiences": EVERYONE},
+	{"menu": "7", "keys": ["7", "LOGIN"], "label": "LOGIN - get a one-time portal login link", "handler": handle_login, "audiences": PRIMARY_ONLY, "area": "portal"},
+	{"menu": "8", "keys": ["8", "RESET"], "label": "RESET - set or reset your portal password", "handler": handle_reset, "audiences": PRIMARY_ONLY, "area": "portal"},
 	# Phase 3 (access codes + household authorisation). `eligible` hides a
 	# command from HELP for senders who couldn't use it; the handlers still
 	# refuse politely if an ineligible sender types it anyway.
-	{"menu": "9", "keys": ["9", "CODE"], "label": "CODE <visitor> [15m|20m|1h|6h|1d] - visitor access code (single use, default 1h)", "handler": handle_code, "eligible": access_service.is_standard_eligible},
-	{"menu": "10", "keys": ["10", "SPECIAL"], "label": "SPECIAL <visitor> <uses 1-12> <validity e.g. 3d> - reusable access code", "handler": handle_special, "eligible": access_service.is_special_eligible},
-	{"menu": "11", "keys": ["11", "CODES"], "label": "CODES - your active access codes, time left and uses remaining", "handler": handle_codes, "eligible": access_service.is_standard_eligible},
-	{"menu": "12", "keys": ["12", "ADD"], "label": "ADD <phone> <name> - authorise someone in your household to request codes", "handler": handle_add, "eligible": access_service.is_primary_eligible},
-	{"menu": "13", "keys": ["13", "REMOVE"], "label": "REMOVE <number> - remove someone from your household (number from USERS; you will be asked to confirm)", "handler": handle_remove, "eligible": access_service.is_primary_eligible},
-	{"menu": "14", "keys": ["14"], "label": "CODES REPORT <1w|2w|3w|4w> - PDF history of access codes (default 1w)", "handler": handle_codes_report, "eligible": access_service.is_standard_eligible},
-	{"menu": "15", "keys": ["15", "LIST", "USERS"], "label": "USERS - who is in your household (the primary occupant sees everyone)", "handler": handle_users, "eligible": lambda contact, customer: access_service.get_occupancy(contact, customer) is not None},
+	{"menu": "9", "keys": ["9", "CODE"], "label": "CODE <visitor> [15m|20m|1h|6h|1d] - visitor access code (single use, default 1h)", "handler": handle_code, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
+	{"menu": "10", "keys": ["10", "SPECIAL"], "label": "SPECIAL <visitor> <uses 1-12> <validity e.g. 3d> - reusable access code", "handler": handle_special, "eligible": access_service.is_special_eligible, "audiences": PRIMARY_AND_MEMBERS},
+	{"menu": "11", "keys": ["11", "CODES"], "label": "CODES - your active access codes, time left and uses remaining", "handler": handle_codes, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
+	{"menu": "12", "keys": ["12", "ADD"], "label": "ADD <phone> <name> - authorise someone in your household to request codes", "handler": handle_add, "eligible": access_service.is_primary_eligible, "audiences": PRIMARY_ONLY, "area": "household"},
+	{"menu": "13", "keys": ["13", "REMOVE"], "label": "REMOVE <number> - remove someone from your household (number from USERS; you will be asked to confirm)", "handler": handle_remove, "eligible": access_service.is_primary_eligible, "audiences": PRIMARY_ONLY, "area": "household"},
+	{"menu": "14", "keys": ["14"], "label": "CODES REPORT <1w|2w|3w|4w> - PDF history of access codes (default 1w)", "handler": handle_codes_report, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
+	{"menu": "15", "keys": ["15", "LIST", "USERS"], "label": "USERS - who is in your household (the primary occupant sees everyone)", "handler": handle_users, "eligible": lambda contact, customer: access_service.get_occupancy(contact, customer) is not None, "audiences": PRIMARY_ONLY, "area": "household"},
 ]
 
 _KEY_TO_COMMAND = {key.upper(): cmd for cmd in COMMANDS for key in cmd["keys"]}
@@ -285,20 +309,39 @@ def dispatch(contact: str, customer: str, message_body: str):
 	reply_parts is a list where each item is either a plain string (send as
 	a text message) or a ("pdf", bytes, filename, caption) tuple (send as a
 	document).
+
+	Menus depend on who the sender is (whatsapp/audience.py): the Primary
+	Resident gets everything for their unit; Household/Staff members a
+	restricted menu; a non-resident landlord only owner-billed account
+	commands and REPORT. A numbered reply is mapped to its command first, so
+	numbers obey exactly the same rules as typed words.
 	"""
 	first_word, _, rest = message_body.strip().partition(" ")
-	if first_word.upper() in ("YES", "NO") and not rest:
+	audience = aud.audience_for(contact, customer)
+	if audience is None:
+		return None, [UNREGISTERED_REPLY]
+
+	if first_word.upper() in ("YES", "NO") and not rest and audience == aud.PRIMARY:
 		# Answer to a pending "Remove <name>? Reply YES to confirm" prompt. With
 		# nothing pending it falls through and is just an unknown command.
 		answer = household.handle_confirmation(contact, customer, first_word)
 		if answer is not None:
 			return "REMOVE " + first_word.upper(), [answer]
+
 	command = _KEY_TO_COMMAND.get(first_word.upper())
 	if not command:
+		if audience == aud.LANDLORD:
+			return None, [aud.LANDLORD_DECLINE]
+		if audience == aud.MEMBER:
+			return None, handle_help(contact, customer, "")  # their own, restricted menu
 		return None, ["Unknown command. Reply HELP to see what I can do."]
 
+	label = command["menu"] + " " + command["keys"][-1]
+	if audience not in command.get("audiences", PRIMARY_ONLY):
+		return label, [aud.decline_message(audience, command.get("area", "household"), contact, customer)]
+
 	reply_parts = command["handler"](contact, customer, rest)
-	return command["menu"] + " " + command["keys"][-1], reply_parts
+	return label, reply_parts
 
 
 def send_reply(to: str, reply_parts):

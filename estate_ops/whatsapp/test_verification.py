@@ -82,8 +82,9 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		self.assertEqual(contact, self.contact.name)
 		self.assertEqual(customer, self.customer.name)
 
-		# §5: whatsapp_verified should have created their Website User.
-		self.assertTrue(frappe.db.get_value("Contact", self.contact.name, "user"))
+		# Portal access is the Primary Resident's only: a Household member is verified
+		# for WhatsApp but gets no Website User.
+		self.assertFalse(frappe.db.get_value("Contact", self.contact.name, "user"))
 
 	def test_no_leaves_unverified_and_alerts_office(self):
 		self._add_occupant(active_to=None, verified=0)

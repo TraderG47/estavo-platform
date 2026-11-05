@@ -13,6 +13,7 @@
   "owner_occupied",
   "owner_customer",
   "occupant",
+  "suspension_notified_on",
   "status",
   "occupants"
  ],
@@ -53,7 +54,8 @@
    "fieldname": "owner_occupied",
    "fieldtype": "Check",
    "label": "Owner Occupied",
-   "description": "When set, owner and occupant are kept as the same Customer — every fee lands on one account whichever party a fee bills."
+   "description": "Worked out automatically: set when the Primary Resident is also the Building owner. Then every fee lands on one account.",
+   "read_only": 1
   },
   {
    "fieldname": "owner_customer",
@@ -67,8 +69,10 @@
    "fieldname": "occupant",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Billed Occupant (Customer)",
-   "options": "Customer"
+   "label": "Primary Resident (Customer)",
+   "options": "Customer",
+   "read_only": 1,
+   "description": "The Primary Resident's Customer: where occupant-billed charges go. Set automatically."
   },
   {
    "default": "Vacant",
@@ -76,13 +80,21 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
-   "options": "Occupied\nVacant"
+   "options": "Occupied\nVacant",
+   "read_only": 1,
+   "description": "Occupied when the unit has an active Primary Resident. Set automatically."
   },
   {
    "fieldname": "occupants",
    "fieldtype": "Table",
    "label": "Occupants",
    "options": "Unit Occupant"
+  },
+  {
+   "fieldname": "suspension_notified_on",
+   "fieldtype": "Date",
+   "label": "Landlord told of suspension on",
+   "read_only": 1
   }
  ],
  "links": [],

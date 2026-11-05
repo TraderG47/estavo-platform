@@ -1,49 +1,72 @@
 import frappe
-from frappe.utils import today
+from frappe.utils import add_days, today
 
-ARCHIVE_ROLES = {"Estate Office", "Estate Manager", "System Manager"}
+MOVE_OUT_ROLES = {"Estate Manager", "System Manager"}
 
 
 @frappe.whitelist()
 def archive_occupant(unit_name: str, row_name: str):
-	"""Move-out action for a Unit Occupant row. Never deletes anything —
-	sets active_to, disables (doesn't delete) their Website User, stops
-	their Subscriptions for this unit, and disables their Customer only if
-	nothing is owed. See docs/roles.md for the full cascade."""
-	if not ARCHIVE_ROLES & set(frappe.get_roles()):
-		frappe.throw("Not permitted", frappe.PermissionError)
+	"""Move-out: an Estate Manager action only (System Manager as the superuser).
+
+	The person becomes a **Former Resident** (archived, nothing deleted) and
+	immediately loses WhatsApp (their number is treated as unregistered), portal
+	login, their unused access codes, their household rights and all future
+	billing. Existing debt stays on record, flagged "Former resident, balance
+	outstanding", and the Customer is disabled once it reaches zero. Records stay
+	as read-only history. Retention clock: Contact.estate_move_out_date."""
+	if not MOVE_OUT_ROLES & set(frappe.get_roles()):
+		frappe.throw("Move-out is an Estate Manager action.", frappe.PermissionError)
 
 	unit = frappe.get_doc("Unit", unit_name)
 	row = next((r for r in unit.occupants if r.name == row_name), None)
 	if not row:
 		frappe.throw("Occupant row not found")
+	contact, customer, was_primary = row.contact, row.customer, bool(row.is_primary)
 
-	customer = row.customer
-	row.active_to = today()
-	row.can_generate_codes = 0
-	unit.save(ignore_permissions=True)
+	# End *every* current occupancy of this person (they've left the estate).
+	ended_units = _end_all_occupancies(contact)
 
-	# Their pending, unused Access Codes are cancelled by Unit.on_update
-	# (cancel_codes_for_changed_rows) as part of the unit.save() above.
-
-	if not customer:
-		return {"ok": True, "note": "No linked Customer — nothing further to do."}
-
-	user = frappe.db.get_value("Contact", row.contact, "user")
+	frappe.db.set_value(
+		"Contact",
+		contact,
+		{"estate_resident_status": "Former Resident", "estate_move_out_date": today()},
+	)
+	user = frappe.db.get_value("Contact", contact, "user")
 	if user:
 		frappe.db.set_value("User", user, "enabled", 0)
+		frappe.cache.hdel("home_page", user)
 
-	_stop_unit_subscriptions(unit_name, customer)
-
-	frappe.db.set_value("Customer", customer, "moved_out", 1)
-	outstanding = settle_moved_out_customer_if_cleared(customer)
+	outstanding = 0
+	if customer and was_primary:
+		# The Primary Resident's Customer is the billed account: stop billing it.
+		for unit_name_ in ended_units:
+			_stop_unit_subscriptions(unit_name_, customer)
+		frappe.db.set_value("Customer", customer, "moved_out", 1)
+		outstanding = settle_moved_out_customer_if_cleared(customer)
 
 	frappe.db.commit()
-	return {
-		"ok": True,
-		"customer_disabled": outstanding <= 0,
-		"outstanding": outstanding,
-	}
+	return {"ok": True, "former_resident": contact, "customer_disabled": bool(customer and was_primary and outstanding <= 0), "outstanding": outstanding}
+
+
+def _end_all_occupancies(contact: str) -> list:
+	"""Ends every current Unit Occupant row of this Contact (yesterday, so it takes
+	effect immediately) and clears their code rights. Unit.on_update cancels their
+	unused access codes. Returns the unit names."""
+	names = frappe.db.sql(
+		"""select distinct parent from `tabUnit Occupant`
+		where parenttype = 'Unit' and contact = %s and (active_to is null or active_to >= %s)""",
+		(contact, today()),
+		pluck=True,
+	)
+	for unit_name in names:
+		unit = frappe.get_doc("Unit", unit_name)
+		for r in unit.occupants:
+			if r.contact == contact and (not r.active_to or str(r.active_to) >= today()):
+				r.active_to = add_days(today(), -1)
+				r.can_generate_codes = 0
+				r.can_generate_special_codes = 0
+		unit.save(ignore_permissions=True)
+	return names
 
 
 def settle_moved_out_customer_if_cleared(customer: str):
@@ -62,7 +85,9 @@ def settle_moved_out_customer_if_cleared(customer: str):
 		or 0
 	)
 	if outstanding <= 0:
-		frappe.db.set_value("Customer", customer, "disabled", 1)
+		frappe.db.set_value("Customer", customer, {"disabled": 1, "estate_former_resident_debt": 0})
+	else:
+		frappe.db.set_value("Customer", customer, "estate_former_resident_debt", 1)
 	return outstanding
 
 

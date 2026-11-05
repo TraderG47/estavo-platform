@@ -9,11 +9,11 @@ from frappe.utils import add_days, add_to_date, format_date, get_datetime, getda
 
 from estate_ops.access import history, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
+from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import client
 from estate_ops.whatsapp.contacts import normalize_phone, resolve_active_occupant_row
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
-NOT_PRIMARY_REPLY = "Only the primary occupant can manage who is authorised in your household."
 LIMIT_REPLY = "This household already has {0} authorised users. Remove one first."
 
 
@@ -212,29 +212,20 @@ def _save_snapshot(contact, rows):
 
 
 def list_members(contact, customer) -> str:
-	"""`USERS` / `LIST`. The primary occupant sees every active member of the
-	household; anyone else sees only their own entry and who the primary is."""
-	occ = service.get_occupancy(contact, customer)
+	"""`USERS` / `LIST`: the Primary Resident's view of the household. Everyone else
+	is declined (commands.dispatch) with "Only the primary resident, <name>, can view
+	or manage household members."."""
+	occ = _primary_occupancy(contact, customer)
 	if not occ:
-		return "This number isn't registered, contact the estate office."
+		return not_primary_reply(contact, customer)
 
 	rows = active_members(occ.unit)
-
-	if occ.is_primary:
-		_save_snapshot(contact, rows)  # REMOVE <n> refers to exactly this list
-		limit = int(get_setting(occ.company, "max_code_requesters_per_unit"))
-		authorised = sum(1 for r in rows if r.can_generate_codes)
-		lines = [f"Household members - {occ.unit}", f"{authorised} of {limit} authorised to request codes", ""]
-		lines.append("\n\n".join(_member_block(i, r) for i, r in enumerate(rows, 1)))
-		lines += ["", "To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>"]
-		return "\n".join(lines)
-
-	mine = next((r for r in rows if r.contact == contact), None)
-	primary = next((r for r in rows if r.is_primary), None)
-	lines = [f"Your entry - {occ.unit}", "", _member_block(1, mine)] if mine else [f"Your entry - {occ.unit}"]
-	if primary:
-		lines += ["", f"Primary occupant: {primary.full_name or primary.contact}"]
-	lines += ["", "Only the primary occupant can ADD or REMOVE people."]
+	_save_snapshot(contact, rows)  # REMOVE <n> refers to exactly this list
+	limit = int(get_setting(occ.company, "max_code_requesters_per_unit"))
+	authorised = sum(1 for r in rows if r.can_generate_codes)
+	lines = [f"Household members - {occ.unit}", f"{authorised} of {limit} authorised to request codes", ""]
+	lines.append("\n\n".join(_member_block(i, r) for i, r in enumerate(rows, 1)))
+	lines += ["", "To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>."]
 	return "\n".join(lines)
 
 
@@ -248,6 +239,11 @@ def _wa_id(phone_digits: str) -> str:
 	return phone_digits
 
 
+def not_primary_reply(contact, customer) -> str:
+	"""Household and Staff members are told that only the primary resident can do this."""
+	return aud.decline_message(aud.MEMBER, "household", contact, customer)
+
+
 def _primary_occupancy(contact, customer):
 	occ = service.get_occupancy(contact, customer)
 	if not occ or not occ.is_primary or not occ.whatsapp_verified:
@@ -258,7 +254,7 @@ def _primary_occupancy(contact, customer):
 def add_requester(contact, customer, args) -> str:
 	occ = _primary_occupancy(contact, customer)
 	if not occ:
-		return NOT_PRIMARY_REPLY
+		return not_primary_reply(contact, customer)
 
 	phone_raw, _, name = (args or "").strip().partition(" ")
 	digits = "".join(ch for ch in phone_raw if ch.isdigit())
@@ -332,7 +328,7 @@ def _send_verification_prompt(digits: str, first_name: str, unit: str) -> bool:
 
 CONFIRM_TTL_SECONDS = 600  # a REMOVE confirmation lasts 10 minutes
 SELF_REMOVE_REPLY = (
-	"You can't remove yourself as the primary occupant. Please contact the estate office to change the primary occupant."
+	"The primary resident can't be removed through WhatsApp. Please contact the estate office."
 )
 
 
@@ -349,7 +345,7 @@ def remove_requester(contact, customer, args) -> str:
 	`REMOVE <phone>`. Never removes straight away: it asks for YES first."""
 	occ = _primary_occupancy(contact, customer)
 	if not occ:
-		return NOT_PRIMARY_REPLY
+		return not_primary_reply(contact, customer)
 
 	arg = (args or "").strip()
 	if not arg:
@@ -421,7 +417,7 @@ def handle_confirmation(contact, customer, answer: str):
 
 	occ = _primary_occupancy(contact, customer)
 	if not occ or occ.unit != pending["unit"]:
-		return NOT_PRIMARY_REPLY
+		return not_primary_reply(contact, customer)
 	return _do_remove(contact, occ, pending)
 
 

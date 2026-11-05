@@ -35,7 +35,7 @@ class TestUsersCommand(AccessTestBase):
 		self.mute = make_contact("Bola Nocodes", "07011110000")
 		add_occupant(
 			unit, self.mute, self.customer,
-			role="Staff", can_generate_codes=0, whatsapp_verified=0, active_from=add_days(today(), -10),
+			role="Staff", can_generate_codes=0, whatsapp_verified=1, active_from=add_days(today(), -10),
 		)
 
 	def test_primary_sees_everyone_with_all_fields(self):
@@ -43,7 +43,7 @@ class TestUsersCommand(AccessTestBase):
 		lines = text.splitlines()
 		self.assertEqual(lines[0], f"Household members - {self.unit.name}")
 		self.assertEqual(lines[1], "2 of 3 authorised to request codes")  # primary + Ada; Bola can't request
-		for needle in ("Primary (Owner)", "Ada Member (Household)", "Bola Nocodes (Staff)"):
+		for needle in ("Primary (Primary Resident)", "Ada Member (Household)", "Bola Nocodes (Staff)"):
 			self.assertIn(needle, text)
 		self.assertIn("0803•••3624", text)
 		self.assertIn("0809•••5555", text)
@@ -58,11 +58,11 @@ class TestUsersCommand(AccessTestBase):
 		):
 			self.assertIn(expected, ada)
 		bola = text[text.index("Bola Nocodes") :]
-		for expected in ("Primary: No", "WhatsApp verified: No", "Can request codes: No", "Special-code right: No"):
+		for expected in ("Primary: No", "WhatsApp verified: Yes", "Can request codes: No", "Special-code right: No"):
 			self.assertIn(expected, bola)
-		primary_block = text[text.index("Primary (Owner)") : text.index("Ada Member")]
+		primary_block = text[text.index("Primary (Primary Resident)") : text.index("Ada Member")]
 		self.assertIn("Primary: Yes", primary_block)
-		self.assertTrue(text.rstrip().endswith("To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>"))
+		self.assertTrue(text.rstrip().endswith("To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>."))
 
 	def test_special_code_right_is_shown(self):
 		unit = frappe.get_doc("Unit", self.unit.name)
@@ -74,15 +74,14 @@ class TestUsersCommand(AccessTestBase):
 		ada = text[text.index("Ada Member") : text.index("Bola Nocodes")]
 		self.assertIn("Special-code right: Yes", ada)
 
-	def test_non_primary_sees_only_their_own_entry_and_who_the_primary_is(self):
-		text = send(self.member, self.customer, "USERS")
-		self.assertIn("Ada Member (Household)", text)
-		self.assertIn("0809•••5555", text)
-		self.assertIn("Primary occupant: Primary", text)
-		self.assertIn("Only the primary occupant can ADD or REMOVE people.", text)
-		for hidden in ("Bola Nocodes", "0701", "0803", "authorised to request codes", "To remove someone", "REMOVE <number>"):
-			self.assertNotIn(hidden, text)
-		self.assertEqual(text.count("Primary:"), 1)  # exactly one member block
+	def test_household_and_staff_members_are_declined(self):
+		for member in (self.member, self.mute):
+			for text in ("USERS", "LIST", "15"):
+				self.assertEqual(
+					send(member, self.customer, text),
+					"Only the primary resident, Primary, can view or manage household members.",
+					text,
+				)
 
 	def test_active_members_only(self):
 		unit = frappe.get_doc("Unit", self.unit.name)
@@ -113,11 +112,9 @@ class TestUsersCommand(AccessTestBase):
 		self.assertNotIn("Ada Member", text)
 
 	def test_limit_comes_from_estate_settings(self):
-		frappe.get_doc({"doctype": "Estate Settings", "company": self.company, "max_code_requesters_per_unit": 5}).insert(
-			ignore_permissions=True
-		) if not frappe.db.exists("Estate Settings", self.company) else frappe.db.set_value(
-			"Estate Settings", self.company, "max_code_requesters_per_unit", 5
-		)
+		from estate_ops.utils.estate_test_fixtures import set_estate_setting
+
+		set_estate_setting(self, self.company, max_code_requesters_per_unit=5)
 		self.assertIn("2 of 5 authorised", send(self.primary, self.customer, "USERS"))
 
 	def test_command_aliases_and_menu_number(self):
@@ -129,6 +126,6 @@ class TestUsersCommand(AccessTestBase):
 			self.assertEqual(parts[0], expected, text)
 		self.assertEqual(commands.dispatch(self.primary.name, self.customer.name, "LIST")[0], "15 USERS")
 
-	def test_help_lists_users_for_everyone_who_can_use_it(self):
+	def test_help_lists_users_for_the_primary_resident_only(self):
 		self.assertIn("USERS", send(self.primary, self.customer, "HELP"))
-		self.assertIn("USERS", send(self.member, self.customer, "HELP"))
+		self.assertNotIn("USERS", send(self.member, self.customer, "HELP"))

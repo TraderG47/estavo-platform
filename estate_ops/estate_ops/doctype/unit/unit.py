@@ -5,9 +5,17 @@ from frappe.model.document import Document
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 
 
+def is_active_row(row) -> bool:
+	"""A Unit Occupant row that is current today (started, not ended)."""
+	today_ = frappe.utils.today()
+	return (not row.active_from or str(row.active_from) <= today_) and (not row.active_to or str(row.active_to) >= today_)
+
+
 class Unit(Document):
 	def validate(self):
 		self.apply_owner_defaults()
+		self.sync_primary_resident()
+		self.apply_occupancy_derived_fields()
 		self.validate_access_code_requester_limit()
 		self.validate_special_code_rights()
 		self.stamp_whatsapp_verification()
@@ -15,12 +23,44 @@ class Unit(Document):
 	def apply_owner_defaults(self):
 		if not self.owner_customer and self.building:
 			self.owner_customer = frappe.db.get_value("Building", self.building, "owner_customer")
-		if self.owner_occupied:
-			self.occupant = self.owner_customer
+
+	def sync_primary_resident(self):
+		"""Exactly one Primary Resident per occupied unit: `is_primary` follows the
+		role (it is not editable), at most one *active* Primary Resident, and the
+		Primary Resident always has the right to request access codes."""
+		active_primaries = []
+		for row in self.occupants:
+			row.is_primary = 1 if row.role == "Primary Resident" else 0
+			if is_active_row(row):
+				if row.is_primary:
+					active_primaries.append(row)
+					row.can_generate_codes = 1
+		if len(active_primaries) > 1:
+			frappe.throw(
+				_("A unit has exactly one Primary Resident. End the current one's occupancy before adding another."),
+			)
+
+	def apply_occupancy_derived_fields(self):
+		"""occupant (the billed Customer), status and owner_occupied are worked out
+		from the Primary Resident, never typed in."""
+		primary = next((r for r in self.occupants if r.is_primary and is_active_row(r)), None)
+		self.occupant = primary.customer if primary else None
+		self.status = "Occupied" if primary else "Vacant"
+
+		owner_contact = self.building and frappe.db.get_value("Building", self.building, "owner_contact")
+		self.owner_occupied = int(
+			bool(
+				primary
+				and (
+					(owner_contact and primary.contact == owner_contact)
+					or (self.owner_customer and primary.customer == self.owner_customer)
+				)
+			)
+		)
 
 	def validate_access_code_requester_limit(self):
 		limit = get_setting(self.company, "max_code_requesters_per_unit")
-		requesters = [row for row in self.occupants if row.can_generate_codes]
+		requesters = [row for row in self.occupants if row.can_generate_codes and is_active_row(row)]
 		if len(requesters) > limit:
 			frappe.throw(
 				_(

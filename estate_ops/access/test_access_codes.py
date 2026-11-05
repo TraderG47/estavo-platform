@@ -31,7 +31,7 @@ class AccessTestBase(IntegrationTestCase):
 		self.unit = make_unit(self.company)
 		add_occupant(
 			self.unit, self.primary, self.customer,
-			role="Owner", is_primary=1, can_generate_codes=1,
+			role="Primary Resident", can_generate_codes=1,
 		)
 
 	def tearDown(self):
@@ -253,7 +253,7 @@ class TestHouseholdAuthorisation(AccessTestBase):
 	def test_only_primary_can_add_or_remove(self):
 		second = self._second_occupant()
 		for text in (f"ADD {unique_phone()} Zed", f"REMOVE {unique_phone()}"):
-			self.assertEqual(send(second, self.customer, text), "Only the primary occupant can manage who is authorised in your household.")
+			self.assertEqual(send(second, self.customer, text), "Only the primary resident, Primary, can view or manage household members.")
 
 	def test_cannot_add_a_number_already_registered(self):
 		other = make_contact("Neighbour")
@@ -315,7 +315,8 @@ class TestHelpIsEligibilityAware(AccessTestBase):
 		text = self._help(second)
 		for word in ("CODE", "SPECIAL", "ADD", "REMOVE"):
 			self.assertNotIn(word, text)
-		self.assertIn("BALANCE", text)
+		self.assertIn("REPORT <description>", text)  # members keep REPORT
+		self.assertNotIn("BALANCE", text)  # billing is the primary resident's
 
 	def test_non_primary_requester_sees_code_but_not_add_remove(self):
 		second = self._second_occupant()

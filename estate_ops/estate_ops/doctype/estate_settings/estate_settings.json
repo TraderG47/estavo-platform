@@ -20,7 +20,12 @@
   "whatsapp_phone_number_id",
   "resident_email_domain",
   "branding_section",
-  "brand_color"
+  "brand_color",
+  "escalation_section",
+  "escalate_suspended_to_owner",
+  "owner_escalation_template",
+  "retention_section",
+  "former_resident_retention_years"
  ],
  "fields": [
   {
@@ -111,6 +116,34 @@
    "fieldname": "brand_color",
    "fieldtype": "Color",
    "label": "Brand Color"
+  },
+  {
+   "fieldname": "escalation_section",
+   "fieldtype": "Section Break",
+   "label": "Escalation to landlord"
+  },
+  {
+   "fieldname": "escalate_suspended_to_owner",
+   "fieldtype": "Check",
+   "label": "Tell the Building owner when a unit's account is suspended",
+   "default": "1"
+  },
+  {
+   "fieldname": "owner_escalation_template",
+   "fieldtype": "Data",
+   "label": "WhatsApp template name (optional)",
+   "description": "Approved template with one text variable: the unit. Email is used when the owner has a real email address."
+  },
+  {
+   "fieldname": "retention_section",
+   "fieldtype": "Section Break",
+   "label": "Former Residents"
+  },
+  {
+   "fieldname": "former_resident_retention_years",
+   "fieldtype": "Int",
+   "label": "Keep Former Resident records for (years)",
+   "default": "10"
   }
  ],
  "links": [],

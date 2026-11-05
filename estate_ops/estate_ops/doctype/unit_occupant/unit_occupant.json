@@ -46,16 +46,18 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Role",
-   "options": "Owner\nTenant\nHousehold\nStaff",
-   "reqd": 1
+   "options": "Primary Resident\nHousehold\nStaff",
+   "reqd": 1,
+   "description": "Exactly one Primary Resident per occupied unit: the key user and admin of that unit only."
   },
   {
    "default": "0",
    "fieldname": "is_primary",
    "fieldtype": "Check",
    "in_list_view": 1,
-   "label": "Primary Occupant",
-   "description": "The unit's primary occupant: the Owner, or the main Tenant if the Owner doesn't live there. Can authorise other requesters."
+   "label": "Primary Resident",
+   "description": "Set automatically from the role (Primary Resident).",
+   "read_only": 1
   },
   {
    "fieldname": "active_from",

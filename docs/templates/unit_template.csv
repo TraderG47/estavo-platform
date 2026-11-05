@@ -1,3 +1,4 @@
-Unit Label,Estate (Company),Building,Unit Type,Owner Occupied,Owner (Customer),Billed Occupant (Customer),Status
-A1,Kingsbay Estate,A1,Duplicate,1,Jane Doe,Jane Doe,Occupied
-Flat 1,Kingsbay Estate,B4,Flat,0,,,Vacant
+Unit Label,Estate (Company),Building,Unit Type,Owner (Customer) override
+A1,Kingsbay Estate,A1,Duplicate,
+Flat 1,Kingsbay Estate,B4,Flat,
+Flat 2,Kingsbay Estate,B4,Flat,

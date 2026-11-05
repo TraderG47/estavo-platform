@@ -11,6 +11,11 @@
   "block",
   "plot_number",
   "owner_customer",
+  "owner_contact",
+  "owner_details_section",
+  "owner_first_name",
+  "owner_last_name",
+  "owner_whatsapp",
   "building_type"
  ],
  "fields": [
@@ -55,6 +60,34 @@
    "fieldtype": "Select",
    "label": "Building Type",
    "options": "Detached House\nBlock of Flats\nTerrace\nOther"
+  },
+  {
+   "fieldname": "owner_contact",
+   "fieldtype": "Link",
+   "label": "Owner (Contact)",
+   "options": "Contact",
+   "description": "The landlord's contact (their WhatsApp number is the Contact's mobile). For administration, escalation and owner-billed charges only: a non-resident landlord is not a household member and has no access-code rights."
+  },
+  {
+   "fieldname": "owner_details_section",
+   "fieldtype": "Section Break",
+   "label": "Owner contact details (optional: used to create the Owner (Contact) if it doesn't exist)",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "owner_first_name",
+   "fieldtype": "Data",
+   "label": "Owner first name"
+  },
+  {
+   "fieldname": "owner_last_name",
+   "fieldtype": "Data",
+   "label": "Owner last name"
+  },
+  {
+   "fieldname": "owner_whatsapp",
+   "fieldtype": "Data",
+   "label": "Owner WhatsApp number"
   }
  ],
  "links": [],

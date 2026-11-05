@@ -1,3 +1,3 @@
-Building Name,Estate (Company),Block,Plot / House Number,Owner (Customer),Building Type
-A1,Kingsbay Estate,A,Plot 1,Jane Doe,Detached House
-B4,Kingsbay Estate,B,Plot 4,Access Bank Plc (Unit B4 landlord),Block of Flats
+Building Name,Estate (Company),Block,Plot / House Number,Building Type,Owner (Customer),Owner first name,Owner last name,Owner WhatsApp number
+A1,Kingsbay Estate,A,Plot 1,Detached House,Jane Doe,Jane,Doe,08031234567
+B4,Kingsbay Estate,B,Plot 4,Block of Flats,Access Bank Plc (Unit B4 landlord),Property,Manager,08099887766

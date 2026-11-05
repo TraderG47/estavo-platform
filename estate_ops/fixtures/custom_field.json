@@ -90,5 +90,65 @@
   "default": "0",
   "insert_after": "estate_company",
   "description": "Set when this User's email is a generated placeholder, not a real address the resident reads. Our own notifications skip emailing these users; use WhatsApp RESET instead of Forgot Password for their login."
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "estate_resident_status",
+  "label": "Resident Status",
+  "fieldtype": "Select",
+  "options": "\nResident\nFormer Resident",
+  "insert_after": "status",
+  "in_list_view": 0,
+  "in_standard_filter": 1,
+  "description": "Former Resident = moved out (archived). Set only by the Move-out action (Estate Manager).",
+  "doctype": "Custom Field",
+  "name": "Contact-estate_resident_status"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "estate_move_out_date",
+  "label": "Move-out Date",
+  "fieldtype": "Date",
+  "insert_after": "estate_resident_status",
+  "read_only": 1,
+  "depends_on": "eval:doc.estate_resident_status=='Former Resident'",
+  "description": "Retention runs from this date.",
+  "doctype": "Custom Field",
+  "name": "Contact-estate_move_out_date"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "estate_retention_review_due",
+  "label": "Retention Review Due",
+  "fieldtype": "Check",
+  "default": "0",
+  "insert_after": "estate_move_out_date",
+  "read_only": 1,
+  "description": "Flagged by the daily job once the retention period has passed. Nothing is purged automatically.",
+  "doctype": "Custom Field",
+  "name": "Contact-estate_retention_review_due"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "estate_anonymised",
+  "label": "Anonymised",
+  "fieldtype": "Check",
+  "default": "0",
+  "insert_after": "estate_retention_review_due",
+  "read_only": 1,
+  "doctype": "Custom Field",
+  "name": "Contact-estate_anonymised"
+ },
+ {
+  "dt": "Customer",
+  "fieldname": "estate_former_resident_debt",
+  "label": "Former resident, balance outstanding",
+  "fieldtype": "Check",
+  "default": "0",
+  "insert_after": "moved_out",
+  "read_only": 1,
+  "description": "Set when the resident has moved out owing money; cleared (and the Customer disabled) once the balance reaches zero.",
+  "doctype": "Custom Field",
+  "name": "Customer-estate_former_resident_debt"
  }
 ]

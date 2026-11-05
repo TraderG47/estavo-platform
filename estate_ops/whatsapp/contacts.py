@@ -34,6 +34,31 @@ def active_customer_for_contact(contact_name: str):
 	return row[0].customer if row else None
 
 
+def _matching_current_contacts(candidates, target):
+	"""Contacts whose number is `target`. A Former Resident (moved out) never
+	matches: their number is treated as unregistered."""
+	return [
+		name
+		for name in candidates
+		if normalize_phone(frappe.db.get_value("Contact", name, "mobile_no") or "") == target
+		and frappe.db.get_value("Contact", name, "estate_resident_status") != "Former Resident"
+	]
+
+
+def resolve_landlord(wa_id: str):
+	"""(contact, owner_customer) for a non-resident landlord's number (a Contact on
+	Building.owner_contact with no current occupancy), else (None, None)."""
+	target = normalize_phone(wa_id)
+	if not target:
+		return None, None
+	candidates = frappe.get_all("Contact", filters=[["mobile_no", "like", f"%{target}"]], pluck="name")
+	for name in _matching_current_contacts(candidates, target):
+		customer = frappe.db.get_value("Building", {"owner_contact": name}, "owner_customer")
+		if customer:
+			return name, customer
+	return None, None
+
+
 def resolve_active_occupant_row(wa_id: str):
 	"""Returns the currently-active Unit Occupant row (as a dict: name,
 	unit, contact, customer, whatsapp_verified, whatsapp_verified_on) for
@@ -55,18 +80,14 @@ def resolve_active_occupant_row(wa_id: str):
 	candidates = frappe.get_all(
 		"Contact", filters=[["mobile_no", "like", f"%{target}"]], pluck="name"
 	)
-	matching_contacts = [
-		name
-		for name in candidates
-		if normalize_phone(frappe.db.get_value("Contact", name, "mobile_no") or "") == target
-	]
+	matching_contacts = _matching_current_contacts(candidates, target)
 	if not matching_contacts:
 		return None
 
 	today_ = today()
 	rows = frappe.db.sql(
 		"""
-		select uo.name, uo.parent as unit, uo.contact, uo.customer,
+		select uo.name, uo.parent as unit, uo.contact, uo.customer, uo.role, uo.is_primary,
 			uo.whatsapp_verified, uo.whatsapp_verified_on
 		from `tabUnit Occupant` uo
 		where uo.parenttype = 'Unit'

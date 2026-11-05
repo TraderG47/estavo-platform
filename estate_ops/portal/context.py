@@ -20,6 +20,9 @@ def get_portal_customer():
 	customer = active_customer_for_contact(contact) if contact else None
 	if not contact or not customer:
 		frappe.throw("This login isn't linked to a resident account.", frappe.PermissionError)
+	if not is_primary_occupant(contact, customer):
+		# The portal (balance, payments, household) is the Primary Resident's.
+		frappe.throw("Portal access is available to the primary resident only.", frappe.PermissionError)
 
 	return contact, customer
 

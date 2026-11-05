@@ -62,10 +62,10 @@ def make_contact(first_name, phone=None):
 
 def make_unit(company):
 	building = frappe.get_doc(
-		{"doctype": "Building", "building_name": f"Test Building {frappe.generate_hash(length=6)}", "company": company}
+		{"doctype": "Building", "building_name": f"Test Building {secrets.token_hex(4)}", "company": company}
 	).insert(ignore_permissions=True)
 	return frappe.get_doc(
-		{"doctype": "Unit", "unit_name": f"Test Unit {frappe.generate_hash(length=6)}", "company": company, "building": building.name}
+		{"doctype": "Unit", "unit_name": f"Test Unit {secrets.token_hex(4)}", "company": company, "building": building.name}
 	).insert(ignore_permissions=True)
 
 
@@ -81,3 +81,24 @@ def add_occupant(unit, contact, customer, **overrides):
 	unit.append("occupants", row)
 	unit.save(ignore_permissions=True)
 	return unit
+
+
+def set_estate_setting(testcase, company, **values):
+	"""Set Estate Settings fields for a test and put them back afterwards. Code under
+	test commits, so a plain insert/rollback would leak the row (and its values) into
+	every later test on this site."""
+	if frappe.db.exists("Estate Settings", company):
+		old = frappe.db.get_value("Estate Settings", company, list(values), as_dict=True)
+		frappe.db.set_value("Estate Settings", company, values)
+
+		def restore():
+			frappe.db.set_value("Estate Settings", company, dict(old))
+			frappe.db.commit()
+	else:
+		frappe.get_doc({"doctype": "Estate Settings", "company": company, **values}).insert(ignore_permissions=True)
+
+		def restore():
+			frappe.db.delete("Estate Settings", {"name": company})
+			frappe.db.commit()
+
+	testcase.addCleanup(restore)

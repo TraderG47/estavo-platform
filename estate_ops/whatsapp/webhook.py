@@ -3,7 +3,7 @@ import json
 import frappe
 
 from estate_ops.whatsapp import commands, verification
-from estate_ops.whatsapp.contacts import resolve_active_occupant_row
+from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_landlord
 from estate_ops.whatsapp.security import verify_webhook_signature
 
 
@@ -77,11 +77,17 @@ def _record_inbound(message: dict):
 def process_message(log_name: str):
 	log = frappe.get_doc("WhatsApp Message Log", log_name)
 	row = resolve_active_occupant_row(log.phone_number)
+	landlord_contact, landlord_customer = (None, None) if row else resolve_landlord(log.phone_number)
 
-	if not row:
-		# No currently-active occupancy at all — unknown number or a
-		# former occupant whose phone got recycled. Flat refusal, nothing
-		# else revealed.
+	if landlord_contact:
+		# A non-resident landlord (Building owner): owner-billed account commands
+		# and REPORT only; the menu rules live in commands.dispatch.
+		contact, registered = landlord_contact, 1
+		matched_command, reply_parts = commands.dispatch(landlord_contact, landlord_customer, log.message_body)
+	elif not row:
+		# No currently-active occupancy at all — unknown number, a Former
+		# Resident, or a former occupant whose phone got recycled. Flat
+		# refusal, nothing else revealed.
 		contact, registered, matched_command = None, 0, None
 		reply_parts = [commands.UNREGISTERED_REPLY]
 	elif not row.whatsapp_verified:

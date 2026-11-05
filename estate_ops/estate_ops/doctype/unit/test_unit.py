@@ -35,22 +35,26 @@ class TestUnit(UnitTestCase):
 		).insert(ignore_permissions=True)
 		self.assertEqual(unit.owner_customer, self.owner_customer.name)
 
-	def test_owner_occupied_sets_occupant_to_owner(self):
+	def test_owner_occupier_is_worked_out_from_the_primary_resident(self):
 		unit = frappe.get_doc(
 			{
 				"doctype": "Unit",
 				"unit_name": f"Test Unit {frappe.generate_hash(length=6)}",
 				"company": self.company,
 				"building": self.building.name,
-				"owner_occupied": 1,
 			}
-		).insert(ignore_permissions=True)
-		self.assertEqual(unit.occupant, unit.owner_customer)
+		)
+		unit.append(
+			"occupants",
+			{"contact": self._make_contact(1), "customer": self.owner_customer.name, "role": "Primary Resident", "active_from": frappe.utils.add_days(frappe.utils.today(), -1)},
+		)
+		unit.insert(ignore_permissions=True)
+		self.assertEqual((unit.owner_occupied, unit.occupant, unit.status), (1, self.owner_customer.name, "Occupied"))
 
 	def test_fourth_authorised_requester_is_refused(self):
-		frappe.get_doc(
-			{"doctype": "Estate Settings", "company": self.company, "max_code_requesters_per_unit": 3}
-		).insert(ignore_permissions=True)
+		from estate_ops.utils.estate_test_fixtures import set_estate_setting
+
+		set_estate_setting(self, self.company, max_code_requesters_per_unit=3)
 
 		unit = frappe.get_doc(
 			{

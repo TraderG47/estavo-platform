@@ -7,9 +7,15 @@ app_license = "mit"
 
 after_install = "estate_ops.install.after_install"
 
+doctype_js = {"Contact": "public/js/contact.js"}
+
 scheduler_events = {
 	"hourly": [
 		"estate_ops.whatsapp.verification.check_verification_timeouts",
+	],
+	"daily": [
+		"estate_ops.portal.escalation.notify_owners_of_suspensions",
+		"estate_ops.retention.jobs.flag_retention_due",
 	],
 	"cron": {
 		# Access Codes past valid_to -> Expired (verification also checks).
@@ -55,6 +61,11 @@ fixtures = [
 					"Subscription-unit",
 					"User-estate_company",
 					"User-is_placeholder_email",
+					"Contact-estate_resident_status",
+					"Contact-estate_move_out_date",
+					"Contact-estate_retention_review_due",
+					"Contact-estate_anonymised",
+					"Customer-estate_former_resident_debt",
 				],
 			]
 		],

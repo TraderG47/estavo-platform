@@ -146,3 +146,29 @@ Why a hook: Frappe picks the first of the user's roles that has a `home_page`, s
 role-level `/gate` sent everyone who merely *holds* Security Gate (e.g. the site
 owner, who holds every estate role) to `/gate`. This is v16: Desk is `/desk/...`, not
 `/app/...`.
+
+## Occupancy model and WhatsApp menus by role
+
+Occupant roles are **Primary Resident** (exactly one per occupied unit; key user and admin of that
+unit only), **Household** and **Staff**. "Owner" and "Tenant" no longer exist as roles: the building's
+owner (landlord) is recorded on the **Building** (Owner Customer, Owner Contact). `Unit.owner_occupied`,
+`Unit.occupant` and `Unit.status` are worked out automatically from the Primary Resident.
+
+| Command | Primary Resident | Household / Staff | Non-resident landlord |
+|---|---|---|---|
+| HELP | full menu | own commands only | HELP BALANCE STATEMENT PAY RECEIPT REPORT |
+| BALANCE STATUS STATEMENT RECEIPT PAY | yes | billing decline | BALANCE STATEMENT PAY RECEIPT (owner-billed account only) |
+| REPORT | yes | yes | yes (property issues) |
+| CODE CODES CODES REPORT | yes | yes if authorised (own codes) | no |
+| SPECIAL | if granted | if granted | no |
+| USERS ADD REMOVE | yes | household decline | no |
+| LOGIN RESET | yes | portal decline | no |
+
+Numbered replies obey the same rules as typed words (the number is mapped to its command first). An
+unknown command shows a member their restricted HELP and gives a landlord the landlord message. A
+resident landlord is the Primary Resident of the unit they live in and has no rights in the other units of
+their building. Code: `whatsapp/audience.py`, `whatsapp/commands.py`.
+
+Move-out and regrouping are **Estate Manager** actions (`portal/archive.py`, `portal/regroup.py`);
+archive/purge of a Former Resident is **System Manager** only (`retention/archive.py`).
+The portal is the Primary Resident's only: Household and Staff have no portal login.
