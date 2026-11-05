@@ -65,12 +65,28 @@ fixtures = [
 		],
 	},
 	{
+		# Exported by *parent doctype*, not by role: once a doctype has ANY
+		# Custom DocPerm row, Frappe ignores its standard DocPerm rows
+		# entirely, so every doctype listed here carries a full copy of the
+		# standard permissions as well as the estate roles' rows (see
+		# docs/roles.md, "Custom DocPerm replaces standard permissions").
 		"doctype": "Custom DocPerm",
 		"filters": [
 			[
-				"role",
+				"parent",
 				"in",
-				["Estate Manager", "Estate Accountant", "Estate Office", "Security Gate"],
+				[
+					"Block",
+					"Building",
+					"Contact",
+					"Customer",
+					"Estate Settings",
+					"Issue",
+					"Payment Entry",
+					"Sales Invoice",
+					"Unit",
+					"Unit Occupant",
+				],
 			]
 		],
 	},

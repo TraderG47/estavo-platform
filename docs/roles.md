@@ -33,7 +33,7 @@ controlled, not something to click together by hand in Desk.
 | Unit Occupant | read/write/create | read/write/create | read only | none |
 | Issue | read/write/create | *(via Support Team)* | none | none |
 | Customer | **none directly** † | read/write/create | read/write/create | none |
-| Contact | **none directly** † | read/write/create | read/write/create | none |
+| Contact | read/write (no create) ‡ | read/write/create | read/write/create | none |
 | Sales Invoice | none | read/write/create/submit/cancel | read/write/create/submit | none |
 | Payment Entry | none | read/write/create/submit/cancel | read/write/create/submit | none |
 | Estate Settings | none | read/write/create | read only | none |
@@ -43,11 +43,16 @@ controlled, not something to click together by hand in Desk.
 † Estate Office creates Customer/Contact records through the **Onboard
 Resident** action (`estate_ops.portal.onboarding.onboard_resident`), which
 runs with `ignore_permissions=True` — so this works without granting
-direct Desk-level Customer/Contact access, keeping Estate Office's
-footprint to Unit/Building/Occupant/Issue as scoped.
+direct Desk-level Customer access, keeping Estate Office's footprint to
+Unit/Building/Occupant/Issue (+ Contact, below) as scoped.
+
+‡ Estate Office has **read + write on Contact** (no create/delete): Frappe's
+email "To"-field autocomplete (`frappe.email.get_contact_list`) runs a
+permission-checked `get_list` on Contact, and staff edit resident contact
+details. Estate Manager and Estate Accountant have read/write/create.
 
 Estate Office deliberately has no row at all for GL Entry / Payment Entry /
-Journal Entry / Customer / Contact — Frappe permissions are opt-in per
+Journal Entry / Customer — Frappe permissions are opt-in per
 role, so simply never granting access is enough; there's nothing to
 "revoke."
 
@@ -112,3 +117,36 @@ Permission Manager each time.
 - `session_expiry = 72:00` (tightened from Frappe's default ~7 days to 3).
 - `login_with_email_link = 1`, `login_with_email_link_expiry = 10` — the
   core mechanism WhatsApp `LOGIN` reuses directly (see the main README).
+
+## Custom DocPerm replaces standard permissions (read this before editing the fixture)
+
+As soon as a doctype has **any** `Custom DocPerm` row, Frappe ignores that
+doctype's standard `DocPerm` rows **entirely**. Shipping only the estate
+roles' rows for a stock doctype therefore silently removes access from every
+other role, including System Manager. This is what produced
+"Insufficient Permission for Contact" in the email "To"-field autocomplete
+for a System Manager (the Company `User Permission` was *not* involved —
+Contact has no Company link field, and `tests` prove estate staff with the
+Company restriction can still search Contacts).
+
+So `fixtures/custom_docperm.json` is exported **by parent doctype** (see
+`hooks.py`) and, for each doctype it touches, contains:
+
+- the estate roles' rows (above), **plus**
+- a verbatim copy of that doctype's standard ERPNext v16 permissions
+  (Contact, Customer, Issue, Sales Invoice, Payment Entry), **or** a
+  System Manager row mirroring the app's own DocType JSON (Unit, Block,
+  Building, Estate Settings).
+
+Consequences:
+
+- After an ERPNext upgrade that changes the standard permissions of one of
+  those stock doctypes, the copies must be refreshed.
+  `estate_ops.utils.test_role_permissions.TestCustomDocPermKeepsStandardPermissions`
+  fails if any standard (role, permlevel) is missing or weaker in the
+  Custom DocPerm set.
+- Adding a Custom DocPerm fixture for a **new** doctype means also copying
+  its standard rows and adding the doctype to the `parent` filter in
+  `hooks.py`.
+- Fixture import only inserts/updates by name; it never deletes. Removing a
+  row from the JSON does not remove it from a live site.
