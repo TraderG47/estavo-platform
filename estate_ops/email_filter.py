@@ -19,6 +19,7 @@ Three layers:
 Every address dropped is logged to ``logs/estate_ops_email.log``.
 """
 
+import logging
 from email.utils import parseaddr
 
 import frappe
@@ -28,7 +29,11 @@ _PATCHED = "_estate_ops_placeholder_filter"
 
 
 def _logger():
-	return frappe.logger("estate_ops_email", allow_site=True, file_count=5)
+	# frappe.logger() defaults to ERROR level unless developer_mode is on, which
+	# would silently discard these INFO lines -- set the level explicitly.
+	logger = frappe.logger("estate_ops_email", allow_site=True, file_count=5)
+	logger.setLevel(logging.INFO)
+	return logger
 
 
 def is_placeholder_email(address) -> bool:

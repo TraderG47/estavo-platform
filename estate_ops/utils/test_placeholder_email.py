@@ -76,6 +76,18 @@ class TestPlaceholderNeverQueued(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Email Queue", {"message_id": ["like", f"%{self.marker}%"]}))
 		logger.return_value.info.assert_called()  # ...and it was logged
 
+	def test_dropped_placeholder_is_written_to_the_real_log_file(self):
+		"""Not mocked: frappe.logger() defaults to ERROR level, which used to
+		swallow the INFO line."""
+		addr = f"logged.{self.marker}@residents.invalid"
+		frappe.sendmail(recipients=[addr], subject="log check", message="body", now=False)
+		logger = email_filter._logger()
+		for handler in logger.handlers:
+			handler.flush()
+		path = next(h.baseFilename for h in logger.handlers if hasattr(h, "baseFilename"))
+		with open(path) as f:
+			self.assertIn(addr, f.read())
+
 	def test_placeholder_stripped_from_mixed_recipients_cc_and_bcc(self):
 		real = f"real.{self.marker}@example.com"
 		frappe.sendmail(
