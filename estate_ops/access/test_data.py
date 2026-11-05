@@ -56,6 +56,12 @@ def create_phase3_test_data():
 	unit.save(ignore_permissions=True)  # grants special rights as Administrator == manager
 	unit.reload()
 	second = next(r for r in unit.occupants if frappe.db.get_value("Contact", r.contact, "first_name") == "Test Occupant Two")
+	if second.active_to or not second.can_generate_codes or not second.can_generate_special_codes:
+		# Re-running after a REMOVE test restores the second occupant.
+		second.active_to = None
+		second.can_generate_codes = 1
+		second.can_generate_special_codes = 1
+		unit.save(ignore_permissions=True)
 	out["second_contact"] = second.contact
 	out["second_mobile"] = frappe.db.get_value("Contact", second.contact, "mobile_no")
 
