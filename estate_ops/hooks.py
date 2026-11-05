@@ -13,7 +13,14 @@ scheduler_events = {
 	],
 }
 
+override_whitelisted_methods = {
+	"frappe.email.get_contact_list": "estate_ops.email_filter.get_contact_list",
+}
+
 doc_events = {
+	"Email Queue": {
+		"before_insert": "estate_ops.email_filter.strip_placeholder_recipients",
+	},
 	"User": {
 		"after_insert": "estate_ops.portal.user_scoping.apply_company_user_permission",
 		"on_update": "estate_ops.portal.user_scoping.apply_company_user_permission",

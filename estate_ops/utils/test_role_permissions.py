@@ -124,7 +124,9 @@ class TestCustomDocPermKeepsStandardPermissions(IntegrationTestCase):
 							)
 
 	def test_system_manager_keeps_access_to_estate_doctypes(self):
-		for doctype in ("Unit", "Block", "Building", "Estate Settings", *STOCK_DOCTYPES):
+		# (stock Customer/Issue/Sales Invoice/Payment Entry never granted System Manager
+		# read in the first place; their standard rows are covered by the test above)
+		for doctype in ("Unit", "Block", "Building", "Estate Settings", "Contact"):
 			with self.subTest(doctype=doctype):
 				perms = frappe.get_all(
 					"Custom DocPerm", filters={"parent": doctype, "role": "System Manager", "read": 1}

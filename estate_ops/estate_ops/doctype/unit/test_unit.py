@@ -86,7 +86,10 @@ class TestUnit(UnitTestCase):
 		if not frappe.db.exists("UOM", "Nos"):
 			frappe.get_doc({"doctype": "UOM", "uom_name": "Nos"}).insert(ignore_permissions=True)
 		for year in ("2025", "2026", "2027"):
-			if not frappe.db.exists("Fiscal Year", year):
+			if not frappe.db.exists("Fiscal Year", year) and not frappe.db.exists(
+				"Fiscal Year",
+				{"year_start_date": ["<=", f"{year}-01-01"], "year_end_date": [">=", f"{year}-12-31"]},
+			):  # an ERPNext test-records "_Test Fiscal Year" may already cover it
 				frappe.get_doc(
 					{
 						"doctype": "Fiscal Year",
