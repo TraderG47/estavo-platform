@@ -1,6 +1,7 @@
 import frappe
 from frappe.utils import fmt_money
 
+from estate_ops.access import household, service as access_service
 from estate_ops.utils.account_status import get_customer_account_status
 from estate_ops.whatsapp import client
 from estate_ops.whatsapp.auth_links import generate_login_link, generate_reset_link
@@ -19,8 +20,13 @@ STATUS_MESSAGES = {
 
 
 def handle_help(contact, customer, args):
+	"""Lists only the commands this sender may actually use: the Phase 3
+	commands carry an `eligible(contact, customer)` check."""
 	lines = ["Reply with any of these (number or word both work):"]
 	for cmd in COMMANDS:
+		eligible = cmd.get("eligible")
+		if eligible and not eligible(contact, customer):
+			continue
 		lines.append(f"{cmd['menu']}. {cmd['label']}")
 	return ["\n".join(lines)]
 
@@ -194,6 +200,26 @@ def handle_reset(contact, customer, args):
 	return [f"Set or reset your password here (one-time use):\n{link}"]
 
 
+def handle_code(contact, customer, args):
+	return [household.request_standard_code(contact, customer, args)]
+
+
+def handle_special(contact, customer, args):
+	return [household.request_special_code(contact, customer, args)]
+
+
+def handle_codes(contact, customer, args):
+	return [household.list_active_codes(contact, customer)]
+
+
+def handle_add(contact, customer, args):
+	return [household.add_requester(contact, customer, args)]
+
+
+def handle_remove(contact, customer, args):
+	return [household.remove_requester(contact, customer, args)]
+
+
 def _notify_support_team(issue):
 	support_email = frappe.conf.get("estate_ops_support_email")
 	if not support_email:
@@ -227,9 +253,14 @@ COMMANDS = [
 	{"menu": "6", "keys": ["6", "REPORT"], "label": "REPORT <description> - log a maintenance/issue report", "handler": handle_report},
 	{"menu": "7", "keys": ["7", "LOGIN"], "label": "LOGIN - get a one-time portal login link", "handler": handle_login},
 	{"menu": "8", "keys": ["8", "RESET"], "label": "RESET - set or reset your portal password", "handler": handle_reset},
-	# CODE <visitor name> is deferred until the Access Code doctype exists.
-	# Slots in here as one more entry once it's built — nothing above needs
-	# to change.
+	# Phase 3 (access codes + household authorisation). `eligible` hides a
+	# command from HELP for senders who couldn't use it; the handlers still
+	# refuse politely if an ineligible sender types it anyway.
+	{"menu": "9", "keys": ["9", "CODE"], "label": "CODE <visitor> [15m|20m|1h|6h|1d] - visitor access code (single use, default 1h)", "handler": handle_code, "eligible": access_service.is_standard_eligible},
+	{"menu": "10", "keys": ["10", "SPECIAL"], "label": "SPECIAL <visitor> <uses 1-12> <validity e.g. 3d> - reusable access code", "handler": handle_special, "eligible": access_service.is_special_eligible},
+	{"menu": "11", "keys": ["11", "CODES"], "label": "CODES - your active access codes, time left and uses remaining", "handler": handle_codes, "eligible": access_service.is_standard_eligible},
+	{"menu": "12", "keys": ["12", "ADD"], "label": "ADD <phone> <name> - authorise someone in your household to request codes", "handler": handle_add, "eligible": access_service.is_primary_eligible},
+	{"menu": "13", "keys": ["13", "REMOVE"], "label": "REMOVE <phone> - remove someone you authorised", "handler": handle_remove, "eligible": access_service.is_primary_eligible},
 ]
 
 _KEY_TO_COMMAND = {key.upper(): cmd for cmd in COMMANDS for key in cmd["keys"]}

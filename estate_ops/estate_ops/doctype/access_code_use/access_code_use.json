@@ -1,0 +1,26 @@
+{
+ "actions": [],
+ "creation": "2026-11-05 00:00:00",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": ["used_on", "headcount", "gate", "guard", "note"],
+ "fields": [
+  {"fieldname": "used_on", "fieldtype": "Datetime", "in_list_view": 1, "label": "Checked in at", "read_only": 1, "reqd": 1},
+  {"fieldname": "headcount", "fieldtype": "Int", "in_list_view": 1, "label": "Headcount", "read_only": 1, "reqd": 1, "default": "1"},
+  {"fieldname": "gate", "fieldtype": "Data", "in_list_view": 1, "label": "Gate", "read_only": 1},
+  {"fieldname": "guard", "fieldtype": "Link", "in_list_view": 1, "label": "Guard", "options": "User", "read_only": 1},
+  {"fieldname": "note", "fieldtype": "Small Text", "label": "Note", "read_only": 1}
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-05 00:00:00",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Access Code Use",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

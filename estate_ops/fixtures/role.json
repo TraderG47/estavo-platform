@@ -21,6 +21,7 @@
   "doctype": "Role",
   "name": "Security Gate",
   "role_name": "Security Gate",
-  "desk_access": 0
+  "desk_access": 0,
+  "home_page": "/gate"
  }
 ]

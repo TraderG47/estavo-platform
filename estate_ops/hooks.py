@@ -11,6 +11,10 @@ scheduler_events = {
 	"hourly": [
 		"estate_ops.whatsapp.verification.check_verification_timeouts",
 	],
+	"cron": {
+		# Access Codes past valid_to -> Expired (verification also checks).
+		"*/5 * * * *": ["estate_ops.access.service.expire_codes"],
+	},
 }
 
 override_whitelisted_methods = {
@@ -83,6 +87,7 @@ fixtures = [
 				"parent",
 				"in",
 				[
+					"Access Code",
 					"Block",
 					"Building",
 					"Contact",

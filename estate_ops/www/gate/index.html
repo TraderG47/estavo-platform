@@ -1,0 +1,122 @@
+{% extends "templates/web.html" %}
+
+{% block header %}{% endblock %}
+
+{% block page_content %}
+<style>
+	.gate { max-width: 460px; margin: 0 auto; padding: 8px 4px 48px; }
+	.gate h1 { font-size: 1.4rem; margin: 12px 0 4px; }
+	.gate .muted { color: #6b7280; font-size: .85rem; }
+	.gate input, .gate textarea { width: 100%; padding: 12px; font-size: 1.1rem; margin: 6px 0 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; }
+	.gate input.code { font-size: 2rem; letter-spacing: .35em; text-align: center; }
+	.gate button { width: 100%; padding: 14px; font-size: 1.1rem; border: 0; border-radius: 8px; color: #fff; background: #1d4ed8; margin: 4px 0; }
+	.gate button.ok { background: #15803d; }
+	.gate button.secondary { background: #64748b; }
+	.gate button:disabled { opacity: .5; }
+	.result { border-radius: 10px; padding: 14px; margin: 14px 0; border: 3px solid; }
+	.result.valid { border-color: #15803d; background: #f0fdf4; }
+	.result.invalid { border-color: #b91c1c; background: #fef2f2; }
+	.result h2 { margin: 0 0 6px; font-size: 1.5rem; }
+	.result dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+	.result dt { color: #475569; }
+	.result dd { margin: 0; font-weight: 600; }
+	.toast { padding: 10px 12px; border-radius: 8px; background: #dcfce7; margin: 10px 0; }
+</style>
+
+<div class="gate">
+	<h1>Gate check</h1>
+	<p class="muted">Signed in as {{ guard or frappe.session.user }} &middot; <a href="/?cmd=web_logout">Sign out</a></p>
+
+	<label for="gate-name" class="muted">Gate (remembered on this phone)</label>
+	<input id="gate-name" type="text" placeholder="e.g. Main gate" autocomplete="off">
+
+	<label for="code" class="muted">Visitor's 6-digit code</label>
+	<input id="code" class="code" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" placeholder="______">
+	<button id="check">Check code</button>
+
+	<div id="out"></div>
+</div>
+
+<script>
+(function () {
+	const $ = (id) => document.getElementById(id);
+	const METHOD = "/api/method/estate_ops.access.gate.";
+	$("gate-name").value = localStorage.getItem("estate_gate_name") || "";
+	$("gate-name").addEventListener("change", () => localStorage.setItem("estate_gate_name", $("gate-name").value));
+
+	async function call(fn, args) {
+		const res = await fetch(METHOD + fn, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": window.csrf_token || (window.frappe && frappe.csrf_token) || "" },
+			body: JSON.stringify(args),
+			credentials: "same-origin",
+		});
+		const body = await res.json().catch(() => ({}));
+		if (!res.ok) {
+			let msg = "Something went wrong";
+			try { msg = JSON.parse(JSON.parse(body._server_messages)[0]).message; } catch (e) {}
+			throw new Error(msg.replace(/<[^>]+>/g, ""));
+		}
+		return body.message;
+	}
+	const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+	function render(r, extra) {
+		const out = $("out");
+		if (!r.found) {
+			out.innerHTML = '<div class="result invalid"><h2>INVALID</h2><p>No such code.</p></div>';
+			return;
+		}
+		let html = '<div class="result ' + (r.valid ? "valid" : "invalid") + '">';
+		html += "<h2>" + (r.valid ? "VALID" : "NOT VALID &mdash; " + esc(r.reason)) + "</h2><dl>";
+		html += "<dt>Visitor</dt><dd>" + esc(r.visitor) + "</dd>";
+		html += "<dt>Unit</dt><dd>" + esc(r.unit) + "</dd>";
+		html += "<dt>Type</dt><dd>" + esc(r.type) + "</dd>";
+		if (r.time_left) html += "<dt>Time left</dt><dd>" + esc(r.time_left) + "</dd>";
+		html += "<dt>Uses remaining</dt><dd>" + esc(r.uses_remaining) + " of " + esc(r.max_uses) + "</dd></dl></div>";
+		if (extra) html += extra;
+		if (r.valid) {
+			if (r.type === "Special") {
+				html += '<label for="headcount" class="muted">Headcount arriving now (max ' + esc(r.uses_remaining) + ")</label>";
+				html += '<input id="headcount" type="number" inputmode="numeric" min="1" max="' + esc(r.uses_remaining) + '" value="1">';
+			}
+			html += '<label for="note" class="muted">Note (optional)</label><input id="note" type="text" maxlength="140">';
+			html += '<button id="confirm" class="ok">Confirm entry' + (r.type === "Special" ? "" : " (1 person)") + "</button>";
+		}
+		out.innerHTML = html;
+		const confirm = $("confirm");
+		if (confirm) confirm.onclick = () => doCheckIn(r.code);
+	}
+
+	async function lookup() {
+		const code = $("code").value.trim();
+		if (code.length !== 6) { $("out").innerHTML = '<div class="result invalid"><h2>Enter all 6 digits</h2></div>'; return; }
+		$("check").disabled = true;
+		try { render(await call("lookup", { code })); }
+		catch (e) { $("out").innerHTML = '<div class="result invalid"><h2>Error</h2><p>' + esc(e.message) + "</p></div>"; }
+		$("check").disabled = false;
+	}
+
+	async function doCheckIn(code) {
+		const confirm = $("confirm"); confirm.disabled = true;
+		try {
+			const r = await call("check_in", {
+				code,
+				headcount: $("headcount") ? $("headcount").value : 1,
+				gate: $("gate-name").value,
+				note: $("note") ? $("note").value : "",
+			});
+			if (r.ok) {
+				render(r, '<div class="toast">Entry recorded: ' + esc(r.admitted) + " person(s) admitted.</div>");
+				$("code").value = "";
+			} else {
+				render(r, '<div class="result invalid"><p>' + esc(r.error) + "</p></div>");
+			}
+		} catch (e) { $("out").innerHTML = '<div class="result invalid"><h2>Error</h2><p>' + esc(e.message) + "</p></div>"; }
+	}
+
+	$("check").onclick = lookup;
+	$("code").addEventListener("keydown", (e) => { if (e.key === "Enter") lookup(); });
+})();
+</script>
+{% endblock %}

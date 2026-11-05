@@ -50,8 +50,8 @@ class Unit(Document):
 			elif not row.can_generate_special_codes and was_set:
 				row.special_codes_granted_by = None
 				row.special_codes_granted_on = None
-				# Cancelling their active Special codes happens here once
-				# the Access Code doctype exists (Phase 3) — no-op for now.
+				# Their active Special codes are cancelled in on_update
+				# (cancel_codes_for_changed_rows), once the change is saved.
 
 	def stamp_whatsapp_verification(self):
 		"""Stamps whatsapp_verified_on the moment whatsapp_verified turns on,
@@ -74,3 +74,28 @@ class Unit(Document):
 		from estate_ops.portal.website_users import sync_verified_occupants
 
 		sync_verified_occupants(self)
+		self.cancel_codes_for_changed_rows()
+
+	def cancel_codes_for_changed_rows(self):
+		"""Removing a requester, moving them out, or revoking their special-code
+		right takes effect immediately: their unused codes are cancelled
+		(spec section 4). One place, so the desk, the WhatsApp REMOVE command
+		and the Move-out action all behave the same."""
+		from estate_ops.access.service import cancel_codes
+
+		before = self.get_doc_before_save()
+		if not before:
+			return
+		current = {row.name: row for row in self.occupants}
+		today_ = frappe.utils.today()
+		for old in before.occupants:
+			if not old.contact:
+				continue
+			row = current.get(old.name)
+			gone = row is None
+			ended = bool(row and row.active_to and str(row.active_to) <= today_ and not (old.active_to and str(old.active_to) <= today_))
+			lost_codes = bool(row and old.can_generate_codes and not row.can_generate_codes)
+			if gone or ended or lost_codes:
+				cancel_codes(old.contact, "Requester removed or moved out", unit=self.name)
+			elif row and old.can_generate_special_codes and not row.can_generate_special_codes:
+				cancel_codes(old.contact, "Special-code right revoked", special_only=True, unit=self.name)

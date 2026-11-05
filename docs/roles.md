@@ -65,58 +65,36 @@ standard roles would be a site-wide policy change beyond estate-specific
 scope. The second safeguard — ERPNext refusing to delete documents with
 linked transactions — still applies regardless.
 
-### Levy Run & Access Code (not built yet)
+### Access Code (built, Phase 3)
 
-Neither doctype exists yet, so there's nothing to attach a Custom DocPerm
-to. Intended matrix once they exist, so there's no re-design needed later:
+| DocType | Estate Office | Estate Manager | Estate Accountant | Security Gate | System Manager |
+|---|---|---|---|---|---|
+| Access Code | read/write/create | read/write/create | read | **none on the doctype** (gate endpoints only) | full |
+
+(Fixture rows, `parent = Access Code`, in `custom_docperm.json`.) Residents never
+touch the doctype: they use WhatsApp `CODE` / `SPECIAL` / `CODES`. Staff issue
+codes directly from the desk (Access Code > New, or
+`estate_ops.access.service.issue_code_as_staff`) and can cancel an Active code
+with the form's **Cancel code** button.
+
+### Levy Run (not built yet)
+
+Neither doctype exists yet, so there's nothing to attach a Custom DocPerm to.
+Intended matrix once it exists, so there's no re-design needed later:
 
 | DocType | Estate Office | Estate Manager | Estate Accountant | Security Gate |
 |---|---|---|---|---|
 | Levy Run | read | read/write/create | read/write/create | none |
-| Access Code | read/write/create (authorising requesters) | read/write/create | read | **verification lookup only, not Desk access** |
 
 ### Security Gate
 
-No Desk access at all (`desk_access: 0` on the Role itself). Once Access
-Code exists, gate staff get a dedicated portal-style verification page +
-API endpoint (not the Desk UI) to check a code — scoped narrowly to "is
-this code valid right now, how many uses are left," nothing else about the
-resident.
-
-## Estate Settings (one row per Company)
-
-Settings that used to be considered as Company custom fields now live in
-their own doctype, `Estate Settings`, keyed 1:1 to Company
-(`estate_ops.estate_ops.doctype.estate_settings.estate_settings.get_setting(company, fieldname)`
-reads a value with a documented fallback default if no row exists yet for
-that estate — so a newly-added Company isn't broken before anyone
-configures it): `grace_days` (14), `max_code_requesters_per_unit` (3),
-`standard_code_validity_options`, `standard_code_default_validity`,
-`special_code_max_validity_days` (10), `special_code_max_uses` (12),
-WhatsApp sender details, and branding (`brand_color`, used by the My Estate
-portal page).
-
-## Per-estate scoping (User Permission)
-
-Estate staff get a custom `estate_company` field (Link → Company) on
-`User`. Setting it triggers a `doc_events` hook
-(`estate_ops.portal.user_scoping.apply_company_user_permission`, on
-`after_insert`/`on_update`) that creates a matching `Company` User
-Permission automatically — so staff only ever see their own estate's
-records, without anyone having to remember to set this up by hand in
-Permission Manager each time.
-
-## Two-factor authentication & password policy
-
-`after_install` (`estate_ops/install.py`) sets:
-- `System Settings.enable_two_factor_auth = 1` — **System Users** only
-  (Desk login). Residents are Website Users and use WhatsApp magic links /
-  portal password login instead (separate flow — see the main README).
-- `enable_password_policy = 1`, `minimum_password_score = 2` — explicit,
-  not just relying on Frappe's current defaults.
-- `session_expiry = 72:00` (tightened from Frappe's default ~7 days to 3).
-- `login_with_email_link = 1`, `login_with_email_link_expiry = 10` — the
-  core mechanism WhatsApp `LOGIN` reuses directly (see the main README).
+No Desk access (`desk_access: 0` on the Role). Gate staff are **Website Users**
+with the Security Gate role; the role's `home_page` is `/gate`, so after login
+they land on the guard page (see `docs/access-codes.md`). The page calls two
+role-checked endpoints, `estate_ops.access.gate.lookup` and `.check_in`, which
+return only: valid/invalid + reason, visitor description, unit, code type, time
+left and uses remaining. Nothing about the resident. Estate Manager, Estate
+Office and System Manager may also use the gate page.
 
 ## Custom DocPerm replaces standard permissions (read this before editing the fixture)
 

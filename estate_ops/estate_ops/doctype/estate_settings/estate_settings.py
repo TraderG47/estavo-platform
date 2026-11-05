@@ -6,6 +6,8 @@ DEFAULTS = {
 	"max_code_requesters_per_unit": 3,
 	"special_code_max_validity_days": 10,
 	"special_code_max_uses": 12,
+	"standard_code_validity_options": "15 min\n20 min\n1 hr\n6 hr\n1 day",
+	"standard_code_default_validity": "1 hr",
 }
 
 

@@ -23,10 +23,8 @@ def archive_occupant(unit_name: str, row_name: str):
 	row.can_generate_codes = 0
 	unit.save(ignore_permissions=True)
 
-	# Cancel their pending, unused Access Codes — the doctype doesn't exist
-	# yet, so this is a documented no-op for now (see docs/roles.md). Once
-	# it exists: cancel every undelivered/unused code where requested-by ==
-	# row.contact.
+	# Their pending, unused Access Codes are cancelled by Unit.on_update
+	# (cancel_codes_for_changed_rows) as part of the unit.save() above.
 
 	if not customer:
 		return {"ok": True, "note": "No linked Customer — nothing further to do."}
