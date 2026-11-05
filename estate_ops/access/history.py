@@ -14,7 +14,7 @@ from estate_ops.access.service import format_minutes
 
 PERIOD_HINT = "Reports cover up to 4 weeks. Use CODES REPORT 1w, 2w, 3w or 4w (default 1w)."
 FINAL_STATUSES = ("Still active", "Used", "Expired", "Cancelled")
-DISPLAY_DT = "d MMM yyyy, h:mm a"
+DISPLAY_DT = "d MMM, h:mm a"  # "5 Nov, 2:52 PM"; the year is in the report header
 
 
 def parse_period_weeks(text: str):
@@ -42,7 +42,7 @@ def final_status(status: str, valid_to, reason: str | None, now) -> tuple[str, s
 	if status == "Cancelled":
 		return "Cancelled", f"Cancelled ({reason})" if reason else "Cancelled"
 	if status == "Expired" or get_datetime(valid_to) < now:
-		return "Expired", "Expired (time ran out)"
+		return "Expired", "Expired (time)"
 	return "Still active", "Still active"
 
 
@@ -131,6 +131,7 @@ def collect(
 				"uses_count": c.uses_count,
 				"final_status": status,
 				"status_label": status_label,
+				"cancel_reason": c.cancel_reason or "",
 				"checkins": uses_by_parent.get(c.name, []),
 			}
 		)
@@ -150,70 +151,96 @@ def fmt(dt) -> str:
 	return format_datetime(dt, DISPLAY_DT) if dt else ""
 
 
+def checkin_lines(row: dict) -> list[str]:
+	"""One line per check-in: time · gate · people."""
+	return [f"{fmt(u['used_on'])} · {u['gate'] or '-'} · {u['headcount']}" for u in row["checkins"]]
+
+
+def uses_text(row: dict) -> str:
+	"""used/allowed, e.g. 3/4 (Standard codes: 0/1 or 1/1)."""
+	return f"{row['uses_count']}/{row['max_uses']}"
+
+
 _REPORT_HTML = """
 <style>
-	body { font-family: sans-serif; font-size: 11px; color: #111; }
-	h1 { font-size: 18px; margin: 0 0 4px; }
-	.meta td { padding: 1px 12px 1px 0; vertical-align: top; }
-	.meta td:first-child { color: #555; }
-	table.grid { border-collapse: collapse; width: 100%; margin-top: 8px; }
-	table.grid th, table.grid td { border: 1px solid #bbb; padding: 3px 5px; text-align: left; vertical-align: top; }
-	table.grid th { background: #eee; }
-	.summary td { padding: 2px 14px 2px 0; }
-	.code { margin-top: 10px; page-break-inside: avoid; }
-	.code h3 { font-size: 12px; margin: 0 0 3px; background: #f3f3f3; padding: 3px 5px; }
-	.status-Used { color: #0a6; } .status-Cancelled { color: #b00; }
-	.status-Expired { color: #777; } .status-Still { color: #06c; }
+	body, table, td, th, div, span { font-family: sans-serif; font-size: 7.5pt; }
+	body { color: #111; margin: 0; }
+	div.h1 { font-size: 10pt; font-weight: bold; margin: 0 0 1px; }
+	.h2, .h3 { margin: 0 0 1px; color: #333; }
+	.summary { margin: 5px 0 6px; padding: 3px 6px; background: #f1f3f5; border: 1px solid #d0d5da; }
+	.summary b { margin-right: 10px; }
+	table.codes { border-collapse: collapse; width: 100%; table-layout: fixed; }
+	table.codes th, table.codes td { border: 1px solid #b8bec4; padding: 2px 3px; text-align: left; vertical-align: top; overflow: hidden; }
+	table.codes th { background: #e3e7ea; }
+	thead { display: table-header-group; }
+	tr { page-break-inside: avoid; }
+	td.num { text-align: right; }
+	td.dt { white-space: nowrap; }
+	.chk div { white-space: nowrap; }
+	span.chip { display: inline-block; padding: 0 4px; border-radius: 3px; font-weight: bold; font-size: 7pt; color: #fff; }
+	.chip-Used { background: #15803d; }
+	.chip-Still { background: #1d4ed8; }
+	.chip-Expired { background: #6b7280; }
+	.chip-Cancelled { background: #b91c1c; }
+	div.reason { font-size: 6.5pt; color: #7f1d1d; }
 	.muted { color: #666; }
 </style>
-<h1>Access code history</h1>
-<table class="meta">
-	<tr><td>Estate</td><td><b>{{ estate }}</b></td></tr>
-	<tr><td>Unit</td><td><b>{{ unit }}</b></td></tr>
-	<tr><td>Requested by</td><td><b>{{ requester }}</b> ({{ scope }})</td></tr>
-	<tr><td>Period covered</td><td><b>{{ period_from }}</b> to <b>{{ period_to }}</b> ({{ weeks }} week(s))</td></tr>
-	<tr><td>Generated</td><td><b>{{ generated }}</b> ({{ tz }} time)</td></tr>
-</table>
-
-<h3>Summary</h3>
-<table class="summary">
-	<tr><td><b>{{ summary.total }}</b> code(s)</td>
-		<td>Standard: <b>{{ summary.by_type.Standard }}</b></td>
-		<td>Special: <b>{{ summary.by_type.Special }}</b></td></tr>
-	<tr><td>By final status:</td>
-		<td>Used: <b>{{ summary.by_status["Used"] }}</b></td>
-		<td>Expired: <b>{{ summary.by_status["Expired"] }}</b></td>
-		<td>Cancelled: <b>{{ summary.by_status["Cancelled"] }}</b></td>
-		<td>Still active: <b>{{ summary.by_status["Still active"] }}</b></td></tr>
-</table>
-
-{% for r in rows %}
-<div class="code">
-	<h3>{{ r.masked_code }} &mdash; {{ r.visitor }}
-		<span class="status-{{ r.final_status.split(' ')[0] }}">[{{ r.status_label }}]</span></h3>
-	<table class="grid">
-		<tr><th>Type</th><th>Created by</th><th>Created at</th><th>Validity chosen</th><th>Valid until</th>
-			{% if r.code_type == "Special" %}<th>Max uses</th><th>Used</th>{% endif %}</tr>
-		<tr><td>{{ r.code_type }}</td><td>{{ r.created_by }}</td><td>{{ fmt(r.created_at) }}</td>
-			<td>{{ r.validity }}</td><td>{{ fmt(r.valid_until) }}</td>
-			{% if r.code_type == "Special" %}<td>{{ r.max_uses }}</td><td>{{ r.uses_count }}</td>{% endif %}</tr>
-	</table>
-	{% if r.checkins %}
-	<table class="grid">
-		<tr><th>Check-in</th><th>Gate</th><th>Guard</th>{% if r.code_type == "Special" %}<th>Headcount</th>{% endif %}</tr>
-		{% for u in r.checkins %}
-		<tr><td>{{ fmt(u.used_on) }}</td><td>{{ u.gate }}</td><td>{{ u.guard }}</td>
-			{% if r.code_type == "Special" %}<td>{{ u.headcount }}</td>{% endif %}</tr>
-		{% endfor %}
-	</table>
-	{% else %}
-	<div class="muted">No check-ins recorded.</div>
-	{% endif %}
+<div class="h1">Access code history &mdash; {{ estate }} &middot; {{ unit }}</div>
+<div class="h2">Requested by <b>{{ requester }}</b> ({{ scope }}) &middot; Period&nbsp;<b>{{ period_from }}</b> to <b>{{ period_to }}</b> ({{ weeks }} week(s))</div>
+<div class="h3">Generated <b>{{ generated }}</b> ({{ tz }} time)</div>
+<div class="summary">
+	<b>{{ summary.total }} codes</b>
+	Standard {{ summary.by_type.Standard }} &nbsp;&middot;&nbsp; Special {{ summary.by_type.Special }} &nbsp;&middot;&nbsp;
+	Used {{ summary.by_status["Used"] }} &nbsp;&middot;&nbsp; Expired {{ summary.by_status["Expired"] }} &nbsp;&middot;&nbsp;
+	Cancelled {{ summary.by_status["Cancelled"] }} &nbsp;&middot;&nbsp; Still active {{ summary.by_status["Still active"] }}
 </div>
+{% if rows %}
+<table class="codes">
+	<colgroup>
+		<col style="width:2.5%"><col style="width:5%"><col style="width:11%"><col style="width:5.5%"><col style="width:10%">
+		<col style="width:9%"><col style="width:5.5%"><col style="width:9%"><col style="width:5%"><col style="width:21%"><col style="width:16.5%">
+	</colgroup>
+	<thead>
+		<tr><th>#</th><th>Code</th><th>Visitor</th><th>Type</th><th>Created by</th><th>Created</th><th>Validity</th>
+			<th>Valid until</th><th>Uses</th><th>Check-ins (time &middot; gate &middot; people)</th><th>Final status</th></tr>
+	</thead>
+	<tbody>
+	{% for r in rows %}
+		<tr>
+			<td class="num">{{ loop.index }}</td>
+			<td>{{ r.masked_code }}</td>
+			<td>{{ r.visitor }}</td>
+			<td>{{ r.code_type }}</td>
+			<td>{{ r.created_by }}</td>
+			<td class="dt">{{ fmt(r.created_at) }}</td>
+			<td>{{ r.validity }}</td>
+			<td class="dt">{{ fmt(r.valid_until) }}</td>
+			<td>{{ uses_text(r) }}</td>
+			<td class="chk">{% for line in checkin_lines(r) %}<div>{{ line }}</div>{% else %}<span class="muted">&mdash;</span>{% endfor %}</td>
+			<td><span class="chip chip-{{ r.final_status.split(' ')[0] }}">{{ chip_text[r.final_status] }}</span>
+				{% if r.final_status == "Cancelled" and r.cancel_reason %}<div class="reason">{{ r.cancel_reason }}</div>{% endif %}</td>
+		</tr>
+	{% endfor %}
+	</tbody>
+</table>
 {% else %}
 <p class="muted">No access codes were created in this period.</p>
-{% endfor %}
+{% endif %}
 """
+
+CHIP_TEXT = {"Used": "Used", "Still active": "Still active", "Expired": "Expired (time)", "Cancelled": "Cancelled"}
+
+PDF_OPTIONS = {
+	"page-size": "A4",
+	"orientation": "Landscape",
+	"margin-top": "8mm",
+	"margin-bottom": "12mm",
+	"margin-left": "8mm",
+	"margin-right": "8mm",
+	"footer-center": "Page [page] of [topage]",
+	"footer-font-size": "7",
+	"footer-spacing": "3",
+}
 
 
 def render_html(*, estate, unit, requester, scope, weeks, period_from, period_to, rows) -> str:
@@ -232,12 +259,15 @@ def render_html(*, estate, unit, requester, scope, weeks, period_from, period_to
 			"summary": summarise(rows),
 			"rows": rows,
 			"fmt": fmt,
+			"checkin_lines": checkin_lines,
+			"uses_text": uses_text,
+			"chip_text": CHIP_TEXT,
 		},
 	)
 
 
 def build_pdf(**kwargs) -> bytes:
-	return get_pdf(render_html(**kwargs))
+	return get_pdf(render_html(**kwargs), options=dict(PDF_OPTIONS))
 
 
 def weeks_window(weeks: int):

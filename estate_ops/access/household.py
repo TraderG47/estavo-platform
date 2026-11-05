@@ -5,7 +5,7 @@ currently-active occupant and returns the reply text.
 """
 
 import frappe
-from frappe.utils import add_days, format_date, getdate, now_datetime, today
+from frappe.utils import add_days, add_to_date, format_date, get_datetime, getdate, now_datetime, today
 
 from estate_ops.access import history, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
@@ -179,16 +179,12 @@ def _member_block(index, row) -> str:
 	)
 
 
-def list_members(contact, customer) -> str:
-	"""`USERS` / `LIST`. The primary occupant sees every active member of the
-	household; anyone else sees only their own entry and who the primary is."""
-	occ = service.get_occupancy(contact, customer)
-	if not occ:
-		return "This number isn't registered, contact the estate office."
-
-	rows = frappe.db.sql(
+def active_members(unit: str) -> list:
+	"""Active occupants of the unit in list order (primary first). The same
+	query drives USERS and REMOVE <n>, so the numbers always agree."""
+	return frappe.db.sql(
 		"""
-		select uo.contact, uo.role, uo.is_primary, uo.whatsapp_verified, uo.can_generate_codes,
+		select uo.name, uo.contact, uo.role, uo.is_primary, uo.whatsapp_verified, uo.can_generate_codes,
 			uo.can_generate_special_codes, uo.active_from, uo.authorised_on,
 			c.full_name, c.mobile_no
 		from `tabUnit Occupant` uo
@@ -198,16 +194,39 @@ def list_members(contact, customer) -> str:
 			and (uo.active_to is null or uo.active_to >= %(today)s)
 		order by uo.is_primary desc, uo.idx
 		""",
-		{"unit": occ.unit, "today": today()},
+		{"unit": unit, "today": today()},
 		as_dict=True,
 	)
 
+
+SNAPSHOT_TTL = 24 * 3600
+
+
+def _snapshot_key(contact):
+	return f"estate_ops:users_snapshot:{contact}"
+
+
+def _save_snapshot(contact, rows):
+	"""Remember which people (by occupant-row identity, in order) this sender was last shown."""
+	frappe.cache.set_value(_snapshot_key(contact), [r.name for r in rows], expires_in_sec=SNAPSHOT_TTL)
+
+
+def list_members(contact, customer) -> str:
+	"""`USERS` / `LIST`. The primary occupant sees every active member of the
+	household; anyone else sees only their own entry and who the primary is."""
+	occ = service.get_occupancy(contact, customer)
+	if not occ:
+		return "This number isn't registered, contact the estate office."
+
+	rows = active_members(occ.unit)
+
 	if occ.is_primary:
+		_save_snapshot(contact, rows)  # REMOVE <n> refers to exactly this list
 		limit = int(get_setting(occ.company, "max_code_requesters_per_unit"))
 		authorised = sum(1 for r in rows if r.can_generate_codes)
 		lines = [f"Household members - {occ.unit}", f"{authorised} of {limit} authorised to request codes", ""]
 		lines.append("\n\n".join(_member_block(i, r) for i, r in enumerate(rows, 1)))
-		lines += ["", "To change who is authorised: ADD <phone> <name> / REMOVE <phone>"]
+		lines += ["", "To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>"]
 		return "\n".join(lines)
 
 	mine = next((r for r in rows if r.contact == contact), None)
@@ -311,36 +330,125 @@ def _send_verification_prompt(digits: str, first_name: str, unit: str) -> bool:
 		return False
 
 
+CONFIRM_TTL_SECONDS = 600  # a REMOVE confirmation lasts 10 minutes
+SELF_REMOVE_REPLY = (
+	"You can't remove yourself as the primary occupant. Please contact the estate office to change the primary occupant."
+)
+
+
+def _pending_key(contact):
+	return f"estate_ops:remove_pending:{contact}"
+
+
+def _describe_member(row) -> str:
+	return f"{row.full_name or row.contact} ({row.role or 'Member'}, {mask_phone(row.mobile_no)})"
+
+
 def remove_requester(contact, customer, args) -> str:
+	"""`REMOVE <n>` (n-th person in the USERS list you were last shown) or
+	`REMOVE <phone>`. Never removes straight away: it asks for YES first."""
 	occ = _primary_occupancy(contact, customer)
 	if not occ:
 		return NOT_PRIMARY_REPLY
 
-	target = normalize_phone((args or "").strip())
-	if len(target) < 10:
-		return "Usage: REMOVE <phone>, e.g. REMOVE 08031234567"
+	arg = (args or "").strip()
+	if not arg:
+		return "Usage: REMOVE <number> (e.g. REMOVE 2, from the USERS list) or REMOVE <phone>."
 
+	rows = active_members(occ.unit)
+	if arg.isdigit() and len(arg) <= 3:
+		target = _resolve_by_number(contact, occ, rows, int(arg))
+		if isinstance(target, str):
+			return target  # a refusal / re-shown list
+	else:
+		digits = normalize_phone(arg)
+		if len(digits) < 10:
+			return "Usage: REMOVE <number> (e.g. REMOVE 2, from the USERS list) or REMOVE <phone>."
+		target = next((r for r in rows if normalize_phone(r.mobile_no or "") == digits), None)
+		if target and (target.contact == contact or target.is_primary):
+			return SELF_REMOVE_REPLY
+		if not target:
+			return "I couldn't find that number among the people in your household. Send USERS to see the list."
+
+	frappe.cache.set_value(
+		_pending_key(contact),
+		{
+			"row": target.name,
+			"contact": target.contact,
+			"unit": occ.unit,
+			"expires_at": str(add_to_date(now_datetime(), seconds=CONFIRM_TTL_SECONDS)),
+		},
+		expires_in_sec=3600,  # kept past expiry so a late YES gets a clear "expired" answer
+	)
+	return f"Remove {_describe_member(target)}? Reply YES to confirm or NO to cancel."
+
+
+def _resolve_by_number(contact, occ, rows, number):
+	"""The member the sender means by `REMOVE <number>`, or a reply string.
+
+	Identity, not position: the number refers to the list as the sender last saw
+	it (their USERS snapshot). If the household changed since, the list is shown
+	again instead of acting on whoever now sits at that position."""
+	snapshot = frappe.cache.get_value(_snapshot_key(contact)) or []
+	seen = snapshot or [r.name for r in rows]
+	if not 1 <= number <= len(seen):
+		return f"No member number {number} — send USERS to see the list."
+
+	chosen = seen[number - 1]
+	primary_row = next((r for r in rows if r.is_primary), None)
+	own_row = next((r for r in rows if r.contact == contact), None)
+	if chosen in {x.name for x in (primary_row, own_row) if x}:
+		return SELF_REMOVE_REPLY
+
+	current = [r.name for r in rows]
+	if not snapshot or snapshot != current:
+		return "Your household list has changed, so I haven't removed anyone.\n\n" + list_members(contact, occ.customer) + "\n\nSend REMOVE <number> again."
+	return next(r for r in rows if r.name == chosen)
+
+
+def handle_confirmation(contact, customer, answer: str):
+	"""YES / NO to a pending REMOVE. Returns the reply, or None if there is
+	nothing pending (the caller then treats the word like any other message)."""
+	pending = frappe.cache.get_value(_pending_key(contact))
+	if not pending:
+		return None
+	frappe.cache.delete_value(_pending_key(contact))  # one answer settles it
+
+	if answer.upper() == "NO":
+		return "Cancelled. Nobody was removed."
+	if get_datetime(pending["expires_at"]) < now_datetime():
+		return "That confirmation expired, so nobody was removed. Send REMOVE <number> again if you still want to."
+
+	occ = _primary_occupancy(contact, customer)
+	if not occ or occ.unit != pending["unit"]:
+		return NOT_PRIMARY_REPLY
+	return _do_remove(contact, occ, pending)
+
+
+def _do_remove(contact, occ, pending) -> str:
 	unit = frappe.get_doc("Unit", occ.unit)
-	row = None
-	for candidate in unit.occupants:
-		if candidate.contact == contact or candidate.is_primary:
-			continue
-		if candidate.active_to and str(candidate.active_to) < today():
-			continue
-		mobile = frappe.db.get_value("Contact", candidate.contact, "mobile_no") or ""
-		if normalize_phone(mobile) == target:
-			row = candidate
-			break
-	if not row:
-		return "I couldn't find that number among the people you've authorised."
+	row = next((r for r in unit.occupants if r.name == pending["row"] and r.contact == pending["contact"]), None)
+	still_active = row and not (row.active_to and str(row.active_to) < today())
+	if not still_active:
+		return "That person is no longer in the household, so nothing was changed. Send USERS to see the list."
+	if row.is_primary or row.contact == contact:
+		return SELF_REMOVE_REPLY
 
-	name = frappe.db.get_value("Contact", row.contact, "first_name") or "That person"
+	name = frappe.db.get_value("Contact", row.contact, "full_name") or row.contact
+	role = row.role or "Member"
+	codes = frappe.db.count("Access Code", {"requested_by": row.contact, "unit": occ.unit, "status": "Active"})
+
 	row.can_generate_codes = 0
 	row.can_generate_special_codes = 0
-	if row.role == "Household":
-		# Occupancy queries treat active_to >= today as active, so yesterday is
-		# what makes this immediate (they're no longer part of the household).
-		row.active_to = add_days(today(), -1)
-	unit.save(ignore_permissions=True)  # Unit.on_update cancels their unused codes
+	# Occupancy queries treat active_to >= today as active, so yesterday is what
+	# makes this immediate. Unit.on_update cancels their unused codes.
+	row.active_to = add_days(today(), -1)
+	unit.save(ignore_permissions=True)
 	frappe.db.commit()
-	return f"Removed {name}. Their unused access codes have been cancelled."
+
+	limit = int(get_setting(occ.company, "max_code_requesters_per_unit"))
+	authorised = sum(1 for r in active_members(occ.unit) if r.can_generate_codes)
+	return (
+		f"Removed {name} ({role}). {codes} unused access code(s) cancelled.\n"
+		f"Household now: {authorised} of {limit} authorised."
+	)

@@ -62,7 +62,7 @@ class TestUsersCommand(AccessTestBase):
 			self.assertIn(expected, bola)
 		primary_block = text[text.index("Primary (Owner)") : text.index("Ada Member")]
 		self.assertIn("Primary: Yes", primary_block)
-		self.assertTrue(text.rstrip().endswith("ADD <phone> <name> / REMOVE <phone>"))
+		self.assertTrue(text.rstrip().endswith("To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>"))
 
 	def test_special_code_right_is_shown(self):
 		unit = frappe.get_doc("Unit", self.unit.name)
@@ -80,7 +80,7 @@ class TestUsersCommand(AccessTestBase):
 		self.assertIn("0809•••5555", text)
 		self.assertIn("Primary occupant: Primary", text)
 		self.assertIn("Only the primary occupant can ADD or REMOVE people.", text)
-		for hidden in ("Bola Nocodes", "0701", "0803", "authorised to request codes", "ADD <phone> <name> / REMOVE"):
+		for hidden in ("Bola Nocodes", "0701", "0803", "authorised to request codes", "To remove someone", "REMOVE <number>"):
 			self.assertNotIn(hidden, text)
 		self.assertEqual(text.count("Primary:"), 1)  # exactly one member block
 
@@ -107,6 +107,7 @@ class TestUsersCommand(AccessTestBase):
 		self.assertIn("Newcomer One", text)
 		self.assertIn("WhatsApp verified: No", text[text.index("Newcomer One") :])
 		send(self.primary, self.customer, "REMOVE 08092225555")
+		self.assertIn("Removed Ada Member", send(self.primary, self.customer, "YES"))
 		text = send(self.primary, self.customer, "USERS")
 		self.assertIn("2 of 3 authorised", text)
 		self.assertNotIn("Ada Member", text)

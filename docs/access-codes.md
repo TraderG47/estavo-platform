@@ -30,7 +30,7 @@ Shown in `HELP` only to senders who are eligible for them.
 | `CODES` | any authorised requester | lists active codes, time left, uses left |
 | `USERS` (or `LIST`) | any household member (menu 15) | primary: everyone; others: own entry + who the primary is |
 | `ADD <phone> <name>` | primary occupant | `ADD 08031234567 Ada Okafor` |
-| `REMOVE <phone>` | primary occupant | `REMOVE 08031234567` |
+| `REMOVE <number>` or `REMOVE <phone>` | primary occupant | `REMOVE 2` (then `YES`) |
 
 `ADD` creates a Contact and a `Household` Unit Occupant (`can_generate_codes=1`,
 `whatsapp_verified=0`, `authorised_by/on` set). The limit
@@ -42,8 +42,15 @@ so if it doesn't deliver, the primary occupant is told to have them send `HI`,
 which starts the normal YES/NO verification. A number already registered to any
 active household is refused without saying whose.
 
-`REMOVE` revokes code rights; a `Household` member is also ended
-(`active_to` = yesterday), other roles only lose code rights.
+`REMOVE <n>` / `REMOVE <phone>` **always asks first**: "Remove <name> (<role>, <masked
+phone>)? Reply YES to confirm or NO to cancel." (state in the cache, 10-minute expiry;
+`NO` or a timeout cancels). After `YES` the member's occupancy is ended (`active_to` =
+yesterday, so it takes effect immediately), their code rights are cleared, their unused
+codes are cancelled (by `Unit.on_update`), and the reply says who was removed, how many
+codes were cancelled and the new count. `<n>` is resolved against the **snapshot of
+people** (occupant-row identities) saved when `USERS` was last sent: if the household
+differs from that snapshot, or no list was shown, the list is shown again and nothing
+happens. The primary can't be removed (not even by a stale number).
 
 ## `USERS` / `LIST`
 
@@ -53,7 +60,7 @@ with `can_generate_codes`, L = `max_code_requesters_per_unit`), then for each pe
 name, role (Owner / Tenant / Household / Staff), primary yes/no, phone masked as
 `0803•••3624` (first 4 and last 4 digits), WhatsApp verified, can request codes,
 special-code right, date added (`authorised_on` if added by `ADD`, else `active_from`),
-and a closing reminder `ADD <phone> <name> / REMOVE <phone>`. **Other members** get only
+and a closing line "To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>". **Other members** get only
 their own entry plus who the primary occupant is (no count, no other members' details).
 
 ## Cancellation (immediate, one place: `Unit.on_update`)
@@ -100,7 +107,7 @@ appears when a guard checks a used code.
 created by, created at, validity chosen, valid until, final status (Used /
 Expired (time ran out) / Cancelled (reason) / Still active - computed, so a code
 past `valid_to` reads Expired even before the 5-minute job marks it) and all
-check-ins. WhatsApp `CODES REPORT [1w-4w]` renders it to a PDF (primary: whole
+check-ins. WhatsApp `CODES REPORT [1w-4w]` renders it to a landscape A4 PDF (one table, a row per code; layout in `history.py`: `_REPORT_HTML`, `PDF_OPTIONS`) (primary: whole
 household; others: codes they created; 5 per person per day) and
 `Access Code History` (Script Report, Estate Manager / Estate Office / System
 Manager) shows the same rows for any unit.

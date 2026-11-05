@@ -111,7 +111,7 @@ class TestAccessHistory(AccessTestBase):
 		used, expired, cancelled, special = self._history_scenario()
 		rows = {r["visitor"]: r for r in history.collect(unit=self.unit.name)}
 		self.assertEqual(rows["Used Visitor"]["final_status"], "Used")
-		self.assertEqual(rows["Expired Visitor"]["status_label"], "Expired (time ran out)")  # still 'Active' in the DB
+		self.assertEqual(rows["Expired Visitor"]["status_label"], "Expired (time)")  # still 'Active' in the DB
 		self.assertEqual(rows["Cancelled Visitor"]["status_label"], "Cancelled (Cancelled by staff)")
 		self.assertEqual(rows["Active Visitor"]["final_status"], "Still active")
 		sp = rows["Second Group"]
@@ -140,8 +140,8 @@ class TestAccessHistory(AccessTestBase):
 			estate=self.company, unit=self.unit.name, requester="Primary", scope="all codes for the household",
 			weeks=2, period_from=start, period_to=end, rows=rows,
 		)
-		for needle in (self.company, self.unit.name, "Primary", "Period covered", "Generated", "Lagos time", "Summary",
-		               "Expired (time ran out)", "Cancelled (Cancelled by staff)", "Still active", "Headcount", "Main", "Side"):
+		for needle in (self.company, self.unit.name, "Primary", "Requested by", "Period", "Generated", "Lagos time",
+		               "Expired (time)", "Cancelled", "Cancelled by staff", "Still active", "Check-ins (time", "Main \u00b7 2", "Side \u00b7 1"):
 			self.assertIn(needle, html, needle)
 		for r in rows:
 			self.assertNotIn(r["code"], html)  # only the masked form is in the document
@@ -215,3 +215,119 @@ class TestAccessCodeHistoryDeskReport(AccessTestBase):
 		roles = {r.role for r in frappe.get_doc("Report", "Access Code History").roles}
 		self.assertEqual(roles, {"Estate Manager", "Estate Office", "System Manager"})
 		self.assertEqual(frappe.db.get_value("Report", "Access Code History", "ref_doctype"), "Access Code")
+
+
+class TestReportPdfLayout(AccessTestBase):
+	"""A4 landscape, small font, one table with a row per code, repeated header, page numbers."""
+
+	def _fake_rows(self, n):
+		now = now_datetime()
+		rows = []
+		for i in range(1, n + 1):
+			special = i % 3 == 0
+			status = ["Used", "Still active", "Expired", "Cancelled"][i % 4]
+			checkins = [
+				{"used_on": add_to_date(now, minutes=-i * 7 + k), "gate": "Main gate", "guard": "G", "headcount": k % 3 + 1, "note": ""}
+				for k in range(4 if special else (1 if i % 2 else 0))
+			]
+			rows.append({
+				"name": f"AC-{i}", "code": "123456", "masked_code": "12\u2022\u202256", "visitor": f"Visitor number {i} with a fairly long description",
+				"code_type": "Special" if special else "Standard", "unit": "TEST-01", "company": "x", "created_by": "Test Occupant Two",
+				"created_at": add_to_date(now, minutes=-i * 9), "validity": "3 days" if special else "1 hr",
+				"valid_until": add_to_date(now, hours=i), "max_uses": 4 if special else 1, "uses_count": len(checkins),
+				"final_status": status, "status_label": status, "cancel_reason": "Requester removed" if status == "Cancelled" else "",
+				"checkins": checkins,
+			})
+		return rows
+
+	def _pdf(self, rows):
+		start, end = history.weeks_window(2)
+		return history.build_pdf(
+			estate="KingsBay Estate", unit="TEST-01", requester="TEST Resident", scope="all codes for the household",
+			weeks=2, period_from=start, period_to=end, rows=rows,
+		)
+
+	def test_landscape_a4_small_font_repeated_header_and_page_numbers(self):
+		import collections
+		import io
+
+		import pdfplumber
+
+		with pdfplumber.open(io.BytesIO(self._pdf(self._fake_rows(60)))) as pdf:
+			pages = pdf.pages
+			self.assertGreater(len(pages), 1)
+			self.assertGreater(pages[0].width, pages[0].height)  # landscape
+			self.assertAlmostEqual(pages[0].width, 842, delta=3)  # A4: 297 x 210 mm
+			self.assertAlmostEqual(pages[0].height, 595, delta=3)
+			sizes = collections.Counter(round(c["size"], 1) for p in pages for c in p.chars)
+			body_size = sizes.most_common(1)[0][0]
+			self.assertTrue(7.0 <= body_size <= 8.0, f"body font {body_size}pt")
+			for number, page in enumerate(pages, 1):
+				text = page.extract_text()
+				self.assertIn("Check-ins (time", text, f"header row missing on page {number}")
+				self.assertIn(f"Page {number} of {len(pages)}", text)
+
+	def test_rows_are_not_split_across_pages(self):
+		import io
+
+		import pdfplumber
+
+		rows = self._fake_rows(60)
+		with pdfplumber.open(io.BytesIO(self._pdf(rows))) as pdf:
+			page_of_number, page_of_status = {}, {}
+			for number, page in enumerate(pdf.pages, 1):
+				for line in page.extract_text().splitlines():
+					m = re.match(r"^(\d+) 12", line)  # the "#" and masked code start of a row
+					if m:
+						page_of_number[int(m.group(1))] = number
+			self.assertEqual(sorted(page_of_number), list(range(1, 61)))
+			# every row's multi-line check-ins stay with it: its last check-in line is on the same page as its number
+			for i, row in enumerate(rows, 1):
+				if not row["checkins"]:
+					continue
+				last = history.checkin_lines(row)[-1]
+				pages_with_last = [n for n, page in enumerate(pdf.pages, 1) if last in page.extract_text()]
+				self.assertIn(page_of_number[i], pages_with_last, f"row {i} split across pages")
+
+	def test_layout_contract_in_the_html(self):
+		html = history.render_html(
+			estate="E", unit="U", requester="R", scope="s", weeks=1, period_from=now_datetime(), period_to=now_datetime(),
+			rows=self._fake_rows(4),
+		)
+		self.assertIn("table-header-group", html)  # header row repeats on every page
+		self.assertIn("page-break-inside: avoid", html)
+		self.assertEqual(history.PDF_OPTIONS["orientation"], "Landscape")
+		self.assertEqual(history.PDF_OPTIONS["page-size"], "A4")
+		self.assertEqual(history.PDF_OPTIONS["footer-center"], "Page [page] of [topage]")
+		for heading in ("#", "Code", "Visitor", "Type", "Created by", "Created", "Validity", "Valid until", "Uses", "Check-ins", "Final status"):
+			self.assertIn(f"<th>{heading}", html.replace("<th>Check-ins (time", "<th>Check-ins"))
+		for klass in ("chip-Used", "chip-Still", "chip-Expired", "chip-Cancelled"):
+			self.assertIn(klass, html)
+
+	def test_dates_are_short_and_year_is_in_the_header(self):
+		rows = self._fake_rows(2)
+		html = history.render_html(
+			estate="E", unit="U", requester="R", scope="s", weeks=1,
+			period_from=now_datetime(), period_to=now_datetime(), rows=rows,
+		)
+		self.assertRegex(history.fmt(rows[0]["created_at"]), r"^\d{1,2} [A-Z][a-z]{2}, \d{1,2}:\d\d [AP]M$")
+		self.assertIn(str(now_datetime().year), html.split("<table")[0])  # year only in the header block
+		self.assertNotRegex(html.split("<tbody>")[1], rf"\b{now_datetime().year}\b")
+
+	def test_uses_and_checkin_lines(self):
+		row = self._fake_rows(3)[2]  # i=3: Special with 4 check-ins
+		self.assertEqual(history.uses_text(row), "4/4")
+		lines = history.checkin_lines(row)
+		self.assertEqual(len(lines), 4)
+		self.assertRegex(lines[0], r"^\d+ \w+, \d+:\d\d [AP]M \u00b7 Main gate \u00b7 \d$")
+
+	def test_desk_report_columns_match_the_pdf(self):
+		from estate_ops.estate_ops.report.access_code_history.access_code_history import execute
+
+		columns, _data, *_ = execute({})
+		labels = [c["label"] for c in columns]
+		for pdf_col in ("#", "Code", "Visitor", "Type", "Created by", "Created", "Validity", "Valid until", "Uses (used/allowed)",
+		                "Check-ins (time \u00b7 gate \u00b7 people)", "Final status"):
+			self.assertIn(pdf_col, labels)
+		order = [labels.index(c) for c in ("#", "Code", "Visitor", "Type", "Created by", "Created", "Validity", "Valid until", "Uses (used/allowed)", "Check-ins (time \u00b7 gate \u00b7 people)", "Final status")]
+		self.assertEqual(order, sorted(order))

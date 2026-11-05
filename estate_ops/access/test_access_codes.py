@@ -273,14 +273,16 @@ class TestHouseholdAuthorisation(AccessTestBase):
 		mobile = frappe.db.get_value("Contact", second.name, "mobile_no")
 		send(second, self.customer, "CODE Friend")
 		self.assertEqual(self._codes()[0].status, "Active")
-		reply = send(self.primary, self.customer, f"REMOVE {mobile}")
+		self.assertIn("Reply YES to confirm", send(self.primary, self.customer, f"REMOVE {mobile}"))
+		self.assertEqual(self._codes()[0].status, "Active")  # nothing happens until YES
+		reply = send(self.primary, self.customer, "YES")
 		self.assertIn("Removed Second", reply)
 		self.assertEqual(self._codes()[0].status, "Cancelled")
 		self.assertIsNone(service.get_occupancy(second.name, self.customer.name))  # no longer active
 		self.assertIn("couldn't find", send(self.primary, self.customer, f"REMOVE {mobile}"))
 
 	def test_cannot_remove_self_or_primary(self):
-		self.assertIn("couldn't find", send(self.primary, self.customer, f"REMOVE {self.primary_phone}"))
+		self.assertIn("estate office", send(self.primary, self.customer, f"REMOVE {self.primary_phone}"))
 
 	def test_move_out_cancels_unused_codes(self):
 		from estate_ops.portal.archive import archive_occupant
@@ -298,7 +300,7 @@ class TestHelpIsEligibilityAware(AccessTestBase):
 
 	def test_primary_sees_code_codes_add_remove_but_not_special(self):
 		text = self._help(self.primary)
-		for word in ("CODE <visitor>", "CODES", "ADD <phone>", "REMOVE <phone>"):
+		for word in ("CODE <visitor>", "CODES", "ADD <phone>", "REMOVE <number>"):
 			self.assertIn(word, text)
 		self.assertNotIn("SPECIAL", text)
 

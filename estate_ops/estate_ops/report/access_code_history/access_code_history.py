@@ -21,26 +21,30 @@ def execute(filters=None):
 		respect_permissions=True,  # Company User Permission still scopes staff to their estate
 	)
 
+	# Same columns, order and wording as the WhatsApp PDF (plus Unit, since this
+	# report spans units, and a link to the Access Code itself).
 	columns = [
-		{"label": _("Code"), "fieldname": "masked_code", "fieldtype": "Data", "width": 90},
-		{"label": _("Access Code"), "fieldname": "name", "fieldtype": "Link", "options": "Access Code", "width": 100},
+		{"label": _("#"), "fieldname": "idx", "fieldtype": "Int", "width": 45},
 		{"label": _("Unit"), "fieldname": "unit", "fieldtype": "Link", "options": "Unit", "width": 110},
+		{"label": _("Code"), "fieldname": "masked_code", "fieldtype": "Data", "width": 80},
 		{"label": _("Visitor"), "fieldname": "visitor", "fieldtype": "Data", "width": 150},
-		{"label": _("Type"), "fieldname": "code_type", "fieldtype": "Data", "width": 80},
-		{"label": _("Created by"), "fieldname": "created_by", "fieldtype": "Data", "width": 150},
-		{"label": _("Created at"), "fieldname": "created_at", "fieldtype": "Datetime", "width": 150},
-		{"label": _("Validity chosen"), "fieldname": "validity", "fieldtype": "Data", "width": 100},
-		{"label": _("Valid until"), "fieldname": "valid_until", "fieldtype": "Datetime", "width": 150},
-		{"label": _("Final status"), "fieldname": "status_label", "fieldtype": "Data", "width": 180},
-		{"label": _("Max uses"), "fieldname": "max_uses", "fieldtype": "Int", "width": 80},
-		{"label": _("Uses consumed"), "fieldname": "uses_count", "fieldtype": "Int", "width": 100},
-		{"label": _("Check-ins (time | gate | guard | headcount)"), "fieldname": "checkins_text", "fieldtype": "Small Text", "width": 420},
+		{"label": _("Type"), "fieldname": "code_type", "fieldtype": "Data", "width": 75},
+		{"label": _("Created by"), "fieldname": "created_by", "fieldtype": "Data", "width": 140},
+		{"label": _("Created"), "fieldname": "created_text", "fieldtype": "Data", "width": 120},
+		{"label": _("Validity"), "fieldname": "validity", "fieldtype": "Data", "width": 80},
+		{"label": _("Valid until"), "fieldname": "valid_until_text", "fieldtype": "Data", "width": 120},
+		{"label": _("Uses (used/allowed)"), "fieldname": "uses_text", "fieldtype": "Data", "width": 110},
+		{"label": _("Check-ins (time · gate · people)"), "fieldname": "checkins_text", "fieldtype": "Small Text", "width": 300},
+		{"label": _("Final status"), "fieldname": "status_label", "fieldtype": "Data", "width": 190},
+		{"label": _("Access Code"), "fieldname": "name", "fieldtype": "Link", "options": "Access Code", "width": 100},
 	]
 	data = []
-	for r in rows:
-		r["checkins_text"] = "; ".join(
-			f"{history.fmt(u['used_on'])} | {u['gate']} | {u['guard']} | {u['headcount']}" for u in r["checkins"]
-		)
+	for i, r in enumerate(rows, 1):
+		r["idx"] = i
+		r["created_text"] = history.fmt(r["created_at"])
+		r["valid_until_text"] = history.fmt(r["valid_until"])
+		r["uses_text"] = history.uses_text(r)
+		r["checkins_text"] = "\n".join(history.checkin_lines(r))
 		data.append(r)
 
 	summary = history.summarise(rows)

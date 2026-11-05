@@ -271,7 +271,7 @@ COMMANDS = [
 	{"menu": "10", "keys": ["10", "SPECIAL"], "label": "SPECIAL <visitor> <uses 1-12> <validity e.g. 3d> - reusable access code", "handler": handle_special, "eligible": access_service.is_special_eligible},
 	{"menu": "11", "keys": ["11", "CODES"], "label": "CODES - your active access codes, time left and uses remaining", "handler": handle_codes, "eligible": access_service.is_standard_eligible},
 	{"menu": "12", "keys": ["12", "ADD"], "label": "ADD <phone> <name> - authorise someone in your household to request codes", "handler": handle_add, "eligible": access_service.is_primary_eligible},
-	{"menu": "13", "keys": ["13", "REMOVE"], "label": "REMOVE <phone> - remove someone you authorised", "handler": handle_remove, "eligible": access_service.is_primary_eligible},
+	{"menu": "13", "keys": ["13", "REMOVE"], "label": "REMOVE <number> - remove someone from your household (number from USERS; you will be asked to confirm)", "handler": handle_remove, "eligible": access_service.is_primary_eligible},
 	{"menu": "14", "keys": ["14"], "label": "CODES REPORT <1w|2w|3w|4w> - PDF history of access codes (default 1w)", "handler": handle_codes_report, "eligible": access_service.is_standard_eligible},
 	{"menu": "15", "keys": ["15", "LIST", "USERS"], "label": "USERS - who is in your household (the primary occupant sees everyone)", "handler": handle_users, "eligible": lambda contact, customer: access_service.get_occupancy(contact, customer) is not None},
 ]
@@ -287,6 +287,12 @@ def dispatch(contact: str, customer: str, message_body: str):
 	document).
 	"""
 	first_word, _, rest = message_body.strip().partition(" ")
+	if first_word.upper() in ("YES", "NO") and not rest:
+		# Answer to a pending "Remove <name>? Reply YES to confirm" prompt. With
+		# nothing pending it falls through and is just an unknown command.
+		answer = household.handle_confirmation(contact, customer, first_word)
+		if answer is not None:
+			return "REMOVE " + first_word.upper(), [answer]
 	command = _KEY_TO_COMMAND.get(first_word.upper())
 	if not command:
 		return None, ["Unknown command. Reply HELP to see what I can do."]
