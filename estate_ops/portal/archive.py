@@ -32,7 +32,7 @@ def archive_occupant(unit_name: str, row_name: str):
 		{"estate_resident_status": "Former Resident", "estate_move_out_date": today()},
 	)
 	user = frappe.db.get_value("Contact", contact, "user")
-	if user:
+	if user and not _user_still_used_by_a_resident(user, contact):
 		frappe.db.set_value("User", user, "enabled", 0)
 		frappe.cache.hdel("home_page", user)
 
@@ -46,6 +46,16 @@ def archive_occupant(unit_name: str, row_name: str):
 
 	frappe.db.commit()
 	return {"ok": True, "former_resident": contact, "customer_disabled": bool(customer and was_primary and outstanding <= 0), "outstanding": outstanding}
+
+
+def _user_still_used_by_a_resident(user: str, leaving_contact: str) -> bool:
+	"""A Website User can be shared (legacy data): never lock out another current resident."""
+	for other in frappe.get_all("Contact", filters={"user": user, "name": ["!=", leaving_contact]}, pluck="name"):
+		if frappe.db.get_value("Contact", other, "estate_resident_status") != "Former Resident" and frappe.db.exists(
+			"Unit Occupant", {"contact": other, "parenttype": "Unit", "active_to": ["is", "not set"]}
+		):
+			return True
+	return False
 
 
 def _end_all_occupancies(contact: str) -> list:

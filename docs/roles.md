@@ -172,3 +172,13 @@ their building. Code: `whatsapp/audience.py`, `whatsapp/commands.py`.
 Move-out and regrouping are **Estate Manager** actions (`portal/archive.py`, `portal/regroup.py`);
 archive/purge of a Former Resident is **System Manager** only (`retention/archive.py`).
 The portal is the Primary Resident's only: Household and Staff have no portal login.
+
+## Portal login: which Contact is the user?
+
+A Website User must belong to exactly one Contact: the unit's Primary Resident. (Release 05h bug:
+the user was derived from the household's Customer name, so every verified member pointed at the same
+user and /my-estate resolved it to a Household member and refused the real Primary Resident.)
+`portal/context.get_portal_customer` now picks the Contact that is an *active* Primary Resident, using the
+same definition as the WhatsApp menus (`access.service.get_occupancy`); the patch
+`unlink_member_portal_users` unlinks members. `access/test_portal_login.py` drives real logins through the
+WSGI app (password login and the WhatsApp LOGIN link) and checks /my-estate.

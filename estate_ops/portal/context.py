@@ -16,29 +16,33 @@ def get_portal_customer():
 	if frappe.session.user == "Guest":
 		frappe.redirect("/login?redirect-to=/my-estate")
 
-	contact = frappe.db.get_value("Contact", {"user": frappe.session.user}, "name")
-	customer = active_customer_for_contact(contact) if contact else None
-	if not contact or not customer:
-		frappe.throw("This login isn't linked to a resident account.", frappe.PermissionError)
-	if not is_primary_occupant(contact, customer):
+	# More than one Contact can point at the same Website User (a household's
+	# members used to share the user derived from the household's Customer name).
+	# Pick the Contact that is an active Primary Resident, never "whichever
+	# Contact the database returns first".
+	contacts = frappe.get_all("Contact", filters={"user": frappe.session.user}, pluck="name", order_by="creation asc")
+	resident = None
+	for contact in contacts:
+		customer = active_customer_for_contact(contact)
+		if not customer:
+			continue
+		resident = resident or (contact, customer)
+		if is_primary_occupant(contact, customer):
+			return contact, customer
+	if resident:
 		# The portal (balance, payments, household) is the Primary Resident's.
 		frappe.throw("Portal access is available to the primary resident only.", frappe.PermissionError)
-
-	return contact, customer
+	frappe.throw("This login isn't linked to a resident account.", frappe.PermissionError)
 
 
 def is_primary_occupant(contact, customer):
-	"""Reads the explicit is_primary flag on this Contact's active
-	occupancy row for this Customer — used to gate household-management
-	UI. (The flag itself is maintained on Unit Occupant, e.g. by Onboard
-	Resident or set directly by estate staff.)"""
-	return bool(
-		frappe.db.get_value(
-			"Unit Occupant",
-			{"contact": contact, "customer": customer, "parenttype": "Unit"},
-			"is_primary",
-		)
-	)
+	"""True if this Contact is, today, the Primary Resident of a unit under this
+	Customer (role Primary Resident, current occupancy). Same definition the
+	WhatsApp menus use (whatsapp/audience.py), so LOGIN/RESET and the portal agree."""
+	from estate_ops.access.service import get_occupancy
+
+	occ = get_occupancy(contact, customer)
+	return bool(occ and occ.is_primary and occ.role == "Primary Resident")
 
 
 def get_dashboard_data(customer):

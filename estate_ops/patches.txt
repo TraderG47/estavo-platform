@@ -5,3 +5,4 @@ estate_ops.patches.migrate_occupant_roles
 
 [post_model_sync]
 estate_ops.patches.occupancy_model_data
+estate_ops.patches.unlink_member_portal_users
