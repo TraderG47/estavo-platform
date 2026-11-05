@@ -126,8 +126,10 @@ roles' rows for a stock doctype therefore silently removes access from every
 other role, including System Manager. This is what produced
 "Insufficient Permission for Contact" in the email "To"-field autocomplete
 for a System Manager (the Company `User Permission` was *not* involved —
-Contact has no Company link field, and `tests` prove estate staff with the
-Company restriction can still search Contacts).
+Contact has no Company link field, so the Company restriction never
+applies to it; `test_company_user_permission_does_not_block_contacts`
+checks that for each estate role. The live site had no User Permissions at
+all when this was diagnosed).
 
 So `fixtures/custom_docperm.json` is exported **by parent doctype** (see
 `hooks.py`) and, for each doctype it touches, contains:
