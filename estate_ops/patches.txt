@@ -1,1 +1,2 @@
 estate_ops.patches.set_lagos_time_zone
+estate_ops.patches.clear_role_home_pages

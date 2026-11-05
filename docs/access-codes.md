@@ -28,6 +28,7 @@ Shown in `HELP` only to senders who are eligible for them.
 | `CODE <visitor> [15m\|20m\|1h\|6h\|1d]` | any authorised requester | `CODE John Smith 6h` |
 | `SPECIAL <visitor> <uses> <validity>` | special-right holders | `SPECIAL Plumbers 4 3d` |
 | `CODES` | any authorised requester | lists active codes, time left, uses left |
+| `USERS` (or `LIST`) | any household member (menu 15) | primary: everyone; others: own entry + who the primary is |
 | `ADD <phone> <name>` | primary occupant | `ADD 08031234567 Ada Okafor` |
 | `REMOVE <phone>` | primary occupant | `REMOVE 08031234567` |
 
@@ -43,6 +44,17 @@ active household is refused without saying whose.
 
 `REMOVE` revokes code rights; a `Household` member is also ended
 (`active_to` = yesterday), other roles only lose code rights.
+
+## `USERS` / `LIST`
+
+Active members of the unit only. The **primary occupant** gets a header
+("Household members - <unit>"), "N of L authorised to request codes" (N = active members
+with `can_generate_codes`, L = `max_code_requesters_per_unit`), then for each person:
+name, role (Owner / Tenant / Household / Staff), primary yes/no, phone masked as
+`0803•••3624` (first 4 and last 4 digits), WhatsApp verified, can request codes,
+special-code right, date added (`authorised_on` if added by `ADD`, else `active_from`),
+and a closing reminder `ADD <phone> <name> / REMOVE <phone>`. **Other members** get only
+their own entry plus who the primary occupant is (no count, no other members' details).
 
 ## Cancellation (immediate, one place: `Unit.on_update`)
 

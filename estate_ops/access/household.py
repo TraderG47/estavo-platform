@@ -5,7 +5,7 @@ currently-active occupant and returns the reply text.
 """
 
 import frappe
-from frappe.utils import add_days, now_datetime, today
+from frappe.utils import add_days, format_date, getdate, now_datetime, today
 
 from estate_ops.access import history, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
@@ -145,6 +145,78 @@ def request_codes_report(contact, customer, args):
 	)
 	filename = f"Access-codes-{occ.unit}-{frappe.utils.today()}.pdf".replace(" ", "-")
 	return ("pdf", pdf, filename, f"Access code history - last {weeks} week(s), {len(rows)} code(s)")
+
+
+# -- USERS / LIST ---------------------------------------------------------------
+
+
+def mask_phone(phone: str) -> str:
+	"""0803•••3624: local format, first four and last four digits only."""
+	digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+	if digits.startswith("234") and len(digits) == 13:
+		digits = "0" + digits[3:]
+	if len(digits) < 9:
+		return "•" * len(digits) if digits else "-"
+	return digits[:4] + "•" * (len(digits) - 8) + digits[-4:]
+
+
+def _yes(flag) -> str:
+	return "Yes" if flag else "No"
+
+
+def _member_block(index, row) -> str:
+	added = row.authorised_on or row.active_from
+	return "\n".join(
+		[
+			f"{index}. {row.full_name or row.contact} ({row.role or 'Member'})",
+			f"   Primary: {_yes(row.is_primary)}",
+			f"   Phone: {mask_phone(row.mobile_no)}",
+			f"   WhatsApp verified: {_yes(row.whatsapp_verified)}",
+			f"   Can request codes: {_yes(row.can_generate_codes)}",
+			f"   Special-code right: {_yes(row.can_generate_special_codes)}",
+			f"   Added: {format_date(getdate(added), 'd MMM yyyy') if added else '-'}",
+		]
+	)
+
+
+def list_members(contact, customer) -> str:
+	"""`USERS` / `LIST`. The primary occupant sees every active member of the
+	household; anyone else sees only their own entry and who the primary is."""
+	occ = service.get_occupancy(contact, customer)
+	if not occ:
+		return "This number isn't registered, contact the estate office."
+
+	rows = frappe.db.sql(
+		"""
+		select uo.contact, uo.role, uo.is_primary, uo.whatsapp_verified, uo.can_generate_codes,
+			uo.can_generate_special_codes, uo.active_from, uo.authorised_on,
+			c.full_name, c.mobile_no
+		from `tabUnit Occupant` uo
+		left join `tabContact` c on c.name = uo.contact
+		where uo.parenttype = 'Unit' and uo.parent = %(unit)s
+			and (uo.active_from is null or uo.active_from <= %(today)s)
+			and (uo.active_to is null or uo.active_to >= %(today)s)
+		order by uo.is_primary desc, uo.idx
+		""",
+		{"unit": occ.unit, "today": today()},
+		as_dict=True,
+	)
+
+	if occ.is_primary:
+		limit = int(get_setting(occ.company, "max_code_requesters_per_unit"))
+		authorised = sum(1 for r in rows if r.can_generate_codes)
+		lines = [f"Household members - {occ.unit}", f"{authorised} of {limit} authorised to request codes", ""]
+		lines.append("\n\n".join(_member_block(i, r) for i, r in enumerate(rows, 1)))
+		lines += ["", "To change who is authorised: ADD <phone> <name> / REMOVE <phone>"]
+		return "\n".join(lines)
+
+	mine = next((r for r in rows if r.contact == contact), None)
+	primary = next((r for r in rows if r.is_primary), None)
+	lines = [f"Your entry - {occ.unit}", "", _member_block(1, mine)] if mine else [f"Your entry - {occ.unit}"]
+	if primary:
+		lines += ["", f"Primary occupant: {primary.full_name or primary.contact}"]
+	lines += ["", "Only the primary occupant can ADD or REMOVE people."]
+	return "\n".join(lines)
 
 
 # -- ADD / REMOVE ---------------------------------------------------------------

@@ -17,6 +17,10 @@ scheduler_events = {
 	},
 }
 
+# Login landing page by role set (not by Role.home_page, which can't express
+# "only Security Gate"). See portal/landing.py.
+get_website_user_home_page = "estate_ops.portal.landing.get_home_page"
+
 override_whitelisted_methods = {
 	"frappe.email.get_contact_list": "estate_ops.email_filter.get_contact_list",
 }

@@ -89,8 +89,7 @@ Intended matrix once it exists, so there's no re-design needed later:
 ### Security Gate
 
 No Desk access (`desk_access: 0` on the Role). Gate staff are **Website Users**
-with the Security Gate role; the role's `home_page` is `/gate`, so after login
-they land on the guard page (see `docs/access-codes.md`). The page calls two
+with the Security Gate role. The page calls two
 role-checked endpoints, `estate_ops.access.gate.lookup` and `.check_in`, which
 return only: valid/invalid + reason, visitor description, unit, code type, time
 left and uses remaining. Nothing about the resident. Estate Manager, Estate
@@ -130,3 +129,20 @@ Consequences:
   `hooks.py`.
 - Fixture import only inserts/updates by name; it never deletes. Removing a
   row from the JSON does not remove it from a live site.
+
+## Where each user lands after login
+
+Decided by `estate_ops/portal/landing.py` (the `get_website_user_home_page` hook),
+**not** by `Role.home_page` (no Role has one; the Role fixture sets Security Gate's
+to empty, and a patch clears it on existing sites):
+
+| User's roles | Lands on |
+|---|---|
+| any of System Manager, Estate Manager, Estate Office, Estate Accountant (even together with Security Gate) | `/desk` |
+| **only** Security Gate (ignoring automatic roles All/Guest/Desk User) | `/gate` |
+| resident (Customer role) | `/my-estate` |
+
+Why a hook: Frappe picks the first of the user's roles that has a `home_page`, so a
+role-level `/gate` sent everyone who merely *holds* Security Gate (e.g. the site
+owner, who holds every estate role) to `/gate`. This is v16: Desk is `/desk/...`, not
+`/app/...`.

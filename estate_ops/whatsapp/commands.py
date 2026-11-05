@@ -215,6 +215,10 @@ def handle_codes(contact, customer, args):
 	return [household.list_active_codes(contact, customer)]
 
 
+def handle_users(contact, customer, args):
+	return [household.list_members(contact, customer)]
+
+
 def handle_codes_report(contact, customer, args):
 	return [household.request_codes_report(contact, customer, args)]
 
@@ -269,6 +273,7 @@ COMMANDS = [
 	{"menu": "12", "keys": ["12", "ADD"], "label": "ADD <phone> <name> - authorise someone in your household to request codes", "handler": handle_add, "eligible": access_service.is_primary_eligible},
 	{"menu": "13", "keys": ["13", "REMOVE"], "label": "REMOVE <phone> - remove someone you authorised", "handler": handle_remove, "eligible": access_service.is_primary_eligible},
 	{"menu": "14", "keys": ["14"], "label": "CODES REPORT <1w|2w|3w|4w> - PDF history of access codes (default 1w)", "handler": handle_codes_report, "eligible": access_service.is_standard_eligible},
+	{"menu": "15", "keys": ["15", "LIST", "USERS"], "label": "USERS - who is in your household (the primary occupant sees everyone)", "handler": handle_users, "eligible": lambda contact, customer: access_service.get_occupancy(contact, customer) is not None},
 ]
 
 _KEY_TO_COMMAND = {key.upper(): cmd for cmd in COMMANDS for key in cmd["keys"]}
