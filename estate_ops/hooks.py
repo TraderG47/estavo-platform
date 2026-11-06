@@ -16,6 +16,10 @@ scheduler_events = {
 	"daily": [
 		"estate_ops.portal.escalation.notify_owners_of_suspensions",
 		"estate_ops.retention.jobs.flag_retention_due",
+		"estate_ops.whatsapp.notify.send_payment_reminders",
+	],
+	"monthly": [
+		"estate_ops.whatsapp.notify.send_monthly_statements",
 	],
 	"cron": {
 		# Access Codes past valid_to -> Expired (verification also checks).
@@ -40,7 +44,16 @@ doc_events = {
 		"on_update": "estate_ops.portal.user_scoping.apply_company_user_permission",
 	},
 	"Payment Entry": {
-		"on_submit": "estate_ops.portal.archive.on_payment_entry_submit",
+		"on_submit": [
+			"estate_ops.portal.archive.on_payment_entry_submit",
+			"estate_ops.whatsapp.notify.on_payment_submit",
+		],
+	},
+	"Sales Invoice": {
+		"on_submit": "estate_ops.whatsapp.notify.on_invoice_submit",
+	},
+	"Issue": {
+		"on_update": "estate_ops.whatsapp.notify.on_issue_update",
 	},
 }
 

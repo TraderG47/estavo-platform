@@ -19,6 +19,16 @@
   "whatsapp_sender_number",
   "whatsapp_phone_number_id",
   "resident_email_domain",
+  "wa_templates_section",
+  "wa_templates_help",
+  "wa_template_verification_prompt",
+  "wa_template_household_invite",
+  "wa_template_invoice_issued",
+  "wa_template_payment_receipt",
+  "wa_template_payment_reminder",
+  "wa_template_issue_update",
+  "wa_template_monthly_statement",
+  "wa_template_announcement",
   "branding_section",
   "brand_color",
   "escalation_section",
@@ -131,7 +141,7 @@
   {
    "fieldname": "owner_escalation_template",
    "fieldtype": "Data",
-   "label": "WhatsApp template name (optional)",
+   "label": "Landlord escalation (template name)",
    "description": "Approved template with one text variable: the unit. Email is used when the owner has a real email address."
   },
   {
@@ -144,6 +154,64 @@
    "fieldtype": "Int",
    "label": "Keep Former Resident records for (years)",
    "default": "10"
+  },
+  {
+   "fieldname": "wa_templates_section",
+   "fieldtype": "Section Break",
+   "label": "WhatsApp message templates"
+  },
+  {
+   "fieldname": "wa_templates_help",
+   "fieldtype": "HTML",
+   "options": "<p class='text-muted'>Approved template names from WhatsApp Manager (see docs/whatsapp-templates.md). Leave a field blank until that template is approved: that message goes by email instead. The landlord escalation template is the field under <b>Escalation to landlord</b>.</p>"
+  },
+  {
+   "fieldname": "wa_template_verification_prompt",
+   "fieldtype": "Data",
+   "label": "Verification prompt (template name)",
+   "description": "Variables: 1 name, 2 unit."
+  },
+  {
+   "fieldname": "wa_template_household_invite",
+   "fieldtype": "Data",
+   "label": "Household ADD invitation (template name)",
+   "description": "Variables: 1 who added them, 2 unit."
+  },
+  {
+   "fieldname": "wa_template_invoice_issued",
+   "fieldtype": "Data",
+   "label": "Invoice issued (template name)",
+   "description": "Variables: 1 invoice, 2 amount, 3 due date. Button suffix: none (static Pay now link)."
+  },
+  {
+   "fieldname": "wa_template_payment_receipt",
+   "fieldtype": "Data",
+   "label": "Payment receipt (template name)",
+   "description": "Variables: 1 amount, 2 date, 3 reference. URL button suffix: payment entry ID."
+  },
+  {
+   "fieldname": "wa_template_payment_reminder",
+   "fieldtype": "Data",
+   "label": "Payment reminder / overdue (template name)",
+   "description": "Variables: 1 invoice, 2 amount, 3 due date."
+  },
+  {
+   "fieldname": "wa_template_issue_update",
+   "fieldtype": "Data",
+   "label": "Issue update (template name)",
+   "description": "Variables: 1 issue ID, 2 status."
+  },
+  {
+   "fieldname": "wa_template_monthly_statement",
+   "fieldtype": "Data",
+   "label": "Monthly statement available (template name)",
+   "description": "Variables: 1 month."
+  },
+  {
+   "fieldname": "wa_template_announcement",
+   "fieldtype": "Data",
+   "label": "Estate announcement / levy notice (template name)",
+   "description": "Variables: 1 subject, 2 detail."
   }
  ],
  "links": [],

@@ -10,7 +10,7 @@ from frappe.utils import add_days, add_to_date, format_date, get_datetime, getda
 from estate_ops.access import history, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.whatsapp import audience as aud
-from estate_ops.whatsapp import client
+from estate_ops.whatsapp import client, notify
 from estate_ops.whatsapp.contacts import normalize_phone, resolve_active_occupant_row
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
@@ -301,7 +301,8 @@ def add_requester(contact, customer, args) -> str:
 		return LIMIT_REPLY.format(int(get_setting(occ.company, "max_code_requesters_per_unit")))
 	frappe.db.commit()
 
-	reached = _send_verification_prompt(digits, first, occ.unit)
+	adder = frappe.db.get_value("Contact", contact, "first_name") or "A resident"
+	reached = _send_verification_prompt(digits, first, occ.unit, new_contact.name, occ.company, adder)
 	tail = (
 		f"{first} has been sent a message to confirm their number."
 		if reached
@@ -310,11 +311,13 @@ def add_requester(contact, customer, args) -> str:
 	return f"Added {name} ({digits}) to your household. {tail} They can request access codes once confirmed."
 
 
-def _send_verification_prompt(digits: str, first_name: str, unit: str) -> bool:
+def _send_verification_prompt(digits: str, first_name: str, unit: str, contact=None, company=None, adder=None) -> bool:
 	"""Best effort. WhatsApp only allows free-form messages to someone who
 	messaged us in the last 24h (anything else needs an approved template),
 	so a failure here is expected and not an error: the primary occupant is
 	told to have them send HI, which starts the normal YES/NO flow."""
+	if contact and notify.send_household_invite(company, contact, adder or "A resident", unit):
+		return True  # approved invitation template (works outside the 24h window)
 	try:
 		client.send_text_message(
 			_wa_id(digits),

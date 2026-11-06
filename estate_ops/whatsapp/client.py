@@ -36,22 +36,32 @@ def send_text_message(to: str, body: str):
 	return response.json()
 
 
-def send_template_message(to: str, template: str, body_params: list, language: str = "en"):
+def send_template_message(to: str, template: str, body_params: list, language: str = "en", button_params: list = None):
 	"""An approved message template (needed to start a conversation outside the
-	24h window). `body_params` fill the template's {{1}}, {{2}}... text variables."""
+	24h window). `body_params` fill the template's {{1}}, {{2}}... text variables.
+	`button_params` (optional) are the dynamic suffixes of its URL buttons, in
+	button order; a static URL button needs none."""
 	access_token, phone_number_id = _config()
 	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
+	components = []
+	if body_params:
+		components.append({"type": "body", "parameters": [{"type": "text", "text": str(p)} for p in body_params]})
+	for index, suffix in enumerate(button_params or []):
+		components.append(
+			{
+				"type": "button",
+				"sub_type": "url",
+				"index": str(index),
+				"parameters": [{"type": "text", "text": str(suffix)}],
+			}
+		)
 	response = requests.post(
 		url,
 		json={
 			"messaging_product": "whatsapp",
 			"to": to,
 			"type": "template",
-			"template": {
-				"name": template,
-				"language": {"code": language},
-				"components": [{"type": "body", "parameters": [{"type": "text", "text": str(p)} for p in body_params]}],
-			},
+			"template": {"name": template, "language": {"code": language}, "components": components},
 		},
 		headers={"Authorization": f"Bearer {access_token}"},
 		timeout=15,
