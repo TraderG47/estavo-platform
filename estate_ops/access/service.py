@@ -165,6 +165,9 @@ def issue_code_as_staff(unit: str, visitor: str, code_type: str = "Standard", va
 	minutes = parse_duration(validity)
 	if not minutes:
 		frappe.throw(_("Validity must look like 15m, 6h or 3d."))
+	from estate_ops.portal.self_dealing import staff_issued_code
+
+	staff_issued_code(unit)  # refuses staff issuing codes for their own household
 	doc = create_code(unit, visitor, code_type, minutes, int(max_uses), issued_by=frappe.session.user)
 	return {"name": doc.name, "code": doc.code, "valid_to": str(doc.valid_to), "max_uses": doc.max_uses}
 

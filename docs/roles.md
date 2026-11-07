@@ -182,3 +182,56 @@ user and /my-estate resolved it to a Household member and refused the real Prima
 same definition as the WhatsApp menus (`access.service.get_occupancy`); the patch
 `unlink_member_portal_users` unlinks members. `access/test_portal_login.py` drives real logins through the
 WSGI app (password login and the WhatsApp LOGIN link) and checks /my-estate.
+
+## Staff accounts (spec §7) and staff who are also residents (spec §7a)
+
+- **User types.** Estate Manager, Estate Office, Estate Accountant and System Manager
+  users are **System Users** (desk). Security Gate users and residents are **Website
+  Users**; the Security Gate role has Desk Access off and `/gate` checks the role
+  server-side. A User validation (`portal/accounts_policy.py`) refuses a staff role on
+  a Website User, a Security-Gate-only System User, and any staff or gate login that also
+  holds the Customer role.
+- **Named accounts only.** One identified person per login; no shared "finance",
+  "admin" or "office" logins. Audit fields (`authorised_by`, `special_codes_granted_by`)
+  must name a real person.
+- **`Administrator` is break-glass only.** Strong password in `~/gitops/secrets/`, not
+  for day-to-day work. It is exempt from the self-dealing refusal, but every action it
+  takes on a staff member's household is logged.
+- **System Manager** is for the platform operators only, as named users. Estate staff
+  never get it.
+- **Integration users.** Each API integration gets its own user with only the roles it
+  needs and an API key/secret; never a person's credentials. Webhooks (WhatsApp, Squad)
+  authenticate by signature and need no user.
+- **Two-factor authentication** (TOTP authenticator app) for System Users: enrol the
+  accounts first, enforce afterwards.
+
+### Staff who live in the estate
+
+Two separate logins: a **staff login** (System User, work email, estate roles) and a
+**resident login** (Website User, Customer role, personal or placeholder email, linked
+Contact → Customer → Unit Occupant). The resident login is created by the normal
+Website User step and **never reuses or alters a staff User**; if the Contact's email
+belongs to a staff login, the placeholder email is used. **Contact → Staff Login
+(User)** (`staff_user`) links the resident Contact to its staff login. Moving out
+disables only the resident login; leaving the job disables only the staff login.
+
+### Self-dealing guards (`portal/self_dealing.py`)
+
+A staff user is *related* to a Customer when their `staff_user` Contact is linked to it
+or is an active occupant (Primary Resident, Household or Staff) of a unit whose
+occupant or owner Customer it is. Related staff are **refused**, whatever their role
+(System Managers included):
+
+- submitting or cancelling a Payment Entry or Journal Entry, a credit note, a write-off,
+  or cancelling/amending an invoice, for their own Customer;
+- adding, ending or re-authorising occupants of their own household, changing its
+  `can_generate_codes` / `can_generate_special_codes`;
+- setting `estate_status_override` on their own Customer;
+- issuing an access code from the desk for their own unit.
+
+The message is "This action affects your own household. Another Estate Manager must do
+it." (or "A System Manager…" if the estate has one Estate Manager). Someone else does
+it and is recorded. Everything lands in the append-only **Staff Action Log**; the report
+**Staff actions on related accounts** (Estate Manager / System Manager) lists the
+refusals, actions done by another user, and every `Administrator` action. Writes and
+overrides only, no views.

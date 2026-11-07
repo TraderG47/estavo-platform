@@ -21,10 +21,16 @@ def ensure_website_user(contact_name: str, customer_name: str):
 	contact = frappe.get_doc("Contact", contact_name)
 
 	existing_user = frappe.db.get_value("Contact", contact_name, "user")
-	if existing_user:
+	if existing_user and not is_staff_user(existing_user):
 		return existing_user
+	if existing_user and not frappe.db.get_value("Contact", contact_name, "staff_user"):
+		# The Contact was linked to a staff login: remember it as the staff login
+		# and give the resident a separate Website User (spec 7a).
+		frappe.db.set_value("Contact", contact_name, "staff_user", existing_user)
 
 	real_email = contact.email_id
+	if real_email and is_staff_user(real_email):  # never reuse or alter a staff User
+		real_email = None
 	is_placeholder = not bool(real_email)
 	if is_placeholder:
 		domain = _resident_email_domain(customer_name)
@@ -32,7 +38,7 @@ def ensure_website_user(contact_name: str, customer_name: str):
 	else:
 		email = real_email
 
-	if frappe.db.exists("User", email):
+	if frappe.db.exists("User", email) and not is_staff_user(email):
 		user_name = email
 	else:
 		user = frappe.get_doc(
@@ -52,6 +58,16 @@ def ensure_website_user(contact_name: str, customer_name: str):
 
 	frappe.db.set_value("Contact", contact_name, "user", user_name)
 	return user_name
+
+
+def is_staff_user(user: str) -> bool:
+	"""A desk login (System User) or anyone holding an estate staff role."""
+	if not user or not frappe.db.exists("User", user):
+		return False
+	if frappe.db.get_value("User", user, "user_type") == "System User":
+		return True
+	staff = ("Estate Manager", "Estate Office", "Estate Accountant", "System Manager")
+	return bool(frappe.db.exists("Has Role", {"parent": user, "parenttype": "User", "role": ["in", staff]}))
 
 
 def _safe_email_local_part(customer_name: str) -> str:

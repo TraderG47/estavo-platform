@@ -34,7 +34,8 @@ class TestLoginLanding(IntegrationTestCase):
 		self.assertEqual(self._landing("Security Gate", user_type="Website User"), "gate")
 
 	def test_site_owner_with_every_estate_role_including_security_gate_lands_on_desk(self):
-		everything = ("System Manager", "Estate Manager", "Estate Office", "Estate Accountant", "Security Gate", "Customer")
+		# The Customer (resident) role lives on a separate resident login (spec 7a).
+		everything = ("System Manager", "Estate Manager", "Estate Office", "Estate Accountant", "Security Gate")
 		self.assertEqual(self._landing(*everything), "desk")
 
 	def test_security_gate_plus_any_staff_role_lands_on_desk(self):

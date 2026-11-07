@@ -53,8 +53,11 @@ doc_events = {
 	"User": {
 		"after_insert": "estate_ops.portal.user_scoping.apply_company_user_permission",
 		"on_update": "estate_ops.portal.user_scoping.apply_company_user_permission",
+		"validate": "estate_ops.portal.accounts_policy.validate_user",
 	},
 	"Payment Entry": {
+		"before_submit": "estate_ops.portal.self_dealing.payment_entry",
+		"before_cancel": "estate_ops.portal.self_dealing.payment_entry",
 		"on_submit": [
 			"estate_ops.portal.archive.on_payment_entry_submit",
 			"estate_ops.whatsapp.notify.on_payment_submit",
@@ -62,6 +65,16 @@ doc_events = {
 	},
 	"Sales Invoice": {
 		"on_submit": "estate_ops.whatsapp.notify.on_invoice_submit",
+		"before_submit": "estate_ops.portal.self_dealing.sales_invoice_submit",
+		"before_cancel": "estate_ops.portal.self_dealing.sales_invoice_cancel",
+		"validate": "estate_ops.portal.self_dealing.sales_invoice_amend",
+	},
+	"Journal Entry": {
+		"before_submit": "estate_ops.portal.self_dealing.journal_entry",
+		"before_cancel": "estate_ops.portal.self_dealing.journal_entry",
+	},
+	"Customer": {
+		"validate": "estate_ops.portal.self_dealing.customer_override",
 	},
 	"Issue": {
 		"on_update": "estate_ops.whatsapp.notify.on_issue_update",
@@ -89,6 +102,7 @@ fixtures = [
 					"Contact-estate_move_out_date",
 					"Contact-estate_retention_review_due",
 					"Contact-estate_anonymised",
+					"Contact-staff_user",
 					"Customer-estate_former_resident_debt",
 				],
 			]

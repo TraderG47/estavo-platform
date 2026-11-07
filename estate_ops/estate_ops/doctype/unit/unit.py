@@ -19,6 +19,12 @@ class Unit(Document):
 		self.validate_access_code_requester_limit()
 		self.validate_special_code_rights()
 		self.stamp_whatsapp_verification()
+		self.guard_self_dealing()
+
+	def guard_self_dealing(self):
+		from estate_ops.portal.self_dealing import unit_occupants
+
+		unit_occupants(self)
 
 	def apply_owner_defaults(self):
 		if not self.owner_customer and self.building:
