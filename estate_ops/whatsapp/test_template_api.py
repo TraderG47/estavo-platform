@@ -1,0 +1,225 @@
+"""Meta template submission and status sync, with the Graph API mocked."""
+
+from unittest.mock import MagicMock, patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from estate_ops.utils.estate_test_fixtures import make_company
+from estate_ops.whatsapp import template_api as api
+
+GET = "estate_ops.whatsapp.template_api.requests.get"
+POST = "estate_ops.whatsapp.template_api.requests.post"
+DT = api.DOCTYPE
+ORDER = [
+	"kingsbay_invoice_issued", "kingsbay_payment_receipt", "kingsbay_payment_reminder",
+	"kingsbay_verification_prompt", "kingsbay_household_invite", "kingsbay_landlord_overdue",
+	"kingsbay_issue_update", "kingsbay_monthly_statement", "kingsbay_levy_notice",
+]
+
+
+def response(payload, ok=True, status=200):
+	r = MagicMock()
+	r.ok, r.status_code = ok, status
+	r.json.return_value = payload
+	r.text = str(payload)
+	return r
+
+
+class TemplateApiBase(IntegrationTestCase):
+	def setUp(self):
+		frappe.conf.whatsapp_business_account_id = "999000111"
+		frappe.conf.whatsapp_access_token = "test-token"
+		self.company = make_company()
+		# Start from a clean slate for these rows (rolled back in tearDown).
+		frappe.db.delete(DT)
+		api.ensure_rows()
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		# sync/submit commit (as in production), so undo their traces explicitly.
+		frappe.db.delete(DT)
+		for t in api.TEMPLATES:
+			if frappe.db.exists("Estate Settings", self.company):
+				frappe.db.set_value("Estate Settings", self.company, t["field"], "")
+		frappe.db.commit()
+		frappe.conf.pop("whatsapp_business_account_id", None)
+		if frappe.conf.get("whatsapp_access_token") == "test-token":
+			frappe.conf.pop("whatsapp_access_token", None)
+
+	def settings(self):
+		if not frappe.db.exists("Estate Settings", self.company):
+			frappe.get_doc({"doctype": "Estate Settings", "company": self.company}).insert(ignore_permissions=True)
+		for t in api.TEMPLATES:
+			frappe.db.set_value("Estate Settings", self.company, t["field"], "")
+		return self.company
+
+
+class TestSubmission(TemplateApiBase):
+	def test_definitions_match_submission_order(self):
+		self.assertEqual([t["name"] for t in api.TEMPLATES], ORDER)
+
+	def test_payloads_meet_meta_format(self):
+		for t in api.TEMPLATES:
+			p = api.build_payload(t, t["name"])
+			self.assertEqual((p["category"], p["language"]), ("UTILITY", "en"))
+			body = p["components"][0]
+			self.assertEqual(body["type"], "BODY")
+			n = t["body"].count("{{")
+			self.assertEqual(len(body["example"]["body_text"][0]), n)  # one sample per variable
+			self.assertNotRegex(t["body"], r"^\{\{|\}\}[.!?]?$")  # variable not first or last
+			self.assertEqual(p["components"][1], {"type": "FOOTER", "text": "Kingsbay Estate"})
+
+	def test_button_shapes(self):
+		by = {t["key"]: api.build_payload(t, t["name"]) for t in api.TEMPLATES}
+		pay = by["invoice_issued"]["components"][2]["buttons"][0]
+		self.assertEqual(pay, {"type": "URL", "text": "Pay now", "url": "https://portal.kingsbayestate.com.ng/my-estate/pay"})
+		rec = by["payment_receipt"]["components"][2]["buttons"][0]
+		self.assertTrue(rec["url"].endswith("/my-estate/receipt/{{1}}"))
+		self.assertEqual(rec["example"], ["https://portal.kingsbayestate.com.ng/my-estate/receipt/ACC-PAY-2026-00045"])
+		self.assertEqual([b["text"] for b in by["verification_prompt"]["components"][2]["buttons"]], ["Yes, it's me", "No"])
+		self.assertEqual({b["type"] for b in by["verification_prompt"]["components"][2]["buttons"]}, {"QUICK_REPLY"})
+		self.assertEqual(by["household_invite"]["components"][2]["buttons"], [{"type": "QUICK_REPLY", "text": "Confirm"}])
+		self.assertEqual(len(by["landlord_escalation"]["components"]), 2)  # no buttons
+
+	def test_submit_all_posts_in_order_and_records_status(self):
+		sent = []
+
+		def post(url, json=None, headers=None, timeout=None):
+			sent.append((url, json, headers))
+			return response({"id": f"id-{len(sent)}", "status": "PENDING", "category": "UTILITY"})
+
+		with patch(GET, return_value=response({"data": []})), patch(POST, side_effect=post):
+			results = api.submit_all()
+		self.assertEqual([s[1]["name"] for s in sent], ORDER)
+		self.assertTrue(all("/999000111/message_templates" in s[0] for s in sent))
+		self.assertEqual(sent[0][2]["Authorization"], "Bearer test-token")
+		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results))
+		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "meta_template_id"), "id-1")
+
+	def test_existing_template_is_not_resubmitted(self):
+		remote = {"data": [{"id": "77", "name": ORDER[0], "status": "APPROVED", "category": "UTILITY", "language": "en"}]}
+
+		def post(url, json=None, headers=None, timeout=None):
+			return response({"id": "x", "status": "PENDING", "category": "UTILITY"})
+
+		with patch(GET, return_value=response(remote)), patch(POST, side_effect=post) as posted:
+			results = api.submit_all()
+		self.assertEqual(posted.call_count, 8)  # all but the existing one
+		self.assertNotIn(ORDER[0], [c.kwargs["json"]["name"] for c in posted.call_args_list])
+		self.assertEqual((results[0]["submitted"], results[0]["status"]), (False, "APPROVED"))
+		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "status"), "APPROVED")
+
+	def test_one_failure_does_not_stop_the_rest(self):
+		def post(url, json=None, headers=None, timeout=None):
+			if json["name"] == ORDER[1]:
+				return response({"error": {"message": "Invalid parameter", "code": 100, "error_subcode": 2388}}, ok=False, status=400)
+			return response({"id": "i", "status": "PENDING", "category": "UTILITY"})
+
+		with patch(GET, return_value=response({"data": []})), patch(POST, side_effect=post):
+			results = api.submit_all()
+		self.assertEqual(results[1]["status"], "ERROR")
+		self.assertIn("Invalid parameter", frappe.db.get_value(DT, ORDER[1], "last_error"))
+		self.assertEqual([r["status"] for r in results].count("PENDING"), 8)
+
+	def test_missing_waba_id_is_a_clear_error(self):
+		frappe.conf.pop("whatsapp_business_account_id", None)
+		with self.assertRaises(frappe.ValidationError):
+			api.fetch_remote()
+
+
+class TestSync(TemplateApiBase):
+	def remote(self, **rows):
+		return response({"data": [{"id": "1", "name": n, "language": "en", **v} for n, v in rows.items()]})
+
+	def test_approval_fills_estate_settings(self):
+		company = self.settings()
+		with patch(GET, return_value=self.remote(kingsbay_invoice_issued={"status": "APPROVED", "category": "UTILITY"})):
+			api.sync_statuses()
+		self.assertEqual(frappe.db.get_value("Estate Settings", company, "wa_template_invoice_issued"), "kingsbay_invoice_issued")
+		self.assertEqual(frappe.db.get_value(DT, "kingsbay_invoice_issued", "status"), "APPROVED")
+
+	def test_approval_does_not_overwrite_a_different_name(self):
+		company = self.settings()
+		frappe.db.set_value("Estate Settings", company, "wa_template_issue_update", "someone_elses_template")
+		with patch(GET, return_value=self.remote(kingsbay_issue_update={"status": "APPROVED", "category": "UTILITY"})):
+			api.sync_statuses()
+		self.assertEqual(frappe.db.get_value("Estate Settings", company, "wa_template_issue_update"), "someone_elses_template")
+
+	def test_newer_version_replaces_older_one(self):
+		company = self.settings()
+		frappe.db.set_value("Estate Settings", company, "wa_template_levy_notice", "kingsbay_levy_notice")
+		frappe.get_doc({"doctype": DT, "template_key": "levy_notice", "template_name": "kingsbay_levy_notice_v2", "version": 2}).insert(ignore_permissions=True)
+		with patch(GET, return_value=self.remote(kingsbay_levy_notice_v2={"status": "APPROVED", "category": "UTILITY"})):
+			api.sync_statuses()
+		self.assertEqual(frappe.db.get_value("Estate Settings", company, "wa_template_levy_notice"), "kingsbay_levy_notice_v2")
+
+	def test_pending_leaves_settings_alone(self):
+		company = self.settings()
+		with patch(GET, return_value=self.remote(kingsbay_invoice_issued={"status": "PENDING", "category": "UTILITY"})):
+			api.sync_statuses()
+		self.assertFalse(frappe.db.get_value("Estate Settings", company, "wa_template_invoice_issued"))
+
+	def test_rejection_emails_support_once_with_reason(self):
+		data = self.remote(kingsbay_payment_receipt={"status": "REJECTED", "category": "UTILITY", "rejected_reason": "INVALID_FORMAT"})
+		with patch(GET, return_value=data), patch("estate_ops.whatsapp.template_api.frappe.sendmail") as mail:
+			api.sync_statuses()
+			api.sync_statuses()  # second run: same outcome, no second email
+		self.assertEqual(mail.call_count, 1)
+		kwargs = mail.call_args.kwargs
+		self.assertEqual(kwargs["recipients"], ["support@kingsbayestate.com.ng"])
+		self.assertIn("INVALID_FORMAT", kwargs["message"])
+		self.assertEqual(frappe.db.get_value(DT, "kingsbay_payment_receipt", "rejection_reason"), "INVALID_FORMAT")
+
+	def test_marketing_recategorisation_emails_and_does_not_fill_settings(self):
+		company = self.settings()
+		data = self.remote(kingsbay_payment_reminder={"status": "APPROVED", "category": "MARKETING", "previous_category": "UTILITY"})
+		with patch(GET, return_value=data), patch("estate_ops.whatsapp.template_api.frappe.sendmail") as mail:
+			api.sync_statuses()
+		self.assertEqual(mail.call_count, 1)
+		self.assertIn("MARKETING", mail.call_args.kwargs["message"])
+		self.assertFalse(frappe.db.get_value("Estate Settings", company, "wa_template_payment_reminder"))
+		self.assertEqual(frappe.db.get_value(DT, "kingsbay_payment_reminder", "previous_category"), "UTILITY")
+
+	def test_sync_without_waba_does_nothing(self):
+		frappe.conf.pop("whatsapp_business_account_id", None)
+		with patch(GET) as get:
+			out = api.sync_statuses()
+		get.assert_not_called()
+		self.assertIn("skipped", out)
+
+	def test_job_is_scheduled_every_six_hours(self):
+		from estate_ops import hooks
+
+		self.assertEqual(hooks.scheduler_events["cron"]["0 */6 * * *"], ["estate_ops.whatsapp.template_api.sync_statuses"])
+
+
+class TestNewVersion(TemplateApiBase):
+	def test_new_version_is_named_v2_then_v3(self):
+		with patch(GET, return_value=response({"data": []})), patch(POST, return_value=response({"id": "z", "status": "PENDING", "category": "UTILITY"})) as post:
+			first = api.submit_new_version("kingsbay_issue_update")
+			second = api.submit_new_version("kingsbay_issue_update_v2")
+		self.assertEqual(first["template_name"], "kingsbay_issue_update_v2")
+		self.assertEqual(second["template_name"], "kingsbay_issue_update_v3")
+		self.assertEqual(post.call_args_list[0].kwargs["json"]["name"], "kingsbay_issue_update_v2")
+		self.assertEqual(frappe.db.get_value(DT, "kingsbay_issue_update_v2", "version"), 2)
+
+	def test_plain_user_cannot_submit(self):
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			api.submit_new_version("kingsbay_issue_update")
+
+	def test_estate_manager_can_submit(self):
+		user = "tpl.manager@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc({"doctype": "User", "email": user, "first_name": "Tpl", "send_welcome_email": 0, "roles": [{"role": "Estate Manager"}]}).insert(ignore_permissions=True)
+		frappe.set_user(user)
+		with patch(GET, return_value=response({"data": []})), patch(POST, return_value=response({"id": "z", "status": "PENDING", "category": "UTILITY"})):
+			out = api.submit_new_version("kingsbay_levy_notice")
+		self.assertEqual(out["template_name"], "kingsbay_levy_notice_v2")
+
+	def test_master_switch_is_untouched(self):
+		from estate_ops.estate_ops.doctype.estate_settings.estate_settings import DEFAULTS
+
+		self.assertEqual(DEFAULTS["notifications_enabled"], 0)

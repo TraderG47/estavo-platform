@@ -1,0 +1,341 @@
+"""Submit the nine Kingsbay message templates to Meta and keep their status.
+
+Meta's WhatsApp Business Management API: POST /{WABA_ID}/message_templates to
+create, GET /{WABA_ID}/message_templates to read status. The token is the system
+user token already in site_config (`whatsapp_access_token`); the WABA id is
+`whatsapp_business_account_id` in site_config. Nothing here sends a message to a
+resident and nothing touches the notifications master switch.
+"""
+
+import frappe
+import requests
+from frappe.utils import now_datetime
+
+from estate_ops.whatsapp.client import GRAPH_API_VERSION
+
+PORTAL = "https://portal.kingsbayestate.com.ng"
+FOOTER = "Kingsbay Estate"
+SUPPORT_EMAIL = "support@kingsbayestate.com.ng"
+ROLES = ("Estate Manager", "System Manager")
+DOCTYPE = "WhatsApp Template Status"
+
+# Submission order: billing first (#3, #4, #5), then the rest. Must match
+# docs/whatsapp-templates.md. `field` is the Estate Settings field that holds the name.
+TEMPLATES = [
+	{
+		"key": "invoice_issued", "name": "kingsbay_invoice_issued", "field": "wa_template_invoice_issued",
+		"body": "Hello, a new invoice {{1}} for {{2}} has been issued on your Kingsbay Estate account. Payment is due on {{3}}. You can view and pay it using the button below.",
+		"samples": ["ACC-SINV-2026-00123", "₦25,000.00", "30 Nov 2026"],
+		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+	},
+	{
+		"key": "payment_receipt", "name": "kingsbay_payment_receipt", "field": "wa_template_payment_receipt",
+		"body": "We have recorded your payment of {{1}} on {{2}}, reference {{3}}. Thank you. You can view your receipt using the button below.",
+		"samples": ["₦25,000.00", "12 Nov 2026", "TRF-77120345"],
+		"buttons": [
+			{
+				"type": "URL", "text": "View receipt", "url": f"{PORTAL}/my-estate/receipt/{{{{1}}}}",
+				"example": [f"{PORTAL}/my-estate/receipt/ACC-PAY-2026-00045"],
+			}
+		],
+	},
+	{
+		"key": "payment_reminder", "name": "kingsbay_payment_reminder", "field": "wa_template_payment_reminder",
+		"body": "Reminder: invoice {{1}} for {{2}} has a due date of {{3}} and is not yet fully paid. Please make payment using the link below.",
+		"samples": ["ACC-SINV-2026-00123", "₦25,000.00", "30 Nov 2026"],
+		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+	},
+	{
+		"key": "verification_prompt", "name": "kingsbay_verification_prompt", "field": "wa_template_verification_prompt",
+		"body": "Hello from Kingsbay Estate. Are you {{1}} of {{2}}? Reply YES or NO.",
+		"samples": ["Ada", "Block A, Flat 4"],
+		"buttons": [{"type": "QUICK_REPLY", "text": "Yes, it's me"}, {"type": "QUICK_REPLY", "text": "No"}],
+	},
+	{
+		"key": "household_invite", "name": "kingsbay_household_invite", "field": "wa_template_household_invite",
+		"body": "Hello, {{1}} has added you to the household of {{2}} on the Kingsbay Estate WhatsApp line. To confirm this is your number, tap Confirm or reply HI. If this is a mistake, you can ignore it.",
+		"samples": ["Ngozi", "Block A, Flat 4"],
+		"buttons": [{"type": "QUICK_REPLY", "text": "Confirm"}],
+	},
+	{
+		"key": "landlord_escalation", "name": "kingsbay_landlord_overdue", "field": "owner_escalation_template",
+		"body": "Notice from Kingsbay Estate: the account for {{1}} in your property is overdue. Please contact the estate office for details.",
+		"samples": ["Block A, Flat 4"],
+		"buttons": [],
+	},
+	{
+		"key": "issue_update", "name": "kingsbay_issue_update", "field": "wa_template_issue_update",
+		"body": "Your report {{1}} is now {{2}}. If anything is still wrong, reply to this message or contact the estate office.",
+		"samples": ["ISS-2026-00017", "Resolved"],
+		"buttons": [],
+	},
+	{
+		"key": "monthly_statement", "name": "kingsbay_monthly_statement", "field": "wa_template_monthly_statement",
+		"body": "Your Kingsbay Estate statement for {{1}} is now available. Use the button below to view it.",
+		"samples": ["October 2026"],
+		"buttons": [{"type": "URL", "text": "View statement", "url": f"{PORTAL}/my-estate/statement"}],
+	},
+	{
+		"key": "levy_notice", "name": "kingsbay_levy_notice", "field": "wa_template_levy_notice",
+		"body": "A new levy has been approved for your estate: {{1}}, at {{2}} per unit. It will be invoiced on {{3}}. For questions, please contact the estate office.",
+		"samples": ["New gatehouse construction", "₦15,000", "1 Dec 2026"],
+		"buttons": [],
+	},
+]
+BY_KEY = {t["key"]: t for t in TEMPLATES}
+
+
+# --- Graph API ---------------------------------------------------------------
+
+def _config():
+	token = frappe.conf.get("whatsapp_access_token")
+	waba = frappe.conf.get("whatsapp_business_account_id")
+	if not token:
+		frappe.throw("whatsapp_access_token is not set in site_config.json")
+	if not waba:
+		frappe.throw("whatsapp_business_account_id (the WhatsApp Business Account ID) is not set in site_config.json")
+	return token, str(waba)
+
+
+def _graph_error(response):
+	try:
+		error = response.json().get("error", {})
+		return f"{error.get('message', response.text[:200])} (code {error.get('code')}, subcode {error.get('error_subcode')})"
+	except Exception:
+		return f"HTTP {response.status_code}"
+
+
+def fetch_remote() -> dict:
+	"""All templates on the WABA, by name -> {id, status, category, rejected_reason, previous_category}."""
+	token, waba = _config()
+	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{waba}/message_templates"
+	params = {"fields": "id,name,status,category,previous_category,rejected_reason,language", "limit": 100}
+	found = {}
+	while url:
+		response = requests.get(url, params=params, headers={"Authorization": f"Bearer {token}"}, timeout=30)
+		if not response.ok:
+			frappe.throw(f"Meta template list failed: {_graph_error(response)}")
+		data = response.json()
+		for item in data.get("data", []):
+			found[item["name"]] = item
+		url = (data.get("paging") or {}).get("next")
+		params = None  # `next` already carries them
+	return found
+
+
+def build_payload(definition: dict, name: str) -> dict:
+	body = {"type": "BODY", "text": definition["body"]}
+	if definition["samples"]:
+		body["example"] = {"body_text": [list(definition["samples"])]}
+	components = [body, {"type": "FOOTER", "text": FOOTER}]
+	if definition["buttons"]:
+		components.append({"type": "BUTTONS", "buttons": [dict(b) for b in definition["buttons"]]})
+	return {"name": name, "category": "UTILITY", "language": "en", "components": components}
+
+
+def create_remote(definition: dict, name: str) -> dict:
+	token, waba = _config()
+	response = requests.post(
+		f"https://graph.facebook.com/{GRAPH_API_VERSION}/{waba}/message_templates",
+		json=build_payload(definition, name),
+		headers={"Authorization": f"Bearer {token}"},
+		timeout=30,
+	)
+	if not response.ok:
+		raise TemplateSubmitError(_graph_error(response))
+	return response.json()
+
+
+class TemplateSubmitError(Exception):
+	pass
+
+
+# --- local rows --------------------------------------------------------------
+
+def ensure_rows():
+	"""One row per template (v1 names), without overwriting what exists."""
+	for definition in TEMPLATES:
+		if frappe.db.exists(DOCTYPE, definition["name"]):
+			continue
+		frappe.get_doc(
+			{
+				"doctype": DOCTYPE, "template_key": definition["key"], "template_name": definition["name"],
+				"version": 1, "status": "NOT SUBMITTED", "category": "UTILITY", "language": "en",
+				"estate_settings_field": definition["field"],
+			}
+		).insert(ignore_permissions=True)
+
+
+def _apply_remote(row_name: str, remote: dict):
+	values = {
+		"status": remote.get("status") or "PENDING",
+		"category": remote.get("category") or "",
+		"previous_category": remote.get("previous_category") or "",
+		"rejection_reason": _reason(remote),
+		"meta_template_id": remote.get("id") or "",
+		"last_checked": now_datetime(),
+		"last_error": "",
+	}
+	frappe.db.set_value(DOCTYPE, row_name, values)
+
+
+def _reason(remote: dict) -> str:
+	reason = remote.get("rejected_reason") or ""
+	return "" if reason == "NONE" else reason
+
+
+def submit_row(row_name: str) -> dict:
+	"""Submit one row's template unless Meta already has that name; return a result dict."""
+	row = frappe.get_doc(DOCTYPE, row_name)
+	definition = BY_KEY[row.template_key]
+	result = {"key": row.template_key, "template_name": row.name, "submitted": False}
+	try:
+		remote = fetch_remote().get(row.name)
+		if remote:  # same name exists: report, never resubmit
+			_apply_remote(row.name, remote)
+			result.update(status=remote.get("status"), category=remote.get("category"), note="already exists")
+			return result
+		created = create_remote(definition, row.name)
+		frappe.db.set_value(
+			DOCTYPE, row.name,
+			{
+				"status": created.get("status") or "PENDING", "category": created.get("category") or "UTILITY",
+				"meta_template_id": created.get("id") or "", "submitted_on": now_datetime(),
+				"last_checked": now_datetime(), "last_error": "", "rejection_reason": "",
+			},
+		)
+		result.update(submitted=True, status=created.get("status") or "PENDING", category=created.get("category"))
+	except TemplateSubmitError as error:
+		frappe.db.set_value(DOCTYPE, row.name, {"last_error": str(error)[:500], "last_checked": now_datetime()})
+		result.update(status="ERROR", error=str(error))
+	frappe.db.commit()
+	return result
+
+
+def submit_all() -> list:
+	"""Submit every template in order; one failing doesn't stop the rest."""
+	ensure_rows()
+	frappe.db.commit()
+	results = []
+	for definition in TEMPLATES:
+		row = current_row(definition["key"], include_unsubmitted=True)
+		results.append(submit_row(row))
+	return results
+
+
+def current_row(key: str, include_unsubmitted=False) -> str:
+	"""The newest version row of a template key."""
+	rows = frappe.get_all(DOCTYPE, filters={"template_key": key}, fields=["name", "version"], order_by="version desc", limit=1)
+	return rows[0].name
+
+
+# --- desk actions -------------------------------------------------------------
+
+def _require_role():
+	if not set(ROLES) & set(frappe.get_roles()):
+		frappe.throw("Only an Estate Manager or System Manager can do this.", frappe.PermissionError)
+
+
+@frappe.whitelist()
+def submit_new_version(docname: str):
+	"""After a rejection: submit `<base>_v2` (then _v3, …) of that template."""
+	_require_role()
+	row = frappe.get_doc(DOCTYPE, docname)
+	definition = BY_KEY.get(row.template_key)
+	if not definition:
+		frappe.throw("Unknown template.")
+	newest = frappe.get_all(DOCTYPE, filters={"template_key": row.template_key}, fields=["version"], order_by="version desc", limit=1)[0].version
+	version = int(newest or 1) + 1
+	name = f"{definition['name']}_v{version}"
+	if frappe.db.exists(DOCTYPE, name):
+		frappe.throw(f"{name} already exists.")
+	frappe.get_doc(
+		{
+			"doctype": DOCTYPE, "template_key": row.template_key, "template_name": name, "version": version,
+			"status": "NOT SUBMITTED", "category": "UTILITY", "language": "en", "estate_settings_field": definition["field"],
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
+	return submit_row(name)
+
+
+@frappe.whitelist()
+def refresh_statuses():
+	_require_role()
+	return sync_statuses()
+
+
+# --- scheduled sync ----------------------------------------------------------
+
+def sync_statuses():
+	"""Every 6 hours: pull each template's status; fill settings on approval;
+	email support on a rejection or a non-Utility category."""
+	if not frappe.conf.get("whatsapp_business_account_id") or not frappe.conf.get("whatsapp_access_token"):
+		return {"skipped": "WABA id or token not configured"}
+	ensure_rows()
+	try:
+		remote = fetch_remote()
+	except Exception:
+		frappe.log_error(title="WhatsApp template status sync failed")
+		return {"error": True}
+	changed = []
+	for row in frappe.get_all(DOCTYPE, fields=["name", "status", "category", "template_key", "notified_state"]):
+		item = remote.get(row.name)
+		if not item:
+			continue
+		_apply_remote(row.name, item)
+		changed.append((row.name, item.get("status"), item.get("category")))
+		_after_status(row.name, item)
+	frappe.db.commit()
+	return changed
+
+
+def _after_status(name: str, remote: dict):
+	status, category = remote.get("status"), remote.get("category")
+	row = frappe.get_doc(DOCTYPE, name)
+	if status == "APPROVED" and category == "UTILITY":
+		fill_settings(row)
+	bad = status == "REJECTED" or (category and category != "UTILITY")
+	state = f"{status}/{category}" if bad else ""
+	if bad and row.notified_state != state:
+		_email_support(row, status, category, _reason(remote), remote.get("previous_category"))
+		frappe.db.set_value(DOCTYPE, name, "notified_state", state)
+	elif not bad and row.notified_state:
+		frappe.db.set_value(DOCTYPE, name, "notified_state", "")
+
+
+def fill_settings(row):
+	"""Put an approved template name into the matching Estate Settings field,
+	unless that field already names a different, non-older template."""
+	field = BY_KEY[row.template_key]["field"]
+	base = BY_KEY[row.template_key]["name"]
+	for company in frappe.get_all("Estate Settings", pluck="name"):
+		current = (frappe.db.get_value("Estate Settings", company, field) or "").strip()
+		if not current or current.startswith(base):
+			if current != row.name:
+				frappe.db.set_value("Estate Settings", company, field, row.name)
+
+
+def _email_support(row, status, category, reason, previous):
+	if status == "REJECTED":
+		subject = f"WhatsApp template rejected: {row.name}"
+		line = f"Meta rejected {row.name}. Reason: {reason or 'not given'}."
+	else:
+		subject = f"WhatsApp template re-categorised: {row.name}"
+		line = f"Meta now classes {row.name} as {category}" + (f" (was {previous})" if previous else "") + f"; status {status}."
+	line += " Fix the wording and use 'Submit new version' on the WhatsApp Template Status entry, or appeal in WhatsApp Manager."
+	try:
+		frappe.sendmail(recipients=[SUPPORT_EMAIL], subject=subject, message=line, now=False)
+	except Exception:
+		frappe.log_error(title="WhatsApp template alert email failed")
+
+
+@frappe.whitelist()
+def submit_pending():
+	"""Submit every template not yet on Meta, in submission order (idempotent)."""
+	_require_role()
+	return submit_all()
+
+
+def after_migrate():
+	ensure_rows()

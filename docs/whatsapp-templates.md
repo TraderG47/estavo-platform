@@ -25,6 +25,46 @@ Once a template shows **Active**, paste its name into the matching field in
 **Estate Settings → WhatsApp message templates** (landlord escalation: under
 "Escalation to landlord").
 
+## Submitting and tracking templates through the API
+
+The nine templates are defined once in `estate_ops/whatsapp/template_api.py` (the
+same wording as below, in submission order) and can be submitted to Meta without
+WhatsApp Manager. Nothing here sends a message to a resident; the master switch is
+unchanged.
+
+**Setup (site_config.json):** `whatsapp_access_token` (the system-user token, already
+there) and `whatsapp_business_account_id` (the WhatsApp Business Account ID, shown in
+WhatsApp Manager / Meta Business Settings → WhatsApp accounts; a phone number ID is
+*not* the same thing). The token needs `whatsapp_business_management`.
+
+**Submit:** `bench --site <site> execute estate_ops.whatsapp.template_api.submit_all`
+sends `POST /{WABA_ID}/message_templates` for each template in order (category
+`UTILITY`, language `en`, body with `example.body_text`, footer "Kingsbay Estate",
+URL buttons with an `example` for the dynamic one, quick-reply buttons for the
+verification prompt and household invite). A template whose name already exists on
+the WABA is **not** resubmitted; its current status is reported instead. One failing
+template doesn't stop the others; the error is stored on its row.
+
+**Desk view: WhatsApp Template Status** (search "WhatsApp Template Status"): one row
+per template with status (PENDING / APPROVED / REJECTED / PAUSED…), category,
+rejection reason, previous category, Meta ID, last checked, and the Estate Settings
+field it feeds. Buttons: **Refresh from Meta** (list and form) and **Submit new
+version** (form). Both are for Estate Manager / System Manager only.
+
+**Every 6 hours** (`sync_statuses`, cron `0 */6 * * *`):
+- fetches each template's status from Meta and updates its row;
+- **APPROVED (and Utility)** → fills the matching Estate Settings field with the name
+  (only if the field is empty or holds an older version of the same template; a
+  different name you typed yourself is left alone);
+- **REJECTED**, or **re-categorised to anything but Utility** → emails
+  support@kingsbayestate.com.ng with the reason / the old and new category, once per
+  outcome. A re-categorised template is not auto-filled into Estate Settings.
+
+**After a rejection:** open its row → *Submit new version*. It submits
+`<name>_v2` (then `_v3`…) with the wording in the code, and the sync fills Estate
+Settings once that version is approved (replacing the older version's name). Edit the
+wording in `template_api.py` (and this document) first if the rejection was about it.
+
 ## Master switch and channels
 
 - **Estate Settings → Automatic notifications enabled** is a master switch,

@@ -1,0 +1,45 @@
+{
+ "actions": [],
+ "autoname": "field:template_name",
+ "creation": "2026-11-07 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "template_key", "template_name", "version", "column_break_1", "status", "category",
+  "language", "section_detail", "rejection_reason", "previous_category", "last_error",
+  "section_meta", "meta_template_id", "submitted_on", "last_checked", "notified_state",
+  "estate_settings_field"
+ ],
+ "fields": [
+  {"fieldname": "template_key", "fieldtype": "Data", "in_list_view": 1, "label": "Template (key)", "read_only": 1},
+  {"fieldname": "template_name", "fieldtype": "Data", "in_list_view": 1, "label": "Template Name", "read_only": 1, "reqd": 1, "unique": 1},
+  {"fieldname": "version", "fieldtype": "Int", "label": "Version", "default": "1", "read_only": 1},
+  {"fieldname": "column_break_1", "fieldtype": "Column Break"},
+  {"fieldname": "status", "fieldtype": "Data", "in_list_view": 1, "in_standard_filter": 1, "label": "Status", "default": "NOT SUBMITTED", "read_only": 1},
+  {"fieldname": "category", "fieldtype": "Data", "in_list_view": 1, "label": "Category", "read_only": 1},
+  {"fieldname": "language", "fieldtype": "Data", "label": "Language", "default": "en", "read_only": 1},
+  {"fieldname": "section_detail", "fieldtype": "Section Break", "label": "Review outcome"},
+  {"fieldname": "rejection_reason", "fieldtype": "Small Text", "label": "Rejection Reason", "read_only": 1},
+  {"fieldname": "previous_category", "fieldtype": "Data", "label": "Previous Category", "read_only": 1},
+  {"fieldname": "last_error", "fieldtype": "Small Text", "label": "Last Error", "read_only": 1},
+  {"fieldname": "section_meta", "fieldtype": "Section Break", "label": "Meta"},
+  {"fieldname": "meta_template_id", "fieldtype": "Data", "label": "Meta Template ID", "read_only": 1},
+  {"fieldname": "submitted_on", "fieldtype": "Datetime", "label": "Submitted On", "read_only": 1},
+  {"fieldname": "last_checked", "fieldtype": "Datetime", "in_list_view": 1, "label": "Last Checked", "read_only": 1},
+  {"fieldname": "notified_state", "fieldtype": "Data", "label": "Last Alerted State", "read_only": 1, "description": "Status/category already emailed to support, so each outcome is reported once."},
+  {"fieldname": "estate_settings_field", "fieldtype": "Data", "label": "Estate Settings Field", "read_only": 1}
+ ],
+ "links": [],
+ "modified": "2026-11-07 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "WhatsApp Template Status",
+ "owner": "Administrator",
+ "permissions": [
+  {"read": 1, "report": 1, "role": "System Manager", "write": 1, "create": 1, "delete": 1},
+  {"read": 1, "report": 1, "role": "Estate Manager"}
+ ],
+ "sort_field": "creation",
+ "sort_order": "ASC",
+ "title_field": "template_name"
+}

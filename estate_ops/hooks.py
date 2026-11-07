@@ -9,6 +9,8 @@ after_install = "estate_ops.install.after_install"
 
 doctype_js = {"Contact": "public/js/contact.js"}
 
+after_migrate = ["estate_ops.whatsapp.template_api.after_migrate"]
+
 scheduler_events = {
 	"hourly": [
 		"estate_ops.whatsapp.verification.check_verification_timeouts",
@@ -24,6 +26,8 @@ scheduler_events = {
 	"cron": {
 		# Access Codes past valid_to -> Expired (verification also checks).
 		"*/5 * * * *": ["estate_ops.access.service.expire_codes"],
+		# Template review status from Meta (fills Estate Settings on approval).
+		"0 */6 * * *": ["estate_ops.whatsapp.template_api.sync_statuses"],
 	},
 }
 
