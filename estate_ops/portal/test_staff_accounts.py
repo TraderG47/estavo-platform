@@ -57,13 +57,26 @@ class TestUserRules(StaffBase):
 		with self.assertRaises(frappe.ValidationError):
 			validate_user(guard)
 
-	def test_staff_login_cannot_hold_customer_role(self):
+	def test_staff_login_loses_customer_role(self):
 		doc = frappe.new_doc("User")
 		doc.update({"email": "x2@example.com", "user_type": "System User"})
 		doc.append("roles", {"role": "Estate Office"})
 		doc.append("roles", {"role": "Customer"})
-		with self.assertRaises(frappe.ValidationError):
-			validate_user(doc)
+		validate_user(doc)
+		self.assertEqual([r.role for r in doc.roles], ["Estate Office"])
+
+	def test_erpnext_hook_cannot_give_a_staff_login_the_customer_role(self):
+		# A Customer-linked Contact carries the staff email: ERPNext's on_update hook
+		# would add Customer to the staff User. It must not stick.
+		customer = make_customer("Shared Email Household")
+		contact = make_contact("Shared", unique_phone())
+		doc = frappe.get_doc("Contact", contact.name)
+		doc.append("email_ids", {"email_id": self.staff, "is_primary": 1})
+		doc.save(ignore_permissions=True)
+		user = frappe.get_doc("User", self.staff)
+		user.first_name = "Renamed"
+		user.save(ignore_permissions=True)
+		self.assertNotIn("Customer", frappe.get_roles(self.staff))
 
 	def test_resident_login_is_fine(self):
 		doc = frappe.new_doc("User")

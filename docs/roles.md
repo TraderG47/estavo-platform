@@ -189,8 +189,10 @@ WSGI app (password login and the WhatsApp LOGIN link) and checks /my-estate.
   users are **System Users** (desk). Security Gate users and residents are **Website
   Users**; the Security Gate role has Desk Access off and `/gate` checks the role
   server-side. A User validation (`portal/accounts_policy.py`) refuses a staff role on
-  a Website User, a Security-Gate-only System User, and any staff or gate login that also
-  holds the Customer role.
+  a Website User and a Security-Gate-only System User, and **removes** the Customer role
+  from any staff or gate login on save (this also stops ERPNext's own hook, which adds
+  Customer to any user whose email matches a Customer-linked Contact, from re-adding it).
+  System Manager may sit on the same staff login as the estate roles.
 - **Named accounts only.** One identified person per login; no shared "finance",
   "admin" or "office" logins. Audit fields (`authorised_by`, `special_codes_granted_by`)
   must name a real person.
@@ -202,8 +204,10 @@ WSGI app (password login and the WhatsApp LOGIN link) and checks /my-estate.
 - **Integration users.** Each API integration gets its own user with only the roles it
   needs and an API key/secret; never a person's credentials. Webhooks (WhatsApp, Squad)
   authenticate by signature and need no user.
-- **Two-factor authentication** (TOTP authenticator app) for System Users: enrol the
-  accounts first, enforce afterwards.
+- **Two-factor authentication (pending).** TOTP (authenticator app) is configured as the
+  method but **not enforced**. It must be enforced for System Users **before Phase 4
+  billing goes live or before the WhatsApp master switch is turned on, whichever comes
+  first**. Enrol each System User first, then enforce, so nobody is locked out.
 
 ### Staff who live in the estate
 

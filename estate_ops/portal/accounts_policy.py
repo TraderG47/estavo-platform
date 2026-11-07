@@ -24,6 +24,12 @@ def validate_user(doc, method=None):
 	if roles == {"Security Gate"} and doc.user_type != "Website User":
 		frappe.throw(_("Security Gate users are Website Users (no desk access)."))
 	if (staff or "Security Gate" in roles) and "Customer" in roles:
-		frappe.throw(
-			_("A staff or gate login can't also hold the resident (Customer) role. Staff who live in the estate use a separate resident login.")
+		# ERPNext's own User hook (erpnext.portal.utils.set_default_role) adds Customer
+		# to any user whose email matches a Customer-linked Contact. A staff or gate
+		# login never keeps it: staff who live in the estate use a separate resident login.
+		for row in [r for r in doc.get("roles") if r.role == "Customer"]:
+			doc.remove(row)
+		frappe.msgprint(
+			_("The resident (Customer) role was removed: a staff or gate login can't hold it. Use a separate resident login."),
+			alert=True,
 		)
