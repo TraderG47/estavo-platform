@@ -17,6 +17,15 @@
 		</div>
 	</header>
 
+	{% if notices %}
+	<section class="card">
+		<h2>Notices</h2>
+		{% for n in notices %}
+		<p><strong>{{ n.subject }}</strong><br>{{ n.detail }}<br><span class="muted">{{ frappe.utils.format_datetime(n.posted_on, "d MMM yyyy") }}</span></p>
+		{% endfor %}
+	</section>
+	{% endif %}
+
 	<section class="card status-card status-{{ status | lower }}">
 		<div class="status-label">{{ status }}</div>
 		<div class="balance">{{ outstanding }}</div>

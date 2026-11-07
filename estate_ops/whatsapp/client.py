@@ -36,11 +36,13 @@ def send_text_message(to: str, body: str):
 	return response.json()
 
 
-def send_template_message(to: str, template: str, body_params: list, language: str = "en", button_params: list = None):
+def send_template_message(to: str, template: str, body_params: list, language: str = "en", button_params: list = None, quick_replies: list = None):
 	"""An approved message template (needed to start a conversation outside the
 	24h window). `body_params` fill the template's {{1}}, {{2}}... text variables.
 	`button_params` (optional) are the dynamic suffixes of its URL buttons, in
-	button order; a static URL button needs none."""
+	button order; a static URL button needs none. `quick_replies` are the payloads
+	of quick-reply buttons, in button order (the tap comes back to the webhook
+	carrying that payload)."""
 	access_token, phone_number_id = _config()
 	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
 	components = []
@@ -53,6 +55,15 @@ def send_template_message(to: str, template: str, body_params: list, language: s
 				"sub_type": "url",
 				"index": str(index),
 				"parameters": [{"type": "text", "text": str(suffix)}],
+			}
+		)
+	for index, payload in enumerate(quick_replies or []):
+		components.append(
+			{
+				"type": "button",
+				"sub_type": "quick_reply",
+				"index": str(index),
+				"parameters": [{"type": "payload", "payload": str(payload)}],
 			}
 		)
 	response = requests.post(

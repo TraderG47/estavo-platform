@@ -12,25 +12,23 @@
 		<p class="muted">Total outstanding across {{ invoices | length }} invoice(s)</p>
 	</section>
 
-	{% if virtual_account %}
 	<section class="card">
-		<h2>Pay to your account</h2>
-		<p>{{ virtual_account.name }}</p>
-		<p><strong>{{ virtual_account.number }}</strong> — {{ virtual_account.bank }}</p>
+		<h2>How to pay</h2>
+		{% if payment.type == "none" %}
+		<p class="muted">Online checkout (Squad) is coming soon. Please contact the estate office for payment details.</p>
+		{% else %}
+		<p>{{ payment.name }}</p>
+		<p><strong>{{ payment.number }}</strong> — {{ payment.bank }}</p>
+		{% if payment.type == "estate" %}
+		<p>Use your Customer ID <strong>{{ payment.reference }}</strong> as the payment reference.</p>
+		{% endif %}
 		<p class="muted">Online checkout (Squad) is coming soon — for now, transfer directly to this account.</p>
+		{% endif %}
 	</section>
-	{% else %}
-	<section class="card">
-		<h2>Payment details</h2>
-		<p class="muted">
-			Online checkout (Squad) is coming soon. For now, reply PAY on WhatsApp
-			for the estate's bank account details, or contact the estate office.
-		</p>
-	</section>
-	{% endif %}
 
 	<section class="card">
 		<h2>Outstanding invoices</h2>
+		<p class="muted">{{ charge_kind }}</p>
 		{% if invoices %}
 		<table class="simple-table">
 			{% for inv in invoices %}

@@ -340,6 +340,7 @@ class TestEscalation(OccupancyBase):
 		contact = frappe.get_doc("Contact", self.landlord.name)
 		contact.append("email_ids", {"email_id": self.landlord_email, "is_primary": 1})
 		contact.save(ignore_permissions=True)
+		set_estate_setting(self, self.company, notifications_enabled=1)  # master switch is OFF by default
 
 	def _run(self):
 		from estate_ops.portal import escalation
@@ -398,7 +399,7 @@ class TestEscalation(OccupancyBase):
 		set_estate_setting(self, self.company, owner_escalation_template="owner_overdue")
 		from estate_ops.portal import escalation
 
-		with patch.object(frappe, "sendmail"), patch("estate_ops.portal.escalation.client.send_template_message") as tmpl:
+		with patch.object(frappe, "sendmail"), patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
 			escalation.notify_owner(self.unit.name)
 		tmpl.assert_called_once()
 		self.assertEqual(tmpl.call_args.args[1:], ("owner_overdue", [self.unit.name]))

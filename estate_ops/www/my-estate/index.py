@@ -12,6 +12,9 @@ def get_context(context):
 	context.customer_name = frappe.db.get_value("Customer", customer, "customer_name")
 	context.is_primary_occupant = is_primary_occupant(contact, customer)
 	context.company, context.estate_settings = _get_company_and_settings(customer)
+	from estate_ops.whatsapp.notify import recent_notices
+
+	context.notices = recent_notices(context.company.name if context.company else None)
 	return context
 
 

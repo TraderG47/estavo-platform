@@ -113,3 +113,36 @@ def resolve_sender(wa_id: str):
 	if row and row.whatsapp_verified:
 		return row.contact, row.customer
 	return None, None
+
+
+def active_contact_for_phone(phone: str, exclude: str = None):
+	"""The name of a Contact (other than `exclude`) that already has this phone number
+	and is not a Former Resident, else None. One phone number, one active Contact."""
+	target = normalize_phone(phone or "")
+	if len(target) < 10:
+		return None
+	for row in frappe.get_all("Contact Phone", filters=[["phone", "like", f"%{target}"]], fields=["parent", "phone"]):
+		if row.parent == exclude or normalize_phone(row.phone) != target:
+			continue
+		if frappe.db.get_value("Contact", row.parent, "estate_resident_status") != "Former Resident":
+			return row.parent
+	return None
+
+
+def block_duplicate_contact(doc, method=None):
+	"""Contact before_insert: refuse a second Contact for a phone number that already
+	belongs to an active Contact (onboarding, ADD, imports all go through here)."""
+	# Frappe auto-creates a Contact for every new User; when that User already belongs
+	# to one of our Contacts it would be a second Contact for the same person
+	# ("TEST Resident-1"). create_contact swallows DuplicateEntryError.
+	if doc.get("user"):
+		linked = frappe.db.get_value("Contact", {"user": doc.user, "estate_resident_status": ["!=", "Former Resident"]}, "name")
+		if linked and linked != doc.name:
+			frappe.throw(f"User {doc.user} already belongs to Contact {linked}.", frappe.DuplicateEntryError)
+	for row in doc.get("phone_nos") or []:
+		existing = active_contact_for_phone(row.phone, exclude=doc.name)
+		if existing:
+			frappe.throw(
+				f"This phone number already belongs to the active Contact {existing}. Use that Contact instead of creating a second one.",
+				frappe.DuplicateEntryError,
+			)

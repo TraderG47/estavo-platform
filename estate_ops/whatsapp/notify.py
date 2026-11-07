@@ -1,13 +1,19 @@
-"""Outbound notifications by approved WhatsApp template, with email fallback.
+"""Outbound notifications by approved WhatsApp template and/or email.
 
-Each message type has one Estate Settings field holding the name of its approved
-WhatsApp template (docs/whatsapp-templates.md). While that field is blank (the
-template isn't approved yet) the message goes by email instead. A message with
-neither a template nor a real email address is logged as Skipped, never raised:
-a notification problem must not break an invoice, payment or issue save.
-
-Every attempt is recorded in Estate Notification Log, which also provides the
-de-duplication the scheduled reminders need.
+* **Master switch** (Estate Settings > Automatic notifications enabled, default
+  OFF): while off, no automatic notification is sent on any channel; each is
+  logged as "Suppressed (notifications disabled)". Replies to resident commands
+  and the ADD invitation (triggered by the primary resident) are not "automatic".
+* **Dual channel** (invoice, reminder, receipt, statement): the WhatsApp template
+  (once its name is set) AND an email copy with the PDF whenever the recipient has
+  a real email address; email only while no template name is set.
+* **WhatsApp first** (issue update, levy notice, landlord escalation, verification
+  and ADD prompts): email only as a fallback when WhatsApp isn't available or fails.
+* Each channel is logged in its own Estate Notification Log row. One channel
+  failing never blocks the other, and duplicate protection is per channel.
+* Recipients follow the occupancy model (`customer_recipient`): Primary Resident
+  for occupant-billed accounts, Building owner for owner-billed; Household/Staff
+  never get billing notices; Former Residents get no automatic notice at all.
 """
 
 import re
@@ -30,11 +36,13 @@ SETTING_FIELDS = {
 	"landlord_escalation": "owner_escalation_template",
 	"issue_update": "wa_template_issue_update",
 	"monthly_statement": "wa_template_monthly_statement",
-	"announcement": "wa_template_announcement",
+	"levy_notice": "wa_template_levy_notice",
 }
 
+SUPPRESSED = "Suppressed (notifications disabled)"
 DUE_SOON_DAYS = 3
 OVERDUE_REPEAT_DAYS = 7
+ONCE = 3650
 ISSUE_STATUSES = ("Resolved", "Closed")
 OFFICE_ISSUE_PREFIX = "Unverified WhatsApp number needs review"  # internal issues, see verification._alert_office
 
@@ -54,63 +62,132 @@ def money(amount, currency="NGN") -> str:
 
 
 def template_name(company, key: str):
-	return (get_setting(company, SETTING_FIELDS[key]) or "").strip() or None if company else None
+	field = SETTING_FIELDS.get(key)  # e.g. general announcements have no template by design
+	if not company or not field:
+		return None
+	return (get_setting(company, field) or "").strip() or None
 
 
-def _recorded(key, reference_name, within_days):
-	filters = {"template_key": key, "reference_name": reference_name, "channel": ["!=", "Skipped"]}
-	if within_days is not None:
-		filters["creation"] = [">=", add_days(now_datetime(), -within_days)]
-	return bool(frappe.db.exists("Estate Notification Log", filters))
+def enabled(company) -> bool:
+	return bool(company and int(get_setting(company, "notifications_enabled") or 0))
 
 
-def _log(key, channel, reference, contact, detail=None):
-	frappe.get_doc(
-		{
-			"doctype": "Estate Notification Log",
-			"template_key": key,
-			"channel": channel,
-			"reference_doctype": reference[0] if reference else None,
-			"reference_name": reference[1] if reference else None,
-			"contact": contact,
-			"detail": detail,
-		}
-	).insert(ignore_permissions=True)
+def is_former(contact) -> bool:
+	return bool(contact) and frappe.db.get_value("Contact", contact, "estate_resident_status") == "Former Resident"
 
 
-def send(key, company, contact, params, *, button_params=None, subject=None, email_body=None, reference=None, dedupe_days=None):
-	"""Send one notification. WhatsApp by approved template if configured, else
-	(or if that fails) email. Returns "whatsapp", "email", "skipped" or "duplicate".
+def _already_sent(key, reference_name, channel, within_days):
+	if within_days is None or not reference_name:
+		return False
+	return bool(
+		frappe.db.exists(
+			"Estate Notification Log",
+			{
+				"template_key": key,
+				"reference_name": reference_name,
+				"channel": channel,
+				"status": "Sent",
+				"creation": [">=", add_days(now_datetime(), -within_days)],
+			},
+		)
+	)
 
-	`dedupe_days`: skip if this key+reference was already sent within that many
-	days (None = no de-duplication)."""
-	if reference and dedupe_days is not None and _recorded(key, reference[1], dedupe_days):
-		return "duplicate"
+
+def _log(key, status, channel, reference, contact, detail=None):
+	try:
+		frappe.get_doc(
+			{
+				"doctype": "Estate Notification Log",
+				"template_key": key,
+				"channel": channel,
+				"status": status,
+				"reference_doctype": reference[0] if reference else None,
+				"reference_name": reference[1] if reference else None,
+				"contact": contact,
+				"detail": detail,
+			}
+		).insert(ignore_permissions=True)
+	except Exception:
+		frappe.log_error(title="Estate Notification Log insert failed", message=f"{key} {reference}")
+
+
+def _real_email(email):
+	if not email:
+		return None
+	from estate_ops.email_filter import is_placeholder_email
+
+	return None if is_placeholder_email(email) else email
+
+
+def send(
+	key, company, contact, params, *, dual=False, auto=True, button_params=None, quick_replies=None,
+	subject=None, email_body=None, attachments=None, reference=None, dedupe_days=None,
+):
+	"""Send one notification. Returns {"whatsapp": status, "email": status} where status
+	is "sent", "failed", "duplicate", "none" (channel unavailable) or "suppressed".
+
+	`dual`: WhatsApp template AND email copy; otherwise WhatsApp first, email only as a
+	fallback. `auto=False` is for messages the resident triggers themselves (ADD).
+	`attachments`: callable returning [{"fname", "fcontent"}], run only if an email is
+	really sent. `dedupe_days`: per channel, skip if already sent within that window."""
+	ref_name = reference[1] if reference else None
+	result = {"whatsapp": "none", "email": "none"}
+
+	if auto:
+		if not enabled(company):
+			_log(key, SUPPRESSED, None, reference, contact)
+			return {"whatsapp": "suppressed", "email": "suppressed"}
+		if is_former(contact):
+			_log(key, "Skipped", None, reference, contact, "former resident")
+			return result
 
 	email, mobile = (frappe.db.get_value("Contact", contact, ["email_id", "mobile_no"]) or (None, None)) if contact else (None, None)
 	template = template_name(company, key)
 
+	# --- WhatsApp
 	if template and mobile:
-		try:
-			if button_params:
-				client.send_template_message(wa_id(mobile), template, [clean(p) for p in params], button_params=button_params)
-			else:
-				client.send_template_message(wa_id(mobile), template, [clean(p) for p in params])
-			_log(key, "WhatsApp", reference, contact, template)
-			return "whatsapp"
-		except Exception:
-			frappe.log_error(title=f"WhatsApp template {key} not delivered", message=f"{reference} / {template}")
+		if _already_sent(key, ref_name, "WhatsApp", dedupe_days):
+			result["whatsapp"] = "duplicate"
+		else:
+			try:
+				extra = {}
+				if button_params:
+					extra["button_params"] = button_params
+				if quick_replies:
+					extra["quick_replies"] = quick_replies
+				client.send_template_message(wa_id(mobile), template, [clean(p) for p in params], **extra)
+				_log(key, "Sent", "WhatsApp", reference, contact, template)
+				result["whatsapp"] = "sent"
+			except Exception:
+				frappe.log_error(title=f"WhatsApp template {key} not delivered", message=f"{reference} / {template}")
+				_log(key, "Failed", "WhatsApp", reference, contact, template)
+				result["whatsapp"] = "failed"
 
-	if email and email_body:
-		from estate_ops.email_filter import is_placeholder_email
+	# --- Email (copy, or fallback)
+	real_email = _real_email(email)
+	wanted = real_email and email_body and (dual or result["whatsapp"] in ("none", "failed"))
+	if wanted:
+		if _already_sent(key, ref_name, "Email", dedupe_days):
+			result["email"] = "duplicate"
+		else:
+			try:
+				mail = {"recipients": [real_email], "subject": subject, "message": email_body}
+				if attachments:
+					try:
+						mail["attachments"] = attachments()
+					except Exception:
+						frappe.log_error(title=f"Attachment for {key} failed; sending without", message=f"{reference}")
+				frappe.sendmail(**mail)
+				_log(key, "Sent", "Email", reference, contact, "dual copy" if dual else "fallback")
+				result["email"] = "sent"
+			except Exception:
+				frappe.log_error(title=f"Email {key} not sent", message=f"{reference}")
+				_log(key, "Failed", "Email", reference, contact)
+				result["email"] = "failed"
 
-		if not is_placeholder_email(email):
-			frappe.sendmail(recipients=[email], subject=subject, message=email_body)
-			_log(key, "Email", reference, contact, "no approved template" if not template else "WhatsApp failed")
-			return "email"
-
-	_log(key, "Skipped", reference, contact, "no approved template and no usable email" if not template else "WhatsApp failed, no usable email")
-	return "skipped"
+	if result["whatsapp"] == "none" and result["email"] == "none":
+		_log(key, "Skipped", None, reference, contact, "no approved template / mobile and no usable email")
+	return result
 
 
 def _html(*lines) -> str:
@@ -121,9 +198,12 @@ def _html(*lines) -> str:
 
 
 def customer_recipient(customer):
-	"""(contact, company) a Customer's messages go to: the Primary Resident of the unit
-	they occupy, else the Building owner contact for a landlord Customer. (None, None)
-	when nobody is reachable (e.g. a Former Resident)."""
+	"""(contact, company) a Customer's billing messages go to: the Primary Resident of
+	the unit they occupy (occupant-billed; an owner-occupier's one account too), else
+	the Building owner contact (owner-billed). Household/Staff are never returned.
+	(None, None) for a moved-out Customer or a Former Resident."""
+	if not customer or frappe.db.get_value("Customer", customer, "moved_out"):
+		return None, None
 	row = frappe.db.sql(
 		"""
 		select uo.contact, u.company
@@ -136,12 +216,26 @@ def customer_recipient(customer):
 		{"c": customer, "t": today()},
 		as_dict=True,
 	)
-	if row:
+	if row and not is_former(row[0].contact):
 		return row[0].contact, row[0].company
 	building = frappe.db.get_value("Building", {"owner_customer": customer}, ["owner_contact", "company"], as_dict=True)
-	if building and building.owner_contact:
+	if building and building.owner_contact and not is_former(building.owner_contact):
 		return building.owner_contact, building.company
 	return None, None
+
+
+def primary_residents(company):
+	"""Distinct current Primary Resident contacts of an estate."""
+	return frappe.db.sql_list(
+		"""
+		select distinct uo.contact
+		from `tabUnit Occupant` uo join `tabUnit` u on u.name = uo.parent
+		where uo.parenttype = 'Unit' and u.company = %(c)s and uo.is_primary = 1
+			and (uo.active_from is null or uo.active_from <= %(t)s)
+			and (uo.active_to is null or uo.active_to >= %(t)s)
+		""",
+		{"c": company, "t": today()},
+	)
 
 
 # -- event handlers (enqueued after commit so a send never slows or breaks the save) --
@@ -167,30 +261,36 @@ def on_issue_update(doc, method=None):
 
 
 def send_invoice_issued(invoice):
+	from estate_ops.portal import documents
+
 	inv = frappe.get_doc("Sales Invoice", invoice)
 	contact, company = customer_recipient(inv.customer)
 	if not contact or inv.docstatus != 1 or (inv.outstanding_amount or 0) <= 0:
 		return None
 	amount, due = money(inv.grand_total, inv.currency), formatdate(inv.due_date or inv.posting_date, "d MMM yyyy")
 	return send(
-		"invoice_issued", company, contact, [inv.name, amount, due],
+		"invoice_issued", company, contact, [inv.name, amount, due], dual=True,
 		subject=f"New invoice {inv.name}",
-		email_body=_html(f"A new invoice {inv.name} for {amount} has been issued. It is due on {due}.", f"Pay online: {PORTAL}/my-estate/pay"),
-		reference=("Sales Invoice", inv.name), dedupe_days=3650,
+		email_body=_html(f"A new invoice {inv.name} for {amount} has been issued on your account. Payment is due on {due}.", f"View and pay it here: {PORTAL}/my-estate/pay", "The invoice is attached."),
+		attachments=lambda: [{"fname": f"{inv.name}.pdf", "fcontent": documents.invoice_pdf_bytes(inv.name)}],
+		reference=("Sales Invoice", inv.name), dedupe_days=ONCE,
 	)
 
 
 def send_payment_receipt(payment):
+	from estate_ops.portal import documents
+
 	pe = frappe.get_doc("Payment Entry", payment)
 	contact, company = customer_recipient(pe.party)
 	if not contact or pe.docstatus != 1:
 		return None
 	amount, date, ref = money(pe.paid_amount, pe.paid_from_account_currency), formatdate(pe.posting_date, "d MMM yyyy"), pe.reference_no or pe.name
 	return send(
-		"payment_receipt", company, contact, [amount, date, ref], button_params=[pe.name],
+		"payment_receipt", company, contact, [amount, date, ref], dual=True, button_params=[pe.name],
 		subject=f"Payment received: {ref}",
-		email_body=_html(f"We have recorded your payment of {amount} on {date}. Reference: {ref}.", f"View your receipt: {PORTAL}/printview?doctype=Payment%20Entry&name={pe.name}"),
-		reference=("Payment Entry", pe.name), dedupe_days=3650,
+		email_body=_html(f"We have recorded your payment of {amount} on {date}, reference {ref}. Thank you.", f"View your receipt: {PORTAL}/my-estate/receipt/{pe.name}", "The receipt is attached."),
+		attachments=lambda: [{"fname": f"Receipt-{pe.name}.pdf", "fcontent": documents.receipt_pdf_bytes(pe.name)}],
+		reference=("Payment Entry", pe.name), dedupe_days=ONCE,
 	)
 
 
@@ -215,6 +315,8 @@ def send_payment_reminders():
 		filters={"docstatus": 1, "outstanding_amount": [">", 0], "is_return": 0, "due_date": ["<=", add_days(today(), DUE_SOON_DAYS)]},
 		fields=["name", "customer", "due_date", "outstanding_amount", "currency"],
 	)
+	from estate_ops.portal import documents
+
 	for inv in invoices:
 		contact, company = customer_recipient(inv.customer)
 		if not contact:
@@ -223,21 +325,21 @@ def send_payment_reminders():
 		amount, due = money(inv.outstanding_amount, inv.currency), formatdate(inv.due_date, "d MMM yyyy")
 		try:
 			send(
-				"payment_reminder", company, contact, [inv.name, amount, due],
+				"payment_reminder", company, contact, [inv.name, amount, due], dual=True,
 				subject=f"Payment reminder: invoice {inv.name}",
-				email_body=_html(f"Invoice {inv.name} has a due date of {due} and {amount} is still unpaid.", f"Pay online: {PORTAL}/my-estate/pay"),
+				email_body=_html(f"Invoice {inv.name} has a due date of {due} and {amount} is still unpaid.", f"Pay online: {PORTAL}/my-estate/pay", "The invoice is attached."),
+				attachments=lambda name=inv.name: [{"fname": f"{name}.pdf", "fcontent": documents.invoice_pdf_bytes(name)}],
 				reference=("Sales Invoice", f"{inv.name}:{'overdue' if overdue else 'soon'}"),
-				dedupe_days=OVERDUE_REPEAT_DAYS if overdue else 3650,
+				dedupe_days=OVERDUE_REPEAT_DAYS if overdue else ONCE,
 			)
 		except Exception:
 			frappe.log_error(title="Payment reminder failed", message=inv.name)
 	frappe.db.commit()
 
 
-def send_monthly_statements():
-	"""Monthly (hooks.py). One notice per Primary Resident, for the month just ended."""
-	month_start = add_months(getdate(today()).replace(day=1), -1)
-	label, stamp = formatdate(month_start, "MMMM yyyy"), formatdate(month_start, "yyyy-MM")
+def _statement_recipients(month_start, month_end):
+	"""(contact, customer, company): every Primary Resident, plus each landlord with
+	owner-billed activity in the month or an outstanding owner-billed balance."""
 	rows = frappe.db.sql(
 		"""
 		select uo.contact, uo.customer, u.company
@@ -249,65 +351,114 @@ def send_monthly_statements():
 		{"t": today()},
 		as_dict=True,
 	)
-	for row in rows:
+	out, seen = [(r.contact, r.customer, r.company) for r in rows], {r.customer for r in rows}
+	for b in frappe.get_all("Building", filters={"owner_customer": ["is", "set"], "owner_contact": ["is", "set"]}, fields=["owner_customer", "owner_contact", "company"]):
+		if b.owner_customer in seen:
+			continue
+		active = frappe.db.exists("Sales Invoice", {"customer": b.owner_customer, "docstatus": 1, "posting_date": ["between", [month_start, month_end]]}) or frappe.db.exists(
+			"Payment Entry", {"party_type": "Customer", "party": b.owner_customer, "docstatus": 1, "posting_date": ["between", [month_start, month_end]]}
+		) or frappe.db.exists("Sales Invoice", {"customer": b.owner_customer, "docstatus": 1, "outstanding_amount": [">", 0]})
+		if active:
+			seen.add(b.owner_customer)
+			out.append((b.owner_contact, b.owner_customer, b.company))
+	return out
+
+
+def send_monthly_statements():
+	"""Monthly (hooks.py). One notice per account for the month just ended."""
+	from estate_ops.portal import documents
+
+	month_start = add_months(getdate(today()).replace(day=1), -1)
+	month_end = add_days(getdate(today()).replace(day=1), -1)
+	label, stamp = formatdate(month_start, "MMMM yyyy"), formatdate(month_start, "yyyy-MM")
+	for contact, customer, company in _statement_recipients(month_start, month_end):
 		try:
 			send(
-				"monthly_statement", row.company, row.contact, [label],
+				"monthly_statement", company, contact, [label], dual=True,
 				subject=f"Your {label} statement is available",
-				email_body=_html(f"Your statement for {label} is now available.", f"View it here: {PORTAL}/my-estate"),
-				reference=("Customer", f"{row.customer}:{stamp}"), dedupe_days=3650,
+				email_body=_html(f"Your statement for {label} is now available.", f"View it here: {PORTAL}/my-estate/statement", "The statement is attached."),
+				attachments=lambda c=customer: [{"fname": f"Statement-{label}.pdf", "fcontent": documents.statement_pdf_bytes(c, month_start, month_end)}],
+				reference=("Customer", f"{customer}:{stamp}"), dedupe_days=ONCE,
 			)
 		except Exception:
-			frappe.log_error(title="Monthly statement notice failed", message=row.customer)
+			frappe.log_error(title="Monthly statement notice failed", message=customer)
 	frappe.db.commit()
 
 
-@frappe.whitelist()
-def send_announcement(company: str, subject: str, detail: str):
-	"""Estate Manager action: an informational notice (e.g. a levy approved) to every
-	current Primary Resident of the estate. Wording stays factual, never promotional."""
+def _require_manager():
 	if not {"Estate Manager", "System Manager"} & set(frappe.get_roles()):
-		frappe.throw("Sending an estate announcement is an Estate Manager action.", frappe.PermissionError)
-	subject, detail = clean(subject), clean(detail)
-	if not subject or not detail:
-		frappe.throw("Both a subject and the detail are required.")
+		frappe.throw("This is an Estate Manager action.", frappe.PermissionError)
+
+
+@frappe.whitelist()
+def send_levy_notice(company: str, levy: str, amount: str, invoice_date: str):
+	"""Estate Manager action (or call it from a Levy Run): tell every current Primary
+	Resident that a levy has been approved. WhatsApp template first, email fallback.
+	Factual and informational, never promotional."""
+	_require_manager()
+	levy, amount, invoice_date = clean(levy), clean(amount), clean(invoice_date)
+	if not (levy and amount and invoice_date):
+		frappe.throw("Levy, amount per unit and invoice date are all required.")
 	stamp = frappe.generate_hash(length=10)
-	counts = {"whatsapp": 0, "email": 0, "skipped": 0}
-	contacts = frappe.db.sql_list(
-		"""
-		select distinct uo.contact
-		from `tabUnit Occupant` uo join `tabUnit` u on u.name = uo.parent
-		where uo.parenttype = 'Unit' and u.company = %(c)s and uo.is_primary = 1
-			and (uo.active_from is null or uo.active_from <= %(t)s)
-			and (uo.active_to is null or uo.active_to >= %(t)s)
-		""",
-		{"c": company, "t": today()},
-	)
-	for contact in contacts:
+	counts = {}
+	for contact in primary_residents(company):
 		result = send(
-			"announcement", company, contact, [subject, detail],
-			subject=subject, email_body=_html(subject, detail), reference=("Company", f"{company}:{stamp}"),
+			"levy_notice", company, contact, [levy, amount, invoice_date],
+			subject=f"New levy approved: {levy}",
+			email_body=_html(f"A new levy has been approved for your estate: {levy}, at {amount} per unit. It will be invoiced on {invoice_date}.", "For questions, please contact the estate office."),
+			reference=("Company", f"{company}:{stamp}"),
 		)
-		counts[result if result in counts else "skipped"] += 1
+		channel = "suppressed" if result["whatsapp"] == "suppressed" else "whatsapp" if result["whatsapp"] == "sent" else "email" if result["email"] == "sent" else "none"
+		counts[channel] = counts.get(channel, 0) + 1
 	return counts
 
 
+@frappe.whitelist()
+def post_announcement(company: str, subject: str, detail: str):
+	"""Estate Manager action: a general announcement. Posted as a portal notice on every
+	resident's My Estate page and emailed to Primary Residents with a real address
+	(email obeys the master switch). Deliberately no WhatsApp template."""
+	_require_manager()
+	subject, detail = clean(subject), clean(detail)
+	if not subject or not detail:
+		frappe.throw("Both a subject and the detail are required.")
+	frappe.get_doc({"doctype": "Estate Notice", "company": company, "subject": subject, "detail": detail, "posted_on": now_datetime()}).insert(ignore_permissions=True)
+	stamp = frappe.generate_hash(length=10)
+	emailed = 0
+	for contact in primary_residents(company):
+		result = send(
+			"announcement", company, contact, [], subject=subject, email_body=_html(subject, detail),
+			reference=("Company", f"{company}:{stamp}"),
+		)
+		emailed += result["email"] == "sent"
+	return {"portal_notice": True, "emailed": emailed}
+
+
+def recent_notices(company, limit=5):
+	if not company:
+		return []
+	return frappe.get_all(
+		"Estate Notice", filters={"company": company}, fields=["subject", "detail", "posted_on"], order_by="posted_on desc", limit=limit
+	)
+
+
 def send_verification_prompt(row):
-	"""The 'Are you <name> of <unit>?' prompt by template, for a proactive prompt
-	outside the 24h window (inbound-triggered prompts are in-window plain text
-	and don't need it). `row` is a Unit Occupant row dict. Returns the channel."""
+	"""The 'Are you <name> of <unit>?' prompt by template (with Yes/No quick-reply
+	buttons), for a prompt the estate starts itself. Inbound-triggered prompts are
+	in-window plain text and unaffected by the master switch. `row` is a Unit
+	Occupant row dict."""
 	company = frappe.db.get_value("Unit", row.unit, "company")
 	first_name = frappe.db.get_value("Contact", row.contact, "first_name") or "there"
 	return send(
-		"verification_prompt", company, row.contact, [first_name, row.unit],
+		"verification_prompt", company, row.contact, [first_name, row.unit], quick_replies=["YES", "NO"],
 		reference=("Unit Occupant", row.name), dedupe_days=1,
 	)
 
 
 def send_household_invite(company, contact, adder_name, unit):
-	"""ADD invitation to someone who hasn't messaged the estate yet. Returns True
-	if a template was sent (no email fallback: ADD only collects a phone number)."""
-	template = template_name(company, "household_invite")
-	if not template:
+	"""ADD invitation to someone who hasn't messaged the estate yet. Triggered by the
+	primary resident, so not subject to the master switch. Returns True if sent."""
+	if not template_name(company, "household_invite"):
 		return False
-	return send("household_invite", company, contact, [adder_name, unit], reference=("Contact", contact)) == "whatsapp"
+	result = send("household_invite", company, contact, [adder_name, unit], auto=False, quick_replies=["HI"], reference=("Contact", contact))
+	return result["whatsapp"] == "sent"

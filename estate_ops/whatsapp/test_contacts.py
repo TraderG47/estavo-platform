@@ -24,6 +24,8 @@ class TestActiveOccupancyResolution(IntegrationTestCase):
 		self.old_customer = self._make_customer("Old Resident Test")
 		self.new_customer = self._make_customer("New Resident Test")
 		self.old_contact = self._make_contact("Old", "08011112222")
+		# The old holder moved out, so the number can be recycled (one active Contact per number).
+		frappe.db.set_value("Contact", self.old_contact.name, "estate_resident_status", "Former Resident")
 		self.new_contact = self._make_contact("New", "08011112222")  # same number, reused
 		self.unit = self._make_unit()
 
@@ -109,6 +111,9 @@ class TestActiveOccupancyResolution(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 
 	def _make_contact(self, first_name, phone):
+		from estate_ops.utils.estate_test_fixtures import retire_leftover_contacts
+
+		retire_leftover_contacts(phone)
 		contact = frappe.get_doc(
 			{
 				"doctype": "Contact",

@@ -19,6 +19,8 @@
   "whatsapp_sender_number",
   "whatsapp_phone_number_id",
   "resident_email_domain",
+  "notifications_section",
+  "notifications_enabled",
   "wa_templates_section",
   "wa_templates_help",
   "wa_template_verification_prompt",
@@ -28,7 +30,7 @@
   "wa_template_payment_reminder",
   "wa_template_issue_update",
   "wa_template_monthly_statement",
-  "wa_template_announcement",
+  "wa_template_levy_notice",
   "branding_section",
   "brand_color",
   "escalation_section",
@@ -156,6 +158,18 @@
    "default": "10"
   },
   {
+   "fieldname": "notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Automatic notifications"
+  },
+  {
+   "fieldname": "notifications_enabled",
+   "fieldtype": "Check",
+   "default": "0",
+   "label": "Automatic notifications enabled",
+   "description": "Master switch, OFF by default. While off, NO automatic notification goes out on any channel (invoices, receipts, reminders, statements, issue updates, levy notices, landlord escalation, estate-started verification prompts); each is logged as Suppressed. Replies to resident commands and the ADD invitation are not affected."
+  },
+  {
    "fieldname": "wa_templates_section",
    "fieldtype": "Section Break",
    "label": "WhatsApp message templates"
@@ -208,10 +222,10 @@
    "description": "Variables: 1 month."
   },
   {
-   "fieldname": "wa_template_announcement",
+   "fieldname": "wa_template_levy_notice",
    "fieldtype": "Data",
-   "label": "Estate announcement / levy notice (template name)",
-   "description": "Variables: 1 subject, 2 detail."
+   "label": "Levy notice (template name)",
+   "description": "Variables: 1 levy, 2 amount per unit, 3 invoice date."
   }
  ],
  "links": [],

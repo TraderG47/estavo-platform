@@ -27,6 +27,10 @@ scheduler_events = {
 	},
 }
 
+website_route_rules = [
+	{"from_route": "/my-estate/receipt/<payment>", "to_route": "my-estate/receipt"},
+]
+
 # Login landing page by role set (not by Role.home_page, which can't express
 # "only Security Gate"). See portal/landing.py.
 get_website_user_home_page = "estate_ops.portal.landing.get_home_page"
@@ -36,6 +40,9 @@ override_whitelisted_methods = {
 }
 
 doc_events = {
+	"Contact": {
+		"before_insert": "estate_ops.whatsapp.contacts.block_duplicate_contact",
+	},
 	"Email Queue": {
 		"before_insert": "estate_ops.email_filter.strip_placeholder_recipients",
 	},

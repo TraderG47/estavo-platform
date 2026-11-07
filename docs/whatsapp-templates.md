@@ -1,66 +1,62 @@
 # WhatsApp message templates (submit in WhatsApp Manager)
 
-Nine templates, all **Utility**, **English (`en`)**. Create each in WhatsApp
-Manager → Message templates → Create template. Copy the fields exactly as
-shown; the placeholders `{{1}}`, `{{2}}`… are Meta's own variable syntax.
+Nine templates, all **Utility**, **English (`en`)**, footer **Kingsbay Estate**.
+Create each in WhatsApp Manager → Message templates → Create template and copy
+the fields exactly as shown; `{{1}}`, `{{2}}`… are Meta's variable syntax. Paste the
+**samples** into the "Add sample" boxes (Meta requires one per variable). No header.
 
-For every template: *Header* none, *Footer* `Kingsbay Estate`. Paste the
-**sample** values into the "Add sample" boxes (Meta requires one per variable).
+## Submission order
 
-Once a template shows **Active**, paste its name into the matching
-**Estate Settings** field (WhatsApp message templates section). Until a
-field is filled in, that message is sent by **email** instead (placeholder
-`@residents.invalid` addresses are never mailed, see `docs/placeholder-emails.md`).
+**Billing first (#3, #4, #5), then the rest.**
 
-| # | Name | Category | Estate Settings field | Sent when |
-|---|------|----------|-----------------------|-----------|
-| 1 | `kingsbay_verification_prompt` | Utility | Verification prompt | `notify.send_verification_prompt` (proactive prompt, see note) |
-| 2 | `kingsbay_household_invite` | Utility | Household ADD invitation | primary resident sends `ADD` |
-| 3 | `kingsbay_invoice_issued` | Utility | Invoice issued | Sales Invoice submitted |
-| 4 | `kingsbay_payment_receipt` | Utility | Payment receipt | Payment Entry (Receive) submitted |
-| 5 | `kingsbay_payment_reminder` | Utility | Payment reminder / overdue | daily: due within 3 days (once), overdue (weekly) |
-| 6 | `kingsbay_landlord_overdue` | Utility | Landlord escalation | daily: a unit becomes Suspended |
-| 7 | `kingsbay_issue_update` | Utility | Issue update | Issue set to Resolved or Closed |
-| 8 | `kingsbay_monthly_statement` | Utility | Monthly statement available | monthly, 1st, to each primary resident |
-| 9 | `kingsbay_estate_notice` | Utility | Estate announcement / levy notice | Estate Manager calls `estate_ops.whatsapp.notify.send_announcement` |
+| Order | # | Name | Category |
+|-------|---|------|----------|
+| 1 | 3 | `kingsbay_invoice_issued` | Utility |
+| 2 | 4 | `kingsbay_payment_receipt` | Utility |
+| 3 | 5 | `kingsbay_payment_reminder` | Utility |
+| 4 | 1 | `kingsbay_verification_prompt` | Utility |
+| 5 | 2 | `kingsbay_household_invite` | Utility |
+| 6 | 6 | `kingsbay_landlord_overdue` | Utility |
+| 7 | 7 | `kingsbay_issue_update` | Utility |
+| 8 | 8 | `kingsbay_monthly_statement` | Utility |
+| 9 | 9 | `kingsbay_levy_notice` | Utility |
 
-Rules baked into every body: short, factual, no promotion, no full phone
-numbers, no access codes, nothing about anyone but the recipient (the landlord
-message carries only the unit).
+Once a template shows **Active**, paste its name into the matching field in
+**Estate Settings → WhatsApp message templates** (landlord escalation: under
+"Escalation to landlord").
+
+## Master switch and channels
+
+- **Estate Settings → Automatic notifications enabled** is a master switch,
+  **OFF by default**. While off, *no automatic notification* goes out on any
+  channel (invoice, receipt, reminder, statement, issue update, levy notice,
+  landlord escalation, estate-started verification prompt). Each is logged in
+  **Estate Notification Log** as "Suppressed (notifications disabled)". Replies to
+  resident commands, and the ADD invitation (the primary resident triggers it),
+  are not affected.
+- **Invoice, receipt, reminder/overdue, monthly statement → both channels:** the
+  WhatsApp template (once its name is set) **and** an email copy with the PDF
+  attached whenever the recipient has a real email address (never
+  `@residents.invalid`). No template name yet → email only.
+- **Issue update, levy notice, landlord escalation, verification and ADD prompts →
+  WhatsApp first;** email only if WhatsApp isn't available or fails.
+- One log row per channel; a failure on one channel doesn't block the other;
+  duplicate protection (e.g. one reminder per period) is per channel.
+- **Who receives what:** occupant-billed items → the unit's Primary Resident;
+  owner-billed items → the Building owner (an owner-occupier gets both on one
+  account); the monthly statement → each Primary Resident and each landlord with
+  owner-billed activity or an outstanding balance. Household and Staff never get
+  billing notices (only the issue update for a report they made). Former Residents
+  get nothing automatic, even if they owe money.
+- **General announcements** are *not* a WhatsApp template: they are a portal notice
+  plus email (`notify.post_announcement`).
+
+Links in templates and emails point to portal pages: `/my-estate/pay`,
+`/my-estate/receipt/<payment>` and `/my-estate/statement` (a Primary Resident sees
+their unit's account, a landlord only their owner-billed items; anyone else's
+record is refused).
 
 ---
-
-## 1. Verification prompt
-
-- **Name:** `kingsbay_verification_prompt`
-- **Category:** Utility
-- **Language:** English (en)
-- **Body:**
-```
-Hello from Kingsbay Estate. Are you {{1}} of {{2}}? Reply YES or NO.
-```
-- **Samples:** `{{1}}` = `Ada`  ·  `{{2}}` = `Block A, Flat 4`
-- **Buttons:** none (the reply is read as plain text YES / NO)
-- **Footer:** `Kingsbay Estate`
-
-> Note: the normal verification prompt is a reply to the resident's own
-> message (inside WhatsApp's 24h window) and goes as plain text. The template
-> is for a prompt the estate starts itself; code: `notify.send_verification_prompt(row)`.
-> Meta classifies "confirm your identity" as Utility here because no code is
-> sent; Authentication is only for one-time passcodes.
-
-## 2. Household ADD invitation
-
-- **Name:** `kingsbay_household_invite`
-- **Category:** Utility
-- **Language:** English (en)
-- **Body:**
-```
-Hello, {{1}} has added you to the household of {{2}} on the Kingsbay Estate WhatsApp line. To confirm this is your number, reply HI to this message. If this is a mistake, you can ignore it.
-```
-- **Samples:** `{{1}}` = `Ngozi`  ·  `{{2}}` = `Block A, Flat 4`
-- **Buttons:** none
-- **Footer:** `Kingsbay Estate`
 
 ## 3. Invoice issued
 
@@ -69,10 +65,10 @@ Hello, {{1}} has added you to the household of {{2}} on the Kingsbay Estate What
 - **Language:** English (en)
 - **Body:**
 ```
-A new invoice {{1}} for {{2}} has been issued on your account. It is due on {{3}}.
+Hello, a new invoice {{1}} for {{2}} has been issued on your Kingsbay Estate account. Payment is due on {{3}}. You can view and pay it using the button below.
 ```
 - **Samples:** `{{1}}` = `ACC-SINV-2026-00123`  ·  `{{2}}` = `₦25,000.00`  ·  `{{3}}` = `30 Nov 2026`
-- **Button 1:** Visit website · Type **Static** · Text `Pay now` · URL `https://portal.kingsbayestate.com.ng/my-estate/pay`
+- **Button 1:** Visit website · **Static** · Text `Pay now` · URL `https://portal.kingsbayestate.com.ng/my-estate/pay`
 - **Footer:** `Kingsbay Estate`
 
 ## 4. Payment receipt
@@ -82,18 +78,12 @@ A new invoice {{1}} for {{2}} has been issued on your account. It is due on {{3}
 - **Language:** English (en)
 - **Body:**
 ```
-We have recorded your payment of {{1}} on {{2}}. Reference: {{3}}. Thank you.
+We have recorded your payment of {{1}} on {{2}}, reference {{3}}. Thank you. You can view your receipt using the button below.
 ```
 - **Samples:** `{{1}}` = `₦25,000.00`  ·  `{{2}}` = `12 Nov 2026`  ·  `{{3}}` = `TRF-77120345`
-- **Button 1:** Visit website · Type **Dynamic** · Text `View receipt` · URL `https://portal.kingsbayestate.com.ng/printview?doctype=Payment%20Entry&name={{1}}`
-  · URL sample: `https://portal.kingsbayestate.com.ng/printview?doctype=Payment%20Entry&name=ACC-PAY-2026-00045`
+- **Button 1:** Visit website · **Dynamic** · Text `View receipt` · URL `https://portal.kingsbayestate.com.ng/my-estate/receipt/{{1}}`
+  · URL sample: `https://portal.kingsbayestate.com.ng/my-estate/receipt/ACC-PAY-2026-00045`
 - **Footer:** `Kingsbay Estate`
-
-> The code fills the button's `{{1}}` with the Payment Entry ID. The link
-> needs the resident to be logged in to the portal (it shows their own
-> receipt only); check it opens correctly for a resident account before
-> relying on it, and tell me if you'd rather have a dedicated `/my-estate`
-> receipt page.
 
 ## 5. Payment reminder / overdue
 
@@ -105,11 +95,44 @@ We have recorded your payment of {{1}} on {{2}}. Reference: {{3}}. Thank you.
 Reminder: invoice {{1}} for {{2}} has a due date of {{3}} and is not yet fully paid. Please make payment using the link below.
 ```
 - **Samples:** `{{1}}` = `ACC-SINV-2026-00123`  ·  `{{2}}` = `₦25,000.00`  ·  `{{3}}` = `30 Nov 2026`
-- **Button 1:** Visit website · Type **Static** · Text `Pay now` · URL `https://portal.kingsbayestate.com.ng/my-estate/pay`
+- **Button 1:** Visit website · **Static** · Text `Pay now` · URL `https://portal.kingsbayestate.com.ng/my-estate/pay`
 - **Footer:** `Kingsbay Estate`
 
-> One wording covers both "due soon" and "overdue" so a single approval does
-> both. `{{2}}` is the amount still outstanding.
+> One wording covers "due soon" and "overdue"; `{{2}}` is the amount still outstanding.
+
+## 1. Verification prompt
+
+- **Name:** `kingsbay_verification_prompt`
+- **Category:** Utility
+- **Language:** English (en)
+- **Body:**
+```
+Hello from Kingsbay Estate. Are you {{1}} of {{2}}? Reply YES or NO.
+```
+- **Samples:** `{{1}}` = `Ada`  ·  `{{2}}` = `Block A, Flat 4`
+- **Button 1:** Quick reply · Text `Yes, it's me`
+- **Button 2:** Quick reply · Text `No`
+- **Footer:** `Kingsbay Estate`
+
+> The bot treats a tap on either button exactly like typed YES / NO (the code sends
+> the payloads `YES` / `NO`; the button text is also recognised). The normal
+> verification prompt is a plain-text reply inside the 24h window; this template is
+> for a prompt the estate starts itself (`notify.send_verification_prompt`).
+
+## 2. Household invite
+
+- **Name:** `kingsbay_household_invite`
+- **Category:** Utility
+- **Language:** English (en)
+- **Body:**
+```
+Hello, {{1}} has added you to the household of {{2}} on the Kingsbay Estate WhatsApp line. To confirm this is your number, tap Confirm or reply HI. If this is a mistake, you can ignore it.
+```
+- **Samples:** `{{1}}` = `Ngozi`  ·  `{{2}}` = `Block A, Flat 4`
+- **Button 1:** Quick reply · Text `Confirm`
+- **Footer:** `Kingsbay Estate`
+
+> A tap on Confirm is treated exactly like typed HI (payload `HI`).
 
 ## 6. Landlord escalation
 
@@ -124,8 +147,7 @@ Notice from Kingsbay Estate: the account for {{1}} in your property is overdue. 
 - **Buttons:** none
 - **Footer:** `Kingsbay Estate`
 
-> Unit only: no amounts, no resident name. Estate Settings field: *Landlord
-> escalation (template name)*, under "Escalation to landlord" (the existing field).
+> Unit only: no amounts, no resident details.
 
 ## 7. Issue update
 
@@ -150,52 +172,43 @@ Your report {{1}} is now {{2}}. If anything is still wrong, reply to this messag
 Your Kingsbay Estate statement for {{1}} is now available. Use the button below to view it.
 ```
 - **Samples:** `{{1}}` = `October 2026`
-- **Button 1:** Visit website · Type **Static** · Text `View statement` · URL `https://portal.kingsbayestate.com.ng/my-estate`
+- **Button 1:** Visit website · **Static** · Text `View statement` · URL `https://portal.kingsbayestate.com.ng/my-estate/statement`
 - **Footer:** `Kingsbay Estate`
 
-> The link opens the resident's portal dashboard (no separate statement page
-> exists yet). They can also send STATEMENT to get the PDF.
+## 9. Levy notice
 
-## 9. Estate announcement / levy notice
-
-- **Name:** `kingsbay_estate_notice`
+- **Name:** `kingsbay_levy_notice`
 - **Category:** Utility
 - **Language:** English (en)
 - **Body:**
 ```
-Estate notice: {{1}}. Details: {{2}}. For questions, please contact the estate office.
+A new levy has been approved for your estate: {{1}}, at {{2}} per unit. It will be invoiced on {{3}}. For questions, please contact the estate office.
 ```
-- **Samples:** `{{1}}` = `New security levy approved`  ·  `{{2}}` = `A levy of ₦15,000 per unit was approved at the residents' meeting on 28 Oct 2026 and will be invoiced on 1 Dec 2026`
+- **Samples:** `{{1}}` = `New gatehouse construction`  ·  `{{2}}` = `₦15,000`  ·  `{{3}}` = `1 Dec 2026`
 - **Buttons:** none
 - **Footer:** `Kingsbay Estate`
 
-> Keep announcements informational (a decision taken, a date, an amount).
-> Offers, discounts or "special" wording get re-classified as Marketing by
-> Meta. Variables can't contain line breaks; the code collapses them.
+> Sent by an Estate Manager through `estate_ops.whatsapp.notify.send_levy_notice`
+> (company, levy, amount per unit, invoice date), from a Levy Run or by hand.
+> Estate Settings field: *Levy notice (template name)*.
 
 ---
 
 ## Submission tips
 
-- If Meta re-categorises one as Marketing, appeal it as Utility (it's a
-  transactional notice about the recipient's own account) rather than
-  rewording it promotionally.
-- Template names can't be edited after creation; to change wording create
-  `…_v2` and put the new name in Estate Settings.
-- Variables can't start or end the body and can't be adjacent; every body
-  above already respects that.
+- If Meta re-categorises one as Marketing, appeal it as Utility (a transactional
+  notice about the recipient's own account); don't reword it promotionally.
+- Template names can't be edited after creation; to change wording create `…_v2`
+  and put the new name in Estate Settings.
+- Variables can't start or end a body or sit next to each other; every body above
+  respects that. Variable values can't contain line breaks; the code collapses them.
 
 ## How sending works (code)
 
-- `estate_ops/whatsapp/notify.py` holds one function per message and the
-  `send()` core: approved template if the Estate Settings field is set, else
-  (or if WhatsApp fails) email, else logged as Skipped. Nothing ever raises
-  into the invoice/payment/issue save; sends are queued after commit.
-- Every attempt is written to **Estate Notification Log** (also what stops
-  duplicate reminders). It stores the template name/channel, never message text.
-- Event wiring is in `hooks.py` (`Sales Invoice`, `Payment Entry`, `Issue`
-  doc events; `daily` reminders; `monthly` statements).
-- Because email is the fallback, **deploying this starts email notifications
-  immediately** (invoice, receipt, reminder, issue update, statement) to
-  residents with a real email address. Templates take over per message as
-  each name is filled in.
+- `estate_ops/whatsapp/notify.py` holds one function per message and the `send()`
+  core (master switch → former-resident check → WhatsApp → email). Nothing raises
+  into an invoice/payment/issue save; sends are queued after commit.
+- **Estate Notification Log** records every attempt per channel (Sent / Failed /
+  Skipped / Suppressed). It stores the template name and channel, never message text.
+- Wiring is in `hooks.py` (`Sales Invoice`, `Payment Entry`, `Issue` doc events,
+  `daily` reminders, `monthly` statements).

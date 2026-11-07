@@ -3,14 +3,63 @@
  "creation": "2026-11-06 00:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
- "field_order": ["template_key", "channel", "reference_doctype", "reference_name", "contact", "detail"],
+ "field_order": [
+  "template_key",
+  "channel",
+  "status",
+  "reference_doctype",
+  "reference_name",
+  "contact",
+  "detail"
+ ],
  "fields": [
-  {"fieldname": "template_key", "fieldtype": "Data", "in_list_view": 1, "label": "Template Key", "reqd": 1, "search_index": 1},
-  {"fieldname": "channel", "fieldtype": "Select", "in_list_view": 1, "label": "Channel", "options": "WhatsApp\nEmail\nSkipped", "reqd": 1},
-  {"fieldname": "reference_doctype", "fieldtype": "Data", "label": "Reference DocType"},
-  {"fieldname": "reference_name", "fieldtype": "Data", "in_list_view": 1, "label": "Reference", "search_index": 1},
-  {"fieldname": "contact", "fieldtype": "Data", "label": "Contact"},
-  {"fieldname": "detail", "fieldtype": "Small Text", "label": "Detail", "description": "Why a message was skipped, or the WhatsApp template name used. Never message content."}
+  {
+   "fieldname": "template_key",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Template Key",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "channel",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Channel",
+   "options": "\nWhatsApp\nEmail"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Sent\nFailed\nSkipped\nSuppressed (notifications disabled)",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "reference_doctype",
+   "fieldtype": "Data",
+   "label": "Reference DocType"
+  },
+  {
+   "fieldname": "reference_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Reference",
+   "search_index": 1
+  },
+  {
+   "fieldname": "contact",
+   "fieldtype": "Data",
+   "label": "Contact"
+  },
+  {
+   "fieldname": "detail",
+   "fieldtype": "Small Text",
+   "label": "Detail",
+   "description": "Why a message was skipped, or the WhatsApp template name used. Never message content."
+  }
  ],
  "links": [],
  "modified": "2026-11-06 00:00:00.000000",
@@ -19,7 +68,18 @@
  "name": "Estate Notification Log",
  "owner": "Administrator",
  "permissions": [
-  {"create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1, "role": "System Manager", "share": 1, "write": 1}
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
  ],
  "sort_field": "creation",
  "sort_order": "DESC"

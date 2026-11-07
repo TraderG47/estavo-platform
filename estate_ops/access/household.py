@@ -11,7 +11,7 @@ from estate_ops.access import history, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import client, notify
-from estate_ops.whatsapp.contacts import normalize_phone, resolve_active_occupant_row
+from estate_ops.whatsapp.contacts import active_contact_for_phone, normalize_phone, resolve_active_occupant_row
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
 LIMIT_REPLY = "This household already has {0} authorised users. Remove one first."
@@ -264,7 +264,7 @@ def add_requester(contact, customer, args) -> str:
 
 	# A number that already belongs to any active household can't be added
 	# (and we don't say whose, to avoid leaking who lives where).
-	if resolve_active_occupant_row(digits):
+	if resolve_active_occupant_row(digits) or active_contact_for_phone(digits):
 		return "That number is already registered with the estate, so it can't be added here. Please contact the estate office."
 
 	first, _, last = name.partition(" ")

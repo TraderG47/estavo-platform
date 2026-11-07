@@ -1,0 +1,150 @@
+"""Receipt and statement documents: HTML for the portal pages and the email PDFs."""
+
+import frappe
+from frappe.utils import add_months, fmt_money, formatdate, getdate, today
+from frappe.utils.pdf import get_pdf
+
+from estate_ops.portal import accounts
+
+STYLE = "<style>table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:4px;text-align:left}</style>"
+
+
+def authorised_receipt(payment: str) -> dict:
+	"""Receipt data for a payment the logged-in user may see. A payment that doesn't
+	exist and one that belongs to someone else are refused identically."""
+	party = frappe.db.get_value("Payment Entry", {"name": payment or "", "docstatus": 1, "party_type": "Customer"}, "party")
+	accounts.require_account(party or "\0")
+	return receipt_data(payment)
+
+
+def receipt_data(payment: str) -> dict:
+	pe = frappe.get_doc("Payment Entry", payment)
+	if pe.docstatus != 1 or pe.party_type != "Customer":
+		frappe.throw("Receipt not found.", frappe.DoesNotExistError)
+	return {
+		"payment": pe.name,
+		"customer": pe.party,
+		"customer_name": pe.party_name or frappe.db.get_value("Customer", pe.party, "customer_name"),
+		"date": formatdate(pe.posting_date, "d MMM yyyy"),
+		"amount": fmt_money(pe.paid_amount, currency=pe.paid_from_account_currency or "NGN"),
+		"reference": pe.reference_no or pe.name,
+		"mode": pe.mode_of_payment,
+		"company": pe.company,
+		"invoices": [
+			{"name": r.reference_name, "allocated": fmt_money(r.allocated_amount)}
+			for r in pe.references
+			if r.reference_doctype == "Sales Invoice"
+		],
+	}
+
+
+def receipt_html(data: dict) -> str:
+	return frappe.render_template(
+		STYLE
+		+ """
+		<h3>Payment Receipt</h3>
+		<p>{{ d.company }}</p>
+		<table>
+			<tr><th>Receipt</th><td>{{ d.payment }}</td></tr>
+			<tr><th>Received from</th><td>{{ d.customer_name }}</td></tr>
+			<tr><th>Date</th><td>{{ d.date }}</td></tr>
+			<tr><th>Amount</th><td>{{ d.amount }}</td></tr>
+			<tr><th>Reference</th><td>{{ d.reference }}</td></tr>
+			{% if d.mode %}<tr><th>Paid by</th><td>{{ d.mode }}</td></tr>{% endif %}
+			{% for inv in d.invoices %}<tr><th>Applied to</th><td>{{ inv.name }} ({{ inv.allocated }})</td></tr>{% endfor %}
+		</table>""",
+		{"d": data},
+	)
+
+
+def receipt_pdf_bytes(payment: str) -> bytes:
+	return get_pdf(receipt_html(receipt_data(payment)))
+
+
+def statement_data(customer: str, from_date, to_date) -> dict:
+	invoices = frappe.get_all(
+		"Sales Invoice",
+		filters={"customer": customer, "docstatus": 1, "posting_date": ["between", [from_date, to_date]]},
+		fields=["name", "posting_date", "grand_total", "outstanding_amount"],
+		order_by="posting_date asc",
+	)
+	payments = frappe.get_all(
+		"Payment Entry",
+		filters={"party_type": "Customer", "party": customer, "docstatus": 1, "posting_date": ["between", [from_date, to_date]]},
+		fields=["name", "posting_date", "paid_amount"],
+		order_by="posting_date asc",
+	)
+	return {
+		"customer": customer,
+		"customer_name": frappe.db.get_value("Customer", customer, "customer_name"),
+		"from_date": getdate(from_date),
+		"to_date": getdate(to_date),
+		"invoices": invoices,
+		"payments": payments,
+	}
+
+
+def statement_html(data: dict) -> str:
+	return frappe.render_template(
+		STYLE
+		+ """
+		<h3>Statement of Account</h3>
+		<p>{{ d.customer_name }} &mdash; {{ d.from_date.strftime("%d %b %Y") }} to {{ d.to_date.strftime("%d %b %Y") }}</p>
+		<h4>Invoices</h4>
+		<table>
+			<tr><th>Date</th><th>Invoice</th><th>Amount</th><th>Outstanding</th></tr>
+			{% for row in d.invoices %}
+			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ frappe.utils.fmt_money(row.grand_total) }}</td><td>{{ frappe.utils.fmt_money(row.outstanding_amount) }}</td></tr>
+			{% else %}<tr><td colspan="4">No invoices in this period.</td></tr>{% endfor %}
+		</table>
+		<h4>Payments Received</h4>
+		<table>
+			<tr><th>Date</th><th>Reference</th><th>Amount</th></tr>
+			{% for row in d.payments %}
+			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ frappe.utils.fmt_money(row.paid_amount) }}</td></tr>
+			{% else %}<tr><td colspan="3">No payments in this period.</td></tr>{% endfor %}
+		</table>""",
+		{"d": data, "frappe": frappe},
+	)
+
+
+def statement_pdf_bytes(customer: str, from_date, to_date) -> bytes:
+	return get_pdf(statement_html(statement_data(customer, from_date, to_date)))
+
+
+def invoice_pdf_bytes(invoice: str) -> bytes:
+	return get_pdf(frappe.get_print("Sales Invoice", invoice))
+
+
+def default_range():
+	return add_months(getdate(today()), -3), getdate(today())
+
+
+def parse_range(from_date=None, to_date=None):
+	default_from, default_to = default_range()
+	try:
+		start = getdate(from_date) if from_date else default_from
+		end = getdate(to_date) if to_date else default_to
+	except Exception:
+		start, end = default_from, default_to
+	return (start, end) if start <= end else (end, start)
+
+
+def _send_pdf(pdf: bytes, filename: str):
+	frappe.local.response.filename = filename
+	frappe.local.response.filecontent = pdf
+	frappe.local.response.type = "pdf"
+
+
+@frappe.whitelist()
+def receipt_pdf(payment: str):
+	"""PDF download behind the receipt page. Same access rule as the page."""
+	authorised_receipt(payment)
+	_send_pdf(receipt_pdf_bytes(payment), f"Receipt-{payment}.pdf")
+
+
+@frappe.whitelist()
+def statement_pdf(customer: str = None, from_date: str = None, to_date: str = None):
+	account = accounts.require_account(customer)
+	start, end = parse_range(from_date, to_date)
+	_send_pdf(statement_pdf_bytes(account["customer"], start, end), f"Statement-{account['customer']}-{end}.pdf")

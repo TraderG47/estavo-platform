@@ -48,7 +48,20 @@ def make_customer(name="Access Test Household"):
 	)
 
 
+def retire_leftover_contacts(phone):
+	"""Tests that use a fixed phone number run on a site where earlier (committed) runs may
+	have left a Contact with that number. The one-active-Contact-per-number guard
+	(whatsapp/contacts.py) would refuse a second one, so flag the leftover as Former
+	(inside the test's own transaction, so the rollback restores it)."""
+	from estate_ops.whatsapp.contacts import active_contact_for_phone
+
+	while (leftover := active_contact_for_phone(phone)):
+		frappe.db.set_value("Contact", leftover, "estate_resident_status", "Former Resident")
+
+
 def make_contact(first_name, phone=None):
+	if phone:
+		retire_leftover_contacts(phone)
 	contact = frappe.get_doc(
 		{
 			"doctype": "Contact",

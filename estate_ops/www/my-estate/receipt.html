@@ -1,0 +1,32 @@
+{% extends "templates/web.html" %}
+
+{% block header %}{% endblock %}
+
+{% block page_content %}
+<div class="my-estate">
+	<a href="/my-estate" class="back-link">&larr; My Estate</a>
+	<h1>Payment receipt</h1>
+	<section class="card">
+		<table class="simple-table">
+			<tr><td>Receipt</td><td>{{ receipt.payment }}</td></tr>
+			<tr><td>Received from</td><td>{{ receipt.customer_name }}</td></tr>
+			<tr><td>Date</td><td>{{ receipt.date }}</td></tr>
+			<tr><td>Amount</td><td><strong>{{ receipt.amount }}</strong></td></tr>
+			<tr><td>Reference</td><td>{{ receipt.reference }}</td></tr>
+			{% if receipt.mode %}<tr><td>Paid by</td><td>{{ receipt.mode }}</td></tr>{% endif %}
+			{% for inv in receipt.invoices %}
+			<tr><td>Applied to</td><td>{{ inv.name }} ({{ inv.allocated }})</td></tr>
+			{% endfor %}
+		</table>
+	</section>
+	<a class="btn btn-primary" href="/api/method/estate_ops.portal.documents.receipt_pdf?payment={{ receipt.payment | urlencode }}">Download PDF</a>
+</div>
+
+<style>
+	.my-estate { max-width: 480px; margin: 0 auto; padding: 1rem; font-family: -apple-system, system-ui, sans-serif; }
+	.back-link { display: inline-block; margin-bottom: .75rem; color: #1a73e8; text-decoration: none; font-size: .9rem; }
+	.card { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+	.simple-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+	.simple-table td { padding: .4rem 0; border-bottom: 1px solid #f0f0f0; }
+</style>
+{% endblock %}

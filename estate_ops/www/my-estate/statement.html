@@ -1,0 +1,48 @@
+{% extends "templates/web.html" %}
+
+{% block header %}{% endblock %}
+
+{% block page_content %}
+<div class="my-estate">
+	<a href="/my-estate" class="back-link">&larr; My Estate</a>
+	<h1>Statement — {{ statement.customer_name }}</h1>
+
+	<form method="get" class="card range">
+		<input type="hidden" name="customer" value="{{ account.customer }}">
+		<label>From <input type="date" name="from_date" value="{{ from_date }}"></label>
+		<label>To <input type="date" name="to_date" value="{{ to_date }}"></label>
+		<button type="submit" class="btn btn-default btn-sm">Show</button>
+		<a class="btn btn-primary btn-sm" href="/api/method/estate_ops.portal.documents.statement_pdf?customer={{ account.customer | urlencode }}&from_date={{ from_date }}&to_date={{ to_date }}">Download PDF</a>
+	</form>
+
+	<section class="card">
+		<h2>Invoices</h2>
+		<table class="simple-table">
+			<tr><th>Date</th><th>Invoice</th><th>Amount</th><th>Outstanding</th></tr>
+			{% for row in statement.invoices %}
+			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ frappe.utils.fmt_money(row.grand_total) }}</td><td>{{ frappe.utils.fmt_money(row.outstanding_amount) }}</td></tr>
+			{% else %}<tr><td colspan="4" class="muted">No invoices in this period.</td></tr>{% endfor %}
+		</table>
+	</section>
+
+	<section class="card">
+		<h2>Payments received</h2>
+		<table class="simple-table">
+			<tr><th>Date</th><th>Reference</th><th>Amount</th></tr>
+			{% for row in statement.payments %}
+			<tr><td>{{ row.posting_date }}</td><td><a href="/my-estate/receipt/{{ row.name }}">{{ row.name }}</a></td><td>{{ frappe.utils.fmt_money(row.paid_amount) }}</td></tr>
+			{% else %}<tr><td colspan="3" class="muted">No payments in this period.</td></tr>{% endfor %}
+		</table>
+	</section>
+</div>
+
+<style>
+	.my-estate { max-width: 640px; margin: 0 auto; padding: 1rem; font-family: -apple-system, system-ui, sans-serif; }
+	.back-link { display: inline-block; margin-bottom: .75rem; color: #1a73e8; text-decoration: none; font-size: .9rem; }
+	.muted { color: #666; font-size: .9rem; }
+	.card { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+	.range label { margin-right: .5rem; font-size: .85rem; }
+	.simple-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+	.simple-table th, .simple-table td { padding: .4rem .3rem; border-bottom: 1px solid #f0f0f0; text-align: left; }
+</style>
+{% endblock %}

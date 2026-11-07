@@ -9,6 +9,7 @@ DEFAULTS = {
 	"standard_code_validity_options": "15 min\n20 min\n1 hr\n6 hr\n1 day",
 	"standard_code_default_validity": "1 hr",
 	"escalate_suspended_to_owner": 1,
+	"notifications_enabled": 0,
 	"former_resident_retention_years": 10,
 }
 

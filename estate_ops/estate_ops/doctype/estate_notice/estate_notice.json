@@ -1,0 +1,26 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-11-06 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["company", "subject", "detail", "posted_on"],
+ "fields": [
+  {"fieldname": "company", "fieldtype": "Link", "in_list_view": 1, "label": "Estate (Company)", "options": "Company", "reqd": 1},
+  {"fieldname": "subject", "fieldtype": "Data", "in_list_view": 1, "label": "Subject", "reqd": 1},
+  {"fieldname": "detail", "fieldtype": "Text", "label": "Detail", "reqd": 1},
+  {"fieldname": "posted_on", "fieldtype": "Datetime", "in_list_view": 1, "label": "Posted On"}
+ ],
+ "links": [],
+ "modified": "2026-11-06 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Estate Notice",
+ "owner": "Administrator",
+ "permissions": [
+  {"create": 1, "delete": 1, "read": 1, "report": 1, "role": "System Manager", "write": 1},
+  {"create": 1, "read": 1, "report": 1, "role": "Estate Manager", "write": 1}
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

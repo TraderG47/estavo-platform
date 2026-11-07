@@ -40,7 +40,7 @@ def _handle_incoming():
 		for change in entry.get("changes", []):
 			value = change.get("value", {})
 			for message in value.get("messages", []):
-				if message.get("type") != "text":
+				if inbound_text(message) is None:
 					continue
 				log_name = _record_inbound(message)
 				if log_name:
@@ -50,6 +50,33 @@ def _handle_incoming():
 						log_name=log_name,
 					)
 	return "OK"
+
+
+# What a tapped quick-reply button means, exactly as if the person had typed it.
+BUTTON_TEXT = {"yes, it's me": "YES", "yes": "YES", "no": "NO", "confirm": "HI"}
+BUTTON_PAYLOADS = {"YES", "NO", "HI"}
+
+
+def inbound_text(message: dict):
+	"""The text to process for an inbound message: typed text as-is; a tapped template
+	quick-reply (type "button") or interactive button reply mapped to YES / NO / HI.
+	None for anything else (images, unknown buttons...)."""
+	kind = message.get("type")
+	if kind == "text":
+		return message.get("text", {}).get("body", "")
+	if kind == "button":
+		button = message.get("button", {})
+		payload = (button.get("payload") or "").strip().upper()
+		if payload in BUTTON_PAYLOADS:
+			return payload
+		return BUTTON_TEXT.get((button.get("text") or "").strip().lower())
+	if kind == "interactive":
+		reply = message.get("interactive", {}).get("button_reply", {})
+		payload = (reply.get("id") or "").strip().upper()
+		if payload in BUTTON_PAYLOADS:
+			return payload
+		return BUTTON_TEXT.get((reply.get("title") or "").strip().lower())
+	return None
 
 
 def _record_inbound(message: dict):
@@ -63,7 +90,7 @@ def _record_inbound(message: dict):
 				"doctype": "WhatsApp Message Log",
 				"message_id": message["id"],
 				"phone_number": message["from"],
-				"message_body": message.get("text", {}).get("body", ""),
+				"message_body": inbound_text(message) or "",
 			}
 		)
 		log.insert(ignore_permissions=True)
