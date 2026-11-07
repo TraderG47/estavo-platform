@@ -37,6 +37,11 @@ SETTING_FIELDS = {
 	"issue_update": "wa_template_issue_update",
 	"monthly_statement": "wa_template_monthly_statement",
 	"levy_notice": "wa_template_levy_notice",
+	"pre_due_reminder": "wa_template_pre_due",
+	"overdue_notice": "wa_template_overdue",
+	"account_suspended": "wa_template_suspended",
+	"services_restored": "wa_template_restored",
+	"lawma_reminder": "wa_template_lawma",
 }
 
 SUPPRESSED = "Suppressed (notifications disabled)"
@@ -190,6 +195,26 @@ def send(
 	return result
 
 
+def send_staff_email(key, company, recipients, subject, body, reference=None):
+	"""An email to Estate Manager(s). Held back by the master switch like every other
+	automatic message (spec decision); logged as Suppressed in that case."""
+	recipients = [r for r in (_real_email(x) for x in recipients or []) if r]
+	if not enabled(company):
+		_log(key, SUPPRESSED, "Email", reference, ", ".join(recipients) or None)
+		return "suppressed"
+	if not recipients:
+		_log(key, "Skipped", None, reference, None, "no Estate Manager with an email address")
+		return "none"
+	try:
+		frappe.sendmail(recipients=recipients, subject=subject, message=body)
+		_log(key, "Sent", "Email", reference, ", ".join(recipients))
+		return "sent"
+	except Exception:
+		frappe.log_error(title=f"Staff email {key} not sent")
+		_log(key, "Failed", "Email", reference, ", ".join(recipients))
+		return "failed"
+
+
 def _html(*lines) -> str:
 	return "".join(f"<p>{escape_html(line)}</p>" for line in lines if line)
 
@@ -218,9 +243,9 @@ def customer_recipient(customer):
 	)
 	if row and not is_former(row[0].contact):
 		return row[0].contact, row[0].company
-	building = frappe.db.get_value("Building", {"owner_customer": customer}, ["owner_contact", "company"], as_dict=True)
-	if building and building.owner_contact and not is_former(building.owner_contact):
-		return building.owner_contact, building.company
+	owned = frappe.db.get_value("Unit", {"owner_customer": customer, "owner_contact": ["is", "set"]}, ["owner_contact", "company"], as_dict=True)
+	if owned and not is_former(owned.owner_contact):
+		return owned.owner_contact, owned.company
 	return None, None
 
 
@@ -313,11 +338,15 @@ def send_payment_reminders():
 	invoices = frappe.get_all(
 		"Sales Invoice",
 		filters={"docstatus": 1, "outstanding_amount": [">", 0], "is_return": 0, "due_date": ["<=", add_days(today(), DUE_SOON_DAYS)]},
-		fields=["name", "customer", "due_date", "outstanding_amount", "currency"],
+		fields=["name", "customer", "due_date", "outstanding_amount", "currency", "unit"],
 	)
 	from estate_ops.portal import documents
 
 	for inv in invoices:
+		# Occupants are reminded by the account reminders (billing/reminders.py); this job
+		# covers invoices to someone who is not the occupant of the unit (the landlord).
+		if inv.unit and frappe.db.get_value("Unit", inv.unit, "occupant") == inv.customer:
+			continue
 		contact, company = customer_recipient(inv.customer)
 		if not contact:
 			continue
@@ -352,7 +381,7 @@ def _statement_recipients(month_start, month_end):
 		as_dict=True,
 	)
 	out, seen = [(r.contact, r.customer, r.company) for r in rows], {r.customer for r in rows}
-	for b in frappe.get_all("Building", filters={"owner_customer": ["is", "set"], "owner_contact": ["is", "set"]}, fields=["owner_customer", "owner_contact", "company"]):
+	for b in frappe.get_all("Unit", filters={"owner_customer": ["is", "set"], "owner_contact": ["is", "set"]}, fields=["owner_customer", "owner_contact", "company"]):
 		if b.owner_customer in seen:
 			continue
 		active = frappe.db.exists("Sales Invoice", {"customer": b.owner_customer, "docstatus": 1, "posting_date": ["between", [month_start, month_end]]}) or frappe.db.exists(

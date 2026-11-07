@@ -58,7 +58,10 @@ class TemplateApiBase(IntegrationTestCase):
 
 class TestSubmission(TemplateApiBase):
 	def test_definitions_match_submission_order(self):
-		self.assertEqual([t["name"] for t in api.TEMPLATES], ORDER)
+		self.assertEqual([t["name"] for t in api.TEMPLATES][:9], ORDER)
+		held = [t["name"] for t in api.TEMPLATES if t.get("hold")]
+		self.assertEqual(len(held), 5)  # Phase 4 templates wait for wording approval
+		self.assertEqual([t["name"] for t in api.TEMPLATES if not t.get("hold")], ORDER)
 
 	def test_payloads_meet_meta_format(self):
 		for t in api.TEMPLATES:
@@ -95,7 +98,9 @@ class TestSubmission(TemplateApiBase):
 		self.assertEqual([s[1]["name"] for s in sent], ORDER)
 		self.assertTrue(all("/999000111/message_templates" in s[0] for s in sent))
 		self.assertEqual(sent[0][2]["Authorization"], "Bearer test-token")
-		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results))
+		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:9]))
+		self.assertTrue(all(r["status"] == "ON HOLD" and not r["submitted"] for r in results[9:]))
+		self.assertEqual(len(sent), 9)  # held templates are never posted
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "meta_template_id"), "id-1")
 
 	def test_existing_template_is_not_resubmitted(self):
@@ -106,7 +111,7 @@ class TestSubmission(TemplateApiBase):
 
 		with patch(GET, return_value=response(remote)), patch(POST, side_effect=post) as posted:
 			results = api.submit_all()
-		self.assertEqual(posted.call_count, 8)  # all but the existing one
+		self.assertEqual(posted.call_count, 8)  # all but the existing one (held templates are not posted)
 		self.assertNotIn(ORDER[0], [c.kwargs["json"]["name"] for c in posted.call_args_list])
 		self.assertEqual((results[0]["submitted"], results[0]["status"]), (False, "APPROVED"))
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "status"), "APPROVED")
@@ -121,7 +126,7 @@ class TestSubmission(TemplateApiBase):
 			results = api.submit_all()
 		self.assertEqual(results[1]["status"], "ERROR")
 		self.assertIn("Invalid parameter", frappe.db.get_value(DT, ORDER[1], "last_error"))
-		self.assertEqual([r["status"] for r in results].count("PENDING"), 8)
+		self.assertEqual([r["status"] for r in results[:9]].count("PENDING"), 8)
 
 	def test_missing_waba_id_is_a_clear_error(self):
 		frappe.conf.pop("whatsapp_business_account_id", None)

@@ -65,6 +65,47 @@ version** (form). Both are for Estate Manager / System Manager only.
 Settings once that version is approved (replacing the older version's name). Edit the
 wording in `template_api.py` (and this document) first if the rejection was about it.
 
+## Phase 4 templates (wording awaiting approval, not yet submitted)
+
+Five more Utility, English (`en`) templates, footer **Kingsbay Estate**, for the billing
+cycle. They are defined in `template_api.py` with `hold` set, so `submit_all` skips them
+until the wording is approved. Estate Settings fields are listed under each.
+
+### 10. Pre-due reminder: `kingsbay_pre_due_reminder` (field *Pre-due reminder*)
+```
+Reminder from Kingsbay Estate: your charges of {{1}} for {{2}} fall due on {{3}}. Please pay before the due date using the button below.
+```
+Samples: `₦16,000.00` · `November 2026` · `1 Dec 2026`. Button: Visit website, static, `Pay now` → `https://portal.kingsbayestate.com.ng/my-estate/pay`.
+
+### 11. Overdue notice: `kingsbay_overdue_notice` (field *Overdue notice*)
+```
+Notice from Kingsbay Estate: the account for {{1}} has unpaid charges: {{2}}. The total owed is {{3}}. If this is not paid by {{4}}, estate services for your household will be withdrawn, including all access codes. Please pay using the button below.
+```
+Samples: `House 17, Unit 2` · `January 2027 ₦16,000.00; February 2027 ₦16,000.00` · `₦32,000.00` · `1 April 2027`. Button: static `Pay now` → `/my-estate/pay`.
+
+### 12. Account suspended: `kingsbay_account_suspended` (field *Account suspended*)
+```
+Notice from Kingsbay Estate: estate services for {{1}} have been withdrawn because {{2}} months of charges are unpaid. All access codes for your household are cancelled and new ones cannot be created. Paying at least {{3}} restores your services. Please pay using the button below.
+```
+Samples: `House 17, Unit 2` · `3` · `₦24,000.00`. Button: static `Pay now` → `/my-estate/pay`.
+
+### 13. Services restored: `kingsbay_services_restored` (field *Services restored*)
+```
+Update from Kingsbay Estate: estate services for {{1}} have been restored following your payment. The balance still owed is {{2}}. Access codes cancelled earlier are not restored, but you can create new ones.
+```
+Samples: `House 17, Unit 2` · `₦24,000.00`. Button: static `View account` → `https://portal.kingsbayestate.com.ng/my-estate`.
+
+### 14. LAWMA reminder: `kingsbay_lawma_reminder` (field *LAWMA reminder*)
+```
+Reminder from Kingsbay Estate: your LAWMA fee for {{1}} ({{2}}) is unpaid. Please pay now, or LAWMA will not collect your waste this month. Use the button below to pay.
+```
+Samples: `October 2026` · `₦7,000.00`. Button: static `Pay now` → `/my-estate/pay`.
+
+To release them: approve the wording, delete `"hold": True` from the five entries in
+`template_api.py`, deploy, then run `submit_all` (it never resubmits an existing name).
+
+---
+
 ## Master switch and channels
 
 - **Estate Settings → Automatic notifications enabled** is a master switch,

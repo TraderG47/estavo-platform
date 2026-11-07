@@ -163,5 +163,63 @@
   "description": "If this resident is also estate staff: their separate staff (System User) login. Used by the self-dealing guards.",
   "doctype": "Custom Field",
   "name": "Contact-staff_user"
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "unit",
+  "label": "Unit",
+  "fieldtype": "Link",
+  "insert_after": "customer",
+  "read_only": 1,
+  "allow_on_submit": 0,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-unit",
+  "options": "Unit",
+  "in_standard_filter": 1
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "building",
+  "label": "Building",
+  "fieldtype": "Link",
+  "insert_after": "customer",
+  "read_only": 1,
+  "allow_on_submit": 0,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-building",
+  "options": "Building"
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "billing_month",
+  "label": "Billing month",
+  "fieldtype": "Date",
+  "insert_after": "customer",
+  "read_only": 1,
+  "allow_on_submit": 0,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-billing_month"
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "charge_kind",
+  "label": "Charge kind",
+  "fieldtype": "Select",
+  "insert_after": "customer",
+  "read_only": 1,
+  "allow_on_submit": 0,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-charge_kind",
+  "options": "\nEstate\nLAWMA\nLevy"
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "levy_run",
+  "label": "Levy Run",
+  "fieldtype": "Data",
+  "insert_after": "charge_kind",
+  "read_only": 1,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-levy_run"
  }
 ]

@@ -1,0 +1,58 @@
+"""One-off billing configuration for an estate (spec §8): the LAWMA liability account,
+the fee Items and the seeded default charges. Safe to re-run. Does not switch billing on."""
+
+import frappe
+
+LAWMA_ACCOUNT = "LAWMA Fees Payable"
+ITEMS = {  # item -> (charge_kind, group)
+	"Estate Dues": ("Estate", "Recurring Dues"),
+	"LAWMA Fee": ("LAWMA", "Recurring Dues"),
+	"Access Code Service": ("Estate", "Recurring Dues"),
+}
+# Kingsbay defaults: (item, unit_type) -> amount
+DEFAULTS = {
+	("Estate Dues", "Standalone"): 15000, ("Estate Dues", "Terrace unit"): 15000, ("Estate Dues", "Flat"): 10000,
+	("LAWMA Fee", "Standalone"): 7000, ("LAWMA Fee", "Terrace unit"): 7000, ("LAWMA Fee", "Flat"): 7000,
+	("Access Code Service", "Standalone"): 1000, ("Access Code Service", "Terrace unit"): 1000, ("Access Code Service", "Flat"): 1000,
+}
+
+
+@frappe.whitelist()
+def setup_billing(company: str):
+	if not ({"Estate Manager", "System Manager"} & set(frappe.get_roles())):
+		frappe.throw("Not permitted", frappe.PermissionError)
+	abbr = frappe.db.get_value("Company", company, "abbr")
+	lawma = ensure_lawma_account(company, abbr)
+	for group in ("Recurring Dues", "Levies", "Fines"):
+		if not frappe.db.exists("Item Group", group):
+			frappe.get_doc({"doctype": "Item Group", "item_group_name": group, "parent_item_group": "All Item Groups"}).insert(ignore_permissions=True)
+	income = frappe.db.get_value("Company", company, "default_income_account")
+	for name, (kind, group) in ITEMS.items():
+		if not frappe.db.exists("Item", name):
+			item = frappe.get_doc(
+				{"doctype": "Item", "item_code": name, "item_name": name, "item_group": group, "stock_uom": "Nos", "is_stock_item": 0, "include_item_in_manufacturing": 0}
+			)
+			item.append("item_defaults", {"company": company, "income_account": lawma if kind == "LAWMA" else income})
+			item.insert(ignore_permissions=True)
+	if not frappe.db.exists("Estate Settings", company):
+		frappe.get_doc({"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
+	settings = frappe.get_doc("Estate Settings", company)
+	if not settings.default_charges:
+		for (item, unit_type), amount in DEFAULTS.items():
+			settings.append("default_charges", {"item": item, "charge_kind": ITEMS[item][0], "unit_type": unit_type, "amount": amount, "billed_party": "Occupant"})
+		settings.flags.ignore_permissions = True
+		settings.save()
+	frappe.db.commit()
+	return {"lawma_account": lawma, "items": list(ITEMS), "default_charges": len(settings.default_charges)}
+
+
+def ensure_lawma_account(company, abbr) -> str:
+	name = f"{LAWMA_ACCOUNT} - {abbr}"
+	if frappe.db.exists("Account", name):
+		return name
+	parent = frappe.db.get_value("Account", {"company": company, "account_name": "Current Liabilities", "is_group": 1}, "name")
+	if not parent:
+		frappe.throw(f"{company} has no 'Current Liabilities' account group to put {LAWMA_ACCOUNT} under.")
+	return frappe.get_doc(
+		{"doctype": "Account", "account_name": LAWMA_ACCOUNT, "company": company, "parent_account": parent, "is_group": 0, "account_type": "", "root_type": "Liability"}
+	).insert(ignore_permissions=True).name

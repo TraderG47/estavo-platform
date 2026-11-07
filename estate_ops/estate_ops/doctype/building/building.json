@@ -59,7 +59,7 @@
    "fieldname": "building_type",
    "fieldtype": "Select",
    "label": "Building Type",
-   "options": "Detached House\nBlock of Flats\nTerrace\nOther"
+   "options": "Standalone\nTerrace\nFlats"
   },
   {
    "fieldname": "owner_contact",

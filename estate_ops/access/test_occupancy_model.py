@@ -36,7 +36,7 @@ class OccupancyBase(IntegrationTestCase):
 				"doctype": "Building",
 				"building_name": f"Test Building {secrets.token_hex(4)}",
 				"company": self.company,
-				"building_type": "Block of Flats",
+				"building_type": "Flats",
 				"owner_customer": self.landlord_customer.name,
 				"owner_contact": self.landlord.name,
 			}

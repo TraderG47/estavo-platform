@@ -1,0 +1,66 @@
+{
+ "actions": [],
+ "creation": "2026-11-08 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "item",
+  "charge_kind",
+  "unit_type",
+  "amount",
+  "billed_party"
+ ],
+ "fields": [
+  {
+   "fieldname": "item",
+   "fieldtype": "Link",
+   "options": "Item",
+   "label": "Fee (Item)",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "charge_kind",
+   "fieldtype": "Select",
+   "options": "Estate\nLAWMA",
+   "default": "Estate",
+   "label": "Invoice",
+   "in_list_view": 1,
+   "description": "LAWMA goes on its own invoice and never counts toward suspension."
+  },
+  {
+   "fieldname": "unit_type",
+   "fieldtype": "Select",
+   "options": "Standalone\nTerrace unit\nFlat",
+   "label": "Unit type",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "billed_party",
+   "fieldtype": "Select",
+   "options": "Occupant\nOwner",
+   "default": "Occupant",
+   "label": "Billed to",
+   "in_list_view": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-08 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Estate Default Charge",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

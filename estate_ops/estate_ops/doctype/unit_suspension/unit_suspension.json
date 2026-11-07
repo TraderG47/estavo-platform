@@ -1,0 +1,107 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-11-08 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "unit",
+  "customer",
+  "status",
+  "suspended_on",
+  "balance_at_suspension",
+  "required_payment",
+  "codes_cancelled",
+  "restored_on",
+  "notified_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "read_only": 1,
+   "options": "Unit",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "read_only": 1,
+   "options": "Customer",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "read_only": 1,
+   "options": "Active\nRestored",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "suspended_on",
+   "fieldtype": "Date",
+   "label": "Suspended on",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "balance_at_suspension",
+   "fieldtype": "Currency",
+   "label": "Balance at suspension",
+   "read_only": 1
+  },
+  {
+   "fieldname": "required_payment",
+   "fieldtype": "Currency",
+   "label": "Payment needed to restore",
+   "read_only": 1
+  },
+  {
+   "fieldname": "codes_cancelled",
+   "fieldtype": "Int",
+   "label": "Codes cancelled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "restored_on",
+   "fieldtype": "Date",
+   "label": "Restored on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notified_on",
+   "fieldtype": "Date",
+   "label": "Notified on",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-11-08 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Unit Suspension",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Estate Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Estate Accountant"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

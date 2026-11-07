@@ -2,7 +2,12 @@ import frappe
 from frappe.model.document import Document
 
 DEFAULTS = {
-	"grace_days": 14,
+	"late_after_months": 3,
+	"reactivation_min_percent": 50,
+	"pre_due_reminder_days": 7,
+	"overdue_reminder_days": "1,15",
+	"lawma_reminder_days": 7,
+	"billing_enabled": 0,
 	"max_code_requesters_per_unit": 3,
 	"special_code_max_validity_days": 10,
 	"special_code_max_uses": 12,

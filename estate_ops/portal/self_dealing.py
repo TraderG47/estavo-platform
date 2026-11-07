@@ -158,6 +158,15 @@ def unit_occupants(doc, method=None):
 		if not any(row.name == name for row in doc.occupants):
 			touched.add(old.customer)
 			actions.append("remove occupant")
+	old_settings = {r.name: r for r in before.charge_settings} if before else {}
+	for row in doc.get("charge_settings") or []:
+		old = old_settings.get(row.name)
+		if old is None or any((old.get(f) or None) != (row.get(f) or None) for f in ("fee", "billed_party", "amount_override", "active")):
+			actions.append("charge setting")
+			touched.add(doc.get("occupant"))
+	if len(old_settings) != len(doc.get("charge_settings") or []) and before:
+		actions.append("charge setting")
+		touched.add(doc.get("occupant"))
 	if touched:
 		touched.update(c for c in (doc.get("occupant"), doc.get("owner_customer")) if c)
 		check("Unit occupants: " + ", ".join(sorted(set(actions))), touched, doc.doctype, doc.name)

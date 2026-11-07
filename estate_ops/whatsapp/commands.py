@@ -15,8 +15,8 @@ RATE_LIMITED_REPLY = "Too many login requests — please try again in a bit."
 
 STATUS_MESSAGES = {
 	"Active": "Your account is in good standing.",
-	"Grace": "Your account has an overdue balance, but you're still within the grace period.",
-	"Suspended": "Your account is suspended due to an overdue balance beyond the grace period. Please contact the estate office.",
+	"Grace": "Your account has an overdue balance. Your estate services continue for now.",
+	"Suspended": "Your account is on hold because bills are overdue: access codes are withdrawn and new ones can't be created. Paying at least half of what you owe restores your services. Reply PAY for how to pay.",
 }
 
 
@@ -69,13 +69,19 @@ def handle_balance(contact, customer, args):
 
 
 def handle_status(contact, customer, args):
-	result = get_customer_account_status(customer)
+	from estate_ops.access.service import get_occupancy
+
+	occ = get_occupancy(contact, customer)
+	result = get_customer_account_status(customer, occ.unit if occ else None)
 	lines = [STATUS_MESSAGES[result["status"]]]
-	if result["oldest_overdue_invoice"]:
+	if result["owed"]:
 		lines.append(
-			f"Oldest overdue invoice: {result['oldest_overdue_invoice']} "
-			f"({result['days_overdue']} day(s) overdue)."
+			f"Months owed ({result['months_owed']}): "
+			+ ", ".join(f"{e['month']} {fmt_money(e['amount'])}" for e in result["owed"])
+			+ f". Total {fmt_money(result['total_owed'])}."
 		)
+		if result["suspends_on"]:
+			lines.append(f"Services will be withdrawn on {result['suspends_on'].strftime('%-d %B %Y')} if this stays unpaid.")
 	return ["\n".join(lines)]
 
 

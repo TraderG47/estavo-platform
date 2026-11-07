@@ -49,6 +49,22 @@ def _expire_if_due(doc) -> bool:
 	return False
 
 
+def _cancel_if_on_hold(doc) -> bool:
+	"""Safety net: a code of a suspended unit is cancelled even if the monthly job has
+	not reached it yet (spec §2)."""
+	if doc.status != "Active":
+		return False
+	from estate_ops.utils.account_status import get_customer_account_status
+
+	occupant = frappe.db.get_value("Unit", doc.unit, "occupant")
+	if occupant and get_customer_account_status(occupant, doc.unit)["status"] == "Suspended":
+		doc.status = "Cancelled"
+		doc.cancel_reason = "Account on hold"
+		doc.save(ignore_permissions=True)
+		return True
+	return False
+
+
 def _summary(doc) -> dict:
 	remaining = max(0, doc.max_uses - doc.uses_count)
 	valid = doc.status == "Active" and remaining > 0
@@ -84,7 +100,7 @@ def lookup(code: str) -> dict:
 			frappe.throw(_("Too many invalid codes. Wait a few minutes or call the estate office."))
 		return {"found": False, "valid": False, "reason": "no such code"}
 	doc = frappe.get_doc("Access Code", name)
-	if _expire_if_due(doc):
+	if _expire_if_due(doc) or _cancel_if_on_hold(doc):
 		frappe.db.commit()
 	return _summary(doc)
 
@@ -102,6 +118,9 @@ def check_in(code: str, headcount: int = 1, gate: str = "", note: str = "") -> d
 	if _expire_if_due(doc):
 		frappe.db.commit()
 		return {"ok": False, "error": "expired", **_summary(doc)}
+	if _cancel_if_on_hold(doc):
+		frappe.db.commit()
+		return {"ok": False, "error": "account on hold", **_summary(doc)}
 
 	summary = _summary(doc)
 	if not summary["valid"]:

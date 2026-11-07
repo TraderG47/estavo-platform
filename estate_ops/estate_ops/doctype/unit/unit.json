@@ -10,12 +10,16 @@
   "company",
   "building",
   "unit_type",
+  "unit_label",
   "owner_occupied",
   "owner_customer",
+  "owner_contact",
   "occupant",
   "suspension_notified_on",
   "status",
-  "occupants"
+  "occupants",
+  "charges_section",
+  "charge_settings"
  ],
  "fields": [
   {
@@ -47,7 +51,7 @@
    "fieldname": "unit_type",
    "fieldtype": "Select",
    "label": "Unit Type",
-   "options": "Bungalow\nDuplicate\nTerrace\nFlat\nOther"
+   "options": "Standalone\nTerrace unit\nFlat"
   },
   {
    "default": "0",
@@ -95,6 +99,30 @@
    "fieldtype": "Date",
    "label": "Landlord told of suspension on",
    "read_only": 1
+  },
+  {
+   "fieldname": "unit_label",
+   "fieldtype": "Data",
+   "label": "Unit label",
+   "description": "Shown after the house number for Terrace and Flats, e.g. Unit 2 or Flat 2."
+  },
+  {
+   "fieldname": "owner_contact",
+   "fieldtype": "Link",
+   "options": "Contact",
+   "label": "Owner contact",
+   "description": "Defaults to the Building's owner contact when the owner is the Building's owner."
+  },
+  {
+   "fieldname": "charges_section",
+   "fieldtype": "Section Break",
+   "label": "Charge settings (override the estate defaults for this unit only)"
+  },
+  {
+   "fieldname": "charge_settings",
+   "fieldtype": "Table",
+   "options": "Unit Charge Setting",
+   "label": "Charge settings"
   }
  ],
  "links": [],

@@ -1,0 +1,146 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-11-08 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "levy",
+  "item",
+  "amount",
+  "due_date",
+  "billed_party",
+  "target",
+  "block",
+  "unit_type",
+  "reason",
+  "status",
+  "invoices_created",
+  "exceptions"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "label": "Estate (Company)",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "levy",
+   "fieldtype": "Data",
+   "label": "Levy",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "e.g. New gatehouse construction."
+  },
+  {
+   "fieldname": "item",
+   "fieldtype": "Link",
+   "options": "Item",
+   "label": "Fee (Item)",
+   "reqd": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount per unit",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "due_date",
+   "fieldtype": "Date",
+   "label": "Due date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "billed_party",
+   "fieldtype": "Select",
+   "options": "Owner\nOccupant",
+   "default": "Owner",
+   "label": "Billed to",
+   "reqd": 1
+  },
+  {
+   "fieldname": "target",
+   "fieldtype": "Select",
+   "options": "All units\nBlock\nUnit type",
+   "default": "All units",
+   "label": "Target units",
+   "reqd": 1
+  },
+  {
+   "fieldname": "block",
+   "fieldtype": "Link",
+   "options": "Block",
+   "label": "Block",
+   "depends_on": "eval:doc.target=='Block'"
+  },
+  {
+   "fieldname": "unit_type",
+   "fieldtype": "Select",
+   "options": "\nStandalone\nTerrace unit\nFlat",
+   "label": "Unit type",
+   "depends_on": "eval:doc.target=='Unit type'"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Data",
+   "label": "Reason for overriding the fee's usual payer"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "options": "Draft\nRun",
+   "default": "Draft",
+   "label": "Status",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "invoices_created",
+   "fieldtype": "Int",
+   "label": "Invoices created",
+   "read_only": 1
+  },
+  {
+   "fieldname": "exceptions",
+   "fieldtype": "Text",
+   "label": "Units not billed",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-08 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Levy Run",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Estate Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Estate Accountant"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

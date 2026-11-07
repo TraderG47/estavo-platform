@@ -1,0 +1,81 @@
+{
+ "actions": [],
+ "creation": "2026-11-08 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "fee",
+  "billed_party",
+  "amount_override",
+  "waive",
+  "active",
+  "reason",
+  "set_by",
+  "set_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "fee",
+   "fieldtype": "Link",
+   "options": "Item",
+   "label": "Fee (Item)",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "billed_party",
+   "fieldtype": "Select",
+   "options": "\nOccupant\nOwner",
+   "label": "Billed to (blank = default)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "amount_override",
+   "fieldtype": "Currency",
+   "label": "Amount override (blank/0 = estate default)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "waive",
+   "fieldtype": "Check",
+   "label": "Not charged to this unit",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Active",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Data",
+   "label": "Reason"
+  },
+  {
+   "fieldname": "set_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Set by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "set_on",
+   "fieldtype": "Datetime",
+   "label": "Set on",
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-08 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Unit Charge Setting",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

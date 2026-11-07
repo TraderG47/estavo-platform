@@ -19,7 +19,18 @@ class Unit(Document):
 		self.validate_access_code_requester_limit()
 		self.validate_special_code_rights()
 		self.stamp_whatsapp_verification()
+		self.stamp_charge_settings()
 		self.guard_self_dealing()
+
+	def stamp_charge_settings(self):
+		"""Every change to a charge setting records who made it and when."""
+		before = self.get_doc_before_save()
+		previous = {r.name: r for r in before.charge_settings} if before else {}
+		fields = ("fee", "billed_party", "amount_override", "active")
+		for row in self.charge_settings:
+			old = previous.get(row.name)
+			if old is None or any((old.get(f) or None) != (row.get(f) or None) for f in fields):
+				row.set_by, row.set_on = frappe.session.user, frappe.utils.now_datetime()
 
 	def guard_self_dealing(self):
 		from estate_ops.portal.self_dealing import unit_occupants
@@ -27,8 +38,17 @@ class Unit(Document):
 		unit_occupants(self)
 
 	def apply_owner_defaults(self):
-		if not self.owner_customer and self.building:
-			self.owner_customer = frappe.db.get_value("Building", self.building, "owner_customer")
+		"""Owners are recorded per Unit; they default to the Building's owner."""
+		building = self.building and frappe.db.get_value("Building", self.building, ["owner_customer", "owner_contact"], as_dict=True)
+		if not self.owner_customer and building:
+			self.owner_customer = building.owner_customer
+		if not self.owner_contact and self.owner_customer:
+			if building and building.owner_customer == self.owner_customer:
+				self.owner_contact = building.owner_contact
+			else:
+				self.owner_contact = frappe.db.get_value(
+					"Dynamic Link", {"parenttype": "Contact", "link_doctype": "Customer", "link_name": self.owner_customer}, "parent"
+				)
 
 	def sync_primary_resident(self):
 		"""Exactly one Primary Resident per occupied unit: `is_primary` follows the
@@ -53,12 +73,11 @@ class Unit(Document):
 		self.occupant = primary.customer if primary else None
 		self.status = "Occupied" if primary else "Vacant"
 
-		owner_contact = self.building and frappe.db.get_value("Building", self.building, "owner_contact")
 		self.owner_occupied = int(
 			bool(
 				primary
 				and (
-					(owner_contact and primary.contact == owner_contact)
+					(self.owner_contact and primary.contact == self.owner_contact)
 					or (self.owner_customer and primary.customer == self.owner_customer)
 				)
 			)

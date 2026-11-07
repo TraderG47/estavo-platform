@@ -81,6 +81,36 @@ TEMPLATES = [
 		"samples": ["New gatehouse construction", "₦15,000", "1 Dec 2026"],
 		"buttons": [],
 	},
+	{
+		"key": "pre_due_reminder", "name": "kingsbay_pre_due_reminder", "field": "wa_template_pre_due", "hold": True,
+		"body": "Reminder from Kingsbay Estate: your charges of {{1}} for {{2}} fall due on {{3}}. Please pay before the due date using the button below.",
+		"samples": ["₦16,000.00", "November 2026", "1 Dec 2026"],
+		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+	},
+	{
+		"key": "overdue_notice", "name": "kingsbay_overdue_notice", "field": "wa_template_overdue", "hold": True,
+		"body": "Notice from Kingsbay Estate: the account for {{1}} has unpaid charges: {{2}}. The total owed is {{3}}. If this is not paid by {{4}}, estate services for your household will be withdrawn, including all access codes. Please pay using the button below.",
+		"samples": ["House 17, Unit 2", "January 2027 ₦16,000.00; February 2027 ₦16,000.00", "₦32,000.00", "1 April 2027"],
+		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+	},
+	{
+		"key": "account_suspended", "name": "kingsbay_account_suspended", "field": "wa_template_suspended", "hold": True,
+		"body": "Notice from Kingsbay Estate: estate services for {{1}} have been withdrawn because {{2}} months of charges are unpaid. All access codes for your household are cancelled and new ones cannot be created. Paying at least {{3}} restores your services. Please pay using the button below.",
+		"samples": ["House 17, Unit 2", "3", "₦24,000.00"],
+		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+	},
+	{
+		"key": "services_restored", "name": "kingsbay_services_restored", "field": "wa_template_restored", "hold": True,
+		"body": "Update from Kingsbay Estate: estate services for {{1}} have been restored following your payment. The balance still owed is {{2}}. Access codes cancelled earlier are not restored, but you can create new ones.",
+		"samples": ["House 17, Unit 2", "₦24,000.00"],
+		"buttons": [{"type": "URL", "text": "View account", "url": f"{PORTAL}/my-estate"}],
+	},
+	{
+		"key": "lawma_reminder", "name": "kingsbay_lawma_reminder", "field": "wa_template_lawma", "hold": True,
+		"body": "Reminder from Kingsbay Estate: your LAWMA fee for {{1}} ({{2}}) is unpaid. Please pay now, or LAWMA will not collect your waste this month. Use the button below to pay.",
+		"samples": ["October 2026", "₦7,000.00"],
+		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+	},
 ]
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 
@@ -218,6 +248,9 @@ def submit_all() -> list:
 	frappe.db.commit()
 	results = []
 	for definition in TEMPLATES:
+		if definition.get("hold"):  # wording awaiting approval: never submitted by submit_all
+			results.append({"key": definition["key"], "template_name": definition["name"], "submitted": False, "status": "ON HOLD"})
+			continue
 		row = current_row(definition["key"], include_unsubmitted=True)
 		results.append(submit_row(row))
 	return results

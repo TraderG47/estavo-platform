@@ -8,7 +8,14 @@
  "field_order": [
   "company",
   "status_section",
-  "grace_days",
+  "late_after_months",
+  "reactivation_min_percent",
+  "pre_due_reminder_days",
+  "overdue_reminder_days",
+  "lawma_reminder_days",
+  "billing_section",
+  "billing_enabled",
+  "default_charges",
   "access_codes_section",
   "max_code_requesters_per_unit",
   "standard_code_validity_options",
@@ -31,6 +38,11 @@
   "wa_template_issue_update",
   "wa_template_monthly_statement",
   "wa_template_levy_notice",
+  "wa_template_pre_due",
+  "wa_template_overdue",
+  "wa_template_suspended",
+  "wa_template_restored",
+  "wa_template_lawma",
   "branding_section",
   "brand_color",
   "escalation_section",
@@ -52,14 +64,7 @@
   {
    "fieldname": "status_section",
    "fieldtype": "Section Break",
-   "label": "Account Status"
-  },
-  {
-   "default": "14",
-   "fieldname": "grace_days",
-   "fieldtype": "Int",
-   "label": "Grace Period (Days)",
-   "description": "Days an overdue invoice is tolerated before account status moves from Grace to Suspended."
+   "label": "Account Status (calendar months)"
   },
   {
    "fieldname": "access_codes_section",
@@ -226,6 +231,88 @@
    "fieldtype": "Data",
    "label": "Levy notice (template name)",
    "description": "Variables: 1 levy, 2 amount per unit, 3 invoice date."
+  },
+  {
+   "fieldname": "late_after_months",
+   "fieldtype": "Int",
+   "default": "3",
+   "label": "Late after (months owed)",
+   "description": "A unit that owes this many calendar months of bills is SUSPENDED (LAWMA excluded)."
+  },
+  {
+   "fieldname": "reactivation_min_percent",
+   "fieldtype": "Int",
+   "default": "50",
+   "label": "Reactivation: minimum % of balance to pay",
+   "description": "Share of the outstanding balance (LAWMA excluded) a suspended unit must pay to get services back. No late fee."
+  },
+  {
+   "fieldname": "pre_due_reminder_days",
+   "fieldtype": "Int",
+   "default": "7",
+   "label": "Pre-due reminders: last N days of the month"
+  },
+  {
+   "fieldname": "overdue_reminder_days",
+   "fieldtype": "Data",
+   "default": "1,15",
+   "label": "Overdue reminders: days of the month",
+   "description": "Comma-separated days; a reminder also goes out on the first day of the last week of the month."
+  },
+  {
+   "fieldname": "lawma_reminder_days",
+   "fieldtype": "Int",
+   "default": "7",
+   "label": "LAWMA reminders: first N days of the month"
+  },
+  {
+   "fieldname": "billing_section",
+   "fieldtype": "Section Break",
+   "label": "Billing (Phase 4)"
+  },
+  {
+   "fieldname": "billing_enabled",
+   "fieldtype": "Check",
+   "default": "0",
+   "label": "Monthly billing and suspension enabled",
+   "description": "OFF until go-live (two-factor enforced and approved). While off the monthly invoice job, suspension job and LAWMA process do nothing."
+  },
+  {
+   "fieldname": "default_charges",
+   "fieldtype": "Table",
+   "options": "Estate Default Charge",
+   "label": "Default monthly charges",
+   "description": "One row per fee and unit type. A Unit's own Charge Settings override these for that unit only."
+  },
+  {
+   "fieldname": "wa_template_pre_due",
+   "fieldtype": "Data",
+   "label": "Pre-due reminder (template name)",
+   "description": "Variables: 1 amount, 2 month, 3 due date."
+  },
+  {
+   "fieldname": "wa_template_overdue",
+   "fieldtype": "Data",
+   "label": "Overdue notice (template name)",
+   "description": "Variables: 1 unit, 2 months owed, 3 total, 4 date services are withdrawn."
+  },
+  {
+   "fieldname": "wa_template_suspended",
+   "fieldtype": "Data",
+   "label": "Account suspended (template name)",
+   "description": "Variables: 1 unit, 2 months owed, 3 amount to pay to restore."
+  },
+  {
+   "fieldname": "wa_template_restored",
+   "fieldtype": "Data",
+   "label": "Services restored (template name)",
+   "description": "Variables: 1 unit, 2 balance still owed."
+  },
+  {
+   "fieldname": "wa_template_lawma",
+   "fieldtype": "Data",
+   "label": "LAWMA reminder (template name)",
+   "description": "Variables: 1 month, 2 amount."
   }
  ],
  "links": [],

@@ -46,7 +46,9 @@ def is_primary_occupant(contact, customer):
 
 
 def get_dashboard_data(customer):
-	status_result = get_customer_account_status(customer)
+	from estate_ops.utils.account_status import unit_of_customer
+
+	status_result = get_customer_account_status(customer, unit_of_customer(customer))
 	status = status_result["status"]
 	outstanding = (
 		frappe.db.sql(

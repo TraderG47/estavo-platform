@@ -19,6 +19,8 @@ scheduler_events = {
 		"estate_ops.portal.escalation.notify_owners_of_suspensions",
 		"estate_ops.retention.jobs.flag_retention_due",
 		"estate_ops.whatsapp.notify.send_payment_reminders",
+		"estate_ops.billing.reminders.run_daily",
+		"estate_ops.billing.suspension.run_daily_recovery",
 	],
 	"monthly": [
 		"estate_ops.whatsapp.notify.send_monthly_statements",
@@ -28,6 +30,11 @@ scheduler_events = {
 		"*/5 * * * *": ["estate_ops.access.service.expire_codes"],
 		# Template review status from Meta (fills Estate Settings on approval).
 		"0 */6 * * *": ["estate_ops.whatsapp.template_api.sync_statuses"],
+		# The 1st: raise the month's invoices first, then check who is now late.
+		"0 0 1 * *": ["estate_ops.billing.monthly.run_for_enabled_estates"],
+		"30 0 1 * *": ["estate_ops.billing.suspension.run_monthly_check"],
+		# 08:00 daily: LAWMA defaulter list / reminders / manager updates (day-of-month logic inside).
+		"0 8 * * *": ["estate_ops.billing.lawma.run_daily"],
 	},
 }
 
@@ -56,11 +63,13 @@ doc_events = {
 		"validate": "estate_ops.portal.accounts_policy.validate_user",
 	},
 	"Payment Entry": {
+		"before_validate": "estate_ops.billing.allocation.auto_allocate",
 		"before_submit": "estate_ops.portal.self_dealing.payment_entry",
 		"before_cancel": "estate_ops.portal.self_dealing.payment_entry",
 		"on_submit": [
 			"estate_ops.portal.archive.on_payment_entry_submit",
 			"estate_ops.whatsapp.notify.on_payment_submit",
+			"estate_ops.billing.suspension.on_payment",
 		],
 	},
 	"Sales Invoice": {
@@ -103,6 +112,11 @@ fixtures = [
 					"Contact-estate_retention_review_due",
 					"Contact-estate_anonymised",
 					"Contact-staff_user",
+					"Sales Invoice-unit",
+					"Sales Invoice-building",
+					"Sales Invoice-billing_month",
+					"Sales Invoice-charge_kind",
+					"Sales Invoice-levy_run",
 					"Customer-estate_former_resident_debt",
 				],
 			]

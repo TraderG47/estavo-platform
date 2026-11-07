@@ -86,7 +86,7 @@ def refusal_for_standard(occ) -> str | None:
 	"""None if this occupancy may generate Standard codes, else the reason to send."""
 	if not occ or not occ.whatsapp_verified or not occ.can_generate_codes:
 		return "You're not authorised to generate access codes. Please contact the estate office."
-	if get_customer_account_status(occ.customer)["status"] == "Suspended":
+	if get_customer_account_status(occ.customer, occ.unit)["status"] == "Suspended":
 		return "Your account is suspended, so access codes can't be generated. Please contact the estate office."
 	return None
 
@@ -212,6 +212,14 @@ def cancel_codes(contact: str, reason: str, special_only: bool = False, unit: st
 		frappe.db.set_value(
 			"Access Code", name, {"status": "Cancelled", "cancel_reason": reason[:140]}, update_modified=True
 		)
+	return len(names)
+
+
+def cancel_unit_codes(unit: str, reason: str) -> int:
+	"""Cancels every Active code of a unit (all requesters, Standard and Special)."""
+	names = frappe.get_all("Access Code", filters={"unit": unit, "status": "Active"}, pluck="name")
+	for name in names:
+		frappe.db.set_value("Access Code", name, {"status": "Cancelled", "cancel_reason": reason[:140]}, update_modified=True)
 	return len(names)
 
 

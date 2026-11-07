@@ -1,0 +1,107 @@
+"""The monthly invoice job (spec §8): scheduled, not ERPNext Subscription.
+
+On the 1st, for every unit of an estate with billing enabled, raise that month's
+invoices: due on the 1st of the following month, whole calendar month, never
+pro-rated, and safe to re-run (one set per unit, billed party, kind and month).
+Estate dues and the access-code charge share one invoice; LAWMA has its own."""
+
+import frappe
+from frappe.utils import add_months, get_first_day, getdate, now_datetime, today
+
+from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
+from estate_ops.utils import billing
+from estate_ops.utils.address import unit_address
+
+OCCUPANT, OWNER = billing.OCCUPANT, billing.OWNER
+
+
+def run_for_enabled_estates():
+	"""Scheduled monthly (the 1st)."""
+	for company in frappe.get_all("Company", pluck="name"):
+		if int(get_setting(company, "billing_enabled") or 0):
+			try:
+				generate_monthly_invoices(company)
+			except Exception:
+				frappe.log_error(title="Monthly billing failed", message=company)
+
+
+def fee_lines(unit: dict, settings) -> list:
+	"""[{item, charge_kind, amount, billed_party}] for one unit: estate defaults for its
+	unit type, then the unit's own active Charge Settings."""
+	overrides = {r.fee: r for r in unit.get("charge_settings") or [] if r.active}
+	lines = []
+	for row in settings.default_charges:
+		if row.unit_type != unit.unit_type:
+			continue
+		line = {"item": row.item, "charge_kind": row.charge_kind or "Estate", "amount": row.amount, "billed_party": row.billed_party or OCCUPANT}
+		own = overrides.get(row.item)
+		if own:
+			if own.waive:
+				continue
+			if own.amount_override:
+				line["amount"] = own.amount_override
+			if own.billed_party:
+				line["billed_party"] = own.billed_party
+		if line["amount"] and line["amount"] > 0:
+			lines.append(line)
+	return lines
+
+
+def generate_monthly_invoices(company: str, month=None) -> dict:
+	"""Raise the invoices for the calendar month containing `month` (default: this month)."""
+	month_start = get_first_day(month or today())
+	due = add_months(month_start, 1)
+	settings = frappe.get_doc("Estate Settings", company)
+	created = existing = 0
+	exceptions = []
+	for name in frappe.get_all("Unit", filters={"company": company}, pluck="name"):
+		unit = frappe.get_doc("Unit", name)
+		try:
+			groups = {}
+			for line in fee_lines(unit, settings):
+				customer = billing.billed_customer(unit.name, line["billed_party"])
+				if not customer:
+					exceptions.append(f"{unit_address(unit.name)}: no {line['billed_party'].lower()} to bill for {line['item']}")
+					continue
+				groups.setdefault((customer, line["charge_kind"]), []).append(line)
+			for (customer, kind), lines in groups.items():
+				if frappe.db.exists(
+					"Sales Invoice",
+					{"unit": unit.name, "customer": customer, "charge_kind": kind, "billing_month": month_start, "docstatus": ["<", 2]},
+				):
+					existing += 1
+					continue
+				make_invoice(company, unit, customer, kind, lines, month_start, due)
+				created += 1
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(title="Monthly billing: unit failed", message=unit.name)
+			exceptions.append(f"{unit_address(unit.name)}: error (see Error Log)")
+		else:
+			frappe.db.commit()
+	frappe.get_doc(
+		{"doctype": "Billing Run", "company": company, "month": month_start, "invoices_created": created, "invoices_existing": existing,
+		 "exceptions": "\n".join(sorted(set(exceptions))), "run_by": frappe.session.user}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()
+	return {"created": created, "existing": existing, "exceptions": sorted(set(exceptions))}
+
+
+def make_invoice(company, unit, customer, kind, lines, month_start, due, label=None):
+	label = label or getdate(month_start).strftime("%B %Y")
+	invoice = frappe.get_doc(
+		{
+			"doctype": "Sales Invoice", "company": company, "customer": customer, "set_posting_time": 1,
+			"posting_date": month_start, "due_date": due, "unit": unit.name, "building": unit.building,
+			"billing_month": month_start, "charge_kind": kind, "update_stock": 0, "ignore_pricing_rule": 1,
+		}
+	)
+	for line in lines:
+		invoice.append(
+			"items",
+			{"item_code": line["item"], "qty": 1, "rate": line["amount"], "description": f"{line['item']} for {label} ({unit_address(unit.name)})"},
+		)
+	invoice.flags.ignore_permissions = True
+	invoice.insert()
+	invoice.submit()
+	return invoice

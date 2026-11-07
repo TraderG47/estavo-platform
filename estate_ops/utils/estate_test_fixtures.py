@@ -73,13 +73,55 @@ def make_contact(first_name, phone=None):
 	return contact
 
 
-def make_unit(company):
+def make_unit(company, unit_type=None, building_type=None, owner_customer=None, **extra):
 	building = frappe.get_doc(
-		{"doctype": "Building", "building_name": f"Test Building {secrets.token_hex(4)}", "company": company}
+		{"doctype": "Building", "building_name": f"Test Building {secrets.token_hex(4)}", "company": company, "building_type": building_type}
 	).insert(ignore_permissions=True)
-	return frappe.get_doc(
-		{"doctype": "Unit", "unit_name": f"Test Unit {secrets.token_hex(4)}", "company": company, "building": building.name}
+	doc = {"doctype": "Unit", "unit_name": f"Test Unit {secrets.token_hex(4)}", "company": company, "building": building.name, "unit_type": unit_type}
+	if owner_customer:
+		doc["owner_customer"] = owner_customer
+	doc.update(extra)
+	return frappe.get_doc(doc).insert(ignore_permissions=True)
+
+
+def test_item():
+	code = "Estate Ops Test Item"
+	if not frappe.db.exists("Item", code):
+		frappe.get_doc({"doctype": "Item", "item_code": code, "item_group": "All Item Groups", "stock_uom": "Nos", "is_stock_item": 0}).insert(ignore_permissions=True)
+	return code
+
+
+def make_invoice(company, customer, unit, due_date, amount=1000, kind="Estate"):
+	"""A submitted invoice raised a month before it falls due, tagged like the monthly job does."""
+	from frappe.utils import add_months, getdate
+
+	due = getdate(due_date)
+	posting = add_months(due, -1)
+	invoice = frappe.get_doc(
+		{
+			"doctype": "Sales Invoice", "customer": customer, "company": company, "posting_date": posting, "due_date": due,
+			"currency": "NGN", "selling_price_list": "Standard Selling", "set_posting_time": 1, "unit": unit, "charge_kind": kind,
+			"billing_month": posting,
+			"items": [{"item_code": test_item(), "qty": 1, "rate": amount, "income_account": frappe.db.get_value("Company", company, "default_income_account")}],
+		}
 	).insert(ignore_permissions=True)
+	invoice.submit()
+	return invoice
+
+
+def pay_invoice(invoice, amount):
+	"""A real Payment Entry settling `amount` of one invoice."""
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+	entry = get_payment_entry("Sales Invoice", invoice.name)
+	entry.paid_amount = entry.received_amount = amount
+	entry.references[0].allocated_amount = amount
+	cash = frappe.db.get_value("Company", invoice.company, "default_cash_account") or frappe.db.get_value("Account", {"company": invoice.company, "account_type": ["in", ["Cash", "Bank"]], "is_group": 0}, "name")
+	entry.paid_to = cash
+	entry.reference_no, entry.reference_date = "TEST", frappe.utils.today()
+	entry.insert(ignore_permissions=True)
+	entry.submit()
+	return entry
 
 
 def add_occupant(unit, contact, customer, **overrides):
