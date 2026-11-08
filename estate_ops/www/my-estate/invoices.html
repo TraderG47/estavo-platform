@@ -1,0 +1,11 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<a href="/my-estate" class="back-link">&larr; My Estate</a>
+<h1>Invoices</h1>
+<section class="card">
+	{% if rows %}<table class="simple-table">{% for r in rows %}
+		<tr><td>{{ r.posting_date }}<br><span class="muted">{{ r.charge_kind or "" }}</span></td><td>{{ r.name }}</td><td>{{ naira(r.grand_total) }}</td><td>{{ naira(r.outstanding_amount) if r.outstanding_amount else "Paid" }}</td></tr>{% endfor %}</table>
+	{% else %}<p class="muted">No invoices yet.</p>{% endif %}
+	<p><a class="btn btn-primary" href="/my-estate/pay">Pay now</a></p>
+</section>
+{% endblock %}

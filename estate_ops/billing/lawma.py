@@ -15,6 +15,7 @@ from frappe.utils import flt, formatdate, getdate, today
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.utils import account_status as status_mod
 from estate_ops.utils.address import unit_address
+from estate_ops.portal import paylink
 from estate_ops.whatsapp import notify
 
 DOCTYPE = "LAWMA Defaulter"
@@ -125,11 +126,11 @@ def remind(company, rec, day):
 		return
 	amount = notify.money(rec.amount)
 	result = notify.send(
-		"lawma_reminder", co, contact, [rec.month, amount], dual=True,
+		"lawma_reminder", co, contact, [rec.month, amount], dual=True, button_params=[paylink.make_token(rec.customer)],
 		subject=f"LAWMA fee for {rec.month} is unpaid",
 		email_body=notify._html(
 			f"Your LAWMA fee for {rec.month} ({amount}) is unpaid. Please pay now, or LAWMA will not collect your waste this month.",
-			f"Pay now: {notify.PORTAL}/my-estate/pay",
+			f"Pay now: {paylink.pay_url(rec.customer)}",
 		),
 		reference=(DOCTYPE, f"{rec.name}:{day}"), dedupe_days=1,
 	)

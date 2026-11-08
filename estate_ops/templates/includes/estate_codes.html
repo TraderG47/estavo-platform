@@ -1,0 +1,8 @@
+{% if active_codes %}
+<table class="simple-table">
+	{% for c in active_codes %}
+	<tr><td><strong>{{ c.code }}</strong></td><td>{{ c.visitor }}<br><span class="muted">{{ c.code_type }}</span></td>
+	<td>{{ c.time_left }} left{% if c.uses_left is not none %}<br><span class="muted">{{ c.uses_left }} of {{ c.max_uses }} uses left</span>{% endif %}</td></tr>
+	{% endfor %}
+</table>
+{% else %}<p class="muted">No active codes. Reply CODE &lt;visitor&gt; on WhatsApp to create one.</p>{% endif %}

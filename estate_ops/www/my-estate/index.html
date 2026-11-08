@@ -1,125 +1,51 @@
-{% extends "templates/web.html" %}
-
-{% block header %}{% endblock %}
-
-{% block page_content %}
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
 <link rel="manifest" href="/assets/estate_ops/manifest.json">
 <meta name="theme-color" content="{{ estate_settings.brand_color if estate_settings and estate_settings.get('brand_color') else '#1a73e8' }}">
+<header class="my-estate-header">
+	{% if company and company.company_logo %}<img src="{{ company.company_logo }}" alt="{{ company.company_name }}" class="my-estate-logo">{% endif %}
+	<div>
+		<h1>{{ company.company_name if company else "Kingsbay Estate" }}</h1>
+		<p class="muted">{{ customer_name }}{% if unit_address %} · {{ unit_address }}{% endif %}</p>
+	</div>
+</header>
 
-<div class="my-estate">
-	<header class="my-estate-header">
-		{% if company and company.company_logo %}
-		<img src="{{ company.company_logo }}" alt="{{ company.company_name }}" class="my-estate-logo">
-		{% endif %}
-		<div>
-			<h1>{{ company.company_name if company else "My Estate" }}</h1>
-			<p class="muted">{{ customer_name }}</p>
-		</div>
-	</header>
+{% if notices %}
+<section class="card"><h2>Notices</h2>
+	{% for n in notices %}<p><strong>{{ n.subject }}</strong><br>{{ n.detail }}<br><span class="muted">{{ frappe.utils.format_datetime(n.posted_on, "d MMM yyyy") }}</span></p>{% endfor %}
+</section>
+{% endif %}
 
-	{% if notices %}
-	<section class="card">
-		<h2>Notices</h2>
-		{% for n in notices %}
-		<p><strong>{{ n.subject }}</strong><br>{{ n.detail }}<br><span class="muted">{{ frappe.utils.format_datetime(n.posted_on, "d MMM yyyy") }}</span></p>
-		{% endfor %}
-	</section>
-	{% endif %}
+<section class="card status-card status-{{ status | lower }}">
+	<div class="status-label">{{ status }}</div>
+	<div class="balance">{{ outstanding }}</div>
+	{% if credit_text %}<p class="credit">{{ credit_text }}</p>{% endif %}
+	<a class="btn btn-primary" href="/my-estate/pay">Pay now</a>
+</section>
 
-	<section class="card status-card status-{{ status | lower }}">
-		<div class="status-label">{{ status }}</div>
-		<div class="balance">{{ outstanding }}</div>
-		<a class="btn btn-primary" href="/my-estate/pay">Pay now</a>
-	</section>
+<section class="card"><h2>Invoices</h2>
+	{% if invoices %}<table class="simple-table">{% for inv in invoices %}
+		<tr><td>{{ inv.posting_date }}</td><td>{{ inv.name }}</td><td>{{ naira(inv.grand_total) }}</td><td>{{ naira(inv.outstanding_amount) }}</td></tr>{% endfor %}</table>
+		<p class="muted"><a href="/my-estate/invoices">All invoices</a></p>
+	{% else %}<p class="muted">No invoices yet.</p>{% endif %}
+</section>
 
-	<section class="card">
-		<h2>Invoices</h2>
-		{% if invoices %}
-		<table class="simple-table">
-			{% for inv in invoices %}
-			<tr>
-				<td>{{ inv.posting_date }}</td>
-				<td>{{ inv.name }}</td>
-				<td>{{ frappe.utils.fmt_money(inv.grand_total) }}</td>
-				<td>{{ frappe.utils.fmt_money(inv.outstanding_amount) }}</td>
-			</tr>
-			{% endfor %}
-		</table>
-		{% else %}
-		<p class="muted">No invoices yet.</p>
-		{% endif %}
-	</section>
+<section class="card"><h2>Payments &amp; Receipts</h2>
+	{% if payments %}<table class="simple-table">{% for p in payments %}
+		<tr><td>{{ p.posting_date }}</td><td><a href="/my-estate/receipt/{{ p.name }}">{{ p.name }}</a></td><td>{{ naira(p.paid_amount) }}</td></tr>{% endfor %}</table>
+		<p class="muted"><a href="/my-estate/payments">All payments</a></p>
+	{% else %}<p class="muted">No payments yet.</p>{% endif %}
+</section>
 
-	<section class="card">
-		<h2>Payments / Receipts</h2>
-		{% if payments %}
-		<table class="simple-table">
-			{% for p in payments %}
-			<tr>
-				<td>{{ p.posting_date }}</td>
-				<td>{{ p.name }}</td>
-				<td>{{ frappe.utils.fmt_money(p.paid_amount) }}</td>
-			</tr>
-			{% endfor %}
-		</table>
-		{% else %}
-		<p class="muted">No payments yet.</p>
-		{% endif %}
-	</section>
+<section class="card"><h2>Access Codes</h2>
+	{% include "templates/includes/estate_codes.html" %}
+	<p class="muted"><a href="/my-estate/access-codes">All codes and history</a></p>
+</section>
 
-	<section class="card">
-		<h2>Access Codes</h2>
-		<p class="muted">Coming soon.</p>
-	</section>
-
-	<section class="card">
-		<h2>Issues</h2>
-		{% if issues %}
-		<table class="simple-table">
-			{% for issue in issues %}
-			<tr>
-				<td>{{ issue.opening_date }}</td>
-				<td>{{ issue.name }}</td>
-				<td>{{ issue.subject }}</td>
-				<td>{{ issue.status }}</td>
-			</tr>
-			{% endfor %}
-		</table>
-		{% else %}
-		<p class="muted">No issues reported. Reply REPORT on WhatsApp to log one.</p>
-		{% endif %}
-	</section>
-
-	{% if is_primary_occupant %}
-	<section class="card">
-		<h2>Household</h2>
-		<p class="muted">Household member management is coming in a later update.</p>
-	</section>
-	{% endif %}
-</div>
-
-<style>
-	.my-estate { max-width: 480px; margin: 0 auto; padding: 1rem; font-family: -apple-system, system-ui, sans-serif; }
-	.my-estate-header { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
-	.my-estate-logo { height: 40px; width: 40px; object-fit: contain; border-radius: 6px; }
-	.my-estate h1 { font-size: 1.1rem; margin: 0; }
-	.muted { color: #666; font-size: .9rem; }
-	.card { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
-	.status-card { text-align: center; }
-	.status-label { font-weight: 600; letter-spacing: .05em; text-transform: uppercase; font-size: .8rem; }
-	.status-active .status-label { color: #1a7f37; }
-	.status-grace .status-label { color: #9a6700; }
-	.status-suspended .status-label { color: #cf222e; }
-	.balance { font-size: 1.8rem; font-weight: 700; margin: .25rem 0 .75rem; }
-	.btn { display: inline-block; padding: .6rem 1.4rem; border-radius: 8px; text-decoration: none; font-weight: 600; }
-	.btn-primary { background: #1a73e8; color: #fff; }
-	.simple-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-	.simple-table td { padding: .4rem 0; border-bottom: 1px solid #f0f0f0; }
-</style>
-
-<script>
-	if ("serviceWorker" in navigator) {
-		navigator.serviceWorker.register("/assets/estate_ops/service-worker.js");
-	}
-</script>
+<section class="card"><h2>Issues</h2>
+	{% if issues %}<table class="simple-table">{% for issue in issues %}
+		<tr><td>{{ issue.opening_date }}</td><td>{{ issue.subject }}</td><td>{{ issue.status }}</td></tr>{% endfor %}</table>
+	{% else %}<p class="muted">No issues reported. Reply REPORT on WhatsApp to log one.</p>{% endif %}
+</section>
+<script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/assets/estate_ops/service-worker.js"); }</script>
 {% endblock %}

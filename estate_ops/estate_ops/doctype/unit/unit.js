@@ -99,3 +99,24 @@ frappe.ui.form.on("Unit", {
 		});
 	},
 });
+
+
+frappe.ui.form.on("Unit Occupant", {
+	send_fresh_verification(frm, cdt, cdn) {
+		const row = locals[cdt][cdn];
+		frappe.confirm(
+			__("Send a fresh verification message to this person's current number? Any earlier denial or block is cleared."),
+			() => {
+				frappe.call({
+					method: "estate_ops.whatsapp.verification.office_resend_verification",
+					args: { unit_occupant: row.name },
+					freeze: true,
+					callback: () => {
+						frappe.show_alert({ message: __("Verification sent"), indicator: "green" });
+						frm.reload_doc();
+					},
+				});
+			}
+		);
+	},
+});

@@ -1,0 +1,45 @@
+{# The amount screen. Until Squad (Phase 5) it shows transfer details, as the WhatsApp PAY command does. #}
+<section class="card status-card">
+	<div class="muted">{{ "Amount owed" if owed > 0 else "Nothing owed" }}</div>
+	<div class="balance">{{ naira(owed) }}</div>
+	{% if credit_text %}<p class="credit">{{ credit_text }}</p>{% endif %}
+</section>
+
+<section class="card">
+	<h2>{{ "Pay this amount" if owed > 0 else "Pay in advance" }}</h2>
+	{% if owed <= 0 and choices %}
+	<p class="muted">Pay ahead for the months you choose. Anything you pay beyond what is owed stays on your account as credit and settles your bills on the 1st.</p>
+	<div class="choices">
+		{% for c in choices %}<button type="button" class="btn btn-outline pay-choice" data-amount="{{ c.amount }}">{{ c.label }}<br><small>{{ naira(c.amount) }}</small></button>{% endfor %}
+	</div>
+	{% endif %}
+	<label for="pay-amount" class="muted">Amount (₦)</label>
+	<input type="number" id="pay-amount" min="1" step="1" inputmode="numeric" value="{{ owed|int if owed > 0 else '' }}">
+</section>
+
+<section class="card">
+	<h2>How to pay</h2>
+	{% if payment.type == "none" %}
+	<p class="muted">Online checkout (Squad) is coming soon. Please contact the estate office for payment details.</p>
+	{% else %}
+	<p>Transfer <strong id="pay-show">{{ naira(owed) if owed > 0 else "your chosen amount" }}</strong> to:</p>
+	<p>{{ payment.name }}<br><strong>{{ payment.number }}</strong> — {{ payment.bank }}</p>
+	{% if payment.type == "estate" %}<p>Use your Customer ID <strong>{{ payment.reference }}</strong> as the payment reference.</p>{% endif %}
+	<p class="muted">Online checkout (Squad) is coming soon. For now, transfer directly to this account.</p>
+	{% endif %}
+</section>
+<script>
+(function () {
+	var input = document.getElementById("pay-amount"), show = document.getElementById("pay-show");
+	function fmt(n) { return n > 0 ? "₦" + Number(n).toLocaleString("en-NG") : "your chosen amount"; }
+	function update() { show.textContent = fmt(parseFloat(input.value)); }
+	document.querySelectorAll(".pay-choice").forEach(function (b) {
+		b.addEventListener("click", function () {
+			input.value = b.dataset.amount;
+			document.querySelectorAll(".pay-choice").forEach(function (x) { x.classList.remove("on"); });
+			b.classList.add("on"); update();
+		});
+	});
+	input.addEventListener("input", update);
+})();
+</script>

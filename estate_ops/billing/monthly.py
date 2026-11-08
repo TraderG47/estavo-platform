@@ -6,6 +6,8 @@ pro-rated, and safe to re-run (one set per unit, billed party, kind and month).
 Estate dues and the access-code charge share one invoice; LAWMA has its own."""
 
 import frappe
+
+from estate_ops.billing import credit as credit_mod
 from frappe.utils import add_months, get_first_day, getdate, now_datetime, today
 
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
@@ -54,6 +56,7 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 	settings = frappe.get_doc("Estate Settings", company)
 	created = existing = 0
 	exceptions = []
+	billed = set()
 	for name in frappe.get_all("Unit", filters={"company": company}, pluck="name"):
 		unit = frappe.get_doc("Unit", name)
 		try:
@@ -72,6 +75,7 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 					existing += 1
 					continue
 				make_invoice(company, unit, customer, kind, lines, month_start, due)
+				billed.add(customer)
 				created += 1
 		except Exception:
 			frappe.db.rollback()
@@ -79,6 +83,13 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 			exceptions.append(f"{unit_address(unit.name)}: error (see Error Log)")
 		else:
 			frappe.db.commit()
+	for customer in billed:  # advance payments settle the new bills automatically
+		try:
+			credit_mod.apply_credit(customer, company)
+			frappe.db.commit()
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(title="Monthly billing: applying credit failed", message=customer)
 	frappe.get_doc(
 		{"doctype": "Billing Run", "company": company, "month": month_start, "invoices_created": created, "invoices_existing": existing,
 		 "exceptions": "\n".join(sorted(set(exceptions))), "run_by": frappe.session.user}

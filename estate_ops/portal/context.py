@@ -1,5 +1,5 @@
 import frappe
-from frappe.utils import fmt_money
+from estate_ops.utils.money import naira
 
 from estate_ops.utils.account_status import get_customer_account_status
 from estate_ops.whatsapp.contacts import active_customer_for_contact
@@ -84,7 +84,7 @@ def get_dashboard_data(customer):
 	)
 	return {
 		"status": status,
-		"outstanding": fmt_money(outstanding),
+		"outstanding": naira(outstanding),
 		"invoices": invoices,
 		"payments": payments,
 		"issues": issues,

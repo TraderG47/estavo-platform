@@ -1,8 +1,10 @@
 import frappe
-from frappe.utils import fmt_money
+from estate_ops.utils.money import naira
 
 from estate_ops.access import household, service as access_service
 from estate_ops.utils.account_status import get_customer_account_status
+from estate_ops.portal import paylink
+from estate_ops.portal.credit_view import credit_line
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import client
 from estate_ops.whatsapp.auth_links import generate_login_link, generate_reset_link
@@ -71,14 +73,10 @@ def handle_help(contact, customer, args):
 	return ["\n".join(lines)]
 
 
-def _pay_now_link(contact):
-	"""A deep link that signs the resident straight into the pay page, if
-	they have portal access set up (LOGIN gets them one if not)."""
-	user = frappe.db.get_value("Contact", contact, "user")
-	if not user:
-		return None
-	link, _expiry = generate_login_link(user, redirect_to="/my-estate/pay")
-	return link
+def _pay_now_link(contact, customer):
+	"""A pay-only link (valid 7 days) for this account: it opens the pay page and nothing
+	else. The rest of the portal still needs LOGIN."""
+	return paylink.pay_url(customer)
 
 
 def handle_balance(contact, customer, args):
@@ -93,14 +91,11 @@ def handle_balance(contact, customer, args):
 		)[0][0]
 		or 0
 	)
-	lines = [f"Your outstanding balance is {fmt_money(outstanding)}."]
-	pay_link = _pay_now_link(contact)
-	if pay_link:
-		lines.append(f"Pay now: {pay_link}")
-	elif aud.audience_for(contact, customer) == aud.PRIMARY:
-		lines.append("Reply LOGIN to set up portal access and pay online.")
-	else:
-		lines.append("Reply PAY for how to pay.")
+	lines = [f"Your outstanding balance is {naira(outstanding)}."]
+	held = credit_line(customer)
+	if held:
+		lines.append(held + ".")
+	lines.append(f"Pay now: {_pay_now_link(contact, customer)}")
 	return ["\n".join(lines)]
 
 
@@ -110,11 +105,14 @@ def handle_status(contact, customer, args):
 	occ = get_occupancy(contact, customer)
 	result = get_customer_account_status(customer, occ.unit if occ else None)
 	lines = [STATUS_MESSAGES[result["status"]]]
+	held = credit_line(customer)
+	if held:
+		lines.append(held + ".")
 	if result["owed"]:
 		lines.append(
 			f"Months owed ({result['months_owed']}): "
-			+ ", ".join(f"{e['month']} {fmt_money(e['amount'])}" for e in result["owed"])
-			+ f". Total {fmt_money(result['total_owed'])}."
+			+ ", ".join(f"{e['month']} {naira(e['amount'])}" for e in result["owed"])
+			+ f". Total {naira(result['total_owed'])}."
 		)
 		if result["suspends_on"]:
 			lines.append(f"Services will be withdrawn on {result['suspends_on'].strftime('%-d %B %Y')} if this stays unpaid.")
@@ -146,14 +144,11 @@ def handle_pay(contact, customer, args):
 		)[0][0]
 		or 0
 	)
-	amount_line = f"Amount due: {fmt_money(outstanding)}."
-	pay_link = _pay_now_link(contact)
-	if pay_link:
-		pay_link_line = f"Pay online: {pay_link}"
-	elif aud.audience_for(contact, customer) == aud.PRIMARY:
-		pay_link_line = "Reply LOGIN to pay online instead."
-	else:
-		pay_link_line = "Use the transfer details above (or contact the estate office)."
+	amount_line = f"Amount due: {naira(outstanding)}."
+	pay_link_line = f"Pay online: {_pay_now_link(contact, customer)}"
+	held = credit_line(customer)
+	if held:
+		amount_line += f" {held}."
 
 	account_number, bank, account_name = frappe.db.get_value(
 		"Customer",

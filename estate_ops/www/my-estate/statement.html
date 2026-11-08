@@ -20,7 +20,7 @@
 		<table class="simple-table">
 			<tr><th>Date</th><th>Invoice</th><th>Amount</th><th>Outstanding</th></tr>
 			{% for row in statement.invoices %}
-			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ frappe.utils.fmt_money(row.grand_total) }}</td><td>{{ frappe.utils.fmt_money(row.outstanding_amount) }}</td></tr>
+			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ naira(row.grand_total) }}</td><td>{{ naira(row.outstanding_amount) }}</td></tr>
 			{% else %}<tr><td colspan="4" class="muted">No invoices in this period.</td></tr>{% endfor %}
 		</table>
 	</section>
@@ -30,7 +30,7 @@
 		<table class="simple-table">
 			<tr><th>Date</th><th>Reference</th><th>Amount</th></tr>
 			{% for row in statement.payments %}
-			<tr><td>{{ row.posting_date }}</td><td><a href="/my-estate/receipt/{{ row.name }}">{{ row.name }}</a></td><td>{{ frappe.utils.fmt_money(row.paid_amount) }}</td></tr>
+			<tr><td>{{ row.posting_date }}</td><td><a href="/my-estate/receipt/{{ row.name }}">{{ row.name }}</a></td><td>{{ naira(row.paid_amount) }}</td></tr>
 			{% else %}<tr><td colspan="3" class="muted">No payments in this period.</td></tr>{% endfor %}
 		</table>
 	</section>

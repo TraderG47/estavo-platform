@@ -1,0 +1,15 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<a href="/my-estate" class="back-link">&larr; My Estate</a>
+<h1>My Home</h1>
+<section class="card">
+	<h2>{{ unit_address or "No home on record" }}</h2>
+	{% if unit_type %}<table class="simple-table">
+		<tr><td>Type</td><td>{{ unit_type }}</td></tr>
+		{% if building %}<tr><td>Building</td><td>{{ building.building_name }} ({{ building.building_type }})</td></tr>{% endif %}
+		<tr><td>Owner</td><td>{{ owner_name or "—" }}{% if owner_occupied %} (you){% endif %}</td></tr>
+		<tr><td>Account status</td><td>{{ status }}</td></tr>
+	</table>{% endif %}
+	<p class="muted">To change anything here, contact the estate office.</p>
+</section>
+{% endblock %}

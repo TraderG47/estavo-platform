@@ -1,58 +1,11 @@
-{% extends "templates/web.html" %}
-
-{% block header %}{% endblock %}
-
-{% block page_content %}
-<div class="my-estate">
-	<a href="/my-estate" class="back-link">&larr; My Estate</a>
-	<h1>Pay — {{ customer_name }}</h1>
-
-	<section class="card status-card">
-		<div class="balance">{{ frappe.utils.fmt_money(outstanding) }}</div>
-		<p class="muted">Total outstanding across {{ invoices | length }} invoice(s)</p>
-	</section>
-
-	<section class="card">
-		<h2>How to pay</h2>
-		{% if payment.type == "none" %}
-		<p class="muted">Online checkout (Squad) is coming soon. Please contact the estate office for payment details.</p>
-		{% else %}
-		<p>{{ payment.name }}</p>
-		<p><strong>{{ payment.number }}</strong> — {{ payment.bank }}</p>
-		{% if payment.type == "estate" %}
-		<p>Use your Customer ID <strong>{{ payment.reference }}</strong> as the payment reference.</p>
-		{% endif %}
-		<p class="muted">Online checkout (Squad) is coming soon — for now, transfer directly to this account.</p>
-		{% endif %}
-	</section>
-
-	<section class="card">
-		<h2>Outstanding invoices</h2>
-		<p class="muted">{{ charge_kind }}</p>
-		{% if invoices %}
-		<table class="simple-table">
-			{% for inv in invoices %}
-			<tr>
-				<td>{{ inv.name }}</td>
-				<td>Due {{ inv.due_date }}</td>
-				<td>{{ frappe.utils.fmt_money(inv.outstanding_amount) }}</td>
-			</tr>
-			{% endfor %}
-		</table>
-		{% else %}
-		<p class="muted">Nothing outstanding — you're all paid up.</p>
-		{% endif %}
-	</section>
-</div>
-
-<style>
-	.my-estate { max-width: 480px; margin: 0 auto; padding: 1rem; font-family: -apple-system, system-ui, sans-serif; }
-	.back-link { display: inline-block; margin-bottom: .75rem; color: #1a73e8; text-decoration: none; font-size: .9rem; }
-	.muted { color: #666; font-size: .9rem; }
-	.card { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
-	.status-card { text-align: center; }
-	.balance { font-size: 1.8rem; font-weight: 700; }
-	.simple-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-	.simple-table td { padding: .4rem 0; border-bottom: 1px solid #f0f0f0; }
-</style>
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<a href="/my-estate" class="back-link">&larr; My Estate</a>
+<h1>Pay — {{ customer_name }}</h1>
+{% include "templates/includes/estate_pay_screen.html" %}
+<section class="card"><h2>Outstanding invoices</h2><p class="muted">{{ charge_kind }}</p>
+	{% if invoices %}<table class="simple-table">{% for inv in invoices %}
+		<tr><td>{{ inv.name }}</td><td>Due {{ inv.due_date }}</td><td>{{ naira(inv.outstanding_amount) }}</td></tr>{% endfor %}</table>
+	{% else %}<p class="muted">Nothing outstanding — you're all paid up.</p>{% endif %}
+</section>
 {% endblock %}

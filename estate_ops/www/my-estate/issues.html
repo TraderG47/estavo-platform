@@ -1,0 +1,11 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<a href="/my-estate" class="back-link">&larr; My Estate</a>
+<h1>Issues</h1>
+<section class="card">
+	{% if rows %}<table class="simple-table">{% for r in rows %}
+		<tr><td>{{ r.opening_date }}</td><td>{{ r.subject }}</td><td>{{ r.status }}</td></tr>{% endfor %}</table>
+	{% else %}<p class="muted">No issues reported.</p>{% endif %}
+	<p class="muted">To report a problem, send REPORT and a short description on WhatsApp.</p>
+</section>
+{% endblock %}

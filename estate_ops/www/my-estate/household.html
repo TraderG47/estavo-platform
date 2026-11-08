@@ -1,0 +1,13 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<a href="/my-estate" class="back-link">&larr; My Estate</a>
+<h1>Household</h1>
+<section class="card">
+	{% if is_primary_occupant and members %}
+	<table class="simple-table">{% for m in members %}
+		<tr><td><strong>{{ m.full_name }}</strong><br><span class="muted">{{ m.role }}</span></td><td>{{ m.phone }}</td>
+		<td>{{ "Verified" if m.whatsapp_verified else "Not verified" }}<br><span class="muted">{{ "Can request codes" if m.can_generate_codes else "No codes" }}</span></td></tr>{% endfor %}</table>
+	<p class="muted">To add or remove someone, send ADD or REMOVE on WhatsApp (USERS lists everyone).</p>
+	{% else %}<p class="muted">Household management is for the primary resident.</p>{% endif %}
+</section>
+{% endblock %}

@@ -21,6 +21,12 @@ DOCTYPE = "WhatsApp Template Status"
 
 # Submission order: billing first (#3, #4, #5), then the rest. Must match
 # docs/whatsapp-templates.md. `field` is the Estate Settings field that holds the name.
+# "Pay now": a pay-only link (/p/<token>, valid 7 days) that opens that unit's pay page and nothing else.
+PAY_BUTTON = {
+	"type": "URL", "text": "Pay now", "url": f"{PORTAL}/p/{{{{1}}}}",
+	"example": [f"{PORTAL}/p/Z2FicmllbHwxNzkwMDAwMDAw.k3J9xQ2mLp8Rt5Vw1Zc7Ab"],
+}
+
 TEMPLATES = [
 	{
 		"key": "invoice_issued", "name": "kingsbay_invoice_issued", "field": "wa_template_invoice_issued",
@@ -82,34 +88,40 @@ TEMPLATES = [
 		"buttons": [],
 	},
 	{
-		"key": "pre_due_reminder", "name": "kingsbay_pre_due_reminder", "field": "wa_template_pre_due", "hold": True,
+		"key": "pre_due_reminder", "name": "kingsbay_pre_due_reminder", "field": "wa_template_pre_due",
 		"body": "Reminder from Kingsbay Estate: your charges of {{1}} for {{2}} fall due on {{3}}. Please pay before the due date using the button below.",
-		"samples": ["₦16,000.00", "November 2026", "1 Dec 2026"],
-		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+		"samples": ["₦23,000", "November 2026", "1 Dec 2026"],
+		"buttons": [PAY_BUTTON],
 	},
 	{
-		"key": "overdue_notice", "name": "kingsbay_overdue_notice", "field": "wa_template_overdue", "hold": True,
-		"body": "Notice from Kingsbay Estate: the account for {{1}} has unpaid charges: {{2}}. The total owed is {{3}}. If this is not paid by {{4}}, estate services for your household will be withdrawn, including all access codes. Please pay using the button below.",
-		"samples": ["House 17, Unit 2", "January 2027 ₦16,000.00; February 2027 ₦16,000.00", "₦32,000.00", "1 April 2027"],
-		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+		"key": "overdue_notice", "name": "kingsbay_overdue_notice", "field": "wa_template_overdue",
+		"body": "Notice from Kingsbay Estate: the account for {{1}} has unpaid estate charges (excluding LAWMA): {{2}}. The total owed is {{3}}. If this is not paid by {{4}}, estate services for your household will be withdrawn, including all access codes. Please pay using the button below.",
+		"samples": ["House 17, Unit 2", "January 2027 ₦16,000; February 2027 ₦16,000", "₦32,000", "1 April 2027"],
+		"buttons": [PAY_BUTTON],
 	},
 	{
-		"key": "account_suspended", "name": "kingsbay_account_suspended", "field": "wa_template_suspended", "hold": True,
-		"body": "Notice from Kingsbay Estate: estate services for {{1}} have been withdrawn because {{2}} months of charges are unpaid. All access codes for your household are cancelled and new ones cannot be created. Paying at least {{3}} restores your services. Please pay using the button below.",
-		"samples": ["House 17, Unit 2", "3", "₦24,000.00"],
-		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+		"key": "account_suspended", "name": "kingsbay_account_suspended", "field": "wa_template_suspended",
+		"body": "Notice from Kingsbay Estate: estate services for {{1}} have been withdrawn because the account has {{2}} months of unpaid estate charges (excluding LAWMA). All access codes for your household are cancelled and new ones cannot be created. Paying at least {{3}} restores your services. Please pay using the button below.",
+		"samples": ["House 17, Unit 2", "3", "₦24,000"],
+		"buttons": [PAY_BUTTON],
 	},
 	{
-		"key": "services_restored", "name": "kingsbay_services_restored", "field": "wa_template_restored", "hold": True,
+		"key": "services_restored", "name": "kingsbay_services_restored", "field": "wa_template_restored",
 		"body": "Update from Kingsbay Estate: estate services for {{1}} have been restored following your payment. The balance still owed is {{2}}. Access codes cancelled earlier are not restored, but you can create new ones.",
-		"samples": ["House 17, Unit 2", "₦24,000.00"],
+		"samples": ["House 17, Unit 2", "₦24,000"],
 		"buttons": [{"type": "URL", "text": "View account", "url": f"{PORTAL}/my-estate"}],
 	},
 	{
-		"key": "lawma_reminder", "name": "kingsbay_lawma_reminder", "field": "wa_template_lawma", "hold": True,
+		"key": "lawma_reminder", "name": "kingsbay_lawma_reminder", "field": "wa_template_lawma",
 		"body": "Reminder from Kingsbay Estate: your LAWMA fee for {{1}} ({{2}}) is unpaid. Please pay now, or LAWMA will not collect your waste this month. Use the button below to pay.",
-		"samples": ["October 2026", "₦7,000.00"],
-		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
+		"samples": ["October 2026", "₦7,000"],
+		"buttons": [PAY_BUTTON],
+	},
+	{
+		"key": "credit_low", "name": "kingsbay_credit_low", "field": "wa_template_credit_low", "hold": True,
+		"body": "Reminder from Kingsbay Estate: your credit of {{1}} will not cover your charges of {{2}} for {{3}}, which are invoiced on the 1st. Please add at least {{4}} using the button below.",
+		"samples": ["₦10,000", "₦23,000", "December 2026", "₦13,000"],
+		"buttons": [PAY_BUTTON],
 	},
 ]
 BY_KEY = {t["key"]: t for t in TEMPLATES}

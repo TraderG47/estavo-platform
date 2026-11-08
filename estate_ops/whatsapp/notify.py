@@ -19,7 +19,9 @@
 import re
 
 import frappe
-from frappe.utils import add_days, add_months, escape_html, fmt_money, formatdate, getdate, now_datetime, today
+from estate_ops.utils.address import unit_address
+from estate_ops.utils.money import naira
+from frappe.utils import add_days, add_months, escape_html, formatdate, getdate, now_datetime, today
 
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.whatsapp import client
@@ -42,6 +44,7 @@ SETTING_FIELDS = {
 	"account_suspended": "wa_template_suspended",
 	"services_restored": "wa_template_restored",
 	"lawma_reminder": "wa_template_lawma",
+	"credit_low": "wa_template_credit_low",
 }
 
 SUPPRESSED = "Suppressed (notifications disabled)"
@@ -63,7 +66,7 @@ def clean(value) -> str:
 
 
 def money(amount, currency="NGN") -> str:
-	return fmt_money(amount, currency=currency)
+	return naira(amount)
 
 
 def template_name(company, key: str):
@@ -471,7 +474,7 @@ def recent_notices(company, limit=5):
 	)
 
 
-def send_verification_prompt(row):
+def send_verification_prompt(row, auto=True):
 	"""The 'Are you <name> of <unit>?' prompt by template (with Yes/No quick-reply
 	buttons), for a prompt the estate starts itself. Inbound-triggered prompts are
 	in-window plain text and unaffected by the master switch. `row` is a Unit
@@ -483,8 +486,8 @@ def send_verification_prompt(row):
 	company = frappe.db.get_value("Unit", row.unit, "company")
 	first_name = frappe.db.get_value("Contact", row.contact, "first_name") or "there"
 	return send(
-		"verification_prompt", company, row.contact, [first_name, row.unit], quick_replies=["YES", "NO"],
-		reference=("Unit Occupant", row.name), dedupe_days=1,
+		"verification_prompt", company, row.contact, [first_name, unit_address(row.unit)], quick_replies=["YES", "NO"],
+		reference=("Unit Occupant", row.name), dedupe_days=1 if auto else None, auto=auto,
 	)
 
 

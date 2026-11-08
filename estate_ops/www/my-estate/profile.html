@@ -1,0 +1,26 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<a href="/my-estate" class="back-link">&larr; My Estate</a>
+<h1>Profile</h1>
+<section class="card">
+	<table class="simple-table">
+		<tr><td>Name</td><td>{{ full_name }}</td></tr>
+		<tr><td>WhatsApp number</td><td>{{ whatsapp }}</td></tr>
+		<tr><td>Email</td><td>{{ "None on file" if placeholder else email }}</td></tr>
+	</table>
+	<p class="muted">Your name and WhatsApp number identify you to the estate, so they can only be changed through the estate office.</p>
+	{% if placeholder %}
+	<p class="muted">To set or reset a password, send RESET on WhatsApp.</p>
+	{% else %}
+	<p><button class="btn btn-outline" id="reset-pw" type="button">Reset password</button> <span class="muted" id="reset-msg"></span></p>
+	{% endif %}
+	<p><a class="btn btn-primary" href="/logout">Log out</a></p>
+</section>
+<script>
+var b = document.getElementById("reset-pw");
+if (b) b.addEventListener("click", function () {
+	fetch("/api/method/frappe.core.doctype.user.user.reset_password", {method: "POST", headers: {"Content-Type": "application/json", "X-Frappe-CSRF-Token": window.csrf_token || ""}, body: JSON.stringify({user: "{{ login }}"})})
+		.then(function () { document.getElementById("reset-msg").textContent = "We've emailed you a link to set a new password."; });
+});
+</script>
+{% endblock %}

@@ -9,7 +9,7 @@ after_install = "estate_ops.install.after_install"
 
 doctype_js = {"Contact": "public/js/contact.js"}
 
-after_migrate = ["estate_ops.whatsapp.template_api.after_migrate"]
+after_migrate = ["estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu"]
 
 scheduler_events = {
 	"hourly": [
@@ -40,6 +40,7 @@ scheduler_events = {
 
 website_route_rules = [
 	{"from_route": "/my-estate/receipt/<payment>", "to_route": "my-estate/receipt"},
+	{"from_route": "/p/<token>", "to_route": "my-estate/paylink"},
 ]
 
 # Login landing page by role set (not by Role.home_page, which can't express
@@ -173,3 +174,9 @@ fixtures = [
 		],
 	},
 ]
+
+# ₦ amounts without kobo for whole naira, available in every portal/print template.
+jinja = {"methods": ["estate_ops.utils.money.naira", "estate_ops.portal.credit_view.credit_line"]}
+
+before_request = ["estate_ops.portal.resident_site.before_request"]
+update_website_context = ["estate_ops.portal.resident_site.update_website_context"]

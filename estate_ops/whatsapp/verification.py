@@ -89,19 +89,35 @@ def _block(row: dict, reason: str):
 	frappe.db.set_value("Unit Occupant", row.name, "verification_prompt_sent_on", None)
 
 
+OFFICE_ROLES = {"Estate Office", "Estate Manager", "System Manager"}
+
+
 @frappe.whitelist()
 def office_resend_verification(unit_occupant: str):
-	"""Estate office, after correcting a record: lift the block, reset the counters and
-	send a fresh prompt to the Contact's (new) number."""
-	if not ({"Estate Manager", "System Manager", "Administrator"} & set(frappe.get_roles())):
+	"""Estate Office / Estate Manager, after correcting a record: lift the block, reset the
+	counters and send a fresh prompt to the Contact's (new) number. Records who pressed it."""
+	if frappe.session.user != "Administrator" and not (OFFICE_ROLES & set(frappe.get_roles())):
 		frappe.throw("Only the estate office can do this", frappe.PermissionError)
 	row = frappe.db.get_value("Unit Occupant", unit_occupant, ["name", "parent as unit", "contact", "customer"], as_dict=True)
+	if not row:
+		frappe.throw("Occupant not found")
+	if frappe.db.get_value("Unit Occupant", unit_occupant, "whatsapp_verified"):
+		frappe.throw("This person is already verified")
 	clear_block(row.contact)
-	frappe.db.set_value("Unit Occupant", row.name, {"verification_prompt_count": 0, "verification_alert_sent": 0, "verification_prompt_sent_on": None})
+	now = frappe.utils.now_datetime()
+	frappe.db.set_value(
+		"Unit Occupant", row.name,
+		{
+			"verification_prompt_count": 1, "verification_alert_sent": 0, "verification_prompt_sent_on": now,
+			"verification_resent_by": frappe.session.user, "verification_resent_on": now,
+		},
+	)
+	frappe.get_doc("Unit", row.unit).add_comment(
+		"Info", f"{frappe.session.user} sent a fresh WhatsApp verification to {frappe.db.get_value('Contact', row.contact, 'full_name')} ({frappe.db.get_value('Contact', row.contact, 'mobile_no')})."
+	)
 	from estate_ops.whatsapp.notify import send_verification_prompt
 
-	frappe.db.set_value("Unit Occupant", row.name, {"verification_prompt_sent_on": frappe.utils.now_datetime(), "verification_prompt_count": 1})
-	return send_verification_prompt(row)
+	return send_verification_prompt(row, auto=False)  # a person pressed the button: not held by the master switch
 
 
 def _prompt_text(row: dict) -> str:

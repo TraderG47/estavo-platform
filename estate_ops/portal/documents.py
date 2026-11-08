@@ -1,7 +1,8 @@
 """Receipt and statement documents: HTML for the portal pages and the email PDFs."""
 
 import frappe
-from frappe.utils import add_months, fmt_money, formatdate, getdate, today
+from estate_ops.utils.money import naira
+from frappe.utils import add_months, formatdate, getdate, today
 from frappe.utils.pdf import get_pdf
 
 from estate_ops.portal import accounts
@@ -26,12 +27,12 @@ def receipt_data(payment: str) -> dict:
 		"customer": pe.party,
 		"customer_name": pe.party_name or frappe.db.get_value("Customer", pe.party, "customer_name"),
 		"date": formatdate(pe.posting_date, "d MMM yyyy"),
-		"amount": fmt_money(pe.paid_amount, currency=pe.paid_from_account_currency or "NGN"),
+		"amount": naira(pe.paid_amount, currency=pe.paid_from_account_currency or "NGN"),
 		"reference": pe.reference_no or pe.name,
 		"mode": pe.mode_of_payment,
 		"company": pe.company,
 		"invoices": [
-			{"name": r.reference_name, "allocated": fmt_money(r.allocated_amount)}
+			{"name": r.reference_name, "allocated": naira(r.allocated_amount)}
 			for r in pe.references
 			if r.reference_doctype == "Sales Invoice"
 		],
@@ -94,14 +95,14 @@ def statement_html(data: dict) -> str:
 		<table>
 			<tr><th>Date</th><th>Invoice</th><th>Amount</th><th>Outstanding</th></tr>
 			{% for row in d.invoices %}
-			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ frappe.utils.fmt_money(row.grand_total) }}</td><td>{{ frappe.utils.fmt_money(row.outstanding_amount) }}</td></tr>
+			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ naira(row.grand_total) }}</td><td>{{ naira(row.outstanding_amount) }}</td></tr>
 			{% else %}<tr><td colspan="4">No invoices in this period.</td></tr>{% endfor %}
 		</table>
 		<h4>Payments Received</h4>
 		<table>
 			<tr><th>Date</th><th>Reference</th><th>Amount</th></tr>
 			{% for row in d.payments %}
-			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ frappe.utils.fmt_money(row.paid_amount) }}</td></tr>
+			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ naira(row.paid_amount) }}</td></tr>
 			{% else %}<tr><td colspan="3">No payments in this period.</td></tr>{% endfor %}
 		</table>""",
 		{"d": data, "frappe": frappe},

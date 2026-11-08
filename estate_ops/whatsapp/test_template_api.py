@@ -15,6 +15,8 @@ ORDER = [
 	"kingsbay_invoice_issued", "kingsbay_payment_receipt", "kingsbay_payment_reminder",
 	"kingsbay_verification_prompt", "kingsbay_household_invite", "kingsbay_landlord_overdue",
 	"kingsbay_issue_update", "kingsbay_monthly_statement", "kingsbay_levy_notice",
+	"kingsbay_pre_due_reminder", "kingsbay_overdue_notice", "kingsbay_account_suspended",
+	"kingsbay_services_restored", "kingsbay_lawma_reminder",
 ]
 
 
@@ -58,10 +60,21 @@ class TemplateApiBase(IntegrationTestCase):
 
 class TestSubmission(TemplateApiBase):
 	def test_definitions_match_submission_order(self):
-		self.assertEqual([t["name"] for t in api.TEMPLATES][:9], ORDER)
+		self.assertEqual([t["name"] for t in api.TEMPLATES][:14], ORDER)
 		held = [t["name"] for t in api.TEMPLATES if t.get("hold")]
-		self.assertEqual(len(held), 5)  # Phase 4 templates wait for wording approval
+		self.assertEqual(held, ["kingsbay_credit_low"])  # wording awaiting approval
 		self.assertEqual([t["name"] for t in api.TEMPLATES if not t.get("hold")], ORDER)
+
+	def test_pay_now_buttons_are_dynamic_pay_links_and_restored_stays_static(self):
+		by = {t["key"]: t for t in api.TEMPLATES}
+		for key in ("pre_due_reminder", "overdue_notice", "account_suspended", "lawma_reminder", "credit_low"):
+			button = by[key]["buttons"][0]
+			self.assertEqual(button["url"], "https://portal.kingsbayestate.com.ng/p/{{1}}", key)
+			self.assertEqual(button["text"], "Pay now")
+			self.assertTrue(button["example"][0].startswith("https://portal.kingsbayestate.com.ng/p/"))
+		self.assertEqual(by["services_restored"]["buttons"][0], {"type": "URL", "text": "View account", "url": "https://portal.kingsbayestate.com.ng/my-estate"})
+		for key in ("overdue_notice", "account_suspended"):
+			self.assertIn("unpaid estate charges (excluding LAWMA)", by[key]["body"])
 
 	def test_payloads_meet_meta_format(self):
 		for t in api.TEMPLATES:
@@ -99,7 +112,7 @@ class TestSubmission(TemplateApiBase):
 		self.assertTrue(all("/999000111/message_templates" in s[0] for s in sent))
 		self.assertEqual(sent[0][2]["Authorization"], "Bearer test-token")
 		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:9]))
-		self.assertTrue(all(r["status"] == "ON HOLD" and not r["submitted"] for r in results[9:]))
+		self.assertTrue(all(r["status"] == "ON HOLD" and not r["submitted"] for r in results[14:]))
 		self.assertEqual(len(sent), 9)  # held templates are never posted
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "meta_template_id"), "id-1")
 
@@ -111,7 +124,7 @@ class TestSubmission(TemplateApiBase):
 
 		with patch(GET, return_value=response(remote)), patch(POST, side_effect=post) as posted:
 			results = api.submit_all()
-		self.assertEqual(posted.call_count, 8)  # all but the existing one (held templates are not posted)
+		self.assertEqual(posted.call_count, 13)  # all but the existing one (held templates are not posted)
 		self.assertNotIn(ORDER[0], [c.kwargs["json"]["name"] for c in posted.call_args_list])
 		self.assertEqual((results[0]["submitted"], results[0]["status"]), (False, "APPROVED"))
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "status"), "APPROVED")

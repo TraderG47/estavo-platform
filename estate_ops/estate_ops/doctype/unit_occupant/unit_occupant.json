@@ -17,6 +17,9 @@
   "verification_prompt_sent_on",
   "verification_alert_sent",
   "verification_prompt_count",
+  "send_fresh_verification",
+  "verification_resent_by",
+  "verification_resent_on",
   "authorised_by",
   "authorised_on",
   "can_generate_special_codes",
@@ -117,6 +120,26 @@
    "hidden": 1,
    "label": "Verification Prompts Sent",
    "description": "Internal bookkeeping: prompts sent without a reply. After 3 unanswered prompts the number is flagged to the estate office."
+  },
+  {
+   "fieldname": "send_fresh_verification",
+   "fieldtype": "Button",
+   "label": "Send fresh verification",
+   "depends_on": "eval:!doc.__islocal && !doc.whatsapp_verified",
+   "description": "Estate Office / Estate Manager: after correcting the Contact's number, lifts any block and sends a new 'Are you ...?' to it."
+  },
+  {
+   "fieldname": "verification_resent_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Fresh verification sent by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "verification_resent_on",
+   "fieldtype": "Datetime",
+   "label": "Fresh verification sent on",
+   "read_only": 1
   },
   {
    "depends_on": "can_generate_codes",

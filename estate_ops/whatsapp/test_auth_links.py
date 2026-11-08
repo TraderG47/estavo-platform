@@ -78,7 +78,9 @@ class TestAuthLinkScheme(IntegrationTestCase):
 
 	def test_pay_now_link_is_https(self):
 		host_name = self._expected_host()
-		link = _pay_now_link(self.contact.name)
+		from estate_ops.utils.estate_test_fixtures import make_customer
+
+		link = _pay_now_link(self.contact.name, make_customer("Auth Link Customer").name)
 		self.assertIsNotNone(link)
 		self.assertTrue(
 			link.startswith(host_name), f"BALANCE/PAY link did not start with {host_name}: {link.split('?')[0]}..."

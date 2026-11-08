@@ -44,6 +44,7 @@
   "wa_template_suspended",
   "wa_template_restored",
   "wa_template_lawma",
+  "wa_template_credit_low",
   "branding_section",
   "brand_color",
   "escalation_section",
@@ -321,6 +322,12 @@
    "fieldtype": "Data",
    "label": "LAWMA reminder (template name)",
    "description": "Variables: 1 month, 2 amount."
+  },
+  {
+   "fieldname": "wa_template_credit_low",
+   "fieldtype": "Data",
+   "label": "Credit running out (template name)",
+   "description": "Variables: 1 credit, 2 monthly charges, 3 month, 4 amount still needed."
   }
  ],
  "links": [],

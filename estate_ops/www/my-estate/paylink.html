@@ -1,0 +1,11 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+{% if state != "ok" %}
+<h1>Pay</h1>
+<section class="card"><p>This link has expired, send PAY on WhatsApp for a new one.</p></section>
+{% else %}
+<h1>Pay — {{ customer_name }}</h1>
+{% include "templates/includes/estate_pay_screen.html" %}
+<p class="muted">This link works for payments until {{ frappe.utils.format_datetime(expires, "d MMM yyyy") }} and opens this page only. To see the rest of your account, send LOGIN on WhatsApp.</p>
+{% endif %}
+{% endblock %}

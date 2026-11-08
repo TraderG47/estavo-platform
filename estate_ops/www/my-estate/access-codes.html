@@ -1,0 +1,11 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<a href="/my-estate" class="back-link">&larr; My Estate</a>
+<h1>Access Codes</h1>
+<section class="card"><h2>Active</h2>{% include "templates/includes/estate_codes.html" %}</section>
+<section class="card"><h2>Recent history</h2>
+	{% if code_history %}<table class="simple-table">{% for c in code_history %}
+		<tr><td>{{ c.code }}</td><td>{{ c.visitor }}</td><td>{{ c.status }}{% if c.cancel_reason %}<br><span class="muted">{{ c.cancel_reason }}</span>{% endif %}</td><td>{{ frappe.utils.format_datetime(c.valid_to, "d MMM") }}</td></tr>{% endfor %}</table>
+	{% else %}<p class="muted">No earlier codes.</p>{% endif %}
+</section>
+{% endblock %}
