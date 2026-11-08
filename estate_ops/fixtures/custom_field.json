@@ -290,5 +290,29 @@
   "name": "Issue-resolved_on",
   "read_only": 1,
   "description": "Stamped when staff mark the issue Resolved; starts the 7-day confirm/reopen window."
+ },
+ {
+  "dt": "Item",
+  "fieldname": "vat_applicable",
+  "label": "VAT applies to this charge",
+  "fieldtype": "Check",
+  "insert_after": "item_group",
+  "default": "0",
+  "description": "Configuration only for now: billing does not apply VAT yet.",
+  "doctype": "Custom Field",
+  "name": "Item-vat_applicable"
+ },
+ {
+  "dt": "Item",
+  "fieldname": "vat_pricing",
+  "label": "VAT pricing",
+  "fieldtype": "Select",
+  "options": "Exclusive\nInclusive",
+  "default": "Exclusive",
+  "insert_after": "vat_applicable",
+  "depends_on": "vat_applicable",
+  "description": "Exclusive: VAT is added to the price. Inclusive: the price already contains VAT.",
+  "doctype": "Custom Field",
+  "name": "Item-vat_pricing"
  }
 ]

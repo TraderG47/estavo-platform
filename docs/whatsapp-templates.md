@@ -303,7 +303,7 @@ A new levy has been approved for your estate: {{1}}, at {{2}} per unit. It will 
 
 **Issue update (#7)** also carries the issue link (`/i/<token>`, 7 days, opens that issue only): for a reply from the desk `{{2}}` = `Replied. Read the reply here: <link>`; for Resolved, `Resolved. You can confirm or reopen it here: <link>` (the template itself is unchanged).
 
-### 16. Role change: `kingsbay_role_change` (field *Role change*) — **held, wording awaiting approval**
+### 16. Role change: `kingsbay_role_change` (field *Role change*)
 
 Utility, English, footer "Kingsbay Estate", no buttons.
 
@@ -311,4 +311,6 @@ Utility, English, footer "Kingsbay Estate", no buttons.
 Update from Kingsbay Estate: your role for {{1}} is now {{2}}. {{3}} Reply HELP to see what you can do.
 ```
 
-{{1}} = unit address. {{2}} = new role (Primary Resident / Deputy / Household). {{3}} = one-line explanation. Samples: `House 17, Unit 2` · `Deputy` · `You can now manage the household and pay bills.` Used only outside the 24-hour window (inside it the same sentence goes as free text). `submit_all` skips it until `"hold": True` is removed in `template_api.py`.
+{{1}} = unit address. {{2}} = new role (Primary Resident / Deputy / Household). {{3}} = one-line explanation. Samples: `House 17, Unit 2` · `Deputy` · `You can now manage the household and pay bills.` Used only outside the 24-hour window (inside it the same sentence goes as free text).
+
+`{{3}}` by case: Deputy appointed: "You can now manage the household and pay bills." · New Primary Resident: "You now manage the household, its bills and its access codes." · Former Primary Resident demoted to Deputy: "You can still manage the household and pay bills, but you are no longer the primary resident." · Household (Deputy removed): "You are still part of the household, but you no longer manage it."

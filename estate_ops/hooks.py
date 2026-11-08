@@ -130,6 +130,8 @@ fixtures = [
 					"Sales Invoice-charge_kind",
 					"Sales Invoice-levy_run",
 					"Customer-estate_former_resident_debt",
+					"Item-vat_applicable",
+					"Item-vat_pricing",
 					"Issue-estate_category",
 					"Issue-raised_via",
 					"Issue-resolved_on",

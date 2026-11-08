@@ -16,6 +16,9 @@
   "verification_expiry_hours",
   "billing_section",
   "billing_enabled",
+  "access_code_section",
+  "access_code_income_treatment",
+  "access_code_liability_account",
   "default_charges",
   "access_codes_section",
   "max_code_requesters_per_unit",
@@ -286,6 +289,28 @@
    "default": "0",
    "label": "Monthly billing and suspension enabled",
    "description": "OFF until go-live (two-factor enforced and approved). While off the monthly invoice job, suspension job and LAWMA process do nothing."
+  },
+  {
+   "fieldname": "access_code_section",
+   "fieldtype": "Section Break",
+   "label": "Access-code charge accounting"
+  },
+  {
+   "fieldname": "access_code_income_treatment",
+   "fieldtype": "Select",
+   "label": "Access-code charge is",
+   "options": "Estate income\nPayable to Flexsource",
+   "default": "Estate income",
+   "description": "Where the Access Code Service charge is booked. Estate income: the estate's income account. Payable to Flexsource: a liability account, like LAWMA, so it is never estate income. Applies to the Item's default account for this Company; billing logic is unchanged."
+  },
+  {
+   "fieldname": "access_code_liability_account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "label": "Access-code fees payable account",
+   "read_only": 1,
+   "depends_on": "eval:doc.access_code_income_treatment=='Payable to Flexsource'",
+   "description": "Created under Current Liabilities when 'Payable to Flexsource' is chosen."
   },
   {
    "fieldname": "default_charges",

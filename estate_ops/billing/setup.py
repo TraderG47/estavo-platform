@@ -4,6 +4,8 @@ the fee Items and the seeded default charges. Safe to re-run. Does not switch bi
 import frappe
 
 LAWMA_ACCOUNT = "LAWMA Fees Payable"
+ACCESS_CODE_ACCOUNT = "Access-code Fees Payable to Flexsource"
+ACCESS_CODE_ITEM = "Access Code Service"
 ITEMS = {  # item -> (charge_kind, group)
 	"Estate Dues": ("Estate", "Recurring Dues"),
 	"LAWMA Fee": ("LAWMA", "Recurring Dues"),
@@ -42,17 +44,45 @@ def setup_billing(company: str):
 			settings.append("default_charges", {"item": item, "charge_kind": ITEMS[item][0], "unit_type": unit_type, "amount": amount, "billed_party": "Occupant"})
 		settings.flags.ignore_permissions = True
 		settings.save()
+	apply_access_code_account(company)
 	frappe.db.commit()
 	return {"lawma_account": lawma, "items": list(ITEMS), "default_charges": len(settings.default_charges)}
 
 
 def ensure_lawma_account(company, abbr) -> str:
-	name = f"{LAWMA_ACCOUNT} - {abbr}"
+	return _ensure_liability_account(company, abbr, LAWMA_ACCOUNT)
+
+
+def _ensure_liability_account(company, abbr, account_name) -> str:
+	name = f"{account_name} - {abbr}"
 	if frappe.db.exists("Account", name):
 		return name
 	parent = frappe.db.get_value("Account", {"company": company, "account_name": "Current Liabilities", "is_group": 1}, "name")
 	if not parent:
-		frappe.throw(f"{company} has no 'Current Liabilities' account group to put {LAWMA_ACCOUNT} under.")
+		frappe.throw(f"{company} has no 'Current Liabilities' account group to put {account_name} under.")
 	return frappe.get_doc(
-		{"doctype": "Account", "account_name": LAWMA_ACCOUNT, "company": company, "parent_account": parent, "is_group": 0, "account_type": "", "root_type": "Liability"}
+		{"doctype": "Account", "account_name": account_name, "company": company, "parent_account": parent, "is_group": 0, "account_type": "", "root_type": "Liability"}
 	).insert(ignore_permissions=True).name
+
+
+def apply_access_code_account(company):
+	"""Configuration only: point the Access Code Service Item's default account for this
+	Company at estate income, or at a liability account payable to Flexsource (like LAWMA),
+	following Estate Settings > Access-code charge is. Billing logic is unchanged."""
+	if not frappe.db.exists("Item", ACCESS_CODE_ITEM) or not frappe.db.exists("Estate Settings", company):
+		return None
+	treatment = frappe.db.get_value("Estate Settings", company, "access_code_income_treatment") or "Estate income"
+	if treatment == "Payable to Flexsource":
+		account = _ensure_liability_account(company, frappe.db.get_value("Company", company, "abbr"), ACCESS_CODE_ACCOUNT)
+	else:
+		account = frappe.db.get_value("Company", company, "default_income_account")
+	frappe.db.set_value("Estate Settings", company, "access_code_liability_account", account if treatment == "Payable to Flexsource" else None)
+	item = frappe.get_doc("Item", ACCESS_CODE_ITEM)
+	row = next((r for r in item.item_defaults if r.company == company), None)
+	if row:
+		row.income_account = account
+	else:
+		item.append("item_defaults", {"company": company, "income_account": account})
+	item.flags.ignore_permissions = True
+	item.save()
+	return account

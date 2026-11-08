@@ -155,7 +155,7 @@ ROLE_EXPLANATION = {
 	("Staff", "Primary Resident"): "You now manage the household, its bills and its access codes.",
 	("Deputy", "Primary Resident"): "You now manage the household, its bills and its access codes.",
 	("Primary Resident", "Deputy"): "You can still manage the household and pay bills, but you are no longer the primary resident.",
-	("Deputy", "Household"): "You are still part of the household and can create access codes, but you no longer manage it.",
+	("Deputy", "Household"): "You are still part of the household, but you no longer manage it.",
 }
 
 

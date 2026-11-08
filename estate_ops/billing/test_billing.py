@@ -498,3 +498,38 @@ class TestGuardsOnCharges(Base):
 		unit.append("charge_settings", {"fee": "Estate Dues", "waive": 1, "active": 1})
 		with self.assertRaises(frappe.PermissionError):
 			unit.save(ignore_permissions=True)
+
+
+class TestAccessCodeAccounting(Base):
+	def setUp(self):
+		super().setUp()
+		from estate_ops.billing.setup import setup_billing
+
+		setup_billing(self.company)
+
+	def account(self):
+		return frappe.db.get_value("Item Default", {"parent": "Access Code Service", "company": self.company}, "income_account")
+
+	def test_estate_income_by_default_and_liability_when_payable_to_flexsource(self):
+		income = frappe.db.get_value("Company", self.company, "default_income_account")
+		self.assertEqual(self.account(), income)
+		settings = frappe.get_doc("Estate Settings", self.company)
+		settings.access_code_income_treatment = "Payable to Flexsource"
+		settings.save(ignore_permissions=True)
+		liability = self.account()
+		self.assertIn("Payable to Flexsource", liability)
+		self.assertEqual(frappe.db.get_value("Account", liability, "root_type"), "Liability")
+		self.assertEqual(frappe.db.get_value("Estate Settings", self.company, "access_code_liability_account"), liability)
+		settings.reload()
+		settings.access_code_income_treatment = "Estate income"
+		settings.save(ignore_permissions=True)
+		self.assertEqual(self.account(), income)
+		# the other charges are untouched
+		self.assertEqual(frappe.db.get_value("Item Default", {"parent": "LAWMA Fee", "company": self.company}, "income_account"), f"LAWMA Fees Payable - {frappe.db.get_value('Company', self.company, 'abbr')}")
+
+	def test_vat_is_a_per_charge_setting_with_inclusive_or_exclusive_pricing(self):
+		meta = frappe.get_meta("Item")
+		self.assertEqual(meta.get_field("vat_applicable").fieldtype, "Check")
+		self.assertEqual(meta.get_field("vat_pricing").options.split("\n"), ["Exclusive", "Inclusive"])
+		frappe.db.set_value("Item", "Access Code Service", {"vat_applicable": 1, "vat_pricing": "Inclusive"})
+		self.assertEqual(frappe.db.get_value("Item", "Access Code Service", ["vat_applicable", "vat_pricing"]), (1, "Inclusive"))

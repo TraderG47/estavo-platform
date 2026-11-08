@@ -21,7 +21,11 @@ DEFAULTS = {
 
 
 class EstateSettings(Document):
-	pass
+	def on_update(self):
+		from estate_ops.billing.setup import apply_access_code_account
+
+		if self.has_value_changed("access_code_income_treatment"):
+			apply_access_code_account(self.company)
 
 
 def get_setting(company: str, fieldname: str):
