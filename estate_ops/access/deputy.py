@@ -147,19 +147,21 @@ def change_primary_resident(unit: str, row_name: str, reason: str):
 # -- telling people ---------------------------------------------------------------------------
 
 
-def role_text(old, new, address) -> str | None:
-	if new == "Deputy":
-		return (
-			f"You have been appointed Deputy for {address}. You can now manage the household, pay the bills, raise issues, "
-			"and log in to the portal (send LOGIN). Send HELP to see everything you can do."
-		)
-	if new == "Primary Resident":
-		return f"You are now the Primary Resident for {address}. You manage the household, bills, issues and access codes. Send HELP to see what you can do."
-	if old == "Deputy":
-		return f"You are no longer Deputy for {address}. You remain a member of the household and can still create access codes. Send HELP to see your options."
-	if old == "Primary Resident" and new != "Primary Resident":
-		return f"You are no longer the Primary Resident for {address}."
-	return None
+ROLE_EXPLANATION = {
+	("Household", "Deputy"): "You can now manage the household and pay bills.",
+	("Staff", "Deputy"): "You can now manage the household and pay bills.",
+	(None, "Deputy"): "You can now manage the household and pay bills.",
+	("Household", "Primary Resident"): "You now manage the household, its bills and its access codes.",
+	("Staff", "Primary Resident"): "You now manage the household, its bills and its access codes.",
+	("Deputy", "Primary Resident"): "You now manage the household, its bills and its access codes.",
+	("Primary Resident", "Deputy"): "You can still manage the household and pay bills, but you are no longer the primary resident.",
+	("Deputy", "Household"): "You are still part of the household and can create access codes, but you no longer manage it.",
+}
+
+
+def role_text(old, new):
+	"""The one-line explanation for this change (the {{3}} of kingsbay_role_change), or None."""
+	return ROLE_EXPLANATION.get((old, new))
 
 
 def notify_role_changes(unit_doc, before):
@@ -173,7 +175,7 @@ def notify_role_changes(unit_doc, before):
 		old = previous.get(row.name)
 		if old == row.role or (old is None and row.role != "Deputy") or not row.contact:
 			continue
-		address = address or unit_address(unit_doc.name)
-		text = role_text(old, row.role, address)
-		if text:
-			notify.enqueue_plain("role_change", unit_doc.company, row.contact, text, f"Your role at {address} has changed", ("Unit Occupant", row.name))
+		explanation = role_text(old, row.role)
+		if explanation:
+			address = address or unit_address(unit_doc.name)
+			notify.enqueue_role_change(unit_doc.company, row.contact, address, row.role, explanation, ("Unit Occupant", row.name))

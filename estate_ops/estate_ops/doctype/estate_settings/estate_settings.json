@@ -45,6 +45,7 @@
   "wa_template_restored",
   "wa_template_lawma",
   "wa_template_credit_low",
+  "wa_template_role_change",
   "branding_section",
   "brand_color",
   "escalation_section",
@@ -328,6 +329,12 @@
    "fieldtype": "Data",
    "label": "Credit running out (template name)",
    "description": "Variables: 1 credit, 2 monthly charges, 3 month, 4 amount still needed."
+  },
+  {
+   "fieldname": "wa_template_role_change",
+   "fieldtype": "Data",
+   "label": "Role change",
+   "description": "Approved template name for role-change notices (kingsbay_role_change)."
   }
  ],
  "links": [],

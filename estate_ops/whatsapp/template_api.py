@@ -123,6 +123,14 @@ TEMPLATES = [
 		"samples": ["₦10,000", "₦23,000", "1 Dec 2026", "₦13,000"],
 		"buttons": [PAY_BUTTON],
 	},
+	{
+		# Held until the wording is approved. Meta does not allow a body to end with a variable,
+		# so a closing sentence follows {{3}}.
+		"key": "role_change", "name": "kingsbay_role_change", "field": "wa_template_role_change", "hold": True,
+		"body": "Update from Kingsbay Estate: your role for {{1}} is now {{2}}. {{3}} Reply HELP to see what you can do.",
+		"samples": ["House 17, Unit 2", "Deputy", "You can now manage the household and pay bills."],
+		"buttons": [],
+	},
 ]
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 

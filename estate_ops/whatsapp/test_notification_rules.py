@@ -89,7 +89,8 @@ class TestRecipientRules(RulesBase):
 			notify.send_issue_update(issue.name)
 		self.assertTrue(tmpl.call_args.args[0].endswith(frappe.db.get_value("Contact", self.ada.name, "mobile_no")[-10:]))
 		self.assertEqual(tmpl.call_args.args[2][0], issue.name)
-		self.assertTrue(tmpl.call_args.args[2][1].startswith("Resolved. You can confirm or reopen it here: https://portal.kingsbayestate.com.ng/my-estate/issues/"))
+		self.assertTrue(tmpl.call_args.args[2][1].startswith("Resolved. You can confirm or reopen it here: http"))
+		self.assertIn("/i/", tmpl.call_args.args[2][1])
 
 	def test_statement_recipients_cover_primaries_and_active_landlords_only(self):
 		_make_invoice(self.company, self.landlord_customer.name)  # owner-billed activity

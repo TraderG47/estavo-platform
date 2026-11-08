@@ -61,7 +61,7 @@ class TemplateApiBase(IntegrationTestCase):
 class TestSubmission(TemplateApiBase):
 	def test_definitions_match_submission_order(self):
 		self.assertEqual([t["name"] for t in api.TEMPLATES][:15], ORDER)
-		self.assertEqual([t["name"] for t in api.TEMPLATES if t.get("hold")], [])
+		self.assertEqual([t["name"] for t in api.TEMPLATES if t.get("hold")], ["kingsbay_role_change"])  # wording awaiting approval
 		self.assertEqual([t["name"] for t in api.TEMPLATES if not t.get("hold")], ORDER)
 
 	def test_pay_now_buttons_are_dynamic_pay_links_and_restored_stays_static(self):

@@ -45,6 +45,7 @@ SETTING_FIELDS = {
 	"services_restored": "wa_template_restored",
 	"lawma_reminder": "wa_template_lawma",
 	"credit_low": "wa_template_credit_low",
+	"role_change": "wa_template_role_change",
 }
 
 SUPPRESSED = "Suppressed (notifications disabled)"
@@ -348,7 +349,10 @@ def send_payment_receipt(payment):
 
 
 def issue_link(issue) -> str:
-	return f"{PORTAL}/my-estate/issues/{issue}"
+	"""A token link (7 days, no session) that opens only this issue."""
+	from estate_ops.portal import issuelink
+
+	return issuelink.url(issue)
 
 
 def send_issue_update(issue):
@@ -463,36 +467,40 @@ def send_monthly_statements():
 	frappe.db.commit()
 
 
-def send_plain(key, company, contact, text, subject, reference=None):
-	"""A notice a person set off (a role change) with no template: WhatsApp text first, then
-	email if that fails. Not held by the master switch (it is not an automatic reminder);
-	logged per channel. WhatsApp only delivers free text inside the 24-hour window, so a
-	failure falls back to email when the contact has a real address."""
+def in_session_window(contact) -> bool:
+	"""True if this person messaged the estate line in the last 24 hours (free text allowed)."""
+	return bool(frappe.db.exists("WhatsApp Message Log", {"contact": contact, "creation": [">", add_days(now_datetime(), -1)]}))
+
+
+def role_change_text(address, role, explanation) -> str:
+	return f"Update from Kingsbay Estate: your role for {address} is now {role}. {explanation} Reply HELP to see what you can do."
+
+
+def send_role_change(company, contact, address, role, explanation, reference=None):
+	"""Tell someone their role changed (Deputy appointed/removed, Primary Resident changed).
+	Free text only inside the 24-hour window; otherwise the kingsbay_role_change template;
+	email if neither is possible. Set off by a person, so not held by the master switch."""
 	if not contact or is_former(contact):
 		return "none"
-	email, mobile = frappe.db.get_value("Contact", contact, ["email_id", "mobile_no"]) or (None, None)
-	if mobile:
+	text = role_change_text(address, role, explanation)
+	mobile = frappe.db.get_value("Contact", contact, "mobile_no")
+	if mobile and in_session_window(contact):
 		try:
 			client.send_text_message(wa_id(mobile), text)
-			_log(key, "Sent", "WhatsApp", reference, contact)
+			_log("role_change", "Sent", "WhatsApp", reference, contact, "free text (24h window)")
 			return "whatsapp"
 		except Exception:
-			frappe.log_error(title=f"{key} WhatsApp text not delivered", message=f"{reference}")
-			_log(key, "Failed", "WhatsApp", reference, contact)
-	real = _real_email(email)
-	if real:
-		try:
-			frappe.sendmail(recipients=[real], subject=subject, message=_html(text))
-			_log(key, "Sent", "Email", reference, contact, "fallback")
-			return "email"
-		except Exception:
-			frappe.log_error(title=f"{key} email not sent", message=f"{reference}")
-			_log(key, "Failed", "Email", reference, contact)
-	return "none"
+			frappe.log_error(title="role_change free text not delivered", message=f"{reference}")
+			_log("role_change", "Failed", "WhatsApp", reference, contact, "free text")
+	result = send(
+		"role_change", company, contact, [address, role, explanation], auto=False,
+		subject="Your role at Kingsbay Estate has changed", email_body=_html(text), reference=reference,
+	)
+	return "whatsapp" if result["whatsapp"] == "sent" else "email" if result["email"] == "sent" else "none"
 
 
-def enqueue_plain(key, company, contact, text, subject, reference=None):
-	_enqueue("send_plain", key=key, company=company, contact=contact, text=text, subject=subject, reference=reference)
+def enqueue_role_change(company, contact, address, role, explanation, reference=None):
+	_enqueue("send_role_change", company=company, contact=contact, address=address, role=role, explanation=explanation, reference=reference)
 
 
 def _require_manager():

@@ -283,7 +283,7 @@ class TestIssuesPage(PagesBase):
 		args = tmpl.call_args.args
 		self.assertEqual(args[1], "kingsbay_issue_update")
 		self.assertEqual(args[2][0], issue.name)
-		self.assertIn(f"https://portal.kingsbayestate.com.ng/my-estate/issues/{issue.name}", args[2][1])
+		self.assertIn("/i/", args[2][1])
 
 	def test_a_resident_comment_reopens_a_replied_issue_but_not_a_closed_one(self):
 		issue = self.raised()

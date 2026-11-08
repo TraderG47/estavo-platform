@@ -43,18 +43,22 @@ def own_issue(name, customer):
 	return doc
 
 
-def _files(doctype, name):
-	return frappe.get_all("File", filters={"attached_to_doctype": doctype, "attached_to_name": name}, fields=["name", "file_name"], order_by="creation asc")
+def _files(doctype, name, file_url=None):
+	"""Photos on this record. `file_url(file)` is how the page links each one."""
+	rows = frappe.get_all("File", filters={"attached_to_doctype": doctype, "attached_to_name": name}, fields=["name", "file_name"], order_by="creation asc")
+	for r in rows:
+		r["url"] = (file_url or (lambda f: f"/api/method/estate_ops.portal.actions.issue_file?file={f}"))(r.name)
+	return rows
 
 
 def _html(text):
 	return escape_html(text or "").replace("\n", "<br>")
 
 
-def thread(issue):
+def thread(issue, file_url=None):
 	"""[{who, when, text, files}] oldest first. The report itself, then the conversation.
 	Staff internal notes (Comments) are never included."""
-	out = [{"who": "You", "mine": True, "when": issue.creation, "text": issue.description, "html": _html(issue.description), "files": _files("Issue", issue.name)}]
+	out = [{"who": "You", "mine": True, "when": issue.creation, "text": issue.description, "html": _html(issue.description), "files": _files("Issue", issue.name, file_url)}]
 	for c in frappe.get_all(
 		"Communication",
 		filters={"reference_doctype": "Issue", "reference_name": issue.name, "communication_type": "Communication"},
@@ -62,7 +66,7 @@ def thread(issue):
 	):
 		mine = c.sent_or_received == "Received"
 		text = frappe.utils.strip_html(c.content or "").strip()
-		out.append({"who": "You" if mine else "Estate office", "mine": mine, "when": c.creation, "text": text, "html": _html(text), "files": _files("Communication", c.name)})
+		out.append({"who": "You" if mine else "Estate office", "mine": mine, "when": c.creation, "text": text, "html": _html(text), "files": _files("Communication", c.name, file_url)})
 	return out
 
 

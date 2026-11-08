@@ -7,7 +7,7 @@
 <section class="card">
 	{% for m in thread %}<div class="bubble {{ 'mine' if m.mine }}"><div class="who">{{ m.who }} · {{ frappe.utils.pretty_date(m.when) }}</div>
 		{{ m.html | safe }}
-		{% for f in m.files %}<div><a href="/api/method/estate_ops.portal.actions.issue_file?file={{ f.name }}">{{ f.file_name }}</a></div>{% endfor %}</div>{% endfor %}
+		{% for f in m.files %}<div><a href="{{ f.url }}">{{ f.file_name }}</a></div>{% endfor %}</div>{% endfor %}
 </section>
 {% if issue.status == "Resolved" %}
 <section class="card"><h2>Is it fixed?</h2>

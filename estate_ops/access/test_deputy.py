@@ -12,7 +12,7 @@ from estate_ops.utils.estate_test_fixtures import add_occupant, make_contact, se
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import commands, notify
 
-ENQUEUE = "estate_ops.whatsapp.notify.enqueue_plain"
+ENQUEUE = "estate_ops.whatsapp.notify.enqueue_role_change"
 
 
 class DeputyBase(OccupancyBase):
@@ -40,7 +40,8 @@ class TestAppointing(DeputyBase):
 		self.assertIn("Rita", row.role_changed_by)
 		self.assertTrue(row.role_changed_on)
 		self.assertTrue(row.can_generate_codes)
-		self.assertIn("appointed Deputy", told.call_args.args[3])  # the new Deputy is told
+		self.assertEqual(told.call_args.args[3], "Deputy")  # the new Deputy is told
+		self.assertIn("manage the household and pay bills", told.call_args.args[4])
 
 	def test_no_cancels(self):
 		send(self.rita, self.customer, "USERS")
@@ -91,7 +92,8 @@ class TestAppointing(DeputyBase):
 			self.assertIn("no longer your deputy", send(self.rita, self.customer, "YES"))
 		self.assertEqual(self.role(self.ada), "Household")
 		self.assertTrue(self.row(self.ada).can_generate_codes)  # keeps code rights
-		self.assertIn("no longer Deputy", told.call_args.args[3])
+		self.assertEqual(told.call_args.args[3], "Household")
+		self.assertIn("no longer manage", told.call_args.args[4])
 
 	def test_desk_can_appoint_and_remove(self):
 		frappe.set_user(self._user("Estate Office"))
@@ -288,10 +290,8 @@ class TestChangePrimary(DeputyBase):
 		row = self.row(self.ada)
 		self.assertIn("Rita is abroad", row.role_change_reason)
 		self.assertTrue(row.role_changed_by and row.role_changed_on)
-		told_roles = {call.args[2]: call.args[3] for call in told.call_args_list}
-		self.assertEqual(set(told_roles), {self.ada.name, self.rita.name, self.sam.name})  # everyone affected is told
-		self.assertIn("Primary Resident", told_roles[self.ada.name])
-		self.assertIn("Deputy", told_roles[self.rita.name])
+		told_roles = {call.args[1]: call.args[3] for call in told.call_args_list}
+		self.assertEqual(told_roles, {self.ada.name: "Primary Resident", self.rita.name: "Deputy", self.sam.name: "Household"})
 
 	def test_the_chosen_member_may_be_the_deputy(self):
 		self.appoint(self.ada)
@@ -327,3 +327,35 @@ class TestChangePrimary(DeputyBase):
 			deputy.change_primary_resident(self.unit.name, self.row(self.ada).name, "x")
 		frappe.set_user("Administrator")
 		self.assertEqual(self.role(self.rita), "Primary Resident")
+
+
+class TestRoleChangeMessage(DeputyBase):
+	def send(self, contact):
+		return notify.send_role_change(self.company, contact.name, "House 17, Unit 2", "Deputy", "You can now manage the household and pay bills.")
+
+	def test_free_text_only_inside_the_24_hour_window(self):
+		text = "Update from Kingsbay Estate: your role for House 17, Unit 2 is now Deputy. You can now manage the household and pay bills. Reply HELP to see what you can do."
+		with patch("estate_ops.whatsapp.notify.client.send_text_message") as free, patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
+			frappe.get_doc({"doctype": "WhatsApp Message Log", "message_id": frappe.generate_hash(length=12), "phone_number": "x", "message_body": "hi", "contact": self.ada.name}).insert(ignore_permissions=True)
+			self.assertEqual(self.send(self.ada), "whatsapp")
+		free.assert_called_once()
+		self.assertEqual(free.call_args.args[1], text)
+		tmpl.assert_not_called()
+
+	def test_outside_the_window_the_template_is_used_with_its_three_values(self):
+		set_estate_setting(self, self.company, wa_template_role_change="kingsbay_role_change")
+		with patch("estate_ops.whatsapp.notify.client.send_text_message") as free, patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
+			self.assertEqual(self.send(self.sam), "whatsapp")
+		free.assert_not_called()
+		self.assertEqual(tmpl.call_args.args[1], "kingsbay_role_change")
+		self.assertEqual(tmpl.call_args.args[2], ["House 17, Unit 2", "Deputy", "You can now manage the household and pay bills."])
+
+	def test_no_template_yet_and_no_window_means_no_whatsapp(self):
+		with patch("estate_ops.whatsapp.notify.client.send_text_message") as free, patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
+			self.assertEqual(self.send(self.sam), "none")
+		free.assert_not_called()
+		tmpl.assert_not_called()
+
+	def test_every_role_change_has_an_explanation(self):
+		for pair in (("Household", "Deputy"), ("Deputy", "Household"), ("Deputy", "Primary Resident"), ("Primary Resident", "Deputy"), ("Household", "Primary Resident")):
+			self.assertTrue(deputy.role_text(*pair), pair)
