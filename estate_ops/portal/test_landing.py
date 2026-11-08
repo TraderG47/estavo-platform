@@ -25,10 +25,16 @@ class TestLoginLanding(IntegrationTestCase):
 		finally:
 			frappe.set_user("Administrator")
 
+	# Staff land inside the desk, on their own workspace (portal/workspaces.py sets it from their roles).
+	DESK = {
+		"System Manager": "/desk/kingsbay-estate", "Estate Manager": "/desk/kingsbay-estate",
+		"Estate Office": "/desk/estate-office", "Estate Accountant": "/desk/estate-accountant",
+	}
+
 	def test_every_staff_role_lands_on_desk(self):
-		for role in ("System Manager", "Estate Manager", "Estate Office", "Estate Accountant"):
+		for role, page in self.DESK.items():
 			with self.subTest(role=role):
-				self.assertEqual(self._landing(role), "desk")
+				self.assertEqual(self._landing(role), page)
 
 	def test_only_security_gate_lands_on_gate(self):
 		self.assertEqual(self._landing("Security Gate", user_type="Website User"), "gate")
@@ -36,12 +42,12 @@ class TestLoginLanding(IntegrationTestCase):
 	def test_site_owner_with_every_estate_role_including_security_gate_lands_on_desk(self):
 		# The Customer (resident) role lives on a separate resident login (spec 7a).
 		everything = ("System Manager", "Estate Manager", "Estate Office", "Estate Accountant", "Security Gate")
-		self.assertEqual(self._landing(*everything), "desk")
+		self.assertEqual(self._landing(*everything), "/desk/kingsbay-estate")
 
 	def test_security_gate_plus_any_staff_role_lands_on_desk(self):
-		for role in ("Estate Office", "Estate Manager", "Estate Accountant", "System Manager"):
+		for role, page in self.DESK.items():
 			with self.subTest(role=role):
-				self.assertEqual(self._landing("Security Gate", role), "desk")
+				self.assertEqual(self._landing("Security Gate", role), page)
 
 	def test_resident_lands_on_my_estate(self):
 		self.assertEqual(self._landing("Customer", user_type="Website User"), "my-estate")
