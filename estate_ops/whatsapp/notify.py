@@ -476,6 +476,10 @@ def send_verification_prompt(row):
 	buttons), for a prompt the estate starts itself. Inbound-triggered prompts are
 	in-window plain text and unaffected by the master switch. `row` is a Unit
 	Occupant row dict."""
+	from estate_ops.whatsapp.verification import is_blocked
+
+	if is_blocked(row.contact):
+		return {"whatsapp": "skipped", "email": "skipped"}  # denied/ignored: only the office can lift this
 	company = frappe.db.get_value("Unit", row.unit, "company")
 	first_name = frappe.db.get_value("Contact", row.contact, "first_name") or "there"
 	return send(

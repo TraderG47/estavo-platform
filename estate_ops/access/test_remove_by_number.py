@@ -69,9 +69,10 @@ class TestRemoveByNumber(RemoveBase):
 
 	def test_menu_number_form(self):
 		self._usable_numbers()
-		label, parts = commands.dispatch(self.primary.name, self.customer.name, "13 2")
+		number = next(n for n, cid in commands.numbered_menu(self.primary.name, self.customer.name).items() if cid == "REMOVE")
+		label, parts = commands.dispatch(self.primary.name, self.customer.name, f"{number} 2")
 		self.assertIn("Remove Ada Member", parts[0])
-		self.assertEqual(label, "13 REMOVE")
+		self.assertEqual(label, "REMOVE")
 
 
 class TestConfirmation(RemoveBase):

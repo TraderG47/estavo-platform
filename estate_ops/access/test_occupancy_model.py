@@ -15,6 +15,7 @@ from estate_ops.utils import billing
 from estate_ops.utils.estate_test_fixtures import add_occupant, make_company, make_contact, make_customer, set_estate_setting, unique_phone
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import commands
+from estate_ops.whatsapp import commands
 from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_landlord
 
 
@@ -191,13 +192,12 @@ class TestMenusByRole(OccupancyBase):
 					f"Billing and payments for {self.unit.name} are managed by the primary resident, Rita. Please ask them, or contact the estate office.",
 					text,
 				)
-			for number in BILLING.values():
-				self.assertIn("managed by the primary resident, Rita", send(member, self.customer, number), number)
+			# A number outside a member's own menu is not a command for them: they just see their menu.
+			for number in ("7", "8", "9", "12", "13", "15"):
+				self.assertIn("Reply with any of these", send(member, self.customer, number), number)
 			for text in HOUSEHOLD:
 				self.assertEqual(send(member, self.customer, text), "Only the primary resident, Rita, can view or manage household members.", text)
-			for number in ("15", "12", "13"):
-				self.assertIn("Only the primary resident, Rita", send(member, self.customer, number), number)
-			for text in list(PORTAL) + list(PORTAL.values()):
+			for text in PORTAL:
 				self.assertEqual(send(member, self.customer, text), "Portal access is available to the primary resident only.", text)
 
 	def test_unknown_command_shows_the_restricted_menu(self):
@@ -211,20 +211,61 @@ class TestMenusByRole(OccupancyBase):
 	def test_members_keep_code_codes_report_and_codes_report(self):
 		self.assertIn("Access code:", send(self.ada, self.customer, "CODE Friend 1h"))
 		self.assertIn("Active access codes", send(self.ada, self.customer, "CODES"))
-		self.assertIn("Active access codes", send(self.ada, self.customer, "11"))
+		number = {cid: n for n, cid in commands.numbered_menu(self.ada.name, self.customer.name).items()}["CODES"]
+		self.assertIn("Active access codes", send(self.ada, self.customer, number))
 		_label, parts = commands.dispatch(self.ada.name, self.customer.name, "CODES REPORT")
 		self.assertEqual(parts[0][0], "pdf")
 		self.assertIn("1 code(s)", parts[0][3])  # her own codes only
 		self.assertIn("logged", send(self.ada, self.customer, "REPORT Gate light is out"))
-		self.assertIn("logged", send(self.sam, self.customer, "6 Gate light is out"))
+		self.assertIn("logged", send(self.sam, self.customer, "1 Gate light is out"))
 
 	def test_numbers_obey_the_same_rules_as_words(self):
-		for word, number in (("BALANCE", "1"), ("USERS", "15"), ("LOGIN", "7"), ("REMOVE 2", "13 2")):
-			self.assertEqual(send(self.ada, self.customer, word), send(self.ada, self.customer, number))
+		menu = commands.numbered_menu(self.rita.name, self.customer.name)
+		num = {cid: n for n, cid in menu.items()}
+		for word, number in (("BALANCE", num["BALANCE"]), ("USERS", num["USERS"]), ("LOGIN", num["LOGIN"]), ("REMOVE 2", num["REMOVE"] + " 2")):
+			import re
+
+			def same(text):
+				return re.sub(r"key=[0-9a-f]+", "key=X", str(text))  # magic links differ per call
+
+			self.assertEqual(same(send(self.rita, self.customer, word)), same(send(self.rita, self.customer, number)))
+		# a member's number is checked against the menu *they* were shown
+		self.assertEqual(
+			send(self.ada, self.customer, "BALANCE"),
+			f"Billing and payments for {self.unit.name} are managed by the primary resident, Rita. Please ask them, or contact the estate office.",
+		)
+		self.assertNotIn("managed by the primary resident", send(self.ada, self.customer, num["BALANCE"]))
 
 	def test_primary_menu_numbers_work(self):
 		self.assertIn("outstanding balance", send(self.rita, self.customer, "1"))
-		self.assertIn("Household members", send(self.rita, self.customer, "15"))
+		number = {cid: n for n, cid in commands.numbered_menu(self.rita.name, self.customer.name).items()}["USERS"]
+		self.assertIn("Household members", send(self.rita, self.customer, number))
+
+	def test_each_persons_menu_is_numbered_without_gaps(self):
+		import re
+
+		for who in (self.rita, self.ada):
+			menu = commands.numbered_menu(who.name, self.customer.name)
+			self.assertEqual(sorted(menu, key=int), [str(i) for i in range(len(menu))], who.name)
+			lines = send(who, self.customer, "HELP").splitlines()[1:]
+			self.assertEqual([int(re.match(r"(\d+)\.", l).group(1)) for l in lines], list(range(len(lines))))
+		# the numbering differs by what each person can see
+		self.assertNotEqual(
+			commands.numbered_menu(self.rita.name, self.customer.name), commands.numbered_menu(self.ada.name, self.customer.name)
+		)
+
+	def test_a_number_means_what_the_last_shown_menu_said(self):
+		send(self.rita, self.customer, "HELP")
+		frappe.cache().set_value(
+			commands._menu_key(self.rita.name, self.customer.name), {"0": "HELP", "1": "STATUS"}, expires_in_sec=600
+		)
+		self.assertEqual(commands.dispatch(self.rita.name, self.customer.name, "1")[0], "STATUS")
+		self.assertIn("Unknown command", commands.dispatch(self.rita.name, self.customer.name, "2")[1][0])
+		# words keep working regardless of the stored menu
+		self.assertEqual(commands.dispatch(self.rita.name, self.customer.name, "BALANCE")[0], "BALANCE")
+		# and HELP re-issues a fresh, complete menu
+		send(self.rita, self.customer, "HELP")
+		self.assertEqual(commands.dispatch(self.rita.name, self.customer.name, "1")[0], "BALANCE")
 
 	def test_primary_resident_is_admin_of_their_own_unit_only(self):
 		send(self.rita, self.customer, "CODE Visitor")
@@ -279,7 +320,7 @@ class TestLandlordMenu(OccupancyBase):
 	def test_everything_else_is_declined_with_the_landlord_message(self):
 		expected = "Access codes and household management are handled by the resident of each unit."
 		for text in ("CODE Friend", "SPECIAL X 2 1d", "CODES", "CODES REPORT", "USERS", "ADD 08011112222 A B", "REMOVE 2", "LOGIN", "RESET", "STATUS", "gibberish",
-		            "9", "10", "11", "14", "15", "12", "13", "7", "8", "2"):
+		            "6", "9", "11", "15"):
 			self.assertEqual(send(self.landlord, self.landlord_customer, text), expected, text)
 
 	def test_landlord_has_no_access_code_rights(self):

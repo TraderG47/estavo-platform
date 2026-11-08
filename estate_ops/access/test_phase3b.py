@@ -174,10 +174,11 @@ class TestAccessHistory(AccessTestBase):
 
 	def test_report_command_forms(self):
 		send(self.primary, self.customer, "CODE Someone")
-		for text in ("CODES REPORT", "codes report 3w", "14 2w"):
-			_label, parts = __import__("estate_ops.whatsapp.commands", fromlist=["x"]).dispatch(
-				self.primary.name, self.customer.name, text
-			)
+		for text in ("CODES REPORT", "codes report 3w", None):
+			from estate_ops.whatsapp import commands as _c
+			if text is None:
+				text = next(n for n, cid in _c.numbered_menu(self.primary.name, self.customer.name).items() if cid == "CODES_REPORT") + " 2w"
+			_label, parts = _c.dispatch(self.primary.name, self.customer.name, text)
 			self.assertEqual(parts[0][0], "pdf", text)
 
 
@@ -243,7 +244,7 @@ class TestReportPdfLayout(AccessTestBase):
 	def _pdf(self, rows):
 		start, end = history.weeks_window(2)
 		return history.build_pdf(
-			estate="KingsBay Estate", unit="TEST-01", requester="TEST Resident", scope="all codes for the household",
+			estate="Kingsbay Estate", unit="TEST-01", requester="TEST Resident", scope="all codes for the household",
 			weeks=2, period_from=start, period_to=end, rows=rows,
 		)
 

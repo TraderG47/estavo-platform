@@ -8,6 +8,7 @@ DEFAULTS = {
 	"overdue_reminder_days": "1,15",
 	"lawma_reminder_days": 7,
 	"billing_enabled": 0,
+	"verification_expiry_hours": 24,
 	"max_code_requesters_per_unit": 3,
 	"special_code_max_validity_days": 10,
 	"special_code_max_uses": 12,

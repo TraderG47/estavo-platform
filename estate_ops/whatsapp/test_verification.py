@@ -12,7 +12,7 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 	"""Covers §3's sender-gating rule: unknown, inactive AND unverified
 	numbers must never get account data. An active-but-unverified number
 	instead gets the self-verification prompt (YES/NO), capped at
-	verification.MAX_PROMPTS_PER_DAY attempts per day."""
+	verification.MAX_PROMPTS unanswered prompts."""
 
 	def setUp(self):
 		# verification.py deliberately commits after each step (matching
@@ -56,7 +56,9 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		self.assertEqual(len(reply_parts), 1)
 		reply = reply_parts[0]
 		self.assertIn("Are you Dapo", reply)
-		self.assertIn(self.unit.name, reply)
+		from estate_ops.utils.address import unit_address
+
+		self.assertIn(unit_address(self.unit.name), reply)
 		self.assertIn("YES", reply)
 		self.assertIn("NO", reply)
 		# No balance/status/anything else leaked.
@@ -86,41 +88,139 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		# for WhatsApp but gets no Website User.
 		self.assertFalse(frappe.db.get_value("Contact", self.contact.name, "user"))
 
-	def test_no_leaves_unverified_and_alerts_office(self):
-		self._add_occupant(active_to=None, verified=0)
-		row = resolve_active_occupant_row(self.phone)
-
-		before_issue_count = frappe.db.count("Issue")
-		reply_parts = verification.handle_unverified_message(row, "no")
-		self.assertEqual(reply_parts, [verification.NO_REPLY_ACK])
-
-		occupant = frappe.get_all(
-			"Unit Occupant",
-			filters={"contact": self.contact.name, "parent": self.unit.name},
-			fields=["whatsapp_verified", "verification_alert_sent"],
-		)[0]
-		self.assertEqual(occupant.whatsapp_verified, 0)
-		self.assertEqual(occupant.verification_alert_sent, 1)
-		self.assertEqual(frappe.db.count("Issue"), before_issue_count + 1)
-
-		# Look the Issue up by this test's unit, not "the last one created": leaked
-		# rows from other runs can sort after it (e.g. stamped before a time-zone change).
-		issue = frappe.get_doc(
-			"Issue", frappe.get_all("Issue", filters={"subject": ["like", f"%{self.unit.name}%"]}, pluck="name")[0]
+	def _occupant_state(self):
+		return frappe.db.get_value(
+			"Unit Occupant", {"contact": self.contact.name, "parent": self.unit.name},
+			["whatsapp_verified", "verification_alert_sent", "verification_prompt_count", "verification_prompt_sent_on", "name"], as_dict=True,
 		)
-		self.assertEqual(issue.priority, "High")
-		self.assertIn(self.unit.name, issue.subject)
 
-	def test_fourth_prompt_attempt_in_a_day_falls_back_to_contact_office(self):
+	def test_no_blocks_the_number_without_deleting_anything(self):
+		from unittest.mock import patch
+
+		self._add_occupant(active_to=None, verified=0)
+		row = resolve_active_occupant_row(self.phone)
+		before_issue_count = frappe.db.count("Issue")
+
+		with patch("estate_ops.whatsapp.verification.frappe.sendmail") as mail:
+			reply_parts = verification.handle_unverified_message(row, "no")
+		self.assertEqual(reply_parts, [verification.NO_REPLY_ACK])
+		self.assertEqual(
+			verification.NO_REPLY_ACK,
+			"Thanks for letting us know. This number won't be linked to that household. If you live in Kingsbay, please contact the estate office.",
+		)
+		mail.assert_called_once()
+
+		# nothing deleted; still unverified
+		self.assertTrue(frappe.db.exists("Contact", self.contact.name))
+		state = self._occupant_state()
+		self.assertEqual(state.whatsapp_verified, 0)
+		self.assertEqual(frappe.db.count("Issue"), before_issue_count + 1)
+		# denial recorded on the Contact, with date and number
+		denied_on, number, reason = frappe.db.get_value(
+			"Contact", self.contact.name, ["verification_denied_on", "verification_denied_number", "verification_block_reason"]
+		)
+		self.assertTrue(denied_on)
+		self.assertEqual(number, self.phone)
+		self.assertEqual(reason, "Replied NO")
+		issue = frappe.get_doc("Issue", frappe.get_all("Issue", filters={"subject": ["like", f"%{self.unit.name}%"]}, pluck="name")[0])
+		self.assertEqual(issue.priority, "High")
+
+	def test_after_no_the_number_is_never_prompted_again_and_gets_not_registered(self):
+		from unittest.mock import patch
+
+		self._add_occupant(active_to=None, verified=0)
+		row = resolve_active_occupant_row(self.phone)
+		with patch("estate_ops.whatsapp.verification.frappe.sendmail"):
+			verification.handle_unverified_message(row, "no")
+		for text in ("hello", "YES", "HELP", "no"):
+			self.assertEqual(verification.handle_unverified_message(row, text), [commands.UNREGISTERED_REPLY])
+		self.assertEqual(self._occupant_state().whatsapp_verified, 0)
+		# the estate's own prompt skips a blocked number too
+		from estate_ops.whatsapp import notify
+		self.assertEqual(notify.send_verification_prompt(row)["whatsapp"], "skipped")
+
+	def test_office_editing_the_number_lifts_the_block(self):
+		from unittest.mock import patch
+
+		self._add_occupant(active_to=None, verified=0)
+		row = resolve_active_occupant_row(self.phone)
+		with patch("estate_ops.whatsapp.verification.frappe.sendmail"):
+			verification.handle_unverified_message(row, "no")
+		self.assertTrue(verification.is_blocked(self.contact.name))
+		new_phone = "0803" + str(random.randint(1000000, 9999999))
+		frappe.db.set_value("Contact", self.contact.name, "mobile_no", new_phone)
+		self.assertFalse(verification.is_blocked(self.contact.name))
+		new_row = resolve_active_occupant_row(new_phone)
+		self.assertIn("Are you Dapo", verification.handle_unverified_message(new_row, "hi")[0])
+
+	def test_office_clearing_the_denial_allows_a_fresh_prompt(self):
+		from unittest.mock import patch
+
+		self._add_occupant(active_to=None, verified=0)
+		row = resolve_active_occupant_row(self.phone)
+		with patch("estate_ops.whatsapp.verification.frappe.sendmail"):
+			verification.handle_unverified_message(row, "no")
+		verification.clear_block(self.contact.name)
+		self.assertIn("Are you Dapo", verification.handle_unverified_message(row, "hi")[0])
+
+	def test_unanswered_prompt_expires_and_next_message_sends_it_again_up_to_three_times(self):
+		from unittest.mock import patch
+
 		self._add_occupant(active_to=None, verified=0)
 		row = resolve_active_occupant_row(self.phone)
 
-		for _ in range(verification.MAX_PROMPTS_PER_DAY):
-			reply_parts = verification.handle_unverified_message(row, "huh?")
-			self.assertIn("Are you Dapo", reply_parts[0])
+		def expire():
+			frappe.db.set_value(
+				"Unit Occupant", self._occupant_state().name, "verification_prompt_sent_on",
+				frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=-25),
+			)
 
-		reply_parts = verification.handle_unverified_message(row, "huh?")
-		self.assertEqual(reply_parts[0], commands.UNREGISTERED_REPLY)
+		with patch("estate_ops.whatsapp.verification.frappe.sendmail") as mail:
+			for n in (1, 2, 3):
+				self.assertIn("Are you Dapo", verification.handle_unverified_message(row, "hello")[0])
+				self.assertEqual(self._occupant_state().verification_prompt_count, n)
+				# a message inside the 24h window repeats the prompt without counting
+				self.assertIn("Are you Dapo", verification.handle_unverified_message(row, "hello?")[0])
+				self.assertEqual(self._occupant_state().verification_prompt_count, n)
+				expire()
+				verification.check_verification_timeouts()
+				if n < 3:
+					mail.assert_not_called()  # no alert until the third has gone unanswered
+			# the third has lapsed: the hourly job flags the number to the office, once
+			mail.assert_called_once()
+			self.assertTrue(verification.is_blocked(self.contact.name))
+			self.assertEqual(
+				frappe.db.get_value("Contact", self.contact.name, "verification_block_reason"), "No reply after 3 prompts"
+			)
+			self.assertEqual(verification.handle_unverified_message(row, "hello"), [commands.UNREGISTERED_REPLY])
+			verification.check_verification_timeouts()
+			mail.assert_called_once()
+
+	def test_fourth_message_after_three_lapsed_prompts_flags_even_before_the_job_runs(self):
+		from unittest.mock import patch
+
+		self._add_occupant(active_to=None, verified=0)
+		row = resolve_active_occupant_row(self.phone)
+		with patch("estate_ops.whatsapp.verification.frappe.sendmail") as mail:
+			for _ in range(3):
+				verification.handle_unverified_message(row, "hello")
+				frappe.db.set_value("Unit Occupant", self._occupant_state().name, "verification_prompt_sent_on", frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=-25))
+			self.assertEqual(verification.handle_unverified_message(row, "hello"), [commands.UNREGISTERED_REPLY])
+			mail.assert_called_once()
+		self.assertTrue(verification.is_blocked(self.contact.name))
+
+	def test_expiry_hours_is_configurable(self):
+		self.assertEqual(verification.expiry_hours(self.unit.name), 24)
+		frappe.get_doc({"doctype": "Estate Settings", "company": self.company, "verification_expiry_hours": 2}).insert(ignore_permissions=True) if not frappe.db.exists("Estate Settings", self.company) else frappe.db.set_value("Estate Settings", self.company, "verification_expiry_hours", 2)
+		self.assertEqual(verification.expiry_hours(self.unit.name), 2)
+
+	def test_yes_after_prompts_resets_the_count(self):
+		self._add_occupant(active_to=None, verified=0)
+		row = resolve_active_occupant_row(self.phone)
+		verification.handle_unverified_message(row, "hello")
+		verification.handle_unverified_message(row, "yes")
+		state = self._occupant_state()
+		self.assertEqual((state.whatsapp_verified, state.verification_prompt_count), (1, 0))
 
 	# -- fixtures --------------------------------------------------------
 

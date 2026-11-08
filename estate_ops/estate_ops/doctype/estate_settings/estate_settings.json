@@ -13,6 +13,7 @@
   "pre_due_reminder_days",
   "overdue_reminder_days",
   "lawma_reminder_days",
+  "verification_expiry_hours",
   "billing_section",
   "billing_enabled",
   "default_charges",
@@ -238,6 +239,13 @@
    "default": "3",
    "label": "Late after (months owed)",
    "description": "A unit that owes this many calendar months of bills is SUSPENDED (LAWMA excluded)."
+  },
+  {
+   "fieldname": "verification_expiry_hours",
+   "fieldtype": "Int",
+   "default": "24",
+   "label": "WhatsApp verification prompt expires after (hours)",
+   "description": "An unanswered 'Are you ...?' prompt lapses after this long; the next message from that number sends it again, up to 3 times, then the estate office is told."
   },
   {
    "fieldname": "reactivation_min_percent",

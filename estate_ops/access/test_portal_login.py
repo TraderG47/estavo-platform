@@ -108,7 +108,7 @@ class TestPortalLoginForReal(OccupancyBase):
 		self.assertIn("Tap to log in", send(self.rita, self.customer, "LOGIN"))
 		self.assertIn("password here", send(self.rita, self.customer, "RESET"))
 		for member in (self.ada, self.sam):
-			for word in ("LOGIN", "RESET", "7", "8"):
+			for word in ("LOGIN", "RESET"):
 				self.assertEqual(send(member, self.customer, word), "Portal access is available to the primary resident only.", word)
 
 	def test_portal_check_is_the_same_definition_the_whatsapp_menus_use(self):

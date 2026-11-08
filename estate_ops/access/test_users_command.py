@@ -76,7 +76,8 @@ class TestUsersCommand(AccessTestBase):
 
 	def test_household_and_staff_members_are_declined(self):
 		for member in (self.member, self.mute):
-			for text in ("USERS", "LIST", "15"):
+			self.assertIn("Reply with any of these", send(member, self.customer, "15"))  # not in their menu
+			for text in ("USERS", "LIST"):
 				self.assertEqual(
 					send(member, self.customer, text),
 					"Only the primary resident, Primary, can view or manage household members.",
@@ -121,10 +122,11 @@ class TestUsersCommand(AccessTestBase):
 		from estate_ops.whatsapp import commands
 
 		expected = send(self.primary, self.customer, "USERS")
-		for text in ("list", "Users", "15"):
+		number = next(n for n, cid in commands.numbered_menu(self.primary.name, self.customer.name).items() if cid == "USERS")
+		for text in ("list", "Users", number):
 			label, parts = commands.dispatch(self.primary.name, self.customer.name, text)
 			self.assertEqual(parts[0], expected, text)
-		self.assertEqual(commands.dispatch(self.primary.name, self.customer.name, "LIST")[0], "15 USERS")
+		self.assertEqual(commands.dispatch(self.primary.name, self.customer.name, "LIST")[0], "USERS")
 
 	def test_help_lists_users_for_the_primary_resident_only(self):
 		self.assertIn("USERS", send(self.primary, self.customer, "HELP"))

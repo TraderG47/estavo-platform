@@ -20,18 +20,54 @@ STATUS_MESSAGES = {
 }
 
 
-def handle_help(contact, customer, args):
-	"""Lists only the commands this sender may actually use: the Phase 3
-	commands carry an `eligible(contact, customer)` check."""
+MENU_TTL_SECONDS = 7 * 86400
+
+
+def visible_commands(contact, customer):
+	"""The commands this sender may use, in menu order."""
 	audience = aud.audience_for(contact, customer) or aud.PRIMARY
-	lines = ["Reply with any of these (number or word both work):"]
+	out = []
 	for cmd in COMMANDS:
 		if audience not in cmd.get("audiences", PRIMARY_ONLY):
 			continue
 		eligible = cmd.get("eligible")
 		if eligible and not eligible(contact, customer):
 			continue
-		lines.append(f"{cmd['menu']}. {cmd['label']}")
+		out.append(cmd)
+	return out
+
+
+def _menu_key(contact, customer):
+	return f"estate_ops:menu:{contact}:{customer}"
+
+
+def numbered_menu(contact, customer):
+	"""{number: command id}. HELP is always 0; the rest run 1, 2, 3... with no gaps,
+	for exactly what this person can see."""
+	menu = {}
+	n = 0
+	for cmd in visible_commands(contact, customer):
+		if cmd["id"] == "HELP":
+			menu["0"] = "HELP"
+			continue
+		n += 1
+		menu[str(n)] = cmd["id"]
+	return menu
+
+
+def command_for_number(contact, customer, number):
+	"""A number means what it meant in the menu this person was last shown."""
+	shown = frappe.cache().get_value(_menu_key(contact, customer)) or numbered_menu(contact, customer)
+	return _BY_ID.get(shown.get(number))
+
+
+def handle_help(contact, customer, args):
+	"""Lists only the commands this sender may actually use, numbered without gaps."""
+	menu = numbered_menu(contact, customer)
+	frappe.cache().set_value(_menu_key(contact, customer), menu, expires_in_sec=MENU_TTL_SECONDS)
+	lines = ["Reply with any of these (number or word both work):"]
+	for number, cid in menu.items():
+		lines.append(f"{number}. {_BY_ID[cid]['label']}")
 	return ["\n".join(lines)]
 
 
@@ -285,28 +321,31 @@ EVERYONE = {aud.PRIMARY, aud.MEMBER, aud.LANDLORD}
 BILLING_AUDIENCES = {aud.PRIMARY, aud.LANDLORD}
 
 COMMANDS = [
-	{"menu": "0", "keys": ["0", "HELP"], "label": "HELP - show this list", "handler": handle_help, "audiences": EVERYONE},
-	{"menu": "1", "keys": ["1", "BALANCE"], "label": "BALANCE - your outstanding balance", "handler": handle_balance, "audiences": BILLING_AUDIENCES, "area": "billing"},
-	{"menu": "2", "keys": ["2", "STATUS"], "label": "STATUS - your account status", "handler": handle_status, "audiences": PRIMARY_ONLY, "area": "billing"},
-	{"menu": "3", "keys": ["3", "STATEMENT"], "label": "STATEMENT - statement of account (last 3 months, PDF)", "handler": handle_statement, "audiences": BILLING_AUDIENCES, "area": "billing"},
-	{"menu": "4", "keys": ["4", "RECEIPT"], "label": "RECEIPT - your most recent payment receipt (PDF)", "handler": handle_receipt, "audiences": BILLING_AUDIENCES, "area": "billing"},
-	{"menu": "5", "keys": ["5", "PAY"], "label": "PAY - how to pay", "handler": handle_pay, "audiences": BILLING_AUDIENCES, "area": "billing"},
-	{"menu": "6", "keys": ["6", "REPORT"], "label": "REPORT <description> - log a maintenance/issue report", "handler": handle_report, "audiences": EVERYONE},
-	{"menu": "7", "keys": ["7", "LOGIN"], "label": "LOGIN - get a one-time portal login link", "handler": handle_login, "audiences": PRIMARY_ONLY, "area": "portal"},
-	{"menu": "8", "keys": ["8", "RESET"], "label": "RESET - set or reset your portal password", "handler": handle_reset, "audiences": PRIMARY_ONLY, "area": "portal"},
+	{"keys": ["HELP"], "label": "HELP - show this list", "handler": handle_help, "audiences": EVERYONE},
+	{"keys": ["BALANCE"], "label": "BALANCE - your outstanding balance", "handler": handle_balance, "audiences": BILLING_AUDIENCES, "area": "billing"},
+	{"keys": ["STATUS"], "label": "STATUS - your account status", "handler": handle_status, "audiences": PRIMARY_ONLY, "area": "billing"},
+	{"keys": ["STATEMENT"], "label": "STATEMENT - statement of account (last 3 months, PDF)", "handler": handle_statement, "audiences": BILLING_AUDIENCES, "area": "billing"},
+	{"keys": ["RECEIPT"], "label": "RECEIPT - your most recent payment receipt (PDF)", "handler": handle_receipt, "audiences": BILLING_AUDIENCES, "area": "billing"},
+	{"keys": ["PAY"], "label": "PAY - how to pay", "handler": handle_pay, "audiences": BILLING_AUDIENCES, "area": "billing"},
+	{"keys": ["REPORT"], "label": "REPORT <description> - log a maintenance/issue report", "handler": handle_report, "audiences": EVERYONE},
+	{"keys": ["LOGIN"], "label": "LOGIN - get a one-time portal login link", "handler": handle_login, "audiences": PRIMARY_ONLY, "area": "portal"},
+	{"keys": ["RESET"], "label": "RESET - set or reset your portal password", "handler": handle_reset, "audiences": PRIMARY_ONLY, "area": "portal"},
 	# Phase 3 (access codes + household authorisation). `eligible` hides a
 	# command from HELP for senders who couldn't use it; the handlers still
 	# refuse politely if an ineligible sender types it anyway.
-	{"menu": "9", "keys": ["9", "CODE"], "label": "CODE <visitor> [15m|20m|1h|6h|1d] - visitor access code (single use, default 1h)", "handler": handle_code, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
-	{"menu": "10", "keys": ["10", "SPECIAL"], "label": "SPECIAL <visitor> <uses 1-12> <validity e.g. 3d> - reusable access code", "handler": handle_special, "eligible": access_service.is_special_eligible, "audiences": PRIMARY_AND_MEMBERS},
-	{"menu": "11", "keys": ["11", "CODES"], "label": "CODES - your active access codes, time left and uses remaining", "handler": handle_codes, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
-	{"menu": "12", "keys": ["12", "ADD"], "label": "ADD <phone> <name> - authorise someone in your household to request codes", "handler": handle_add, "eligible": access_service.is_primary_eligible, "audiences": PRIMARY_ONLY, "area": "household"},
-	{"menu": "13", "keys": ["13", "REMOVE"], "label": "REMOVE <number> - remove someone from your household (number from USERS; you will be asked to confirm)", "handler": handle_remove, "eligible": access_service.is_primary_eligible, "audiences": PRIMARY_ONLY, "area": "household"},
-	{"menu": "14", "keys": ["14"], "label": "CODES REPORT <1w|2w|3w|4w> - PDF history of access codes (default 1w)", "handler": handle_codes_report, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
-	{"menu": "15", "keys": ["15", "LIST", "USERS"], "label": "USERS - who is in your household (the primary occupant sees everyone)", "handler": handle_users, "eligible": lambda contact, customer: access_service.get_occupancy(contact, customer) is not None, "audiences": PRIMARY_ONLY, "area": "household"},
+	{"keys": ["CODE"], "label": "CODE <visitor> [15m|20m|1h|6h|1d] - visitor access code (single use, default 1h)", "handler": handle_code, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
+	{"keys": ["SPECIAL"], "label": "SPECIAL <visitor> <uses 1-12> <validity e.g. 3d> - reusable access code", "handler": handle_special, "eligible": access_service.is_special_eligible, "audiences": PRIMARY_AND_MEMBERS},
+	{"keys": ["CODES"], "label": "CODES - your active access codes, time left and uses remaining", "handler": handle_codes, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
+	{"keys": ["ADD"], "label": "ADD <phone> <name> - authorise someone in your household to request codes", "handler": handle_add, "eligible": access_service.is_primary_eligible, "audiences": PRIMARY_ONLY, "area": "household"},
+	{"keys": ["REMOVE"], "label": "REMOVE <number> - remove someone from your household (number from USERS; you will be asked to confirm)", "handler": handle_remove, "eligible": access_service.is_primary_eligible, "audiences": PRIMARY_ONLY, "area": "household"},
+	{"id": "CODES_REPORT", "keys": ["CODES REPORT"], "label": "CODES REPORT <1w|2w|3w|4w> - PDF history of access codes (default 1w)", "handler": handle_codes_report, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
+	{"keys": ["LIST", "USERS"], "label": "USERS - who is in your household (the primary occupant sees everyone)", "handler": handle_users, "eligible": lambda contact, customer: access_service.get_occupancy(contact, customer) is not None, "audiences": PRIMARY_ONLY, "area": "household"},
 ]
 
+for _cmd in COMMANDS:
+	_cmd.setdefault("id", _cmd["keys"][-1])
 _KEY_TO_COMMAND = {key.upper(): cmd for cmd in COMMANDS for key in cmd["keys"]}
+_BY_ID = {cmd["id"]: cmd for cmd in COMMANDS}
 
 
 def dispatch(contact: str, customer: str, message_body: str):
@@ -334,7 +373,10 @@ def dispatch(contact: str, customer: str, message_body: str):
 		if answer is not None:
 			return "REMOVE " + first_word.upper(), [answer]
 
-	command = _KEY_TO_COMMAND.get(first_word.upper())
+	if first_word.isdigit():
+		command = command_for_number(contact, customer, first_word)
+	else:
+		command = _KEY_TO_COMMAND.get(first_word.upper())
 	if not command:
 		if audience == aud.LANDLORD:
 			return None, [aud.LANDLORD_DECLINE]
@@ -342,7 +384,7 @@ def dispatch(contact: str, customer: str, message_body: str):
 			return None, handle_help(contact, customer, "")  # their own, restricted menu
 		return None, ["Unknown command. Reply HELP to see what I can do."]
 
-	label = command["menu"] + " " + command["keys"][-1]
+	label = command["id"]
 	if audience not in command.get("audiences", PRIMARY_ONLY):
 		return label, [aud.decline_message(audience, command.get("area", "household"), contact, customer)]
 

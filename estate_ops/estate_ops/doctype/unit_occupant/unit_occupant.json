@@ -16,6 +16,7 @@
   "whatsapp_verified_on",
   "verification_prompt_sent_on",
   "verification_alert_sent",
+  "verification_prompt_count",
   "authorised_by",
   "authorised_on",
   "can_generate_special_codes",
@@ -108,6 +109,14 @@
    "hidden": 1,
    "label": "Verification Alert Sent",
    "description": "Internal bookkeeping: set once an office alert has fired for the current pending prompt, so NO and the 24h timeout job don't both fire it, and the timeout job doesn't re-fire on every run."
+  },
+  {
+   "default": "0",
+   "fieldname": "verification_prompt_count",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Verification Prompts Sent",
+   "description": "Internal bookkeeping: prompts sent without a reply. After 3 unanswered prompts the number is flagged to the estate office."
   },
   {
    "depends_on": "can_generate_codes",

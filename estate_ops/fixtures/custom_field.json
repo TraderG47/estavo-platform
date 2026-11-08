@@ -221,5 +221,41 @@
   "read_only": 1,
   "doctype": "Custom Field",
   "name": "Sales Invoice-levy_run"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "verification_denied_on",
+  "label": "WhatsApp Verification Denied On",
+  "fieldtype": "Datetime",
+  "insert_after": "staff_user",
+  "read_only": 1,
+  "in_list_view": 0,
+  "description": "Set when the person who owns this number replied NO to 'Are you ... of ...?'. The number is not prompted again until the estate office clears this.",
+  "doctype": "Custom Field",
+  "name": "Contact-verification_denied_on"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "verification_denied_number",
+  "label": "WhatsApp Number That Was Blocked",
+  "fieldtype": "Data",
+  "insert_after": "verification_denied_on",
+  "read_only": 1,
+  "in_list_view": 0,
+  "description": "The number that denied or never answered the verification prompt.",
+  "doctype": "Custom Field",
+  "name": "Contact-verification_denied_number"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "verification_block_reason",
+  "label": "WhatsApp Verification Block Reason",
+  "fieldtype": "Data",
+  "insert_after": "verification_denied_number",
+  "read_only": 1,
+  "in_list_view": 0,
+  "description": "Replied NO, or No reply after 3 prompts.",
+  "doctype": "Custom Field",
+  "name": "Contact-verification_block_reason"
  }
 ]
