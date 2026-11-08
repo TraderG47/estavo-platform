@@ -29,6 +29,12 @@ REDIRECTS = {
 	"/material-requests": "/my-estate",
 	"/me": "/my-estate/profile",
 	"/third_party_apps": "/my-estate",
+	# the other standard portal menu items
+	"/project": "/my-estate",
+	"/supplier-quotations": "/my-estate",
+	"/purchase-orders": "/my-estate",
+	"/purchase-invoices": "/my-estate",
+	"/rfq": "/my-estate",
 }
 
 

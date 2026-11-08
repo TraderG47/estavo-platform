@@ -217,7 +217,8 @@ class TestResidentLockdown(RulesBase):
 			"/": "/my-estate", "/portal": "/my-estate", "/projects": "/my-estate", "/quotations": "/my-estate", "/orders": "/my-estate",
 			"/invoices": "/my-estate/invoices", "/shipments": "/my-estate", "/issues": "/my-estate/issues",
 			"/addresses": "/my-estate/home", "/timesheets": "/my-estate", "/material-requests": "/my-estate",
-			"/me": "/my-estate/profile", "/third_party_apps": "/my-estate", "/orders/SO-0001": "/my-estate", "/me/": "/my-estate/profile",
+			"/me": "/my-estate/profile", "/third_party_apps": "/my-estate", "/orders/SO-0001": "/my-estate", "/project": "/my-estate", "/supplier-quotations": "/my-estate", "/purchase-orders": "/my-estate",
+			"/purchase-invoices": "/my-estate", "/rfq": "/my-estate", "/me/": "/my-estate/profile",
 		}
 		for path, target in expected.items():
 			self.assertEqual(resident_site.redirect_target(path), target, path)
