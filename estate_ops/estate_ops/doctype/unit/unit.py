@@ -16,6 +16,7 @@ class Unit(Document):
 		self.apply_owner_defaults()
 		self.sync_primary_resident()
 		self.apply_occupancy_derived_fields()
+		self.validate_deputy()
 		self.validate_access_code_requester_limit()
 		self.validate_special_code_rights()
 		self.stamp_whatsapp_verification()
@@ -65,6 +66,26 @@ class Unit(Document):
 			frappe.throw(
 				_("A unit has exactly one Primary Resident. End the current one's occupancy before adding another."),
 			)
+
+	def validate_deputy(self):
+		"""At most one active Deputy, who is a verified household member and always an
+		authorised requester (so counts towards the limit). Stamps who changed a role."""
+		before = self.get_doc_before_save()
+		previous = {r.name: r.role for r in before.occupants} if before else {}
+		stamped = {r.name: r.role_changed_on for r in before.occupants} if before else {}
+		deputies = []
+		for row in self.occupants:
+			old = previous.get(row.name)
+			if row.role == "Deputy" and is_active_row(row):
+				deputies.append(row)
+				row.can_generate_codes = 1
+				if old != "Deputy" and not row.whatsapp_verified:
+					frappe.throw(_("A Deputy must be a verified household member: their WhatsApp number must be confirmed first."))
+			changed = old != row.role if old is not None else row.role == "Deputy"
+			if changed and row.role_changed_on == stamped.get(row.name):  # not already stamped by deputy.py
+				row.role_changed_by, row.role_changed_on = frappe.session.user, frappe.utils.now_datetime()
+		if len(deputies) > 1:
+			frappe.throw(_("A unit has at most one Deputy."))
 
 	def apply_occupancy_derived_fields(self):
 		"""occupant (the billed Customer), status and owner_occupied are worked out
@@ -140,6 +161,9 @@ class Unit(Document):
 
 		sync_verified_occupants(self)
 		self.cancel_codes_for_changed_rows()
+		from estate_ops.access.deputy import notify_role_changes
+
+		notify_role_changes(self, self.get_doc_before_save())
 
 	def cancel_codes_for_changed_rows(self):
 		"""Removing a requester, moving them out, or revoking their special-code

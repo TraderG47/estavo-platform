@@ -1,8 +1,12 @@
 {% if active_codes %}
 <table class="simple-table">
 	{% for c in active_codes %}
-	<tr><td><strong>{{ c.code }}</strong></td><td>{{ c.visitor }}<br><span class="muted">{{ c.code_type }}</span></td>
-	<td>{{ c.time_left }} left{% if c.uses_left is not none %}<br><span class="muted">{{ c.uses_left }} of {{ c.max_uses }} uses left</span>{% endif %}</td></tr>
+	<tr><td><strong>{{ c.code }}</strong></td>
+	<td>{{ c.visitor }}<br><span class="muted">{{ c.code_type }} · by {{ c.created_by }}</span></td>
+	<td>{{ c.time_left }} left{% if c.uses_left is not none %}<br><span class="muted">{{ c.uses_left }} of {{ c.max_uses }} uses left</span>{% endif %}</td>
+	{% if show_cancel %}<td><form method="post" onsubmit="return confirm('Cancel code {{ c.code }} for {{ c.visitor|e }}? The gate will refuse it straight away.')">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="cancel"><input type="hidden" name="code" value="{{ c.name }}">
+		<button class="btn btn-outline" type="submit">Cancel</button></form></td>{% endif %}</tr>
 	{% endfor %}
 </table>
-{% else %}<p class="muted">No active codes. Reply CODE &lt;visitor&gt; on WhatsApp to create one.</p>{% endif %}
+{% else %}<p class="muted">No active codes. Create one below, or send CODE &lt;visitor&gt; on WhatsApp.</p>{% endif %}

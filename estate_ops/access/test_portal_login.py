@@ -1,6 +1,6 @@
 """Portal login for real: an actual WSGI request cycle (login -> /my-estate), not
 just the redirect calculation. Regression for release 05h: the Primary Resident was
-shown "Portal access is available to the primary resident only."
+shown "Portal access is available to the primary resident and the deputy only."
 
 These tests COMMIT (a real request can only see committed data), so every object
 uses unique names."""
@@ -61,7 +61,7 @@ class TestPortalLoginForReal(OccupancyBase):
 		self.assertRegex(frappe.parse_json(body)["home_page"], r"my-estate$")
 		page, html = browser.request("GET", "/my-estate")
 		self.assertEqual(page.status_code, 200, html[:300])
-		self.assertNotIn("Portal access is available to the primary resident only", html)
+		self.assertNotIn("Portal access is available to the primary resident and the deputy only", html)
 		self.assertIn(self.customer.customer_name, html)  # their own account, not someone else's
 		return html
 
@@ -89,7 +89,7 @@ class TestPortalLoginForReal(OccupancyBase):
 		self.assertEqual(browser.login(email, self.password)[0].status_code, 200)
 		page, html = browser.request("GET", "/my-estate")
 		self.assertEqual(page.status_code, 403)
-		self.assertIn("Portal access is available to the primary resident only", html)
+		self.assertIn("Portal access is available to the primary resident and the deputy only", html)
 
 	def test_login_link_from_whatsapp_logs_the_primary_resident_into_the_portal(self):
 		email = self._portal_user(self.rita)
@@ -109,7 +109,7 @@ class TestPortalLoginForReal(OccupancyBase):
 		self.assertIn("password here", send(self.rita, self.customer, "RESET"))
 		for member in (self.ada, self.sam):
 			for word in ("LOGIN", "RESET"):
-				self.assertEqual(send(member, self.customer, word), "Portal access is available to the primary resident only.", word)
+				self.assertEqual(send(member, self.customer, word), "Portal access is available to the primary resident and the deputy only.", word)
 
 	def test_portal_check_is_the_same_definition_the_whatsapp_menus_use(self):
 		from estate_ops.portal.context import is_primary_occupant

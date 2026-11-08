@@ -110,7 +110,7 @@ class TestOccupancyModel(OccupancyBase):
 
 	def test_no_owner_or_tenant_roles(self):
 		options = frappe.get_meta("Unit Occupant").get_field("role").options.split("\n")
-		self.assertEqual(options, ["Primary Resident", "Household", "Staff"])
+		self.assertEqual(options, ["Primary Resident", "Deputy", "Household", "Staff"])
 
 	def test_owner_occupier_flag_is_automatic(self):
 		self.assertEqual(frappe.get_doc("Unit", self.unit.name).owner_occupied, 0)  # Rita rents from Landlord Estates
@@ -164,13 +164,12 @@ class TestMenusByRole(OccupancyBase):
 		for member in (self.ada, self.sam):
 			text = send(member, self.customer, "HELP")
 			self.assertIn("HELP - show this list", text)
-			self.assertIn("REPORT <description>", text)
-			for hidden in ("BALANCE", "STATUS", "STATEMENT", "RECEIPT", "PAY", "LOGIN", "RESET", "USERS", "ADD <phone>", "REMOVE", "SPECIAL"):
+			for hidden in ("REPORT <description>", "BALANCE", "STATUS", "STATEMENT", "RECEIPT", "PAY", "LOGIN", "RESET", "USERS", "ADD <phone>", "REMOVE", "SPECIAL", "DEPUTY"):
 				self.assertNotIn(hidden, text, f"{hidden} shown to {member.name}")
 		ada_help = send(self.ada, self.customer, "HELP")  # may request codes
 		for shown in ("CODE <visitor>", "CODES -", "CODES REPORT"):
 			self.assertIn(shown, ada_help)
-		sam_help = send(self.sam, self.customer, "HELP")  # no code rights: only HELP and REPORT
+		sam_help = send(self.sam, self.customer, "HELP")  # no code rights: only HELP
 		for hidden in ("CODE <visitor>", "CODES REPORT"):
 			self.assertNotIn(hidden, sam_help)
 
@@ -198,7 +197,7 @@ class TestMenusByRole(OccupancyBase):
 			for text in HOUSEHOLD:
 				self.assertEqual(send(member, self.customer, text), "Only the primary resident, Rita, can view or manage household members.", text)
 			for text in PORTAL:
-				self.assertEqual(send(member, self.customer, text), "Portal access is available to the primary resident only.", text)
+				self.assertEqual(send(member, self.customer, text), "Portal access is available to the primary resident and the deputy only.", text)
 
 	def test_unknown_command_shows_the_restricted_menu(self):
 		for member in (self.ada, self.sam):
@@ -216,8 +215,9 @@ class TestMenusByRole(OccupancyBase):
 		_label, parts = commands.dispatch(self.ada.name, self.customer.name, "CODES REPORT")
 		self.assertEqual(parts[0][0], "pdf")
 		self.assertIn("1 code(s)", parts[0][3])  # her own codes only
-		self.assertIn("logged", send(self.ada, self.customer, "REPORT Gate light is out"))
-		self.assertIn("logged", send(self.sam, self.customer, "1 Gate light is out"))
+		declined = "Issues for " + __import__("estate_ops.utils.address", fromlist=["x"]).unit_address(self.unit.name) + " are raised by the primary resident or deputy."
+		self.assertEqual(send(self.ada, self.customer, "REPORT Gate light is out"), declined)  # Household and Staff are codes-only
+		self.assertEqual(send(self.sam, self.customer, "REPORT Gate light is out"), declined)
 
 	def test_numbers_obey_the_same_rules_as_words(self):
 		menu = commands.numbered_menu(self.rita.name, self.customer.name)
@@ -654,7 +654,7 @@ class TestArchiveThenAnonymise(OccupancyBase):
 		send(self.ada, self.customer, "CODE Visitor for Ada")
 		frappe.get_doc({"doctype": "WhatsApp Message Log", "message_id": frappe.generate_hash(length=12), "phone_number": self.ada_phone,
 		                "message_body": "my private message", "contact": self.ada.name}).insert(ignore_permissions=True)
-		send(self.ada, self.customer, "REPORT The gate is broken")
+		frappe.get_doc({"doctype": "Issue", "subject": "The gate is broken", "customer": self.customer.name, "contact": self.ada.name, "raised_by": self.ada_email}).insert(ignore_permissions=True)
 		from estate_ops.portal.archive import archive_occupant
 
 		row = next(r for r in frappe.get_doc("Unit", self.unit.name).occupants if r.contact == self.ada.name)

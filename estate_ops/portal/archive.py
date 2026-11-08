@@ -13,7 +13,11 @@ def archive_occupant(unit_name: str, row_name: str):
 	login, their unused access codes, their household rights and all future
 	billing. Existing debt stays on record, flagged "Former resident, balance
 	outstanding", and the Customer is disabled once it reaches zero. Records stay
-	as read-only history. Retention clock: Contact.estate_move_out_date."""
+	as read-only history. Retention clock: Contact.estate_move_out_date.
+
+	Moving out the **Primary Resident** moves out the whole household (Deputy, Household
+	and Staff) on the same date. Moving out a Deputy, Household or Staff member alone
+	affects only them."""
 	if not MOVE_OUT_ROLES & set(frappe.get_roles()):
 		frappe.throw("Move-out is an Estate Manager action.", frappe.PermissionError)
 
@@ -21,21 +25,39 @@ def archive_occupant(unit_name: str, row_name: str):
 	row = next((r for r in unit.occupants if r.name == row_name), None)
 	if not row:
 		frappe.throw("Occupant row not found")
-	contact, customer, was_primary = row.contact, row.customer, bool(row.is_primary)
+	people = [(row.contact, row.customer, bool(row.is_primary))]
+	if row.is_primary:
+		# Moving out the Primary Resident moves out the whole household (Deputy, Household,
+		# Staff): same date, every code cancelled, WhatsApp ended, portal logins disabled,
+		# billing stopped. No promotion of the Deputy.
+		people += [
+			(r.contact, r.customer, False)
+			for r in unit.occupants
+			if r.name != row.name and r.contact and (not r.active_to or str(r.active_to) >= today())
+		]
+	outstanding, billed = 0, False
+	for contact, customer, was_primary in people:
+		owed = _archive_person(contact, customer, was_primary)
+		if was_primary:
+			outstanding, billed = owed, bool(customer)
 
-	# End *every* current occupancy of this person (they've left the estate).
+	frappe.db.commit()
+	contact, customer = people[0][0], people[0][1]
+	return {
+		"ok": True, "former_resident": contact, "household_moved_out": len(people) - 1,
+		"customer_disabled": bool(billed and outstanding <= 0), "outstanding": outstanding,
+	}
+
+
+def _archive_person(contact, customer, was_primary):
+	"""One person becomes a Former Resident: occupancy ended, WhatsApp and portal ended.
+	Returns what the household Customer still owes (Primary Resident only, else 0)."""
 	ended_units = _end_all_occupancies(contact)
-
-	frappe.db.set_value(
-		"Contact",
-		contact,
-		{"estate_resident_status": "Former Resident", "estate_move_out_date": today()},
-	)
+	frappe.db.set_value("Contact", contact, {"estate_resident_status": "Former Resident", "estate_move_out_date": today()})
 	user = frappe.db.get_value("Contact", contact, "user")
 	if user and not _user_still_used_by_a_resident(user, contact):
 		frappe.db.set_value("User", user, "enabled", 0)
 		frappe.cache.hdel("home_page", user)
-
 	outstanding = 0
 	if customer and was_primary:
 		# The Primary Resident's Customer is the billed account: stop billing it.
@@ -43,9 +65,7 @@ def archive_occupant(unit_name: str, row_name: str):
 			_stop_unit_subscriptions(unit_name_, customer)
 		frappe.db.set_value("Customer", customer, "moved_out", 1)
 		outstanding = settle_moved_out_customer_if_cleared(customer)
-
-	frappe.db.commit()
-	return {"ok": True, "former_resident": contact, "customer_disabled": bool(customer and was_primary and outstanding <= 0), "outstanding": outstanding}
+	return outstanding
 
 
 def _user_still_used_by_a_resident(user: str, leaving_contact: str) -> bool:

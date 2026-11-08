@@ -20,32 +20,57 @@ LIMIT_REPLY = "This household already has {0} authorised users. Remove one first
 # -- CODE / SPECIAL / CODES -----------------------------------------------------
 
 
+def make_standard_code(contact, customer, visitor, minutes=None):
+	"""(code, None) or (None, refusal). The one rule set behind WhatsApp CODE and the portal."""
+	occ = service.get_occupancy(contact, customer)
+	refusal = service.refusal_for_standard(occ)
+	if refusal:
+		return None, refusal
+	visitor = (visitor or "").strip()
+	if not visitor:
+		return None, "Please give the visitor's name, e.g. CODE John Smith  (or CODE John Smith 6h)."
+	if minutes is not None:
+		presets = service.standard_validity_presets(occ.company)
+		if minutes not in presets:
+			options = ", ".join(service.format_minutes(m) for m in presets)
+			return None, f"Standard codes can be valid for: {options}. Example: CODE John Smith 6h"
+	code = service.create_code(
+		occ.unit, visitor, "Standard", minutes or service.standard_default_validity(occ.company), requested_by=contact,
+	)
+	frappe.db.commit()
+	return code, None
+
+
+def make_special_code(contact, customer, visitor, uses, minutes):
+	occ = service.get_occupancy(contact, customer)
+	refusal = service.refusal_for_special(occ)
+	if refusal:
+		return None, refusal
+	max_uses = int(get_setting(occ.company, "special_code_max_uses"))
+	max_days = int(get_setting(occ.company, "special_code_max_validity_days"))
+	if not 1 <= uses <= max_uses:
+		return None, f"A special code can have between 1 and {max_uses} uses."
+	if minutes > max_days * 1440:
+		return None, f"A special code can be valid for at most {max_days} days."
+	if not (visitor or "").strip():
+		return None, "Please give the visitor's name."
+	code = service.create_code(occ.unit, visitor.strip(), "Special", minutes, uses, requested_by=contact)
+	frappe.db.commit()
+	return code, None
+
+
 def request_standard_code(contact, customer, args) -> str:
 	occ = service.get_occupancy(contact, customer)
 	refusal = service.refusal_for_standard(occ)
 	if refusal:
 		return refusal
-
 	tokens = (args or "").split()
 	minutes = None
 	if tokens and service.parse_duration(tokens[-1]) is not None:
-		requested = service.parse_duration(tokens[-1])
-		presets = service.standard_validity_presets(occ.company)
-		if requested not in presets:
-			options = ", ".join(service.format_minutes(m) for m in presets)
-			return f"Standard codes can be valid for: {options}. Example: CODE John Smith 6h"
-		minutes = requested
+		minutes = service.parse_duration(tokens[-1])
 		tokens = tokens[:-1]
-	visitor = " ".join(tokens)
-	if not visitor:
-		return "Please give the visitor's name, e.g. CODE John Smith  (or CODE John Smith 6h)."
-
-	code = service.create_code(
-		occ.unit, visitor, "Standard", minutes or service.standard_default_validity(occ.company),
-		requested_by=contact,
-	)
-	frappe.db.commit()
-	return service.describe_for_resident(code)
+	code, error = make_standard_code(contact, customer, " ".join(tokens), minutes)
+	return error or service.describe_for_resident(code)
 
 
 def request_special_code(contact, customer, args) -> str:
@@ -53,7 +78,6 @@ def request_special_code(contact, customer, args) -> str:
 	refusal = service.refusal_for_special(occ)
 	if refusal:
 		return refusal
-
 	usage = "Usage: SPECIAL <visitor> <uses> <validity>, e.g. SPECIAL Plumbers 4 3d"
 	tokens = (args or "").split()
 	if len(tokens) < 3:
@@ -61,21 +85,8 @@ def request_special_code(contact, customer, args) -> str:
 	minutes = service.parse_duration(tokens[-1])
 	if minutes is None or not tokens[-2].isdigit():
 		return usage
-	uses = int(tokens[-2])
-	visitor = " ".join(tokens[:-2])
-
-	max_uses = int(get_setting(occ.company, "special_code_max_uses"))
-	max_days = int(get_setting(occ.company, "special_code_max_validity_days"))
-	if not 1 <= uses <= max_uses:
-		return f"A special code can have between 1 and {max_uses} uses."
-	if minutes > max_days * 1440:
-		return f"A special code can be valid for at most {max_days} days."
-
-	code = service.create_code(
-		occ.unit, visitor, "Special", minutes, uses, requested_by=contact
-	)
-	frappe.db.commit()
-	return service.describe_for_resident(code)
+	code, error = make_special_code(contact, customer, " ".join(tokens[:-2]), int(tokens[-2]), minutes)
+	return error or service.describe_for_resident(code)
 
 
 def list_active_codes(contact, customer) -> str:
@@ -104,47 +115,39 @@ def list_active_codes(contact, customer) -> str:
 REPORTS_PER_DAY = 5
 
 
-def request_codes_report(contact, customer, args):
-	"""`CODES REPORT [1w|2w|3w|4w]`: a PDF of the access code history. The primary
-	occupant gets every code for the household; other authorised requesters get
-	only the codes they created. Returns a reply part (text, or a ("pdf", ...)
-	tuple that send_reply delivers as a WhatsApp document)."""
+def codes_report(contact, customer, weeks):
+	"""(pdf tuple, None) or (None, message). The same PDF for WhatsApp CODES REPORT and the portal."""
 	occ = service.get_occupancy(contact, customer)
 	refusal = service.refusal_for_standard(occ)
 	if refusal:
-		return refusal
-
-	weeks = history.parse_period_weeks(args)
-	if weeks is None:
-		return history.PERIOD_HINT
-
-	is_primary = bool(occ.is_primary)
+		return None, refusal
+	is_primary = service.is_key(occ)  # the Primary Resident and the Deputy see the whole household
 	period_from, period_to = history.weeks_window(weeks)
-	rows = history.collect(
-		unit=occ.unit,
-		requested_by=None if is_primary else contact,
-		from_datetime=period_from,  # no upper bound needed: nothing is created in the future
-	)
+	rows = history.collect(unit=occ.unit, requested_by=None if is_primary else contact, from_datetime=period_from)
 	if not rows:
-		return f"You have no access codes in the last {weeks} week(s)."
-
+		return None, f"You have no access codes in the last {weeks} week(s)."
 	if not check_rate_limit(f"codes_report:{contact}", limit=REPORTS_PER_DAY, window_seconds=86400):
-		return f"You can request up to {REPORTS_PER_DAY} code reports a day. Please try again tomorrow."
-
+		return None, f"You can request up to {REPORTS_PER_DAY} code reports a day. Please try again tomorrow."
 	company_name = frappe.db.get_value("Company", occ.company, "company_name") or occ.company
 	requester = frappe.db.get_value("Contact", contact, "full_name") or contact
 	pdf = history.build_pdf(
-		estate=company_name,
-		unit=occ.unit,
-		requester=requester,
+		estate=company_name, unit=occ.unit, requester=requester,
 		scope="all codes for the household" if is_primary else "codes created by you",
-		weeks=weeks,
-		period_from=period_from,
-		period_to=period_to,
-		rows=rows,
+		weeks=weeks, period_from=period_from, period_to=period_to, rows=rows,
 	)
 	filename = f"Access-codes-{occ.unit}-{frappe.utils.today()}.pdf".replace(" ", "-")
-	return ("pdf", pdf, filename, f"Access code history - last {weeks} week(s), {len(rows)} code(s)")
+	return ("pdf", pdf, filename, f"Access code history - last {weeks} week(s), {len(rows)} code(s)"), None
+
+
+def request_codes_report(contact, customer, args):
+	"""`CODES REPORT [1w|2w|3w|4w]`: a PDF of the access code history. The Primary Resident
+	and the Deputy get every code for the household; other authorised requesters get only
+	the codes they created. Returns a reply part (text, or a ("pdf", ...) tuple)."""
+	weeks = history.parse_period_weeks(args)
+	if weeks is None:
+		return history.PERIOD_HINT
+	result, message = codes_report(contact, customer, weeks)
+	return message or result
 
 
 # -- USERS / LIST ---------------------------------------------------------------
@@ -225,7 +228,10 @@ def list_members(contact, customer) -> str:
 	authorised = sum(1 for r in rows if r.can_generate_codes)
 	lines = [f"Household members - {occ.unit}", f"{authorised} of {limit} authorised to request codes", ""]
 	lines.append("\n\n".join(_member_block(i, r) for i, r in enumerate(rows, 1)))
-	lines += ["", "To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>."]
+	lines.append("")
+	if occ.is_primary:
+		lines.append("To appoint a deputy: DEPUTY <number> (DEPUTY REMOVE to end it).")
+	lines.append("To remove someone: REMOVE <number> (e.g. REMOVE 2). To add: ADD <phone> <name>.")
 	return "\n".join(lines)
 
 
@@ -245,8 +251,9 @@ def not_primary_reply(contact, customer) -> str:
 
 
 def _primary_occupancy(contact, customer):
+	"""The Primary Resident's or the Deputy's verified occupancy: both run the household."""
 	occ = service.get_occupancy(contact, customer)
-	if not occ or not occ.is_primary or not occ.whatsapp_verified:
+	if not service.is_key(occ) or not occ.whatsapp_verified:
 		return None
 	return occ
 
@@ -405,6 +412,59 @@ def _resolve_by_number(contact, occ, rows, number):
 	return next(r for r in rows if r.name == chosen)
 
 
+def _resolve_member(contact, occ, rows, number):
+	"""The member `DEPUTY <number>` means: the n-th person in the USERS list this sender was
+	last shown (identity, not position), or a reply string."""
+	snapshot = frappe.cache.get_value(_snapshot_key(contact)) or []
+	if not snapshot or snapshot != [r.name for r in rows]:
+		return "Send USERS first, then DEPUTY <number> using the number from that list.\n\n" + list_members(contact, occ.customer)
+	if not 1 <= number <= len(snapshot):
+		return f"No member number {number} — send USERS to see the list."
+	return next(r for r in rows if r.name == snapshot[number - 1])
+
+
+def deputy_command(contact, customer, args) -> str:
+	"""`DEPUTY <member number or phone>` appoints; `DEPUTY REMOVE` ends it. Primary Resident
+	only; always asks YES/NO first, like REMOVE."""
+	occ = service.get_occupancy(contact, customer)
+	if not occ or not occ.is_primary or not occ.whatsapp_verified:
+		return aud.decline_message(aud.PRIMARY, "deputy", contact, customer)
+	arg = (args or "").strip()
+	usage = "Usage: DEPUTY <number> (from USERS) or DEPUTY <phone>. To end a deputy: DEPUTY REMOVE."
+	if not arg:
+		return usage
+	rows = active_members(occ.unit)
+	if arg.upper() in ("REMOVE", "NONE", "END"):
+		current = next((r for r in rows if r.role == "Deputy"), None)
+		if not current:
+			return "This household has no deputy."
+		pending = {"action": "dismiss", "row": current.name, "contact": current.contact, "unit": occ.unit}
+		prompt = f"End {current.full_name or current.contact} as deputy? They will become a household member. Reply YES to confirm or NO to cancel."
+	else:
+		if arg.isdigit() and len(arg) <= 3:
+			target = _resolve_member(contact, occ, rows, int(arg))
+			if isinstance(target, str):
+				return target
+		else:
+			digits = normalize_phone(arg)
+			target = next((r for r in rows if len(digits) >= 10 and normalize_phone(r.mobile_no or "") == digits), None)
+			if not target:
+				return "I couldn't find that number among the people in your household. Send USERS to see the list."
+		if target.is_primary or target.contact == contact:
+			return "The primary resident can't be made deputy."
+		if target.role == "Deputy":
+			return f"{target.full_name or target.contact} is already your deputy."
+		if not target.whatsapp_verified:
+			return f"{target.full_name or target.contact} must first confirm their WhatsApp number. Ask them to reply YES to our message, then try again."
+		if any(r.role == "Deputy" for r in rows):
+			return "This household already has a deputy. Send DEPUTY REMOVE first."
+		pending = {"action": "appoint", "row": target.name, "contact": target.contact, "unit": occ.unit}
+		prompt = f"Make {_describe_member(target)} your deputy? They can then run the household like you (portal, bills, issues, codes), but cannot remove you. Reply YES to confirm or NO to cancel."
+	pending["expires_at"] = str(add_to_date(now_datetime(), seconds=CONFIRM_TTL_SECONDS))
+	frappe.cache.set_value(_pending_key(contact), pending, expires_in_sec=3600)
+	return prompt
+
+
 def handle_confirmation(contact, customer, answer: str):
 	"""YES / NO to a pending REMOVE. Returns the reply, or None if there is
 	nothing pending (the caller then treats the word like any other message)."""
@@ -413,14 +473,31 @@ def handle_confirmation(contact, customer, answer: str):
 		return None
 	frappe.cache.delete_value(_pending_key(contact))  # one answer settles it
 
+	action = pending.get("action", "remove")
 	if answer.upper() == "NO":
-		return "Cancelled. Nobody was removed."
+		return "Cancelled. Nothing was changed." if action != "remove" else "Cancelled. Nobody was removed."
 	if get_datetime(pending["expires_at"]) < now_datetime():
-		return "That confirmation expired, so nobody was removed. Send REMOVE <number> again if you still want to."
+		if action == "remove":
+			return "That confirmation expired, so nobody was removed. Send REMOVE <number> again if you still want to."
+		return "That confirmation expired, so nothing was changed. Send the command again if you still want to."
 
 	occ = _primary_occupancy(contact, customer)
 	if not occ or occ.unit != pending["unit"]:
 		return not_primary_reply(contact, customer)
+	if action in ("appoint", "dismiss"):
+		if not occ.is_primary:  # a Deputy can't appoint or remove a Deputy
+			return aud.decline_message(aud.PRIMARY, "deputy", contact, customer)
+		from estate_ops.access import deputy
+
+		by = deputy.actor_label(contact, "WhatsApp")
+		try:
+			if action == "appoint":
+				name = deputy.appoint_deputy(occ.unit, pending["row"], by)
+				return f"{name} is now your deputy and has been told."
+			name = deputy.remove_deputy(occ.unit, by)
+			return f"{name} is no longer your deputy and has been told."
+		except frappe.ValidationError as e:
+			return frappe.utils.strip_html(str(e))
 	return _do_remove(contact, occ, pending)
 
 

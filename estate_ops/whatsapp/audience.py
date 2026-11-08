@@ -18,7 +18,7 @@ from estate_ops.access import service
 PRIMARY, MEMBER, LANDLORD = "primary", "member", "landlord"
 
 LANDLORD_DECLINE = "Access codes and household management are handled by the resident of each unit."
-PORTAL_DECLINE = "Portal access is available to the primary resident only."
+PORTAL_DECLINE = "Portal access is available to the primary resident and the deputy only."
 
 
 def is_former_resident(contact: str) -> bool:
@@ -41,7 +41,7 @@ def audience_for(contact: str, customer: str | None):
 		return None
 	occ = service.get_occupancy(contact, customer)
 	if occ:
-		return PRIMARY if occ.is_primary else MEMBER
+		return PRIMARY if (occ.is_primary or occ.role == "Deputy") else MEMBER  # the Deputy runs the household too
 	# No active occupancy for this Customer: is this the owner (landlord)?
 	if is_landlord(contact) and not service.get_occupancy(contact, None):
 		return LANDLORD
@@ -71,6 +71,12 @@ def decline_message(audience: str, area: str, contact: str, customer: str | None
 		return PORTAL_DECLINE
 	occ = service.get_occupancy(contact, customer)
 	unit = occ.unit if occ else "your home"
+	if area == "issues":
+		from estate_ops.utils.address import unit_address
+
+		return f"Issues for {unit_address(unit) if occ else unit} are raised by the primary resident or deputy."
+	if area == "deputy":
+		return "Only the primary resident can appoint or remove a deputy."
 	first = occ and primary_first_name(occ.unit)
 	if area == "billing":
 		who = f"the primary resident, {first}" if first else "the primary resident"

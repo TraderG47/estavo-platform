@@ -1,6 +1,6 @@
 """Which billing accounts (Customers) a logged-in portal user may see.
 
-* A **Primary Resident** sees the account of the unit they occupy.
+* A **Primary Resident** or the **Deputy** sees the account of the unit they occupy.
 * A **landlord** (Building owner contact) sees their own owner-billed account.
 * Household/Staff members and Former Residents see nothing.
 
@@ -24,14 +24,14 @@ def accounts_for_user(user: str | None = None) -> list[dict]:
 	user = user or frappe.session.user
 	if user == "Guest":
 		return []
-	from estate_ops.portal.context import is_primary_occupant
+	from estate_ops.portal.context import is_key_resident
 
 	out, seen = [], set()
 	for contact in frappe.get_all("Contact", filters={"user": user}, pluck="name", order_by="creation asc"):
 		if _is_former(contact):
 			continue
 		customer = active_customer_for_contact(contact)
-		if customer and is_primary_occupant(contact, customer) and not frappe.db.get_value("Customer", customer, "moved_out"):
+		if customer and is_key_resident(contact, customer) and not frappe.db.get_value("Customer", customer, "moved_out"):
 			if customer not in seen:
 				seen.add(customer)
 				out.append({"contact": contact, "customer": customer, "kind": RESIDENT})

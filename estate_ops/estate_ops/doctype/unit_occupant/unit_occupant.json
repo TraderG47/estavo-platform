@@ -8,6 +8,9 @@
   "contact",
   "customer",
   "role",
+  "role_changed_by",
+  "role_changed_on",
+  "role_change_reason",
   "is_primary",
   "active_from",
   "active_to",
@@ -50,9 +53,28 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Role",
-   "options": "Primary Resident\nHousehold\nStaff",
+   "options": "Primary Resident\nDeputy\nHousehold\nStaff",
    "reqd": 1,
-   "description": "Exactly one Primary Resident per occupied unit: the key user and admin of that unit only."
+   "description": "Exactly one Primary Resident per occupied unit; at most one Deputy (optional) with the same household powers except removing/demoting the Primary Resident or appointing/removing a Deputy."
+  },
+  {
+   "fieldname": "role_changed_by",
+   "fieldtype": "Data",
+   "label": "Role Changed By",
+   "read_only": 1,
+   "description": "Who last changed this role (desk user, or the Primary Resident on WhatsApp/portal)."
+  },
+  {
+   "fieldname": "role_changed_on",
+   "fieldtype": "Datetime",
+   "label": "Role Changed On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "role_change_reason",
+   "fieldtype": "Data",
+   "label": "Role Change Reason",
+   "read_only": 1
   },
   {
    "default": "0",

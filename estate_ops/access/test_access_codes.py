@@ -315,7 +315,7 @@ class TestHelpIsEligibilityAware(AccessTestBase):
 		text = self._help(second)
 		for word in ("CODE", "SPECIAL", "ADD", "REMOVE"):
 			self.assertNotIn(word, text)
-		self.assertIn("REPORT <description>", text)  # members keep REPORT
+		self.assertNotIn("REPORT <description>", text)  # Household and Staff are codes-only
 		self.assertNotIn("BALANCE", text)  # billing is the primary resident's
 
 	def test_non_primary_requester_sees_code_but_not_add_remove(self):

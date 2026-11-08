@@ -2,10 +2,50 @@
 {% block estate_body %}
 <a href="/my-estate" class="back-link">&larr; My Estate</a>
 <h1>Access Codes</h1>
-<section class="card"><h2>Active</h2>{% include "templates/includes/estate_codes.html" %}</section>
-<section class="card"><h2>Recent history</h2>
+{% if flash %}<div class="flash {{ flash.kind }}">{{ flash.text }}</div>{% endif %}
+
+{% if new_code %}
+<section class="card new-code">
+	<p class="muted">New code for {{ new_code.visitor }}</p>
+	<div class="big-code" id="big-code">{{ new_code.code }}</div>
+	<p class="muted">{{ new_code.code_type }} · valid for {{ new_code.time_left }}{% if new_code.code_type == "Special" %} · {{ new_code.max_uses }} uses{% endif %}</p>
+	<p><a class="btn btn-primary" href="{{ new_code.share_url }}" target="_blank" rel="noopener">Share on WhatsApp</a>
+	<button class="btn btn-outline" type="button" onclick="navigator.clipboard.writeText('{{ new_code.code }}');this.textContent='Copied'">Copy</button></p>
+</section>
+{% endif %}
+
+<section class="card"><h2>Active codes</h2>{% include "templates/includes/estate_codes.html" %}</section>
+
+<section class="card"><h2>New code</h2>
+{% if forms.can_standard %}
+	<form method="post">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="code_type" value="Standard">
+		<label>Visitor name<input type="text" name="visitor" maxlength="140" required></label>
+		<label>Valid for<select name="minutes">{% for v in forms.validities %}<option value="{{ v.minutes }}" {{ "selected" if v.default }}>{{ v.label }}</option>{% endfor %}</select></label>
+		<button class="btn btn-primary" type="submit">Create code (one entry)</button>
+	</form>
+	{% if forms.can_special %}
+	<hr><h2>Special code</h2><p class="muted">Reusable: for plumbers, deliveries, events.</p>
+	<form method="post">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="code_type" value="Special">
+		<label>Visitor / purpose<input type="text" name="visitor" maxlength="140" required></label>
+		<label>Uses (1–{{ forms.special_max_uses }})<input type="number" name="uses" min="1" max="{{ forms.special_max_uses }}" value="2" required></label>
+		<label>Valid for (days, up to {{ forms.special_max_days }})<input type="number" name="days" min="1" max="{{ forms.special_max_days }}" value="1" required></label>
+		<button class="btn btn-primary" type="submit">Create special code</button>
+	</form>
+	{% endif %}
+{% else %}<p class="muted">{{ forms.standard_refusal or "You can't create access codes." }}</p>{% endif %}
+</section>
+
+<section class="card"><h2>History (last 4 weeks)</h2>
+	<form method="get" class="filters">
+		<select name="type" onchange="this.form.submit()"><option value="">All types</option>{% for t in ["Standard", "Special"] %}<option {{ "selected" if filter_type == t }}>{{ t }}</option>{% endfor %}</select>
+		<select name="status" onchange="this.form.submit()"><option value="">All statuses</option>{% for t in ["Used", "Expired", "Cancelled"] %}<option {{ "selected" if filter_status == t }}>{{ t }}</option>{% endfor %}</select>
+	</form>
 	{% if code_history %}<table class="simple-table">{% for c in code_history %}
-		<tr><td>{{ c.code }}</td><td>{{ c.visitor }}</td><td>{{ c.status }}{% if c.cancel_reason %}<br><span class="muted">{{ c.cancel_reason }}</span>{% endif %}</td><td>{{ frappe.utils.format_datetime(c.valid_to, "d MMM") }}</td></tr>{% endfor %}</table>
+		<tr><td>{{ c.code }}</td><td>{{ c.visitor }}<br><span class="muted">{{ c.code_type }} · {{ c.created_by }}</span></td>
+		<td>{{ c.status_label }}<br><span class="muted">{{ frappe.utils.format_datetime(c.valid_until, "d MMM, h:mm a") }}</span></td></tr>{% endfor %}</table>
 	{% else %}<p class="muted">No earlier codes.</p>{% endif %}
+	<p><a class="btn btn-outline" href="/api/method/estate_ops.portal.actions.codes_report_pdf?weeks=4">Download report (PDF)</a></p>
 </section>
 {% endblock %}

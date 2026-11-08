@@ -43,7 +43,56 @@ frappe.ui.form.on("Unit", {
 
 		if (!frm.doc.occupants || !frm.doc.occupants.length) return;
 
+		const active_rows = () => frm.doc.occupants.filter((r) => !r.active_to || r.active_to >= frappe.datetime.get_today());
+		const label = (r) => `${r.contact} (${r.role})`;
+		const deputy = active_rows().find((r) => r.role === "Deputy");
+		if (!deputy) {
+			frm.add_custom_button(__("Appoint Deputy"), () => {
+				const members = active_rows().filter((r) => ["Household", "Staff"].includes(r.role) && r.whatsapp_verified);
+				if (!members.length) return frappe.msgprint(__("There is no verified Household or Staff member to appoint."));
+				const dialog = new frappe.ui.Dialog({
+					title: __("Appoint Deputy"),
+					fields: [{ fieldname: "row_name", fieldtype: "Select", label: __("Member"), reqd: 1,
+						options: members.map((r) => ({ label: label(r), value: r.name })) }],
+					primary_action_label: __("Appoint"),
+					primary_action: (values) => frappe.call({
+						method: "estate_ops.access.deputy.appoint_from_desk",
+						args: { unit: frm.doc.name, row_name: values.row_name },
+						freeze: true, callback: () => { dialog.hide(); frm.reload_doc(); },
+					}),
+				});
+				dialog.show();
+			}, __("Deputy"));
+		} else {
+			frm.add_custom_button(__("Remove Deputy"), () => frappe.confirm(
+				__("End {0} as Deputy? They become Household.", [label(deputy)]),
+				() => frappe.call({ method: "estate_ops.access.deputy.remove_from_desk", args: { unit: frm.doc.name },
+					freeze: true, callback: () => frm.reload_doc() })
+			), __("Deputy"));
+		}
+
 		if (!["Estate Manager", "System Manager"].some((r) => frappe.user.has_role(r))) return;
+
+		frm.add_custom_button(__("Change Primary Resident"), () => {
+			const members = active_rows().filter((r) => r.role !== "Primary Resident" && r.whatsapp_verified);
+			if (!members.length) return frappe.msgprint(__("There is no verified household member to make Primary Resident."));
+			const dialog = new frappe.ui.Dialog({
+				title: __("Change Primary Resident"),
+				fields: [
+					{ fieldtype: "HTML", options: `<p class="text-muted">${__("The former Primary Resident becomes Deputy (not moved out). Any current Deputy becomes Household. The account, invoices, balance and credit stay as they are.")}</p>` },
+					{ fieldname: "row_name", fieldtype: "Select", label: __("New Primary Resident"), reqd: 1,
+						options: members.map((r) => ({ label: label(r), value: r.name })) },
+					{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },
+				],
+				primary_action_label: __("Change"),
+				primary_action: (values) => frappe.call({
+					method: "estate_ops.access.deputy.change_primary_resident",
+					args: { unit: frm.doc.name, ...values },
+					freeze: true, callback: () => { dialog.hide(); frm.reload_doc(); },
+				}),
+			});
+			dialog.show();
+		});
 
 		frm.add_custom_button(__("Regroup resident"), () => {
 			const active = frm.doc.occupants.filter((r) => !r.active_to);

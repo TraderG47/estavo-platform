@@ -121,18 +121,18 @@ def process_company(company, day):
 
 
 def remind(company, rec, day):
-	contact, co = notify.customer_recipient(rec.customer)
-	if not contact:
-		return
 	amount = notify.money(rec.amount)
-	result = notify.send(
-		"lawma_reminder", co, contact, [rec.month, amount], dual=True, button_params=[paylink.make_token(rec.customer)],
-		subject=f"LAWMA fee for {rec.month} is unpaid",
-		email_body=notify._html(
-			f"Your LAWMA fee for {rec.month} ({amount}) is unpaid. Please pay now, or LAWMA will not collect your waste this month.",
-			f"Pay now: {paylink.pay_url(rec.customer)}",
-		),
-		reference=(DOCTYPE, f"{rec.name}:{day}"), dedupe_days=1,
-	)
-	if "sent" in result.values():
+	delivered = False
+	for i, (contact, co) in enumerate(notify.billing_recipients(rec.customer)):
+		result = notify.send(
+			"lawma_reminder", co, contact, [rec.month, amount], dual=True, button_params=[paylink.make_token(rec.customer)],
+			subject=f"LAWMA fee for {rec.month} is unpaid",
+			email_body=notify._html(
+				f"Your LAWMA fee for {rec.month} ({amount}) is unpaid. Please pay now, or LAWMA will not collect your waste this month.",
+				f"Pay now: {paylink.pay_url(rec.customer)}",
+			),
+			reference=(DOCTYPE, f"{rec.name}:{day}" + ("" if i == 0 else f":{contact}")), dedupe_days=1,
+		)
+		delivered = delivered or "sent" in result.values()
+	if delivered:
 		frappe.db.set_value(DOCTYPE, rec.name, {"reminders_sent": (rec.reminders_sent or 0) + 1, "last_reminder_on": day})

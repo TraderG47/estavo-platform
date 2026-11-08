@@ -118,9 +118,9 @@ TEMPLATES = [
 		"buttons": [PAY_BUTTON],
 	},
 	{
-		"key": "credit_low", "name": "kingsbay_credit_low", "field": "wa_template_credit_low", "hold": True,
-		"body": "Reminder from Kingsbay Estate: your credit of {{1}} will not cover your charges of {{2}} for {{3}}, which are invoiced on the 1st. Please add at least {{4}} using the button below.",
-		"samples": ["₦10,000", "₦23,000", "December 2026", "₦13,000"],
+		"key": "credit_low", "name": "kingsbay_credit_low", "field": "wa_template_credit_low",
+		"body": "Reminder from Kingsbay Estate: your account credit of {{1}} will not cover your charges of {{2}} due on {{3}}. Please top up at least {{4}} using the button below.",
+		"samples": ["₦10,000", "₦23,000", "1 Dec 2026", "₦13,000"],
 		"buttons": [PAY_BUTTON],
 	},
 ]

@@ -23,6 +23,7 @@ from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_se
 from estate_ops.utils.account_status import get_customer_account_status
 
 STAFF_ROLES = {"Estate Manager", "Estate Office", "System Manager"}
+KEY_ROLES = ("Primary Resident", "Deputy")  # the two who run a household: portal login, billing, Issues, ADD/REMOVE
 _DURATION = re.compile(r"^(\d+)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)$", re.I)
 _UNIT_MINUTES = {"m": 1, "h": 60, "d": 1440}
 
@@ -73,7 +74,7 @@ def get_occupancy(contact: str, customer: str | None = None):
 			and (%(customer)s is null or uo.customer = %(customer)s)
 			and (uo.active_from is null or uo.active_from <= %(today)s)
 			and (uo.active_to is null or uo.active_to >= %(today)s)
-		order by uo.is_primary desc, uo.creation
+		order by uo.is_primary desc, (uo.role = 'Deputy') desc, uo.creation
 		limit 1
 		""",
 		{"contact": contact, "customer": customer, "today": today()},
@@ -105,7 +106,18 @@ def is_special_eligible(contact, customer) -> bool:
 	return refusal_for_special(get_occupancy(contact, customer)) is None
 
 
+def is_key(occ) -> bool:
+	"""Primary Resident or Deputy: a verified one runs the household."""
+	return bool(occ and occ.role in KEY_ROLES)
+
+
 def is_primary_eligible(contact, customer) -> bool:
+	"""ADD / REMOVE / USERS: the Primary Resident and the Deputy (verified)."""
+	occ = get_occupancy(contact, customer)
+	return bool(is_key(occ) and occ.whatsapp_verified)
+
+
+def is_primary_only_eligible(contact, customer) -> bool:
 	occ = get_occupancy(contact, customer)
 	return bool(occ and occ.is_primary and occ.whatsapp_verified)
 
@@ -213,6 +225,23 @@ def cancel_codes(contact: str, reason: str, special_only: bool = False, unit: st
 			"Access Code", name, {"status": "Cancelled", "cancel_reason": reason[:140]}, update_modified=True
 		)
 	return len(names)
+
+
+def cancel_code_for_household(code_name: str, unit: str, by_label: str) -> str:
+	"""A Primary Resident or Deputy cancels one active code of their own household. Records
+	who and when; the gate stops accepting it at once (it only honours Active codes)."""
+	doc = frappe.get_doc("Access Code", code_name, for_update=True)
+	if doc.unit != unit:
+		frappe.throw(_("That code does not belong to your household."), frappe.PermissionError)
+	if doc.status != "Active":
+		frappe.throw(_("Only an active code can be cancelled."))
+	doc.status = "Cancelled"
+	doc.cancel_reason = f"Cancelled by {by_label}"[:140]
+	doc.cancelled_by = by_label[:140]
+	doc.cancelled_on = now_datetime()
+	doc.save(ignore_permissions=True)
+	frappe.db.commit()
+	return doc.status
 
 
 def cancel_unit_codes(unit: str, reason: str) -> int:

@@ -41,32 +41,104 @@ def resident_context(context):
 	context.contact, context.customer = contact, customer
 	context.customer_name = frappe.db.get_value("Customer", customer, "customer_name")
 	context.is_primary_occupant = is_primary_occupant(contact, customer)
+	from estate_ops.access.service import get_occupancy
+
+	occ = get_occupancy(contact, customer)
+	context.is_deputy = bool(occ and occ.role == "Deputy")
+	context.is_key_resident = True  # get_portal_customer only lets the Primary Resident or the Deputy in
+	context.flash = pop_flash()
+	context.csrf_token = frappe.local.session.data.get("csrf_token") if frappe.local.session.data else None
 	context.company, context.estate_settings = company_and_settings(customer)
 	context.unit = unit_of_customer(customer)
 	context.unit_address = unit_address(context.unit) if context.unit else ""
 	return context
 
 
-def codes_data(unit):
-	from estate_ops.access import service
+def flash(message, kind="ok"):
+	"""A one-shot message for the next page this resident opens (after a form post)."""
+	frappe.cache.set_value(f"estate_flash:{frappe.session.user}", {"text": message, "kind": kind}, expires_in_sec=120)
+
+
+def pop_flash():
+	key = f"estate_flash:{frappe.session.user}"
+	value = frappe.cache.get_value(key)
+	if value:
+		frappe.cache.delete_value(key)
+	return value
+
+
+def redirect(url):
+	frappe.local.flags.redirect_location = url
+	raise frappe.Redirect
+
+
+def is_post():
+	return bool(frappe.request and frappe.request.method == "POST")
+
+
+def codes_data(unit, contact=None, customer=None, code_type=None, final=None):
+	"""The one query behind My Estate and the Access Codes page: this household's codes,
+	limited to what this person may see (the Primary Resident and the Deputy see every
+	code of the unit; anyone else only the codes they created). Active codes plus the last
+	4 weeks of history, optionally filtered by type and final status."""
+	from estate_ops.access import history, service
 
 	if not unit:
 		return {"active_codes": [], "code_history": []}
 	service.expire_codes()
-	rows = frappe.get_all(
-		"Access Code", filters={"unit": unit},
-		fields=["name", "code", "visitor", "code_type", "status", "valid_to", "max_uses", "uses_count", "cancel_reason"],
-		order_by="valid_to desc", limit=40,
-	)
-	active, history = [], []
-	for row in rows:
-		if row.status == "Active":
-			row.time_left = service.time_left_text(row.valid_to)
-			row.uses_left = row.max_uses - row.uses_count if row.code_type == "Special" else None
-			active.append(row)
+	occ = service.get_occupancy(contact, customer) if contact else None
+	own_only = contact if (contact and not service.is_key(occ)) else None
+	start, _end = history.weeks_window(4)
+	rows = history.collect(unit=unit, requested_by=own_only, from_datetime=start)
+	active, past = [], []
+	for r in rows:
+		if r["final_status"] == "Still active":
+			r["time_left"] = service.time_left_text(r["valid_until"])
+			r["uses_left"] = r["max_uses"] - r["uses_count"] if r["code_type"] == "Special" else None
+			active.append(r)
 		else:
-			history.append(row)
-	return {"active_codes": active, "code_history": history[:15]}
+			past.append(r)
+	active.sort(key=lambda r: r["valid_until"])
+	if code_type:
+		past = [r for r in past if r["code_type"] == code_type]
+	if final:
+		past = [r for r in past if r["final_status"] == final]
+	return {"active_codes": active, "code_history": past}
+
+
+def code_forms(contact, customer):
+	"""What the create forms offer this person: Standard validities from Estate Settings, and
+	the Special form only to someone who holds special-code rights (and may use them now)."""
+	from estate_ops.access import service
+
+	occ = service.get_occupancy(contact, customer)
+	if not occ:
+		return {"can_standard": False}
+	presets = service.standard_validity_presets(occ.company)
+	default = service.standard_default_validity(occ.company)
+	out = {
+		"can_standard": service.refusal_for_standard(occ) is None,
+		"standard_refusal": service.refusal_for_standard(occ),
+		"validities": [{"minutes": m, "label": service.format_minutes(m), "default": m == default} for m in presets],
+		"can_special": bool(occ.can_generate_special_codes) and service.refusal_for_special(occ) is None,
+	}
+	if out["can_special"]:
+		from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
+
+		out["special_max_uses"] = int(get_setting(occ.company, "special_code_max_uses"))
+		out["special_max_days"] = int(get_setting(occ.company, "special_code_max_validity_days"))
+	return out
+
+
+def share_link(code):
+	"""A wa.me link carrying the code, the visitor and when it stops working."""
+	from urllib.parse import quote
+
+	until = frappe.utils.format_datetime(code.valid_to, "EEE d MMM, h:mm a")
+	text = f"Kingsbay Estate access code {code.code} for {code.visitor}. Valid until {until}."
+	if code.code_type == "Special":
+		text += f" Up to {code.max_uses} entries."
+	return "https://wa.me/?text=" + quote(text)
 
 
 def household_data(unit):
@@ -77,6 +149,7 @@ def household_data(unit):
 	members = household.active_members(unit)
 	for m in members:
 		m.phone = household.mask_phone(m.mobile_no or "")
+		m.can_be_deputy = m.role in ("Household", "Staff") and bool(m.whatsapp_verified)
 	return members
 
 

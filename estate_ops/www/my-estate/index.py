@@ -12,7 +12,7 @@ def get_context(context):
 	pages.resident_context(context)
 	context.update(get_dashboard_data(context.customer))
 	context.credit_text = credit_line(context.customer)
-	context.update(pages.codes_data(context.unit))
+	context.update(pages.codes_data(context.unit, context.contact, context.customer))
 	context.invoices, context.payments, context.issues = context.invoices[:5], context.payments[:5], context.issues[:5]
 	from estate_ops.whatsapp.notify import recent_notices
 

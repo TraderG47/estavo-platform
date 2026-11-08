@@ -257,5 +257,38 @@
   "description": "Replied NO, or No reply after 3 prompts.",
   "doctype": "Custom Field",
   "name": "Contact-verification_block_reason"
+ },
+ {
+  "dt": "Issue",
+  "fieldname": "estate_category",
+  "label": "Category",
+  "fieldtype": "Select",
+  "insert_after": "priority",
+  "doctype": "Custom Field",
+  "name": "Issue-estate_category",
+  "options": "\nSecurity\nMaintenance\nWaste/LAWMA\nBilling\nNoise/Neighbour\nOther"
+ },
+ {
+  "dt": "Issue",
+  "fieldname": "raised_via",
+  "label": "Raised Via",
+  "fieldtype": "Select",
+  "insert_after": "priority",
+  "doctype": "Custom Field",
+  "name": "Issue-raised_via",
+  "options": "\nWhatsApp\nPortal\nDesk",
+  "read_only": 1,
+  "description": "Where the report came from."
+ },
+ {
+  "dt": "Issue",
+  "fieldname": "resolved_on",
+  "label": "Resolved On",
+  "fieldtype": "Datetime",
+  "insert_after": "priority",
+  "doctype": "Custom Field",
+  "name": "Issue-resolved_on",
+  "read_only": 1,
+  "description": "Stamped when staff mark the issue Resolved; starts the 7-day confirm/reopen window."
  }
 ]

@@ -9,7 +9,7 @@ after_install = "estate_ops.install.after_install"
 
 doctype_js = {"Contact": "public/js/contact.js"}
 
-after_migrate = ["estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu"]
+after_migrate = ["estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers"]
 
 scheduler_events = {
 	"hourly": [
@@ -21,6 +21,7 @@ scheduler_events = {
 		"estate_ops.whatsapp.notify.send_payment_reminders",
 		"estate_ops.billing.reminders.run_daily",
 		"estate_ops.billing.suspension.run_daily_recovery",
+		"estate_ops.portal.issues.close_resolved_issues",
 	],
 	"monthly": [
 		"estate_ops.whatsapp.notify.send_monthly_statements",
@@ -41,6 +42,7 @@ scheduler_events = {
 website_route_rules = [
 	{"from_route": "/my-estate/receipt/<payment>", "to_route": "my-estate/receipt"},
 	{"from_route": "/p/<token>", "to_route": "my-estate/paylink"},
+	{"from_route": "/my-estate/issues/<issue>", "to_route": "my-estate/issue"},
 ]
 
 # Login landing page by role set (not by Role.home_page, which can't express
@@ -87,7 +89,12 @@ doc_events = {
 		"validate": "estate_ops.portal.self_dealing.customer_override",
 	},
 	"Issue": {
+		"before_insert": "estate_ops.portal.issues.default_raised_via",
+		"validate": "estate_ops.portal.issues.stamp_resolved",
 		"on_update": "estate_ops.whatsapp.notify.on_issue_update",
+	},
+	"Communication": {
+		"after_insert": "estate_ops.portal.issues.on_staff_reply",
 	},
 }
 
@@ -122,6 +129,9 @@ fixtures = [
 					"Sales Invoice-charge_kind",
 					"Sales Invoice-levy_run",
 					"Customer-estate_former_resident_debt",
+					"Issue-estate_category",
+					"Issue-raised_via",
+					"Issue-resolved_on",
 				],
 			]
 		],

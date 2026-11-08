@@ -7,11 +7,27 @@ def sync_verified_occupants(unit_doc):
 	"""Called from Unit.on_update() for every occupant row, since child-table
 	rows don't reliably get their own hooks.py doc_events dispatched.
 
-	Portal access is for the **Primary Resident only** (Household and Staff
-	members use WhatsApp), so only that row gets a Website User."""
+	Portal access is for the **Primary Resident and the Deputy only** (Household and Staff
+	are codes-only, on WhatsApp), so only those rows get a Website User; anyone who stops
+	being one of the two (a Deputy removed, a Primary demoted to Household) loses the login."""
+	from estate_ops.access.deputy import is_active_row
+
 	for row in unit_doc.occupants:
-		if row.is_primary and row.whatsapp_verified and row.contact and row.customer and not row.active_to:
+		if not row.contact:
+			continue
+		if row.role in ("Primary Resident", "Deputy") and row.whatsapp_verified and row.customer and is_active_row(row):
 			ensure_website_user(row.contact, row.customer)
+		elif row.role in ("Household", "Staff") and is_active_row(row):
+			revoke_portal_login(row.contact)
+
+
+def revoke_portal_login(contact_name: str):
+	"""Disables the resident Website User of a Contact who is no longer Primary Resident or
+	Deputy (never a staff login)."""
+	user = frappe.db.get_value("Contact", contact_name, "user")
+	if user and not is_staff_user(user) and frappe.db.get_value("User", user, "enabled"):
+		frappe.db.set_value("User", user, "enabled", 0)
+		frappe.cache.hdel("home_page", user)
 
 
 def ensure_website_user(contact_name: str, customer_name: str):
@@ -22,6 +38,8 @@ def ensure_website_user(contact_name: str, customer_name: str):
 
 	existing_user = frappe.db.get_value("Contact", contact_name, "user")
 	if existing_user and not is_staff_user(existing_user):
+		if not frappe.db.get_value("User", existing_user, "enabled"):
+			frappe.db.set_value("User", existing_user, "enabled", 1)  # re-promoted: the login comes back
 		return existing_user
 	if existing_user and not frappe.db.get_value("Contact", contact_name, "staff_user"):
 		# The Contact was linked to a staff login: remember it as the staff login
@@ -38,6 +56,12 @@ def ensure_website_user(contact_name: str, customer_name: str):
 	else:
 		email = real_email
 
+	if is_placeholder and frappe.db.exists("User", email):
+		# One login per person: the Primary Resident and the Deputy share a Customer, so
+		# the second one gets their own address, never the other's login.
+		holder = frappe.db.get_value("Contact", {"user": email}, "name")
+		if holder and holder != contact_name:
+			email = f"{_safe_email_local_part(customer_name)}.{_safe_email_local_part(contact_name)}@{domain}"
 	if frappe.db.exists("User", email) and not is_staff_user(email):
 		user_name = email
 	else:

@@ -104,11 +104,11 @@ Reminder from Kingsbay Estate: your LAWMA fee for {{1}} ({{2}}) is unpaid. Pleas
 ```
 Samples: `October 2026` · `₦7,000`. Button: dynamic `Pay now`.
 
-### 15. Credit running out: `kingsbay_credit_low` (field *Credit running out*) — **held, wording awaiting approval**
+### 15. Credit running out: `kingsbay_credit_low` (field *Credit running out*)
 ```
-Reminder from Kingsbay Estate: your credit of {{1}} will not cover your charges of {{2}} for {{3}}, which are invoiced on the 1st. Please add at least {{4}} using the button below.
+Reminder from Kingsbay Estate: your account credit of {{1}} will not cover your charges of {{2}} due on {{3}}. Please top up at least {{4}} using the button below.
 ```
-Sent in the last week of the month to a resident whose credit is less than next month's charges. {{1}} = credit, {{2}} = monthly charges, {{3}} = month, {{4}} = amount still needed. Samples: `₦10,000` · `₦23,000` · `December 2026` · `₦13,000`. Button: dynamic `Pay now`. `submit_all` skips it until `"hold": True` is removed in `template_api.py`.
+Sent **instead of** the pre-due reminder (never as well) in the last week of the month, to the Primary Resident and the Deputy, when the credit is more than zero but less than what falls due. No credit: the pre-due reminder. Credit covers it: nothing. {{1}} = current credit, {{2}} = total falling due including LAWMA, {{3}} = due date, {{4}} = shortfall. Samples: `₦10,000` · `₦23,000` · `1 Dec 2026` · `₦13,000`. Button: dynamic `Pay now`.
 
 ---
 
@@ -299,3 +299,6 @@ A new levy has been approved for your estate: {{1}}, at {{2}} per unit. It will 
   Skipped / Suppressed). It stores the template name and channel, never message text.
 - Wiring is in `hooks.py` (`Sales Invoice`, `Payment Entry`, `Issue` doc events,
   `daily` reminders, `monthly` statements).
+
+
+**Issue update (#7)** also carries the staff-reply link: for a reply from the desk `{{2}}` = `Replied. Read the reply here: <link>`; for Resolved, `Resolved. You can confirm or reopen it here: <link>` (the template itself is unchanged).

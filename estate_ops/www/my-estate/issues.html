@@ -2,10 +2,22 @@
 {% block estate_body %}
 <a href="/my-estate" class="back-link">&larr; My Estate</a>
 <h1>Issues</h1>
-<section class="card">
+{% if flash %}<div class="flash {{ flash.kind }}">{{ flash.text }}</div>{% endif %}
+<section class="card"><h2>Report a problem</h2>
+	<form method="post" enctype="multipart/form-data">
+		<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+		<label>Category<select name="category" required>{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label>
+		<label>Subject<input type="text" name="subject" maxlength="140" required></label>
+		<label>Description<textarea name="description" rows="4" required></textarea></label>
+		<label>Photos (up to 3)<input type="file" name="photos" accept="image/*" multiple></label>
+		<button class="btn btn-primary" type="submit">Send report</button>
+	</form>
+</section>
+<section class="card"><h2>Your reports</h2>
 	{% if rows %}<table class="simple-table">{% for r in rows %}
-		<tr><td>{{ r.opening_date }}</td><td>{{ r.subject }}</td><td>{{ r.status }}</td></tr>{% endfor %}</table>
-	{% else %}<p class="muted">No issues reported.</p>{% endif %}
-	<p class="muted">To report a problem, send REPORT and a short description on WhatsApp.</p>
+		<tr><td><a href="/my-estate/issues/{{ r.name }}">{{ r.name }}</a><br><span class="muted">{{ frappe.utils.format_date(r.opening_date, "d MMM yyyy") }}</span></td>
+		<td>{{ r.subject }}<br><span class="muted">{{ r.estate_category or "" }}</span></td>
+		<td>{{ r.status_label }}<br><span class="muted">{{ frappe.utils.pretty_date(r.modified) }}</span></td></tr>{% endfor %}</table>
+	{% else %}<p class="muted">No issues reported yet.</p>{% endif %}
 </section>
 {% endblock %}

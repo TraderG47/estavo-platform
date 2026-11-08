@@ -26,7 +26,7 @@ class TestPortalIsPrimaryResidentOnly(OccupancyBase):
 			frappe.set_user(member_user)
 			with self.assertRaises(frappe.PermissionError) as ctx:
 				get_portal_customer()
-			self.assertIn("Portal access is available to the primary resident only", str(ctx.exception))
+			self.assertIn("Portal access is available to the primary resident and the deputy only", str(ctx.exception))
 
 	def test_only_the_primary_resident_gets_a_website_user_on_verification(self):
 		unit = frappe.get_doc("Unit", self.unit.name)

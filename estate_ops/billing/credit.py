@@ -23,10 +23,15 @@ def credit(customer: str) -> float:
 
 def monthly_total(customer: str) -> float:
 	"""What this Customer is billed each month, across every unit they pay for."""
+	return sum(amount for _kind, amount in monthly_lines(customer))
+
+
+def monthly_lines(customer: str) -> list:
+	"""[(charge kind, amount)] this Customer is billed each month, across every unit."""
 	from estate_ops.billing.monthly import fee_lines
 	from estate_ops.utils import billing
 
-	total = 0.0
+	lines = []
 	units = set(frappe.get_all("Unit", filters={"occupant": customer}, pluck="name")) | set(
 		frappe.get_all("Unit", filters={"owner_customer": customer}, pluck="name")
 	)
@@ -37,8 +42,8 @@ def monthly_total(customer: str) -> float:
 		settings = frappe.get_cached_doc("Estate Settings", unit.company)
 		for line in fee_lines(unit, settings):
 			if billing.billed_customer(unit.name, line["billed_party"]) == customer:
-				total += flt(line["amount"])
-	return total
+				lines.append((line.get("charge_kind") or "Estate", flt(line["amount"])))
+	return lines
 
 
 def months_covered(customer: str) -> int:
@@ -82,3 +87,49 @@ def apply_credit(customer: str, company: str) -> float:
 	rec.allocate_entries({"invoices": [i.as_dict() for i in invoices], "payments": [p.as_dict() for p in payments]})
 	rec.reconcile()
 	return before - credit(customer)
+
+
+def settlement_dry_run(company: str, log: bool = True) -> list:
+	"""What the 1st-of-month settlement WOULD do, computed and logged, nothing posted.
+
+	For every Customer holding credit: the charges about to be raised (from the unit fee
+	setup), what is already open, and how the credit would be applied, estate charges first
+	(oldest first) and then LAWMA. Reads only; no invoice, payment or allocation is written."""
+	customers = frappe.db.sql_list(
+		"""select distinct party from `tabPayment Entry` where company = %s and docstatus = 1 and party_type = 'Customer'
+		and payment_type = 'Receive' and unallocated_amount > 0""",
+		company,
+	)
+	rows = []
+	for customer in sorted(customers):
+		held = credit(customer)
+		new = monthly_lines(customer)
+		new_estate, new_lawma = sum(a for k, a in new if k != "LAWMA"), sum(a for k, a in new if k == "LAWMA")
+		open_estate, open_lawma = 0.0, 0.0
+		for kind, outstanding in frappe.db.sql(
+			"""select ifnull(charge_kind, ''), sum(outstanding_amount) from `tabSales Invoice`
+			where customer = %s and company = %s and docstatus = 1 and is_return = 0 and outstanding_amount > 0 group by 1""",
+			(customer, company),
+		):
+			if kind == "LAWMA":
+				open_lawma += flt(outstanding)
+			else:
+				open_estate += flt(outstanding)
+		estate_due, lawma_due = open_estate + new_estate, open_lawma + new_lawma
+		to_estate = min(held, estate_due)
+		to_lawma = min(held - to_estate, lawma_due)
+		rows.append(
+			{
+				"customer": customer, "credit": held, "new_estate": new_estate, "new_lawma": new_lawma,
+				"open_estate": open_estate, "open_lawma": open_lawma, "applied_to_estate": to_estate,
+				"applied_to_lawma": to_lawma, "credit_left": held - to_estate - to_lawma,
+				"still_owed": estate_due + lawma_due - to_estate - to_lawma, "months_covered": months_covered(customer),
+			}
+		)
+	if log:
+		logger = frappe.logger("estate_ops", allow_site=True)
+		for r in rows:
+			logger.info(f"credit settlement DRY RUN {company}: {r}")
+		if not rows:
+			logger.info(f"credit settlement DRY RUN {company}: no customer holds credit")
+	return rows

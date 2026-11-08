@@ -222,17 +222,7 @@ def handle_report(contact, customer, args):
 		building = frappe.db.get_value("Building", {"owner_contact": contact}, "name")
 		subject = f"Property issue ({building}): {description}"[:140]
 		description = f"Reported by the property owner for building {building}.\n\n{description}"
-	issue = frappe.get_doc(
-		{
-			"doctype": "Issue",
-			"customer": customer,
-			"contact": contact,
-			"subject": subject,
-			"description": description,
-			"priority": "Medium",
-		}
-	).insert(ignore_permissions=True)
-	_notify_support_team(issue)
+	issue = create_issue(customer, contact, subject, description, via="WhatsApp")
 	return [f"Your report {issue.name} has been logged."]
 
 
@@ -283,18 +273,41 @@ def handle_add(contact, customer, args):
 	return [household.add_requester(contact, customer, args)]
 
 
+def handle_deputy(contact, customer, args):
+	return [household.deputy_command(contact, customer, args)]
+
+
 def handle_remove(contact, customer, args):
 	return [household.remove_requester(contact, customer, args)]
+
+
+def create_issue(customer, contact, subject, description, via, category=None):
+	"""The one way an Issue is raised (WhatsApp REPORT and the portal both come here).
+
+	ERPNext clears `customer` on an Issue saved by a Guest or website user (it treats it as a
+	staff-only field), and WhatsApp runs as Guest, so the Customer is set again after the
+	insert. Without that the portal could not find the household's issues."""
+	issue = frappe.get_doc(
+		{
+			"doctype": "Issue", "customer": customer, "contact": contact, "subject": subject[:140],
+			"description": description, "priority": "Medium", "estate_category": category, "raised_via": via,
+		}
+	).insert(ignore_permissions=True)
+	frappe.db.set_value("Issue", issue.name, "customer", customer, update_modified=False)
+	issue.customer = customer
+	_notify_support_team(issue)
+	return issue
 
 
 def _notify_support_team(issue):
 	support_email = frappe.conf.get("estate_ops_support_email")
 	if not support_email:
 		return
+	via = f" (raised via {issue.get('raised_via')})" if issue.get("raised_via") else ""
 	frappe.sendmail(
 		recipients=[support_email],
-		subject=f"New resident report: {issue.name}",
-		message=f"<p>{frappe.utils.escape_html(issue.description)}</p><p>Customer: {issue.customer}</p>",
+		subject=f"New resident report: {issue.name}{via}",
+		message=f"<p>{frappe.utils.escape_html(issue.description)}</p><p>Customer: {issue.customer}</p><p>Raised via: {issue.get('raised_via') or ''}</p>",
 	)
 
 
@@ -322,7 +335,7 @@ COMMANDS = [
 	{"keys": ["STATEMENT"], "label": "STATEMENT - statement of account (last 3 months, PDF)", "handler": handle_statement, "audiences": BILLING_AUDIENCES, "area": "billing"},
 	{"keys": ["RECEIPT"], "label": "RECEIPT - your most recent payment receipt (PDF)", "handler": handle_receipt, "audiences": BILLING_AUDIENCES, "area": "billing"},
 	{"keys": ["PAY"], "label": "PAY - how to pay", "handler": handle_pay, "audiences": BILLING_AUDIENCES, "area": "billing"},
-	{"keys": ["REPORT"], "label": "REPORT <description> - log a maintenance/issue report", "handler": handle_report, "audiences": EVERYONE},
+	{"keys": ["REPORT"], "label": "REPORT <description> - log a maintenance/issue report", "handler": handle_report, "audiences": {aud.PRIMARY, aud.LANDLORD}, "area": "issues"},
 	{"keys": ["LOGIN"], "label": "LOGIN - get a one-time portal login link", "handler": handle_login, "audiences": PRIMARY_ONLY, "area": "portal"},
 	{"keys": ["RESET"], "label": "RESET - set or reset your portal password", "handler": handle_reset, "audiences": PRIMARY_ONLY, "area": "portal"},
 	# Phase 3 (access codes + household authorisation). `eligible` hides a
@@ -334,6 +347,7 @@ COMMANDS = [
 	{"keys": ["ADD"], "label": "ADD <phone> <name> - authorise someone in your household to request codes", "handler": handle_add, "eligible": access_service.is_primary_eligible, "audiences": PRIMARY_ONLY, "area": "household"},
 	{"keys": ["REMOVE"], "label": "REMOVE <number> - remove someone from your household (number from USERS; you will be asked to confirm)", "handler": handle_remove, "eligible": access_service.is_primary_eligible, "audiences": PRIMARY_ONLY, "area": "household"},
 	{"id": "CODES_REPORT", "keys": ["CODES REPORT"], "label": "CODES REPORT <1w|2w|3w|4w> - PDF history of access codes (default 1w)", "handler": handle_codes_report, "eligible": access_service.is_standard_eligible, "audiences": PRIMARY_AND_MEMBERS},
+	{"keys": ["DEPUTY"], "label": "DEPUTY <member number or phone> - appoint a deputy (DEPUTY REMOVE to end it; you will be asked to confirm)", "handler": handle_deputy, "eligible": access_service.is_primary_only_eligible, "audiences": PRIMARY_ONLY, "area": "deputy"},
 	{"keys": ["LIST", "USERS"], "label": "USERS - who is in your household (the primary occupant sees everyone)", "handler": handle_users, "eligible": lambda contact, customer: access_service.get_occupancy(contact, customer) is not None, "audiences": PRIMARY_ONLY, "area": "household"},
 ]
 

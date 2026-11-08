@@ -138,7 +138,7 @@ def customer_override(doc, method=None):
 		check("Change account status override", [doc.name], doc.doctype, doc.name, detail=str(doc.estate_status_override or ""))
 
 
-WATCHED_OCCUPANT_FIELDS = ("active_to", "can_generate_codes", "can_generate_special_codes", "authorised_by", "whatsapp_verified")
+WATCHED_OCCUPANT_FIELDS = ("role", "active_to", "can_generate_codes", "can_generate_special_codes", "authorised_by", "whatsapp_verified")
 
 
 def unit_occupants(doc, method=None):

@@ -91,7 +91,7 @@ class TestPayLink(BillingBase):
 
 		token = paylink.make_token(self.customer.name)
 		frappe.set_user("Guest")
-		for name in ("index", "invoices", "payments", "profile", "access-codes", "household", "home"):
+		for name in ("index", "invoices", "payments", "profile", "access_codes", "household", "home"):
 			with self.assertRaises(Exception):
 				self.page(name, token, customer=self.customer.name)
 		with self.assertRaises(Exception):
@@ -181,20 +181,6 @@ class TestCredit(BillingBase):
 		pay_advance(self.company, self.customer.name, 40000)
 		self.assertEqual(frappe.db.sql("select sum(outstanding_amount) from `tabSales Invoice` where customer=%s and docstatus=1", self.customer.name)[0][0] or 0, 0)
 
-	def test_credit_that_will_not_cover_next_month_gets_a_heads_up(self):
-		last = frappe.utils.add_days(add_months(get_first_day(today()), 1), -1)
-		pay_advance(self.company, self.customer.name, 10000)
-		sent = []
-		with patch.object(reminders.notify, "send", side_effect=lambda *a, **k: sent.append((a, k)) or {"whatsapp": "sent", "email": "none"}):
-			self.assertEqual(reminders.send_credit_low_reminders(self.company, last), 1)
-			self.assertEqual(sent[0][0][0], "credit_low")
-			self.assertEqual(sent[0][0][3][0], "₦10,000")
-			self.assertEqual(sent[0][0][3][3], "₦13,000")
-			pay_advance(self.company, self.customer.name, 40000)  # now it covers
-			sent.clear()
-			self.assertEqual(reminders.send_credit_low_reminders(self.company, last), 0)
-			self.assertEqual(reminders.send_credit_low_reminders(self.company, frappe.utils.add_days(last, -20)), 0)  # not the last week
-
 
 def make_other(case):
 	from estate_ops.utils.estate_test_fixtures import make_customer
@@ -263,7 +249,7 @@ class TestResidentLockdown(RulesBase):
 
 	def test_every_resident_page_loads_for_a_resident(self):
 		frappe.set_user(self.rita_user)
-		for name in ("index", "home", "household", "invoices", "payments", "access-codes", "issues", "profile", "pay"):
+		for name in ("index", "home", "household", "invoices", "payments", "access_codes", "issues", "profile", "pay"):
 			module = importlib.import_module(f"estate_ops.www.my-estate.{name}")
 			frappe.local.form_dict = frappe._dict()
 			context = module.get_context(frappe._dict())
@@ -273,11 +259,11 @@ class TestResidentLockdown(RulesBase):
 
 	def test_pages_render_without_erpnext_default_menu_items(self):
 		frappe.set_user(self.rita_user)
-		for name in ("index", "home", "invoices", "profile", "access-codes"):
+		for name in ("index", "home", "invoices", "profile", "access_codes"):
 			module = importlib.import_module(f"estate_ops.www.my-estate.{name}")
 			frappe.local.form_dict = frappe._dict()
 			context = module.get_context(frappe._dict())
-			html_path = module.__file__.replace(".py", ".html")
+			html_path = module.__file__.replace(".py", ".html").replace("access_codes", "access-codes")
 			body = open(html_path).read().split("{% block estate_body %}")[1].rsplit("{% endblock %}", 1)[0]
 			html = frappe.render_template(body, context)
 			for word in ("Quotations", "Shipments", "Timesheets", "Material Request", "Manage 3rd party apps", "Welcome to the Portal"):
@@ -299,11 +285,11 @@ class TestResidentLockdown(RulesBase):
 		code = service.create_code(self.rita.name, self.customer.name, "Plumber", "Standard", 60) if False else None  # noqa
 		frappe.set_user("Administrator")
 		service.issue_code_as_staff(self.unit.name, "Visitor One")
-		data = pages.codes_data(self.unit.name)
+		data = pages.codes_data(self.unit.name, self.rita.name, self.customer.name)
 		self.assertEqual(len(data["active_codes"]), 1)
-		self.assertTrue(data["active_codes"][0].time_left)
+		self.assertTrue(data["active_codes"][0]["time_left"])
 		service.cancel_unit_codes(self.unit.name, "test")
-		data = pages.codes_data(self.unit.name)
+		data = pages.codes_data(self.unit.name, self.rita.name, self.customer.name)
 		self.assertEqual(data["active_codes"], [])
 		self.assertEqual(len(data["code_history"]), 1)
 

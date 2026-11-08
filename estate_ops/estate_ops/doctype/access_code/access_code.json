@@ -5,31 +5,168 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "code", "status", "column_break_1", "code_type", "unit", "company",
-  "section_visitor", "visitor", "requested_by", "issued_by",
-  "section_validity", "valid_from", "valid_to", "column_break_2", "max_uses", "uses_count",
-  "cancel_reason", "section_uses", "uses"
+  "code",
+  "status",
+  "column_break_1",
+  "code_type",
+  "unit",
+  "company",
+  "section_visitor",
+  "visitor",
+  "requested_by",
+  "issued_by",
+  "section_validity",
+  "valid_from",
+  "valid_to",
+  "column_break_2",
+  "max_uses",
+  "uses_count",
+  "cancel_reason",
+  "cancelled_by",
+  "cancelled_on",
+  "section_uses",
+  "uses"
  ],
  "fields": [
-  {"fieldname": "code", "fieldtype": "Data", "in_list_view": 1, "in_standard_filter": 1, "label": "Code", "read_only": 1, "search_index": 1},
-  {"fieldname": "status", "fieldtype": "Select", "in_list_view": 1, "in_standard_filter": 1, "label": "Status", "options": "Active\nUsed\nExpired\nCancelled", "default": "Active", "read_only": 1},
-  {"fieldname": "column_break_1", "fieldtype": "Column Break"},
-  {"fieldname": "code_type", "fieldtype": "Select", "in_list_view": 1, "in_standard_filter": 1, "label": "Type", "options": "Standard\nSpecial", "default": "Standard", "reqd": 1},
-  {"fieldname": "unit", "fieldtype": "Link", "in_list_view": 1, "in_standard_filter": 1, "label": "Unit", "options": "Unit", "reqd": 1},
-  {"fieldname": "company", "fieldtype": "Link", "label": "Company", "options": "Company", "fetch_from": "unit.company", "read_only": 1},
-  {"fieldname": "section_visitor", "fieldtype": "Section Break", "label": "Visitor"},
-  {"fieldname": "visitor", "fieldtype": "Data", "in_list_view": 1, "label": "Visitor name or description", "reqd": 1},
-  {"fieldname": "requested_by", "fieldtype": "Link", "label": "Requested by (Contact)", "options": "Contact"},
-  {"fieldname": "issued_by", "fieldtype": "Link", "label": "Issued by (staff user)", "options": "User", "read_only": 1},
-  {"fieldname": "section_validity", "fieldtype": "Section Break", "label": "Validity and uses"},
-  {"fieldname": "valid_from", "fieldtype": "Datetime", "label": "Valid from"},
-  {"fieldname": "valid_to", "fieldtype": "Datetime", "in_list_view": 1, "label": "Valid to"},
-  {"fieldname": "column_break_2", "fieldtype": "Column Break"},
-  {"fieldname": "max_uses", "fieldtype": "Int", "label": "Max uses", "default": "1"},
-  {"fieldname": "uses_count", "fieldtype": "Int", "label": "Uses so far", "default": "0", "read_only": 1},
-  {"fieldname": "cancel_reason", "fieldtype": "Data", "label": "Cancel reason", "read_only": 1, "depends_on": "eval:doc.status=='Cancelled'"},
-  {"fieldname": "section_uses", "fieldtype": "Section Break", "label": "Check-ins"},
-  {"fieldname": "uses", "fieldtype": "Table", "label": "Check-ins", "options": "Access Code Use", "read_only": 1}
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Code",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Active\nUsed\nExpired\nCancelled",
+   "default": "Active",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "code_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Type",
+   "options": "Standard\nSpecial",
+   "default": "Standard",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Unit",
+   "options": "Unit",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "fetch_from": "unit.company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_visitor",
+   "fieldtype": "Section Break",
+   "label": "Visitor"
+  },
+  {
+   "fieldname": "visitor",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Visitor name or description",
+   "reqd": 1
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Link",
+   "label": "Requested by (Contact)",
+   "options": "Contact"
+  },
+  {
+   "fieldname": "issued_by",
+   "fieldtype": "Link",
+   "label": "Issued by (staff user)",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_validity",
+   "fieldtype": "Section Break",
+   "label": "Validity and uses"
+  },
+  {
+   "fieldname": "valid_from",
+   "fieldtype": "Datetime",
+   "label": "Valid from"
+  },
+  {
+   "fieldname": "valid_to",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Valid to"
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "max_uses",
+   "fieldtype": "Int",
+   "label": "Max uses",
+   "default": "1"
+  },
+  {
+   "fieldname": "uses_count",
+   "fieldtype": "Int",
+   "label": "Uses so far",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancel_reason",
+   "fieldtype": "Data",
+   "label": "Cancel reason",
+   "read_only": 1,
+   "depends_on": "eval:doc.status=='Cancelled'"
+  },
+  {
+   "fieldname": "cancelled_by",
+   "fieldtype": "Data",
+   "label": "Cancelled By",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancelled_on",
+   "fieldtype": "Datetime",
+   "label": "Cancelled On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_uses",
+   "fieldtype": "Section Break",
+   "label": "Check-ins"
+  },
+  {
+   "fieldname": "uses",
+   "fieldtype": "Table",
+   "label": "Check-ins",
+   "options": "Access Code Use",
+   "read_only": 1
+  }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
@@ -40,7 +177,17 @@
  "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [
-  {"create": 1, "delete": 0, "email": 0, "print": 1, "read": 1, "report": 1, "role": "System Manager", "share": 1, "write": 1}
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
  ],
  "sort_field": "creation",
  "sort_order": "DESC",

@@ -252,6 +252,31 @@ def customer_recipient(customer):
 	return None, None
 
 
+def billing_recipients(customer):
+	"""[(contact, company)] for billing notices (pre-due, overdue, suspended, restored,
+	credit-low, LAWMA): the Primary Resident AND the Deputy, else the Building owner.
+	Household/Staff never; Former Residents never."""
+	if not customer or frappe.db.get_value("Customer", customer, "moved_out"):
+		return []
+	rows = frappe.db.sql(
+		"""
+		select uo.contact, u.company
+		from `tabUnit Occupant` uo join `tabUnit` u on u.name = uo.parent
+		where uo.parenttype = 'Unit' and uo.customer = %(c)s and uo.role in ('Primary Resident', 'Deputy')
+			and (uo.active_from is null or uo.active_from <= %(t)s)
+			and (uo.active_to is null or uo.active_to >= %(t)s)
+		order by uo.is_primary desc
+		""",
+		{"c": customer, "t": today()},
+		as_dict=True,
+	)
+	out = [(r.contact, r.company) for r in rows if not is_former(r.contact)]
+	if out:
+		return out
+	contact, company = customer_recipient(customer)
+	return [(contact, company)] if contact else []
+
+
 def primary_residents(company):
 	"""Distinct current Primary Resident contacts of an estate."""
 	return frappe.db.sql_list(
@@ -322,16 +347,37 @@ def send_payment_receipt(payment):
 	)
 
 
+def issue_link(issue) -> str:
+	return f"{PORTAL}/my-estate/issues/{issue}"
+
+
 def send_issue_update(issue):
+	"""Staff marked it Resolved/Closed. The link rides in {{2}} of kingsbay_issue_update."""
 	doc = frappe.get_doc("Issue", issue)
 	if doc.status not in ISSUE_STATUSES or not doc.contact:
 		return None
-	company = doc.get("company") or (customer_recipient(doc.customer)[1] if doc.customer else None)
+	company = (customer_recipient(doc.customer)[1] if doc.customer else None) or doc.get("company")
+	status = f"{doc.status}. You can confirm or reopen it here: {issue_link(doc.name)}" if doc.status == "Resolved" else doc.status
 	return send(
-		"issue_update", company, doc.contact, [doc.name, doc.status],
+		"issue_update", company, doc.contact, [doc.name, status],
 		subject=f"Update on your report {doc.name}",
-		email_body=_html(f"Your report {doc.name} is now {doc.status}.", "If anything is still wrong, reply to this message or contact the estate office."),
+		email_body=_html(f"Your report {doc.name} is now {doc.status}.", f"View it, confirm or reopen it: {issue_link(doc.name)}", "If anything is still wrong, reply to this message or contact the estate office."),
 		reference=("Issue", f"{doc.name}:{doc.status}"),
+	)
+
+
+def send_issue_reply(issue, communication):
+	"""A staff reply from the desk: kingsbay_issue_update on WhatsApp, with the link to the
+	conversation in {{2}}. Email fallback. An automatic notice: held by the master switch."""
+	doc = frappe.get_doc("Issue", issue)
+	if not doc.contact or (doc.subject or "").startswith(OFFICE_ISSUE_PREFIX):
+		return None
+	company = (customer_recipient(doc.customer)[1] if doc.customer else None) or doc.get("company")
+	return send(
+		"issue_update", company, doc.contact, [doc.name, f"Replied. Read the reply here: {issue_link(doc.name)}"],
+		subject=f"Reply to your report {doc.name}",
+		email_body=_html(f"The estate office has replied to your report {doc.name}.", f"Read it and answer here: {issue_link(doc.name)}"),
+		reference=("Issue", f"{doc.name}:reply:{communication}"),
 	)
 
 
@@ -415,6 +461,38 @@ def send_monthly_statements():
 		except Exception:
 			frappe.log_error(title="Monthly statement notice failed", message=customer)
 	frappe.db.commit()
+
+
+def send_plain(key, company, contact, text, subject, reference=None):
+	"""A notice a person set off (a role change) with no template: WhatsApp text first, then
+	email if that fails. Not held by the master switch (it is not an automatic reminder);
+	logged per channel. WhatsApp only delivers free text inside the 24-hour window, so a
+	failure falls back to email when the contact has a real address."""
+	if not contact or is_former(contact):
+		return "none"
+	email, mobile = frappe.db.get_value("Contact", contact, ["email_id", "mobile_no"]) or (None, None)
+	if mobile:
+		try:
+			client.send_text_message(wa_id(mobile), text)
+			_log(key, "Sent", "WhatsApp", reference, contact)
+			return "whatsapp"
+		except Exception:
+			frappe.log_error(title=f"{key} WhatsApp text not delivered", message=f"{reference}")
+			_log(key, "Failed", "WhatsApp", reference, contact)
+	real = _real_email(email)
+	if real:
+		try:
+			frappe.sendmail(recipients=[real], subject=subject, message=_html(text))
+			_log(key, "Sent", "Email", reference, contact, "fallback")
+			return "email"
+		except Exception:
+			frappe.log_error(title=f"{key} email not sent", message=f"{reference}")
+			_log(key, "Failed", "Email", reference, contact)
+	return "none"
+
+
+def enqueue_plain(key, company, contact, text, subject, reference=None):
+	_enqueue("send_plain", key=key, company=company, contact=contact, text=text, subject=subject, reference=reference)
 
 
 def _require_manager():

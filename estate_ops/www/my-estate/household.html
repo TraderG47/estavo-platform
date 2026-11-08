@@ -2,12 +2,18 @@
 {% block estate_body %}
 <a href="/my-estate" class="back-link">&larr; My Estate</a>
 <h1>Household</h1>
+{% if flash %}<div class="flash {{ flash.kind }}">{{ flash.text }}</div>{% endif %}
 <section class="card">
-	{% if is_primary_occupant and members %}
+	{% if members %}
 	<table class="simple-table">{% for m in members %}
 		<tr><td><strong>{{ m.full_name }}</strong><br><span class="muted">{{ m.role }}</span></td><td>{{ m.phone }}</td>
-		<td>{{ "Verified" if m.whatsapp_verified else "Not verified" }}<br><span class="muted">{{ "Can request codes" if m.can_generate_codes else "No codes" }}</span></td></tr>{% endfor %}</table>
-	<p class="muted">To add or remove someone, send ADD or REMOVE on WhatsApp (USERS lists everyone).</p>
-	{% else %}<p class="muted">Household management is for the primary resident.</p>{% endif %}
+		<td>{{ "Verified" if m.whatsapp_verified else "Not verified" }}<br><span class="muted">{{ "Can request codes" if m.can_generate_codes else "No codes" }}</span>
+		{% if is_primary_occupant and not has_deputy and m.can_be_deputy %}
+			<form method="post" onsubmit="return confirm('Make {{ m.full_name|e }} your deputy? They can run the household like you, but cannot remove you.')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="row" value="{{ m.name }}"><button class="btn btn-outline" type="submit">Make deputy</button></form>
+		{% elif is_primary_occupant and m.role == "Deputy" %}
+			<form method="post" onsubmit="return confirm('End {{ m.full_name|e }} as deputy? They become a household member.')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="remove_deputy"><button class="btn btn-outline" type="submit">Remove deputy</button></form>
+		{% endif %}</td></tr>{% endfor %}</table>
+	<p class="muted">To add or remove someone, send ADD or REMOVE on WhatsApp (USERS lists everyone).{% if is_deputy %} Only the primary resident can appoint or remove a deputy.{% endif %}</p>
+	{% else %}<p class="muted">No household members.</p>{% endif %}
 </section>
 {% endblock %}

@@ -27,11 +27,11 @@ def get_portal_customer():
 		if not customer:
 			continue
 		resident = resident or (contact, customer)
-		if is_primary_occupant(contact, customer):
+		if is_key_resident(contact, customer):
 			return contact, customer
 	if resident:
-		# The portal (balance, payments, household) is the Primary Resident's.
-		frappe.throw("Portal access is available to the primary resident only.", frappe.PermissionError)
+		# The portal (balance, payments, household) is for the Primary Resident and the Deputy.
+		frappe.throw("Portal access is available to the primary resident and the deputy only.", frappe.PermissionError)
 	frappe.throw("This login isn't linked to a resident account.", frappe.PermissionError)
 
 
@@ -43,6 +43,15 @@ def is_primary_occupant(contact, customer):
 
 	occ = get_occupancy(contact, customer)
 	return bool(occ and occ.is_primary and occ.role == "Primary Resident")
+
+
+def is_key_resident(contact, customer):
+	"""Primary Resident or Deputy of a unit under this Customer (current occupancy): the two
+	people who get a portal login."""
+	from estate_ops.access.service import get_occupancy, is_key
+
+	occ = get_occupancy(contact, customer)
+	return bool(is_key(occ) and occ.whatsapp_verified)
 
 
 def get_dashboard_data(customer):
