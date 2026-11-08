@@ -1,5 +1,16 @@
 app_name = "estate_ops"
 app_title = "Estate Ops"
+app_home = "/desk/kingsbay-estate"
+# Shows Estate Ops on the desk's apps screen and dock (Frappe v16); the entries are in dock/estate_ops/estate_ops.json.
+add_to_apps_screen = [
+	{
+		"name": "estate_ops",
+		"title": "Kingsbay Estate",
+		"route": app_home,
+		"has_permission": "estate_ops.portal.workspaces.check_app_permission",
+		"sequence_id": 0,
+	}
+]
 app_publisher = "Kingsbay Estate"
 app_description = "WhatsApp resident commands for Kingsbay Estate operations"
 app_email = "admin@kingsbayestate.com.ng"
@@ -9,7 +20,7 @@ after_install = "estate_ops.install.after_install"
 
 doctype_js = {"Contact": "public/js/contact.js"}
 
-after_migrate = ["estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers"]
+after_migrate = ["estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.portal.workspaces.apply_to_all_staff"]
 
 scheduler_events = {
 	"hourly": [
@@ -63,7 +74,7 @@ doc_events = {
 	},
 	"User": {
 		"after_insert": "estate_ops.portal.user_scoping.apply_company_user_permission",
-		"on_update": "estate_ops.portal.user_scoping.apply_company_user_permission",
+		"on_update": ["estate_ops.portal.user_scoping.apply_company_user_permission", "estate_ops.portal.workspaces.apply_to_user"],
 		"validate": "estate_ops.portal.accounts_policy.validate_user",
 	},
 	"Payment Entry": {
@@ -139,6 +150,8 @@ fixtures = [
 			]
 		],
 	},
+	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Unpaid invoices", "Overdue invoices", "Draft payments"]]]},
+	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Estate Accountant", "Estate Office"]]]},
 	{
 		"doctype": "Role",
 		"filters": [

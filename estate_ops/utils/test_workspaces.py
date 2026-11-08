@@ -1,0 +1,102 @@
+"""Desk workspaces: Kingsbay Estate, Estate Accountant, Estate Office."""
+
+import json
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from estate_ops.portal import workspaces
+from estate_ops.utils import workspace_cards
+
+
+def make_user(*roles, user_type="System User"):
+	email = f"ws.{frappe.generate_hash(length=8)}@workspace-test.example"
+	frappe.get_doc({"doctype": "User", "email": email, "first_name": "T", "send_welcome_email": 0, "user_type": user_type, "roles": [{"role": r} for r in roles]}).insert(ignore_permissions=True)
+	return email
+
+
+def visible_workspaces(user):
+	frappe.set_user(user)
+	frappe.local.cache = {}  # Frappe memoises the visible workspaces per request, not per user
+	frappe.clear_cache(user=user)
+	try:
+		return {p["name"] for p in frappe.boot.get_bootinfo()["workspaces"]["pages"]}
+	finally:
+		frappe.set_user("Administrator")
+
+
+class TestWorkspaces(IntegrationTestCase):
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+
+	def test_three_public_workspaces_with_their_role_restrictions(self):
+		expected = {
+			"Kingsbay Estate": {"Estate Manager", "System Manager", "Estate Office"},
+			"Estate Accountant": {"Estate Accountant", "System Manager"},
+			"Estate Office": {"Estate Office", "Estate Manager", "System Manager"},
+		}
+		for name, roles in expected.items():
+			doc = frappe.get_doc("Workspace", name)
+			self.assertEqual(doc.public, 1, name)
+			self.assertEqual({r.role for r in doc.roles}, roles, name)
+		self.assertLess(frappe.db.get_value("Workspace", "Kingsbay Estate", "sequence_id"), frappe.db.get_value("Workspace", "Estate Office", "sequence_id"))
+
+	def test_kingsbay_sections_and_number_cards(self):
+		doc = frappe.get_doc("Workspace", "Kingsbay Estate")
+		sections = [l.label for l in doc.links if l.type == "Card Break"]
+		self.assertEqual(sections, ["Residents", "Access", "Billing", "Communication", "Settings"])
+		labels = {l.label for l in doc.links}
+		for needed in ("Units", "Buildings", "Blocks", "Former Residents", "Access Codes", "Access Code History", "Levy Run", "LAWMA Defaulters", "WhatsApp Message Log", "WhatsApp Template Status", "Issues", "Estate Settings", "Staff actions on related accounts"):
+			self.assertIn(needed, labels)
+		self.assertEqual([c.number_card_name for c in doc.number_cards], ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues"])
+		self.assertTrue(any(s.url == "/gate" for s in doc.shortcuts))
+		blocks = json.loads(doc.content)
+		self.assertEqual(sum(b["type"] == "number_card" for b in blocks), 5)
+		for l in doc.links:  # every link points at something that exists
+			if l.type == "Link":
+				self.assertTrue(frappe.db.exists(l.link_type, l.link_to), (l.label, l.link_to))
+
+	def test_every_number_card_works(self):
+		for card in frappe.get_all("Number Card", filters={"name": ["in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Unpaid invoices", "Overdue invoices", "Draft payments"]]}, pluck="name"):
+			doc = frappe.get_doc("Number Card", card)
+			self.assertEqual(doc.is_public, 1)
+		self.assertIsInstance(workspace_cards.units_in_grace()["value"], int)
+		self.assertIsInstance(workspace_cards.units_suspended()["value"], int)
+		self.assertEqual(frappe.db.count("Number Card", {"name": ["in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Unpaid invoices", "Overdue invoices", "Draft payments"]]}), 8)
+
+	def test_each_role_sees_its_own_workspaces(self):
+		manager, office, accountant, sysman = make_user("Estate Manager"), make_user("Estate Office"), make_user("Estate Accountant"), make_user("System Manager")
+		ours = {"Kingsbay Estate", "Estate Accountant", "Estate Office"}
+		self.assertEqual(visible_workspaces(manager) & ours, {"Kingsbay Estate", "Estate Office"})
+		self.assertEqual(visible_workspaces(office) & ours, {"Kingsbay Estate", "Estate Office"})
+		self.assertEqual(visible_workspaces(accountant) & ours, {"Estate Accountant"})
+		self.assertEqual(visible_workspaces(sysman) & ours, ours)
+
+	def test_default_workspace_follows_the_role_and_a_personal_choice_is_kept(self):
+		for roles, expected in ((("Estate Manager",), "Kingsbay Estate"), (("System Manager",), "Kingsbay Estate"), (("Estate Office",), "Estate Office"), (("Estate Accountant",), "Estate Accountant")):
+			self.assertEqual(frappe.db.get_value("User", make_user(*roles), "default_workspace"), expected, roles)
+		user = make_user("Estate Office")
+		frappe.db.set_value("User", user, "default_workspace", "Home")
+		workspaces.apply_to_user(frappe.get_doc("User", user))
+		self.assertEqual(frappe.db.get_value("User", user, "default_workspace"), "Home")
+
+	def test_the_accountant_has_stock_manufacturing_hr_and_the_rest_hidden(self):
+		accountant, manager = make_user("Estate Accountant"), make_user("Estate Manager")
+		blocked = set(frappe.get_all("Block Module", filters={"parent": accountant}, pluck="module"))
+		for module in ("Stock", "Manufacturing", "Buying", "CRM", "Projects", "Assets", "Support"):
+			if frappe.db.exists("Module Def", module):
+				self.assertIn(module, blocked, module)
+		self.assertEqual(frappe.get_all("Block Module", filters={"parent": manager}), [])  # nobody else loses modules
+		self.assertFalse({"Stock", "Manufacturing", "Buying"} & visible_workspaces(accountant))
+
+	def test_estate_ops_is_on_the_apps_screen_and_dock_for_staff_only(self):
+		hook = frappe.get_hooks("add_to_apps_screen", app_name="estate_ops")[0]
+		self.assertEqual((hook["name"], hook["sequence_id"]), ("estate_ops", 0))
+		for roles, allowed in ((("Estate Office",), True), (("Estate Accountant",), True), (("Customer",), False)):
+			user = make_user(*roles, user_type="System User" if allowed else "Website User")
+			frappe.set_user(user)
+			self.assertEqual(workspaces.check_app_permission(), allowed, roles)
+			frappe.set_user("Administrator")
+		dock = frappe.get_doc("Dock", "estate_ops")
+		self.assertEqual([(i.link_type, i.link_to) for i in dock.items], [("Sidebar", "Estate Ops")])

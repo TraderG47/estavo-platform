@@ -1,0 +1,23 @@
+{
+ "doctype": "Dock",
+ "name": "estate_ops",
+ "app": "estate_ops",
+ "standard": 1,
+ "user": "",
+ "docstatus": 0,
+ "idx": 0,
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "creation": "2026-11-09 12:00:00.000000",
+ "modified": "2026-11-09 12:00:00.000000",
+ "items": [
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "building",
+   "link_to": "Estate Ops",
+   "link_type": "Sidebar",
+   "title": "Kingsbay Estate"
+  }
+ ]
+}

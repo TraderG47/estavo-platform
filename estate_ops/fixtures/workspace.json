@@ -1,0 +1,496 @@
+[
+ {
+  "doctype": "Workspace",
+  "module": "Estate Ops",
+  "name": "Kingsbay Estate",
+  "label": "Kingsbay Estate",
+  "title": "Kingsbay Estate",
+  "public": 1,
+  "standard": 0,
+  "is_hidden": 0,
+  "type": "Workspace",
+  "icon": "building",
+  "sequence_id": -10,
+  "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Kingsbay Estate</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Occupied units\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units in Grace\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units Suspended\", \"col\": 3}}, {\"id\": \"b04\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Active codes today\", \"col\": 3}}, {\"id\": \"b05\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open issues\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b07\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Gate page\", \"col\": 3}}, {\"id\": \"b08\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b09\", \"type\": \"card\", \"data\": {\"card_name\": \"Residents\", \"col\": 4}}, {\"id\": \"b10\", \"type\": \"card\", \"data\": {\"card_name\": \"Access\", \"col\": 4}}, {\"id\": \"b11\", \"type\": \"card\", \"data\": {\"card_name\": \"Billing\", \"col\": 4}}, {\"id\": \"b12\", \"type\": \"card\", \"data\": {\"card_name\": \"Communication\", \"col\": 4}}, {\"id\": \"b13\", \"type\": \"card\", \"data\": {\"card_name\": \"Settings\", \"col\": 4}}]",
+  "modified": "2026-11-09 12:00:00.000000",
+  "roles": [
+   {
+    "role": "Estate Manager"
+   },
+   {
+    "role": "System Manager"
+   },
+   {
+    "role": "Estate Office"
+   }
+  ],
+  "links": [
+   {
+    "type": "Card Break",
+    "label": "Residents",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "Units",
+    "link_type": "DocType",
+    "link_to": "Unit",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Buildings",
+    "link_type": "DocType",
+    "link_to": "Building",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Blocks",
+    "link_type": "DocType",
+    "link_to": "Block",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Unit Occupants",
+    "link_type": "DocType",
+    "link_to": "Unit Occupant",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Onboard Resident (open a Unit, then Onboard Resident)",
+    "link_type": "DocType",
+    "link_to": "Unit",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Former Residents",
+    "link_type": "Report",
+    "link_to": "Former Residents",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "Contact"
+   },
+   {
+    "type": "Card Break",
+    "label": "Access",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "Access Codes",
+    "link_type": "DocType",
+    "link_to": "Access Code",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Access Code History",
+    "link_type": "Report",
+    "link_to": "Access Code History",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "Access Code"
+   },
+   {
+    "type": "Card Break",
+    "label": "Billing",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "Billing run log and exceptions",
+    "link_type": "DocType",
+    "link_to": "Billing Run",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Levy Run",
+    "link_type": "DocType",
+    "link_to": "Levy Run",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Unit Charge Settings (on the Unit)",
+    "link_type": "DocType",
+    "link_to": "Unit Charge Setting",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "LAWMA Defaulters",
+    "link_type": "Report",
+    "link_to": "LAWMA Defaulters",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "LAWMA Defaulter"
+   },
+   {
+    "type": "Card Break",
+    "label": "Communication",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "WhatsApp Message Log",
+    "link_type": "DocType",
+    "link_to": "WhatsApp Message Log",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "WhatsApp Template Status",
+    "link_type": "DocType",
+    "link_to": "WhatsApp Template Status",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Issues",
+    "link_type": "DocType",
+    "link_to": "Issue",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Card Break",
+    "label": "Settings",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "Estate Settings",
+    "link_type": "DocType",
+    "link_to": "Estate Settings",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Staff actions on related accounts",
+    "link_type": "Report",
+    "link_to": "Staff actions on related accounts",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "Staff Action Log"
+   }
+  ],
+  "shortcuts": [
+   {
+    "label": "Gate page",
+    "type": "URL",
+    "link_to": "/gate",
+    "doc_view": "",
+    "url": "/gate"
+   }
+  ],
+  "number_cards": [
+   {
+    "label": "Occupied units",
+    "number_card_name": "Occupied units"
+   },
+   {
+    "label": "Units in Grace",
+    "number_card_name": "Units in Grace"
+   },
+   {
+    "label": "Units Suspended",
+    "number_card_name": "Units Suspended"
+   },
+   {
+    "label": "Active codes today",
+    "number_card_name": "Active codes today"
+   },
+   {
+    "label": "Open issues",
+    "number_card_name": "Open issues"
+   }
+  ]
+ },
+ {
+  "doctype": "Workspace",
+  "module": "Estate Ops",
+  "name": "Estate Accountant",
+  "label": "Estate Accountant",
+  "title": "Estate Accountant",
+  "public": 1,
+  "standard": 0,
+  "is_hidden": 0,
+  "type": "Workspace",
+  "icon": "wallet",
+  "sequence_id": -9,
+  "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Estate Accountant</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Unpaid invoices\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Overdue invoices\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Draft payments\", \"col\": 3}}, {\"id\": \"b04\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b05\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Payment Entry\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Invoices\", \"col\": 3}}, {\"id\": \"b07\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Journal Entries\", \"col\": 3}}, {\"id\": \"b08\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Customers\", \"col\": 3}}, {\"id\": \"b09\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b10\", \"type\": \"card\", \"data\": {\"card_name\": \"Receivables\", \"col\": 4}}, {\"id\": \"b11\", \"type\": \"card\", \"data\": {\"card_name\": \"Estate billing\", \"col\": 4}}, {\"id\": \"b12\", \"type\": \"card\", \"data\": {\"card_name\": \"Books\", \"col\": 4}}]",
+  "modified": "2026-11-09 12:00:00.000000",
+  "roles": [
+   {
+    "role": "Estate Accountant"
+   },
+   {
+    "role": "System Manager"
+   }
+  ],
+  "links": [
+   {
+    "type": "Card Break",
+    "label": "Receivables",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "Sales Invoice",
+    "link_type": "DocType",
+    "link_to": "Sales Invoice",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Payment Entry",
+    "link_type": "DocType",
+    "link_to": "Payment Entry",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Customer",
+    "link_type": "DocType",
+    "link_to": "Customer",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Accounts Receivable",
+    "link_type": "Report",
+    "link_to": "Accounts Receivable",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "Sales Invoice"
+   },
+   {
+    "type": "Link",
+    "label": "General Ledger",
+    "link_type": "Report",
+    "link_to": "General Ledger",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "GL Entry"
+   },
+   {
+    "type": "Card Break",
+    "label": "Estate billing",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "Billing run log and exceptions",
+    "link_type": "DocType",
+    "link_to": "Billing Run",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Levy Run",
+    "link_type": "DocType",
+    "link_to": "Levy Run",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "LAWMA Defaulters",
+    "link_type": "Report",
+    "link_to": "LAWMA Defaulters",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "LAWMA Defaulter"
+   },
+   {
+    "type": "Card Break",
+    "label": "Books",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "Journal Entry",
+    "link_type": "DocType",
+    "link_to": "Journal Entry",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Chart of Accounts",
+    "link_type": "DocType",
+    "link_to": "Account",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Staff actions on related accounts",
+    "link_type": "Report",
+    "link_to": "Staff actions on related accounts",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "Staff Action Log"
+   }
+  ],
+  "shortcuts": [
+   {
+    "label": "New Payment Entry",
+    "type": "DocType",
+    "link_to": "Payment Entry",
+    "doc_view": "List"
+   },
+   {
+    "label": "Sales Invoices",
+    "type": "DocType",
+    "link_to": "Sales Invoice",
+    "doc_view": "List"
+   },
+   {
+    "label": "Journal Entries",
+    "type": "DocType",
+    "link_to": "Journal Entry",
+    "doc_view": "List"
+   },
+   {
+    "label": "Customers",
+    "type": "DocType",
+    "link_to": "Customer",
+    "doc_view": "List"
+   }
+  ],
+  "number_cards": [
+   {
+    "label": "Unpaid invoices",
+    "number_card_name": "Unpaid invoices"
+   },
+   {
+    "label": "Overdue invoices",
+    "number_card_name": "Overdue invoices"
+   },
+   {
+    "label": "Draft payments",
+    "number_card_name": "Draft payments"
+   }
+  ]
+ },
+ {
+  "doctype": "Workspace",
+  "module": "Estate Ops",
+  "name": "Estate Office",
+  "label": "Estate Office",
+  "title": "Estate Office",
+  "public": 1,
+  "standard": 0,
+  "is_hidden": 0,
+  "type": "Workspace",
+  "icon": "users",
+  "sequence_id": -8,
+  "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Estate Office</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open issues\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Occupied units\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b04\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Units\", \"col\": 3}}, {\"id\": \"b05\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Issues\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b07\", \"type\": \"card\", \"data\": {\"card_name\": \"Daily work\", \"col\": 4}}]",
+  "modified": "2026-11-09 12:00:00.000000",
+  "roles": [
+   {
+    "role": "Estate Office"
+   },
+   {
+    "role": "System Manager"
+   },
+   {
+    "role": "Estate Manager"
+   }
+  ],
+  "links": [
+   {
+    "type": "Card Break",
+    "label": "Daily work",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "Units",
+    "link_type": "DocType",
+    "link_to": "Unit",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Unit Occupants",
+    "link_type": "DocType",
+    "link_to": "Unit Occupant",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Onboard Resident (open a Unit, then Onboard Resident)",
+    "link_type": "DocType",
+    "link_to": "Unit",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Issues",
+    "link_type": "DocType",
+    "link_to": "Issue",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Access Code History",
+    "link_type": "Report",
+    "link_to": "Access Code History",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "Access Code"
+   }
+  ],
+  "shortcuts": [
+   {
+    "label": "Units",
+    "type": "DocType",
+    "link_to": "Unit",
+    "doc_view": "List"
+   },
+   {
+    "label": "Issues",
+    "type": "DocType",
+    "link_to": "Issue",
+    "doc_view": "List"
+   }
+  ],
+  "number_cards": [
+   {
+    "label": "Open issues",
+    "number_card_name": "Open issues"
+   },
+   {
+    "label": "Occupied units",
+    "number_card_name": "Occupied units"
+   }
+  ]
+ }
+]
