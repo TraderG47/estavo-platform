@@ -239,3 +239,15 @@ it and is recorded. Everything lands in the append-only **Staff Action Log**; th
 **Staff actions on related accounts** (Estate Manager / System Manager) lists the
 refusals, actions done by another user, and every `Administrator` action. Writes and
 overrides only, no views.
+
+## Resident roles inside a household (Deputy)
+
+| Role | Portal login | Billing / Pay | Issues | USERS / ADD / REMOVE | Codes |
+|---|---|---|---|---|---|
+| Primary Resident | yes | yes | yes | yes | yes (special only if granted) |
+| Deputy (one per unit, optional) | yes (own login) | yes | yes | yes, but cannot remove or demote the Primary Resident, and cannot appoint or remove a Deputy | yes (special only if granted separately) |
+| Household / Staff | no | no | no (declined) | no | CODE, CODES, CODES REPORT, SPECIAL if granted |
+
+- **Appoint / remove a Deputy:** the Primary Resident (portal Household page, or WhatsApp `DEPUTY <n or phone>` / `DEPUTY REMOVE`, then YES), or Estate Office / Estate Manager from the Unit's **Deputy** menu. The person must be a verified active Household or Staff member. Who did it and when is stamped on the Unit Occupant row (`role_changed_by/on`); the person is told.
+- **Change Primary Resident:** Estate Manager only, from the Unit, with a reason. The old Primary Resident becomes Deputy, any old Deputy becomes Household, the Customer and its balance do not change. The self-dealing guard refuses it for a manager's own household (role changes are watched fields).
+- **Move-out:** moving out the Primary Resident moves out the whole household; moving out a Deputy, Household or Staff member on their own affects only them.
