@@ -111,9 +111,9 @@ class TestSubmission(TemplateApiBase):
 		self.assertEqual([s[1]["name"] for s in sent], ORDER)
 		self.assertTrue(all("/999000111/message_templates" in s[0] for s in sent))
 		self.assertEqual(sent[0][2]["Authorization"], "Bearer test-token")
-		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:9]))
+		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:14]))
 		self.assertTrue(all(r["status"] == "ON HOLD" and not r["submitted"] for r in results[14:]))
-		self.assertEqual(len(sent), 9)  # held templates are never posted
+		self.assertEqual(len(sent), 14)  # held templates are never posted
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "meta_template_id"), "id-1")
 
 	def test_existing_template_is_not_resubmitted(self):
