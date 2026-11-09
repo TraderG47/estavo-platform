@@ -251,3 +251,10 @@ overrides only, no views.
 - **Appoint / remove a Deputy:** the Primary Resident (portal Household page, or WhatsApp `DEPUTY <n or phone>` / `DEPUTY REMOVE`, then YES), or Estate Office / Estate Manager from the Unit's **Deputy** menu. The person must be a verified active Household or Staff member. Who did it and when is stamped on the Unit Occupant row (`role_changed_by/on`); the person is told.
 - **Change Primary Resident:** Estate Manager only, from the Unit, with a reason. The old Primary Resident becomes Deputy, any old Deputy becomes Household, the Customer and its balance do not change. The self-dealing guard refuses it for a manager's own household (role changes are watched fields).
 - **Move-out:** moving out the Primary Resident moves out the whole household; moving out a Deputy, Household or Staff member on their own affects only them.
+
+### Infraction and Infraction Type
+
+| Doctype | Estate Office | Estate Manager | System Manager | Estate Accountant |
+|---|---|---|---|---|
+| Infraction | propose (create/write) | create/write, **approve or reject** | same | read |
+| Infraction Type | read | read/write/create/delete | same | read |

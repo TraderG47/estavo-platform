@@ -1,0 +1,43 @@
+{
+ "actions": [],
+ "autoname": "format:INF-{YYYY}-{#####}",
+ "creation": "2026-11-09 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "unit", "company", "responsible_customer", "responsible_as", "offence_type", "amount", "due_date", "details",
+  "evidence", "section_status", "status", "proposed_by", "approved_by", "approved_on", "rejection_reason", "invoice"
+ ],
+ "fields": [
+  {"fieldname": "unit", "fieldtype": "Link", "options": "Unit", "label": "Unit", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "company", "fieldtype": "Link", "options": "Company", "label": "Estate (Company)", "read_only": 1, "fetch_from": "unit.company"},
+  {"fieldname": "responsible_customer", "fieldtype": "Link", "options": "Customer", "label": "Person responsible (Customer)", "reqd": 1, "in_list_view": 1,
+   "description": "An occupant of the unit, or its owner. The fine is billed to this Customer."},
+  {"fieldname": "responsible_as", "fieldtype": "Data", "label": "Responsible as", "read_only": 1},
+  {"fieldname": "offence_type", "fieldtype": "Link", "options": "Infraction Type", "label": "Offence type", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "amount", "fieldtype": "Currency", "label": "Fine amount", "reqd": 1, "in_list_view": 1, "description": "Defaults from the offence type; you can change it."},
+  {"fieldname": "due_date", "fieldtype": "Date", "label": "Due date", "description": "Blank = 30 days after approval."},
+  {"fieldname": "details", "fieldtype": "Text", "label": "Details", "reqd": 1},
+  {"fieldname": "evidence", "fieldtype": "Table", "options": "Infraction Evidence", "label": "Evidence photos"},
+  {"fieldname": "section_status", "fieldtype": "Section Break", "label": "Approval"},
+  {"fieldname": "status", "fieldtype": "Select", "options": "Proposed\nApproved\nRejected", "default": "Proposed", "label": "Status", "read_only": 1, "in_list_view": 1, "no_copy": 1},
+  {"fieldname": "proposed_by", "fieldtype": "Link", "options": "User", "label": "Proposed by", "read_only": 1, "no_copy": 1},
+  {"fieldname": "approved_by", "fieldtype": "Link", "options": "User", "label": "Approved by (Estate Manager)", "read_only": 1, "no_copy": 1},
+  {"fieldname": "approved_on", "fieldtype": "Datetime", "label": "Approved on", "read_only": 1, "no_copy": 1},
+  {"fieldname": "rejection_reason", "fieldtype": "Small Text", "label": "Rejection reason", "read_only": 1, "no_copy": 1},
+  {"fieldname": "invoice", "fieldtype": "Link", "options": "Sales Invoice", "label": "Fine invoice", "read_only": 1, "no_copy": 1}
+ ],
+ "modified": "2026-11-09 00:00:00.000000",
+ "module": "Estate Ops",
+ "name": "Infraction",
+ "owner": "Administrator",
+ "permissions": [
+  {"create": 1, "read": 1, "report": 1, "role": "Estate Manager", "write": 1},
+  {"create": 1, "read": 1, "report": 1, "role": "System Manager", "write": 1},
+  {"create": 1, "read": 1, "report": 1, "role": "Estate Office", "write": 1},
+  {"read": 1, "report": 1, "role": "Estate Accountant"}
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "title_field": "unit"
+}

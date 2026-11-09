@@ -112,7 +112,15 @@ def make_invoice(company, unit, customer, kind, lines, month_start, due, label=N
 			"items",
 			{"item_code": line["item"], "qty": 1, "rate": line["amount"], "description": f"{line['item']} for {label} ({unit_address(unit.name)})"},
 		)
-	invoice.flags.ignore_permissions = True
-	invoice.insert()
-	invoice.submit()
+	# ERPNext checks the *user's* read access to the receivable account when it fills in an
+	# invoice. An Estate Manager (levy, fines) does not have it, and the permission check
+	# was already made by the caller, so build the invoice as the system user.
+	user = frappe.session.user
+	frappe.set_user("Administrator")
+	try:
+		invoice.flags.ignore_permissions = True
+		invoice.insert()
+		invoice.submit()
+	finally:
+		frappe.set_user(user)
 	return invoice

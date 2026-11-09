@@ -10,6 +10,7 @@ ITEMS = {  # item -> (charge_kind, group)
 	"Estate Dues": ("Estate", "Recurring Dues"),
 	"LAWMA Fee": ("LAWMA", "Recurring Dues"),
 	"Access Code Service": ("Estate", "Recurring Dues"),
+	"Fine": ("Estate", "Fines"),
 }
 # Kingsbay defaults: (item, unit_type) -> amount
 DEFAULTS = {

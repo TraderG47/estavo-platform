@@ -8,3 +8,4 @@ estate_ops.patches.occupancy_model_data
 estate_ops.patches.unlink_member_portal_users
 estate_ops.patches.billing_types_and_unit_owners
 estate_ops.patches.kingsbay_estate_spelling
+estate_ops.patches.retire_generic_accountant_cards

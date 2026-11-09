@@ -12,7 +12,7 @@
   "icon": "building",
   "sequence_id": -10,
   "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Kingsbay Estate</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Occupied units\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units in Grace\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units Suspended\", \"col\": 3}}, {\"id\": \"b04\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Active codes today\", \"col\": 3}}, {\"id\": \"b05\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open issues\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b07\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Gate page\", \"col\": 3}}, {\"id\": \"b08\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b09\", \"type\": \"card\", \"data\": {\"card_name\": \"Residents\", \"col\": 4}}, {\"id\": \"b10\", \"type\": \"card\", \"data\": {\"card_name\": \"Access\", \"col\": 4}}, {\"id\": \"b11\", \"type\": \"card\", \"data\": {\"card_name\": \"Billing\", \"col\": 4}}, {\"id\": \"b12\", \"type\": \"card\", \"data\": {\"card_name\": \"Communication\", \"col\": 4}}, {\"id\": \"b13\", \"type\": \"card\", \"data\": {\"card_name\": \"Settings\", \"col\": 4}}]",
-  "modified": "2026-11-09 12:00:00.000000",
+  "modified": "2026-11-10 12:00:00.000000",
   "roles": [
    {
     "role": "Estate Manager"
@@ -124,6 +124,14 @@
    },
    {
     "type": "Link",
+    "label": "Infraction (fines)",
+    "link_type": "DocType",
+    "link_to": "Infraction",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
     "label": "Unit Charge Settings (on the Unit)",
     "link_type": "DocType",
     "link_to": "Unit Charge Setting",
@@ -183,6 +191,14 @@
    },
    {
     "type": "Link",
+    "label": "Infraction Types (offences and default fines)",
+    "link_type": "DocType",
+    "link_to": "Infraction Type",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
     "label": "Staff actions on related accounts",
     "link_type": "Report",
     "link_to": "Staff actions on related accounts",
@@ -235,8 +251,8 @@
   "type": "Workspace",
   "icon": "wallet",
   "sequence_id": -9,
-  "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Estate Accountant</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Unpaid invoices\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Overdue invoices\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Draft payments\", \"col\": 3}}, {\"id\": \"b04\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b05\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Payment Entry\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Invoices\", \"col\": 3}}, {\"id\": \"b07\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Journal Entries\", \"col\": 3}}, {\"id\": \"b08\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Customers\", \"col\": 3}}, {\"id\": \"b09\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b10\", \"type\": \"card\", \"data\": {\"card_name\": \"Receivables\", \"col\": 4}}, {\"id\": \"b11\", \"type\": \"card\", \"data\": {\"card_name\": \"Estate billing\", \"col\": 4}}, {\"id\": \"b12\", \"type\": \"card\", \"data\": {\"card_name\": \"Books\", \"col\": 4}}]",
-  "modified": "2026-11-09 12:00:00.000000",
+  "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Estate Accountant</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Billed this month\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Collected this month\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Outstanding estate charges\", \"col\": 3}}, {\"id\": \"b04\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Outstanding LAWMA\", \"col\": 3}}, {\"id\": \"b05\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Credit held\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units in Grace\", \"col\": 3}}, {\"id\": \"b07\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units Suspended\", \"col\": 3}}, {\"id\": \"b08\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"LAWMA owed to LAWMA\", \"col\": 3}}, {\"id\": \"b09\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b10\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Record a payment\", \"col\": 3}}, {\"id\": \"b11\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bank Reconciliation\", \"col\": 3}}, {\"id\": \"b12\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Unallocated payments / credit\", \"col\": 3}}, {\"id\": \"b13\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Billing Run (this month's exceptions)\", \"col\": 3}}, {\"id\": \"b14\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LAWMA Defaulters\", \"col\": 3}}, {\"id\": \"b15\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LAWMA Fees Payable (General Ledger)\", \"col\": 3}}, {\"id\": \"b16\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Accounts Receivable ageing\", \"col\": 3}}, {\"id\": \"b17\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Statement of Account\", \"col\": 3}}, {\"id\": \"b18\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Levy Run\", \"col\": 3}}, {\"id\": \"b19\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Invoices\", \"col\": 3}}, {\"id\": \"b20\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b21\", \"type\": \"card\", \"data\": {\"card_name\": \"Month-end\", \"col\": 4}}]",
+  "modified": "2026-11-10 12:00:00.000000",
   "roles": [
    {
     "role": "Estate Accountant"
@@ -248,117 +264,103 @@
   "links": [
    {
     "type": "Card Break",
-    "label": "Receivables",
+    "label": "Month-end",
     "hidden": 0
    },
    {
     "type": "Link",
-    "label": "Sales Invoice",
-    "link_type": "DocType",
-    "link_to": "Sales Invoice",
-    "onboard": 0,
-    "is_query_report": 0
-   },
-   {
-    "type": "Link",
-    "label": "Payment Entry",
-    "link_type": "DocType",
-    "link_to": "Payment Entry",
-    "onboard": 0,
-    "is_query_report": 0
-   },
-   {
-    "type": "Link",
-    "label": "Customer",
-    "link_type": "DocType",
-    "link_to": "Customer",
-    "onboard": 0,
-    "is_query_report": 0
-   },
-   {
-    "type": "Link",
-    "label": "Accounts Receivable",
+    "label": "Collections vs billed (by month)",
     "link_type": "Report",
-    "link_to": "Accounts Receivable",
+    "link_to": "Collections vs Billed",
     "onboard": 0,
     "is_query_report": 1,
     "report_ref_doctype": "Sales Invoice"
    },
    {
     "type": "Link",
-    "label": "General Ledger",
+    "label": "Income excluding LAWMA",
     "link_type": "Report",
-    "link_to": "General Ledger",
+    "link_to": "Income Excluding LAWMA",
+    "onboard": 0,
+    "is_query_report": 1,
+    "report_ref_doctype": "Sales Invoice"
+   },
+   {
+    "type": "Link",
+    "label": "Profit and Loss",
+    "link_type": "Report",
+    "link_to": "Profit and Loss Statement",
     "onboard": 0,
     "is_query_report": 1,
     "report_ref_doctype": "GL Entry"
    },
    {
-    "type": "Card Break",
-    "label": "Estate billing",
-    "hidden": 0
-   },
-   {
     "type": "Link",
-    "label": "Billing run log and exceptions",
-    "link_type": "DocType",
-    "link_to": "Billing Run",
-    "onboard": 0,
-    "is_query_report": 0
-   },
-   {
-    "type": "Link",
-    "label": "Levy Run",
-    "link_type": "DocType",
-    "link_to": "Levy Run",
-    "onboard": 0,
-    "is_query_report": 0
-   },
-   {
-    "type": "Link",
-    "label": "LAWMA Defaulters",
+    "label": "Balance Sheet",
     "link_type": "Report",
-    "link_to": "LAWMA Defaulters",
+    "link_to": "Balance Sheet",
     "onboard": 0,
     "is_query_report": 1,
-    "report_ref_doctype": "LAWMA Defaulter"
-   },
-   {
-    "type": "Card Break",
-    "label": "Books",
-    "hidden": 0
-   },
-   {
-    "type": "Link",
-    "label": "Journal Entry",
-    "link_type": "DocType",
-    "link_to": "Journal Entry",
-    "onboard": 0,
-    "is_query_report": 0
-   },
-   {
-    "type": "Link",
-    "label": "Chart of Accounts",
-    "link_type": "DocType",
-    "link_to": "Account",
-    "onboard": 0,
-    "is_query_report": 0
-   },
-   {
-    "type": "Link",
-    "label": "Staff actions on related accounts",
-    "link_type": "Report",
-    "link_to": "Staff actions on related accounts",
-    "onboard": 0,
-    "is_query_report": 1,
-    "report_ref_doctype": "Staff Action Log"
+    "report_ref_doctype": "GL Entry"
    }
   ],
   "shortcuts": [
    {
-    "label": "New Payment Entry",
+    "label": "Record a payment",
     "type": "DocType",
     "link_to": "Payment Entry",
+    "doc_view": "New"
+   },
+   {
+    "label": "Bank Reconciliation",
+    "type": "DocType",
+    "link_to": "Bank Reconciliation Tool",
+    "doc_view": ""
+   },
+   {
+    "label": "Unallocated payments / credit",
+    "type": "DocType",
+    "link_to": "Payment Entry",
+    "doc_view": "List",
+    "stats_filter": "{\"docstatus\": 1, \"payment_type\": \"Receive\", \"party_type\": \"Customer\", \"unallocated_amount\": [\">\", 0]}"
+   },
+   {
+    "label": "Billing Run (this month's exceptions)",
+    "type": "DocType",
+    "link_to": "Billing Run",
+    "doc_view": "List"
+   },
+   {
+    "label": "LAWMA Defaulters",
+    "type": "Report",
+    "link_to": "LAWMA Defaulters",
+    "doc_view": "",
+    "report_ref_doctype": "LAWMA Defaulter"
+   },
+   {
+    "label": "LAWMA Fees Payable (General Ledger)",
+    "type": "URL",
+    "link_to": "/desk/query-report/General Ledger?account=LAWMA%20Fees%20Payable%20-%20KE&group_by=Group%20by%20Voucher%20(Consolidated)",
+    "doc_view": "",
+    "url": "/desk/query-report/General Ledger?account=LAWMA%20Fees%20Payable%20-%20KE&group_by=Group%20by%20Voucher%20(Consolidated)"
+   },
+   {
+    "label": "Accounts Receivable ageing",
+    "type": "Report",
+    "link_to": "Accounts Receivable",
+    "doc_view": "",
+    "report_ref_doctype": "Sales Invoice"
+   },
+   {
+    "label": "Statement of Account",
+    "type": "DocType",
+    "link_to": "Process Statement Of Accounts",
+    "doc_view": "List"
+   },
+   {
+    "label": "Levy Run",
+    "type": "DocType",
+    "link_to": "Levy Run",
     "doc_view": "List"
    },
    {
@@ -366,32 +368,40 @@
     "type": "DocType",
     "link_to": "Sales Invoice",
     "doc_view": "List"
-   },
-   {
-    "label": "Journal Entries",
-    "type": "DocType",
-    "link_to": "Journal Entry",
-    "doc_view": "List"
-   },
-   {
-    "label": "Customers",
-    "type": "DocType",
-    "link_to": "Customer",
-    "doc_view": "List"
    }
   ],
   "number_cards": [
    {
-    "label": "Unpaid invoices",
-    "number_card_name": "Unpaid invoices"
+    "label": "Billed this month",
+    "number_card_name": "Billed this month"
    },
    {
-    "label": "Overdue invoices",
-    "number_card_name": "Overdue invoices"
+    "label": "Collected this month",
+    "number_card_name": "Collected this month"
    },
    {
-    "label": "Draft payments",
-    "number_card_name": "Draft payments"
+    "label": "Outstanding estate charges",
+    "number_card_name": "Outstanding estate charges"
+   },
+   {
+    "label": "Outstanding LAWMA",
+    "number_card_name": "Outstanding LAWMA"
+   },
+   {
+    "label": "Credit held",
+    "number_card_name": "Credit held"
+   },
+   {
+    "label": "Units in Grace",
+    "number_card_name": "Units in Grace"
+   },
+   {
+    "label": "Units Suspended",
+    "number_card_name": "Units Suspended"
+   },
+   {
+    "label": "LAWMA owed to LAWMA",
+    "number_card_name": "LAWMA owed to LAWMA"
    }
   ]
  },
@@ -408,7 +418,7 @@
   "icon": "users",
   "sequence_id": -8,
   "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Estate Office</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open issues\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Occupied units\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b04\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Units\", \"col\": 3}}, {\"id\": \"b05\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Issues\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b07\", \"type\": \"card\", \"data\": {\"card_name\": \"Daily work\", \"col\": 4}}]",
-  "modified": "2026-11-09 12:00:00.000000",
+  "modified": "2026-11-10 12:00:00.000000",
   "roles": [
    {
     "role": "Estate Office"

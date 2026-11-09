@@ -140,6 +140,7 @@ fixtures = [
 					"Sales Invoice-billing_month",
 					"Sales Invoice-charge_kind",
 					"Sales Invoice-levy_run",
+					"Sales Invoice-infraction",
 					"Customer-estate_former_resident_debt",
 					"Item-vat_applicable",
 					"Item-vat_pricing",
@@ -150,7 +151,7 @@ fixtures = [
 			]
 		],
 	},
-	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Unpaid invoices", "Overdue invoices", "Draft payments"]]]},
+	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA"]]]},
 	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Estate Accountant", "Estate Office"]]]},
 	{
 		"doctype": "Role",

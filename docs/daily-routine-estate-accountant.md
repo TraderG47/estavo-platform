@@ -1,15 +1,18 @@
 # Daily routine: Estate Accountant
 
-You land on **Estate Accountant** (desk > Estate Ops). Number cards: unpaid invoices, overdue invoices, draft payments. Stock, Manufacturing, HR and the other ERPNext areas you do not use are hidden from your desk.
+You land on **Estate Accountant** (desk > Estate Ops). Stock, Manufacturing, HR and the other ERPNext areas you do not use are hidden from your desk. Cards: billed this month, collected this month, outstanding (estate charges), outstanding LAWMA, credit held, units in Grace, units Suspended, and LAWMA owed to LAWMA.
 
 **Every day**
-1. **Payment Entry**: record transfers as they arrive (Customer = the household's account; use the payment reference). Overpayments stay as the household's **credit** and are applied on the 1st, estate charges first, then LAWMA.
-2. **Draft payments** card: submit or delete anything left in draft.
-3. **Accounts Receivable**: who owes what; **Sales Invoice** list filtered to Overdue for follow-up.
+1. **Record a payment** (new Payment Entry): Customer = the household's account, with the payment reference. Overpayments stay as **credit** and are applied on the 1st, estate charges first, then LAWMA.
+2. **Bank Reconciliation**: match the bank lines.
+3. **Unallocated payments / credit**: advances still waiting to be used.
+4. **Accounts Receivable ageing** and **Sales Invoices** for follow-up.
 
 **On and after the 1st**
-- **Billing run log and exceptions**: confirm the run completed; clear exceptions with the Estate Manager.
-- **LAWMA Defaulters** (1st to 8th) and the LAWMA liability account: LAWMA fees are a pass-through, never income.
-- **Journal Entry** for the month-end postings; **General Ledger** to check.
+- **Billing Run**: confirm the run completed and clear its exceptions with the Estate Manager.
+- **LAWMA Defaulters** (1st to 8th); **LAWMA Fees Payable** shows the ledger of what is held for LAWMA. LAWMA is a pass-through, never income. When you pay LAWMA, record it against that account; the **LAWMA owed to LAWMA** card should fall.
+- **Levy Run** and **Statement of Account** as needed.
 
-**You cannot** act on your own household's account (the system refuses). Credit notes and write-offs are logged in **Staff actions on related accounts**.
+**Month-end** (Month-end section): **Collections vs billed (by month)**, **Income excluding LAWMA**, **Profit and Loss**, **Balance Sheet**.
+
+**You cannot** act on your own household's account (the system refuses). Credit notes and write-offs are logged in **Staff actions on related accounts**. Fines are proposed by the office and approved by the Estate Manager; you see them as invoices.

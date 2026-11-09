@@ -1,0 +1,25 @@
+{
+ "actions": [],
+ "autoname": "field:offence_type",
+ "creation": "2026-11-09 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["offence_type", "default_amount", "description"],
+ "fields": [
+  {"fieldname": "offence_type", "fieldtype": "Data", "label": "Offence type", "reqd": 1, "unique": 1, "in_list_view": 1},
+  {"fieldname": "default_amount", "fieldtype": "Currency", "label": "Default fine", "reqd": 1, "in_list_view": 1, "description": "Prefilled on a new Infraction; it can be edited there."},
+  {"fieldname": "description", "fieldtype": "Small Text", "label": "Description"}
+ ],
+ "modified": "2026-11-09 00:00:00.000000",
+ "module": "Estate Ops",
+ "name": "Infraction Type",
+ "owner": "Administrator",
+ "permissions": [
+  {"create": 1, "delete": 1, "read": 1, "role": "Estate Manager", "write": 1},
+  {"create": 1, "delete": 1, "read": 1, "role": "System Manager", "write": 1},
+  {"read": 1, "role": "Estate Office"},
+  {"read": 1, "role": "Estate Accountant"}
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

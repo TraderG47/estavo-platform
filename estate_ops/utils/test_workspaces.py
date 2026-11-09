@@ -9,6 +9,9 @@ from estate_ops.portal import workspaces
 from estate_ops.utils import workspace_cards
 
 
+ACCOUNTANT_CARDS = ["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA"]
+
+
 def make_user(*roles, user_type="System User"):
 	email = f"ws.{frappe.generate_hash(length=8)}@workspace-test.example"
 	frappe.get_doc({"doctype": "User", "email": email, "first_name": "T", "send_welcome_email": 0, "user_type": user_type, "roles": [{"role": r} for r in roles]}).insert(ignore_permissions=True)
@@ -58,12 +61,12 @@ class TestWorkspaces(IntegrationTestCase):
 				self.assertTrue(frappe.db.exists(l.link_type, l.link_to), (l.label, l.link_to))
 
 	def test_every_number_card_works(self):
-		for card in frappe.get_all("Number Card", filters={"name": ["in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Unpaid invoices", "Overdue invoices", "Draft payments"]]}, pluck="name"):
+		for card in frappe.get_all("Number Card", filters={"name": ["in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", *ACCOUNTANT_CARDS]]}, pluck="name"):
 			doc = frappe.get_doc("Number Card", card)
 			self.assertEqual(doc.is_public, 1)
 		self.assertIsInstance(workspace_cards.units_in_grace()["value"], int)
 		self.assertIsInstance(workspace_cards.units_suspended()["value"], int)
-		self.assertEqual(frappe.db.count("Number Card", {"name": ["in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Unpaid invoices", "Overdue invoices", "Draft payments"]]}), 8)
+		self.assertEqual(frappe.db.count("Number Card", {"name": ["in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", *ACCOUNTANT_CARDS]]}), 11)
 
 	def test_each_role_sees_its_own_workspaces(self):
 		manager, office, accountant, sysman = make_user("Estate Manager"), make_user("Estate Office"), make_user("Estate Accountant"), make_user("System Manager")
@@ -100,3 +103,48 @@ class TestWorkspaces(IntegrationTestCase):
 			frappe.set_user("Administrator")
 		dock = frappe.get_doc("Dock", "estate_ops")
 		self.assertEqual([(i.link_type, i.link_to) for i in dock.items], [("Sidebar", "Estate Ops")])
+
+	def test_accountant_workspace_matches_the_brief(self):
+		doc = frappe.get_doc("Workspace", "Estate Accountant")
+		self.assertEqual(
+			[s.label for s in doc.shortcuts],
+			["Record a payment", "Bank Reconciliation", "Unallocated payments / credit", "Billing Run (this month's exceptions)", "LAWMA Defaulters",
+			"LAWMA Fees Payable (General Ledger)", "Accounts Receivable ageing", "Statement of Account", "Levy Run", "Sales Invoices"],
+		)
+		self.assertEqual(
+			[c.number_card_name for c in doc.number_cards],
+			["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
+		)
+		self.assertEqual([l.label for l in doc.links if l.type == "Card Break"], ["Month-end"])
+		self.assertEqual(
+			[l.link_to for l in doc.links if l.type == "Link"], ["Collections vs Billed", "Income Excluding LAWMA", "Profit and Loss Statement", "Balance Sheet"]
+		)
+		self.assertFalse(frappe.db.exists("Number Card", "Draft payments"))
+		for l in doc.links:
+			if l.type == "Link":
+				self.assertTrue(frappe.db.exists("Report", l.link_to), l.link_to)
+		unallocated = next(s for s in doc.shortcuts if s.label.startswith("Unallocated"))
+		self.assertIn("unallocated_amount", unallocated.stats_filter)
+		self.assertEqual(next(s for s in doc.shortcuts if s.label == "Record a payment").doc_view, "New")
+		self.assertIn("LAWMA%20Fees%20Payable", next(s for s in doc.shortcuts if s.label.startswith("LAWMA Fees")).url)
+
+	def test_accountant_cards_return_money(self):
+		for fn in ("billed_this_month", "collected_this_month", "outstanding_estate_charges", "outstanding_lawma", "credit_held", "lawma_owed_to_lawma"):
+			out = getattr(workspace_cards, fn)()
+			self.assertEqual(out["fieldtype"], "Currency", fn)
+			self.assertIsInstance(out["value"], float, fn)
+		for name in ACCOUNTANT_CARDS:
+			method = frappe.db.get_value("Number Card", name, "method")
+			self.assertTrue(frappe.get_attr(method), name)
+
+	def test_month_end_reports_run(self):
+		from estate_ops.estate_ops.report.collections_vs_billed import collections_vs_billed
+		from estate_ops.estate_ops.report.income_excluding_lawma import income_excluding_lawma
+
+		f = {"from_date": "2020-01-01", "to_date": "2030-12-31"}
+		for module in (collections_vs_billed, income_excluding_lawma):
+			columns, data = module.execute(f)
+			self.assertTrue(columns)
+			self.assertIsInstance(data, list)
+		for r in income_excluding_lawma.execute(f)[1]:
+			self.assertNotIn("LAWMA", r["account"])

@@ -533,3 +533,95 @@ class TestAccessCodeAccounting(Base):
 		self.assertEqual(meta.get_field("vat_pricing").options.split("\n"), ["Exclusive", "Inclusive"])
 		frappe.db.set_value("Item", "Access Code Service", {"vat_applicable": 1, "vat_pricing": "Inclusive"})
 		self.assertEqual(frappe.db.get_value("Item", "Access Code Service", ["vat_applicable", "vat_pricing"]), (1, "Inclusive"))
+
+
+class TestInfraction(Base):
+	def setUp(self):
+		super().setUp()
+		from estate_ops.billing import infraction
+
+		self.infraction = infraction
+		setup_billing(self.company)
+		if not frappe.db.exists("Infraction Type", "Noise after 10pm"):
+			frappe.get_doc({"doctype": "Infraction Type", "offence_type": "Noise after 10pm", "default_amount": 5000}).insert(ignore_permissions=True)
+		self.owner = make_customer(f"Landlord {frappe.generate_hash(length=5)}")
+		frappe.db.set_value("Unit", self.unit.name, "owner_customer", self.owner.name)
+
+	def propose(self, customer=None, amount=None):
+		doc = frappe.get_doc(
+			{"doctype": "Infraction", "unit": self.unit.name, "responsible_customer": (customer or self.customer).name, "offence_type": "Noise after 10pm",
+			"amount": amount or 0, "details": "Loud party", "evidence": [{"photo": "/files/x.jpg"}]}
+		)
+		doc.insert(ignore_permissions=True)
+		return doc
+
+	def user(self, role):
+		return frappe.get_doc({"doctype": "User", "email": f"i.{frappe.generate_hash(length=6)}@example.com", "first_name": "I", "send_welcome_email": 0, "roles": [{"role": role}]}).insert(ignore_permissions=True).name
+
+	def test_amount_defaults_from_the_offence_type_and_is_editable(self):
+		self.assertEqual(self.propose().amount, 5000)
+		self.assertEqual(self.propose(amount=7500).amount, 7500)
+		self.assertEqual(self.propose().status, "Proposed")
+		self.assertEqual(self.propose().responsible_as, "Occupant")
+		self.assertEqual(self.propose(self.owner).responsible_as, "Owner")
+
+	def test_responsible_party_must_belong_to_the_unit(self):
+		with self.assertRaises(frappe.ValidationError):
+			self.propose(make_customer(f"Stranger {frappe.generate_hash(length=5)}"))
+
+	def test_approval_raises_a_fine_invoice_to_the_responsible_customer(self):
+		doc = self.propose(self.owner)
+		manager = self.user("Estate Manager")
+		frappe.set_user(manager)
+		name = self.infraction.approve(doc.name)
+		frappe.set_user("Administrator")
+		si = frappe.get_doc("Sales Invoice", name)
+		self.assertEqual((si.customer, si.charge_kind, si.docstatus, si.grand_total, si.unit), (self.owner.name, "Fine", 1, 5000, self.unit.name))
+		self.assertEqual(si.items[0].item_code, "Fine")
+		self.assertEqual(si.infraction, doc.name)
+		doc.reload()
+		self.assertEqual((doc.status, doc.approved_by, doc.invoice), ("Approved", manager, name))
+		with self.assertRaises(frappe.ValidationError):
+			self.infraction.approve(doc.name)  # no second invoice
+
+	def test_only_an_estate_manager_approves_or_rejects(self):
+		doc = self.propose()
+		frappe.set_user(self.user("Estate Office"))
+		with self.assertRaises(frappe.PermissionError):
+			self.infraction.approve(doc.name)
+		with self.assertRaises(frappe.PermissionError):
+			self.infraction.reject(doc.name, "no")
+
+	def test_rejection_needs_a_reason_and_raises_no_invoice(self):
+		doc = self.propose()
+		with self.assertRaises(frappe.ValidationError):
+			self.infraction.reject(doc.name, " ")
+		self.infraction.reject(doc.name, "Not proven")
+		self.assertEqual(frappe.db.get_value("Infraction", doc.name, ["status", "invoice"]), ("Rejected", None))
+
+	def test_fines_count_towards_the_three_month_suspension(self):
+		self.bill(2)
+		self.bill(1)
+		self.assertNotEqual(status_mod.get_customer_account_status(self.customer.name, self.unit.name)["status"], "Suspended")
+		self.bill(0, kind="Fine")  # the third unpaid charge is a fine
+		self.assertEqual(status_mod.get_customer_account_status(self.customer.name, self.unit.name)["status"], "Suspended")
+
+	def test_self_dealing_guard_refuses_staff_acting_on_their_own_household(self):
+		doc = self.propose()
+		manager = self.user("Estate Manager")
+		frappe.db.set_value("Contact", self.contact.name, "staff_user", manager)
+		frappe.set_user(manager)
+		with self.assertRaises(frappe.PermissionError):
+			self.infraction.approve(doc.name)
+		with self.assertRaises(frappe.PermissionError):
+			self.infraction.reject(doc.name, "mine")
+		self.assertEqual(frappe.db.get_value("Infraction", doc.name, "status"), "Proposed")
+		with self.assertRaises(frappe.PermissionError):
+			self.propose()  # proposing against your own household is refused too
+
+	def test_estate_manager_can_run_a_levy_too(self):
+		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "Gate", "item": "Estate Dues", "amount": 100, "due_date": add_days(today(), 30), "billed_party": "Occupant", "target": "All units"}).insert(ignore_permissions=True)
+		frappe.set_user(self.user("Estate Manager"))
+		out = levy.run_levy(run.name)
+		self.assertGreaterEqual(out["created"], 1)
+		self.assertNotEqual(frappe.session.user, "Administrator")  # the elevation is undone

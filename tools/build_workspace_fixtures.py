@@ -6,7 +6,7 @@ import os
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "estate_ops", "fixtures")
 STAFF = ["Estate Manager", "System Manager", "Estate Office"]
-MODIFIED = "2026-11-09 12:00:00.000000"
+MODIFIED = "2026-11-10 12:00:00.000000"
 
 
 def block(i, type_, **data):
@@ -29,15 +29,19 @@ CARDS = [
 	card("Units Suspended", method="estate_ops.utils.workspace_cards.units_suspended", color="#cf222e"),
 	card("Active codes today", "Access Code", [["Access Code", "status", "=", "Active", False]]),
 	card("Open issues", "Issue", [["Issue", "status", "=", "Open", False]], color="#cf222e"),
-	card("Unpaid invoices", "Sales Invoice", [["Sales Invoice", "docstatus", "=", 1, False], ["Sales Invoice", "outstanding_amount", ">", 0, False]], color="#9a6700"),
-	card("Overdue invoices", "Sales Invoice", [["Sales Invoice", "docstatus", "=", 1, False], ["Sales Invoice", "status", "=", "Overdue", False]], color="#cf222e"),
-	card("Draft payments", "Payment Entry", [["Payment Entry", "docstatus", "=", 0, False]]),
+	card("Billed this month", method="estate_ops.utils.workspace_cards.billed_this_month", color="#1a73e8"),
+	card("Collected this month", method="estate_ops.utils.workspace_cards.collected_this_month", color="#1a7f37"),
+	card("Outstanding estate charges", method="estate_ops.utils.workspace_cards.outstanding_estate_charges", color="#9a6700"),
+	card("Outstanding LAWMA", method="estate_ops.utils.workspace_cards.outstanding_lawma", color="#9a6700"),
+	card("Credit held", method="estate_ops.utils.workspace_cards.credit_held", color="#1a73e8"),
+	card("LAWMA owed to LAWMA", method="estate_ops.utils.workspace_cards.lawma_owed_to_lawma", color="#cf222e"),
 ]
 
 
 # --- workspaces ----------------------------------------------------------------------------
 REPORT_REF = {"Access Code History": "Access Code", "Former Residents": "Contact", "LAWMA Defaulters": "LAWMA Defaulter",
-	"Staff actions on related accounts": "Staff Action Log", "Accounts Receivable": "Sales Invoice", "General Ledger": "GL Entry"}
+	"Staff actions on related accounts": "Staff Action Log", "Accounts Receivable": "Sales Invoice", "General Ledger": "GL Entry",
+	"Collections vs Billed": "Sales Invoice", "Income Excluding LAWMA": "Sales Invoice", "Profit and Loss Statement": "GL Entry", "Balance Sheet": "GL Entry"}
 
 
 def link(label, to, kind="DocType", **extra):
@@ -51,7 +55,9 @@ def section(label):
 
 
 def shortcut(label, to, kind="DocType", **extra):
-	return {"label": label, "type": kind, "link_to": to, "doc_view": "List" if kind == "DocType" else "", **extra}
+	base = {"label": label, "type": kind, "link_to": to, "doc_view": "List" if kind == "DocType" else ""}
+	base.update(extra)
+	return base
 
 
 def workspace(name, sequence, icon, roles, sections, cards, shortcuts, content_header):
@@ -82,10 +88,10 @@ KINGSBAY = workspace(
 		("Residents", [link("Units", "Unit"), link("Buildings", "Building"), link("Blocks", "Block"), link("Unit Occupants", "Unit Occupant"),
 			link("Onboard Resident (open a Unit, then Onboard Resident)", "Unit"), link("Former Residents", "Former Residents", "Report")]),
 		("Access", [link("Access Codes", "Access Code"), link("Access Code History", "Access Code History", "Report")] ),
-		("Billing", [link("Billing run log and exceptions", "Billing Run"), link("Levy Run", "Levy Run"),
+		("Billing", [link("Billing run log and exceptions", "Billing Run"), link("Levy Run", "Levy Run"), link("Infraction (fines)", "Infraction"),
 			link("Unit Charge Settings (on the Unit)", "Unit Charge Setting"), link("LAWMA Defaulters", "LAWMA Defaulters", "Report")]),
 		("Communication", [link("WhatsApp Message Log", "WhatsApp Message Log"), link("WhatsApp Template Status", "WhatsApp Template Status"), link("Issues", "Issue")]),
-		("Settings", [link("Estate Settings", "Estate Settings"), link("Staff actions on related accounts", "Staff actions on related accounts", "Report")]),
+		("Settings", [link("Estate Settings", "Estate Settings"), link("Infraction Types (offences and default fines)", "Infraction Type"), link("Staff actions on related accounts", "Staff actions on related accounts", "Report")]),
 	],
 	["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues"],
 	[shortcut("Gate page", "/gate", "URL", url="/gate")],
@@ -94,13 +100,22 @@ KINGSBAY = workspace(
 ACCOUNTANT = workspace(
 	"Estate Accountant", -9, "wallet", ["Estate Accountant", "System Manager"],
 	[
-		("Receivables", [link("Sales Invoice", "Sales Invoice"), link("Payment Entry", "Payment Entry"), link("Customer", "Customer"),
-			link("Accounts Receivable", "Accounts Receivable", "Report"), link("General Ledger", "General Ledger", "Report")]),
-		("Estate billing", [link("Billing run log and exceptions", "Billing Run"), link("Levy Run", "Levy Run"), link("LAWMA Defaulters", "LAWMA Defaulters", "Report")]),
-		("Books", [link("Journal Entry", "Journal Entry"), link("Chart of Accounts", "Account"), link("Staff actions on related accounts", "Staff actions on related accounts", "Report")]),
+		("Month-end", [link("Collections vs billed (by month)", "Collections vs Billed", "Report"), link("Income excluding LAWMA", "Income Excluding LAWMA", "Report"),
+			link("Profit and Loss", "Profit and Loss Statement", "Report"), link("Balance Sheet", "Balance Sheet", "Report")]),
 	],
-	["Unpaid invoices", "Overdue invoices", "Draft payments"],
-	[shortcut("New Payment Entry", "Payment Entry"), shortcut("Sales Invoices", "Sales Invoice"), shortcut("Journal Entries", "Journal Entry"), shortcut("Customers", "Customer")],
+	["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
+	[
+		shortcut("Record a payment", "Payment Entry", doc_view="New"),
+		shortcut("Bank Reconciliation", "Bank Reconciliation Tool", doc_view=""),
+		shortcut("Unallocated payments / credit", "Payment Entry", stats_filter=json.dumps({"docstatus": 1, "payment_type": "Receive", "party_type": "Customer", "unallocated_amount": [">", 0]})),
+		shortcut("Billing Run (this month's exceptions)", "Billing Run"),
+		shortcut("LAWMA Defaulters", "LAWMA Defaulters", "Report", report_ref_doctype="LAWMA Defaulter"),
+		shortcut("LAWMA Fees Payable (General Ledger)", "/desk/query-report/General Ledger?account=LAWMA%20Fees%20Payable%20-%20KE&group_by=Group%20by%20Voucher%20(Consolidated)", "URL", url="/desk/query-report/General Ledger?account=LAWMA%20Fees%20Payable%20-%20KE&group_by=Group%20by%20Voucher%20(Consolidated)"),
+		shortcut("Accounts Receivable ageing", "Accounts Receivable", "Report", report_ref_doctype="Sales Invoice"),
+		shortcut("Statement of Account", "Process Statement Of Accounts"),
+		shortcut("Levy Run", "Levy Run"),
+		shortcut("Sales Invoices", "Sales Invoice"),
+	],
 	"Estate Accountant",
 )
 OFFICE = workspace(

@@ -210,7 +210,7 @@
   "allow_on_submit": 0,
   "doctype": "Custom Field",
   "name": "Sales Invoice-charge_kind",
-  "options": "\nEstate\nLAWMA\nLevy"
+  "options": "\nEstate\nLAWMA\nLevy\nFine"
  },
  {
   "dt": "Sales Invoice",
@@ -221,6 +221,16 @@
   "read_only": 1,
   "doctype": "Custom Field",
   "name": "Sales Invoice-levy_run"
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "infraction",
+  "label": "Infraction",
+  "fieldtype": "Data",
+  "insert_after": "levy_run",
+  "read_only": 1,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-infraction"
  },
  {
   "dt": "Contact",

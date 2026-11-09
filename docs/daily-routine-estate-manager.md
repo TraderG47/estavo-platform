@@ -9,7 +9,7 @@ You land on **Kingsbay Estate** (desk > Estate Ops). The five number cards show 
 
 **Weekly / as needed**
 - **Residents > Units**: move-out (Archive / Move Out), Regroup, **Change Primary Resident** (needs a reason), appoint or remove a **Deputy**, grant special-code rights on the occupant row.
-- **Billing**: after the 1st, open **Billing run log and exceptions** and clear any exception (a unit with no payer on record). **Levy Run** to raise a levy; **LAWMA Defaulters** from the 1st to the 8th.
+- **Billing**: after the 1st, open **Billing run log and exceptions** and clear any exception (a unit with no payer on record). **Levy Run** to raise a levy; **LAWMA Defaulters** from the 1st to the 8th. **Infraction (fines)**: open each proposed fine, check the evidence, then **Approve and invoice** or **Reject** with a reason.
 - **Settings**: Estate Settings (notifications and billing switches stay OFF until you decide). **Staff actions on related accounts** shows anything done on a staff member's own household.
 
 **Never**: act on your own household's account (the system refuses; ask another manager).

@@ -21,3 +21,78 @@ def units_in_grace():
 @frappe.whitelist()
 def units_suspended():
 	return {"value": _count("Suspended"), "fieldtype": "Int", "route": ["List", "Unit Suspension"]}
+
+
+# --- Estate Accountant cards (money; whole-estate totals, LAWMA kept apart) -------------
+
+from frappe.utils import flt, get_first_day, get_last_day, today  # noqa: E402
+
+
+def _money(value, route=None):
+	out = {"value": flt(value), "fieldtype": "Currency"}
+	if route:
+		out["route"] = route
+	return out
+
+
+def _scalar(query, *args):
+	return flt(frappe.db.sql(query, args)[0][0])
+
+
+@frappe.whitelist()
+def billed_this_month():
+	return _money(
+		_scalar(
+			"select sum(base_grand_total) from `tabSales Invoice` where docstatus = 1 and is_return = 0 and posting_date between %s and %s",
+			get_first_day(today()), get_last_day(today()),
+		),
+		["List", "Sales Invoice"],
+	)
+
+
+@frappe.whitelist()
+def collected_this_month():
+	return _money(
+		_scalar(
+			"""select sum(base_paid_amount) from `tabPayment Entry` where docstatus = 1 and payment_type = 'Receive'
+			and party_type = 'Customer' and posting_date between %s and %s""",
+			get_first_day(today()), get_last_day(today()),
+		),
+		["List", "Payment Entry"],
+	)
+
+
+@frappe.whitelist()
+def outstanding_estate_charges():
+	return _money(
+		_scalar("select sum(outstanding_amount) from `tabSales Invoice` where docstatus = 1 and outstanding_amount > 0 and ifnull(charge_kind, '') != 'LAWMA'"),
+		["List", "Sales Invoice"],
+	)
+
+
+@frappe.whitelist()
+def outstanding_lawma():
+	return _money(
+		_scalar("select sum(outstanding_amount) from `tabSales Invoice` where docstatus = 1 and outstanding_amount > 0 and charge_kind = 'LAWMA'"),
+		["List", "Sales Invoice"],
+	)
+
+
+@frappe.whitelist()
+def credit_held():
+	"""Unallocated advances held for residents."""
+	return _money(
+		_scalar("select sum(unallocated_amount) from `tabPayment Entry` where docstatus = 1 and payment_type = 'Receive' and party_type = 'Customer'"),
+		["List", "Payment Entry"],
+	)
+
+
+@frappe.whitelist()
+def lawma_owed_to_lawma():
+	"""Balance of the 'LAWMA Fees Payable' liability account: collected for LAWMA and not yet paid over."""
+	return _money(
+		_scalar(
+			"""select sum(credit - debit) from `tabGL Entry` where is_cancelled = 0
+			and account in (select name from tabAccount where account_name = 'LAWMA Fees Payable')"""
+		)
+	)
