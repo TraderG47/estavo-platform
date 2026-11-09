@@ -110,7 +110,7 @@ def make_invoice(company, unit, customer, kind, lines, month_start, due, label=N
 	for line in lines:
 		invoice.append(
 			"items",
-			{"item_code": line["item"], "qty": 1, "rate": line["amount"], "description": f"{line['item']} for {label} ({unit_address(unit.name)})"},
+			{"item_code": line["item"], "qty": 1, "rate": line["amount"], "description": line.get("description") or f"{line['item']} for {label} ({unit_address(unit.name)})"},
 		)
 	# ERPNext checks the *user's* read access to the receivable account when it fills in an
 	# invoice. An Estate Manager (levy, fines) does not have it, and the permission check

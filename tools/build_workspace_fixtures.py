@@ -91,7 +91,7 @@ KINGSBAY = workspace(
 		("Billing", [link("Billing run log and exceptions", "Billing Run"), link("Levy Run", "Levy Run"), link("Infraction (fines)", "Infraction"),
 			link("Unit Charge Settings (on the Unit)", "Unit Charge Setting"), link("LAWMA Defaulters", "LAWMA Defaulters", "Report")]),
 		("Communication", [link("WhatsApp Message Log", "WhatsApp Message Log"), link("WhatsApp Template Status", "WhatsApp Template Status"), link("Issues", "Issue")]),
-		("Settings", [link("Estate Settings", "Estate Settings"), link("Infraction Types (offences and default fines)", "Infraction Type"), link("Staff actions on related accounts", "Staff actions on related accounts", "Report")]),
+		("Settings", [link("Estate Settings", "Estate Settings"), link("Infraction Types (optional tags for reports)", "Infraction Type"), link("Staff actions on related accounts", "Staff actions on related accounts", "Report")]),
 	],
 	["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues"],
 	[shortcut("Gate page", "/gate", "URL", url="/gate")],

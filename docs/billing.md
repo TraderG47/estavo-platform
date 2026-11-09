@@ -9,7 +9,7 @@ enforced for System Users and Gabriel's approval (see `roles.md`).
 ## One-off setup per estate
 `estate_ops.billing.setup.setup_billing(company)` (Estate Manager / System Manager) creates the
 **LAWMA Fees Payable** liability account, the Items (*Estate Dues*, *LAWMA Fee*, *Access Code
-Service*) and seeds **Estate Settings → Default monthly charges**: dues ₦15,000 Standalone and
+Service*, *Fine*; re-running repairs a missing income account) and seeds **Estate Settings → Default monthly charges**: dues ₦15,000 Standalone and
 Terrace unit / ₦10,000 Flat; LAWMA ₦7,000; access code ₦1,000. All editable. A Unit's own
 **Charge Settings** (fee, billed to, amount override, "not charged", reason; who/when stamped)
 override them for that unit only.

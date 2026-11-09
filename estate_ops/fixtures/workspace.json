@@ -191,7 +191,7 @@
    },
    {
     "type": "Link",
-    "label": "Infraction Types (offences and default fines)",
+    "label": "Infraction Types (optional tags for reports)",
     "link_type": "DocType",
     "link_to": "Infraction Type",
     "onboard": 0,

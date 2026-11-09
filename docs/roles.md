@@ -256,5 +256,5 @@ overrides only, no views.
 
 | Doctype | Estate Office | Estate Manager | System Manager | Estate Accountant |
 |---|---|---|---|---|
-| Infraction | propose (create/write) | create/write, **approve or reject** | same | read |
-| Infraction Type | read | read/write/create/delete | same | read |
+| Infraction | propose, edit and withdraw (create/write) | create/write, **declare** (raises the invoice), withdraw, **reverse with a credit note** | same | read |
+| Infraction Type (optional report tag, no amounts) | read | read/write/create/delete | same | read |

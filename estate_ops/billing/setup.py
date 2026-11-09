@@ -29,14 +29,7 @@ def setup_billing(company: str):
 	for group in ("Recurring Dues", "Levies", "Fines"):
 		if not frappe.db.exists("Item Group", group):
 			frappe.get_doc({"doctype": "Item Group", "item_group_name": group, "parent_item_group": "All Item Groups"}).insert(ignore_permissions=True)
-	income = frappe.db.get_value("Company", company, "default_income_account")
-	for name, (kind, group) in ITEMS.items():
-		if not frappe.db.exists("Item", name):
-			item = frappe.get_doc(
-				{"doctype": "Item", "item_code": name, "item_name": name, "item_group": group, "stock_uom": "Nos", "is_stock_item": 0, "include_item_in_manufacturing": 0}
-			)
-			item.append("item_defaults", {"company": company, "income_account": lawma if kind == "LAWMA" else income})
-			item.insert(ignore_permissions=True)
+	ensure_items(company, lawma)
 	if not frappe.db.exists("Estate Settings", company):
 		frappe.get_doc({"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
 	settings = frappe.get_doc("Estate Settings", company)
@@ -48,6 +41,25 @@ def setup_billing(company: str):
 	apply_access_code_account(company)
 	frappe.db.commit()
 	return {"lawma_account": lawma, "items": list(ITEMS), "default_charges": len(settings.default_charges)}
+
+
+def ensure_items(company, lawma) -> None:
+	"""Create every charge Item (Estate Dues, LAWMA Fee, Access Code Service, Fine) and make sure
+	each has this Company's income account, so a fresh install or a new estate gets them all."""
+	income = frappe.db.get_value("Company", company, "default_income_account")
+	for name, (kind, group) in ITEMS.items():
+		account = lawma if kind == "LAWMA" else income
+		if not frappe.db.exists("Item", name):
+			item = frappe.get_doc(
+				{"doctype": "Item", "item_code": name, "item_name": name, "item_group": group, "stock_uom": "Nos", "is_stock_item": 0, "include_item_in_manufacturing": 0}
+			)
+			item.append("item_defaults", {"company": company, "income_account": account})
+			item.insert(ignore_permissions=True)
+		elif not frappe.db.exists("Item Default", {"parent": name, "company": company}):
+			item = frappe.get_doc("Item", name)
+			item.append("item_defaults", {"company": company, "income_account": account})
+			item.flags.ignore_permissions = True
+			item.save()
 
 
 def ensure_lawma_account(company, abbr) -> str:

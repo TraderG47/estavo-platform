@@ -1,8 +1,5 @@
-import frappe
 from frappe.model.document import Document
 
 
 class InfractionType(Document):
-	def validate(self):
-		if frappe.utils.flt(self.default_amount) < 0:
-			frappe.throw("The default fine cannot be negative.")
+	"""An optional tag on an Infraction, for grouping fines in reports. It carries no amount."""

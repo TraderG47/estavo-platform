@@ -542,15 +542,13 @@ class TestInfraction(Base):
 
 		self.infraction = infraction
 		setup_billing(self.company)
-		if not frappe.db.exists("Infraction Type", "Noise after 10pm"):
-			frappe.get_doc({"doctype": "Infraction Type", "offence_type": "Noise after 10pm", "default_amount": 5000}).insert(ignore_permissions=True)
 		self.owner = make_customer(f"Landlord {frappe.generate_hash(length=5)}")
 		frappe.db.set_value("Unit", self.unit.name, "owner_customer", self.owner.name)
 
-	def propose(self, customer=None, amount=None):
+	def propose(self, customer=None, amount=7500, **extra):
 		doc = frappe.get_doc(
-			{"doctype": "Infraction", "unit": self.unit.name, "responsible_customer": (customer or self.customer).name, "offence_type": "Noise after 10pm",
-			"amount": amount or 0, "details": "Loud party", "evidence": [{"photo": "/files/x.jpg"}]}
+			{"doctype": "Infraction", "unit": self.unit.name, "responsible_customer": (customer or self.customer).name,
+			"amount": amount, "details": "Unleashed dog roaming the estate", "incident_on": "2026-11-08 17:30:00", **extra}
 		)
 		doc.insert(ignore_permissions=True)
 		return doc
@@ -558,46 +556,111 @@ class TestInfraction(Base):
 	def user(self, role):
 		return frappe.get_doc({"doctype": "User", "email": f"i.{frappe.generate_hash(length=6)}@example.com", "first_name": "I", "send_welcome_email": 0, "roles": [{"role": role}]}).insert(ignore_permissions=True).name
 
-	def test_amount_defaults_from_the_offence_type_and_is_editable(self):
-		self.assertEqual(self.propose().amount, 5000)
-		self.assertEqual(self.propose(amount=7500).amount, 7500)
-		self.assertEqual(self.propose().status, "Proposed")
-		self.assertEqual(self.propose().responsible_as, "Occupant")
+	def declare_as_manager(self, doc):
+		frappe.set_user(self.user("Estate Manager"))
+		try:
+			return self.infraction.declare(doc.name)
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_fine_item_comes_from_billing_setup(self):
+		self.assertEqual(frappe.db.get_value("Item", "Fine", "item_group"), "Fines")
+		self.assertTrue(frappe.db.exists("Item Default", {"parent": "Fine", "company": self.company}))
+		frappe.db.delete("Item Default", {"parent": "Fine", "company": self.company})
+		setup_billing(self.company)  # re-running repairs it
+		self.assertTrue(frappe.db.exists("Item Default", {"parent": "Fine", "company": self.company}))
+
+	def test_free_form_fields_and_optional_tag(self):
+		doc = self.propose()
+		self.assertEqual((doc.status, doc.responsible_as, doc.amount, doc.offence_type, doc.location), ("Proposed", "Occupant", 7500, None, None))
 		self.assertEqual(self.propose(self.owner).responsible_as, "Owner")
+		if not frappe.db.exists("Infraction Type", "Dog"):
+			frappe.get_doc({"doctype": "Infraction Type", "offence_type": "Dog"}).insert(ignore_permissions=True)
+		tagged = self.propose(offence_type="Dog", location="Gate 2")
+		self.assertEqual((tagged.offence_type, tagged.location), ("Dog", "Gate 2"))
+
+	def test_what_happened_and_a_positive_amount_are_required(self):
+		for bad in ({"amount": 0}, {"amount": -5}, {"details": " "}):
+			with self.assertRaises(frappe.ValidationError):
+				self.propose(**bad)
 
 	def test_responsible_party_must_belong_to_the_unit(self):
 		with self.assertRaises(frappe.ValidationError):
 			self.propose(make_customer(f"Stranger {frappe.generate_hash(length=5)}"))
 
-	def test_approval_raises_a_fine_invoice_to_the_responsible_customer(self):
+	def test_office_can_edit_and_withdraw_before_declaring(self):
+		doc = self.propose()
+		doc.amount = 9000
+		doc.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Infraction", doc.name, "amount"), 9000)
+		frappe.set_user(self.user("Estate Office"))
+		self.infraction.withdraw(doc.name, "Wrong unit")
+		frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.get_value("Infraction", doc.name, ["status", "invoice", "withdrawal_reason"]), ("Withdrawn", None, "Wrong unit"))
+		with self.assertRaises(frappe.ValidationError):
+			self.infraction.declare(doc.name)
+
+	def test_declaring_raises_a_fine_invoice_with_what_happened_as_the_line(self):
 		doc = self.propose(self.owner)
 		manager = self.user("Estate Manager")
 		frappe.set_user(manager)
-		name = self.infraction.approve(doc.name)
+		name = self.infraction.declare(doc.name)
 		frappe.set_user("Administrator")
 		si = frappe.get_doc("Sales Invoice", name)
-		self.assertEqual((si.customer, si.charge_kind, si.docstatus, si.grand_total, si.unit), (self.owner.name, "Fine", 1, 5000, self.unit.name))
-		self.assertEqual(si.items[0].item_code, "Fine")
+		self.assertEqual((si.customer, si.charge_kind, si.docstatus, si.grand_total, si.unit), (self.owner.name, "Fine", 1, 7500, self.unit.name))
+		self.assertEqual((si.items[0].item_code, si.items[0].description), ("Fine", "Unleashed dog roaming the estate"))
 		self.assertEqual(si.infraction, doc.name)
 		doc.reload()
-		self.assertEqual((doc.status, doc.approved_by, doc.invoice), ("Approved", manager, name))
+		self.assertEqual((doc.status, doc.declared_by, doc.invoice), ("Declared", manager, name))
 		with self.assertRaises(frappe.ValidationError):
-			self.infraction.approve(doc.name)  # no second invoice
+			self.infraction.declare(doc.name)  # no second invoice
+		with self.assertRaises(frappe.ValidationError):
+			self.infraction.withdraw(doc.name)
+		doc.amount = 1
+		with self.assertRaises(frappe.ValidationError):
+			doc.save(ignore_permissions=True)  # a declared fine cannot be edited
 
-	def test_only_an_estate_manager_approves_or_rejects(self):
+	def test_declaring_notifies_with_the_invoice_issued_template(self):
+		doc = self.propose()
+		with patch("estate_ops.whatsapp.notify._enqueue") as enqueue:
+			name = self.declare_as_manager(doc)
+		enqueue.assert_called_once_with("send_invoice_issued", invoice=name)
+
+	def test_only_an_estate_manager_declares_or_reverses(self):
 		doc = self.propose()
 		frappe.set_user(self.user("Estate Office"))
 		with self.assertRaises(frappe.PermissionError):
-			self.infraction.approve(doc.name)
+			self.infraction.declare(doc.name)
+		frappe.set_user("Administrator")
+		self.declare_as_manager(doc)
+		frappe.set_user(self.user("Estate Office"))
 		with self.assertRaises(frappe.PermissionError):
-			self.infraction.reject(doc.name, "no")
+			self.infraction.reverse(doc.name, "no")
+		frappe.set_user("Administrator")
 
-	def test_rejection_needs_a_reason_and_raises_no_invoice(self):
+	def test_reversal_needs_a_reason_and_issues_a_credit_note(self):
 		doc = self.propose()
+		self.declare_as_manager(doc)
+		manager = self.user("Estate Manager")
+		frappe.set_user(manager)
 		with self.assertRaises(frappe.ValidationError):
-			self.infraction.reject(doc.name, " ")
-		self.infraction.reject(doc.name, "Not proven")
-		self.assertEqual(frappe.db.get_value("Infraction", doc.name, ["status", "invoice"]), ("Rejected", None))
+			self.infraction.reverse(doc.name, " ")
+		note = self.infraction.reverse(doc.name, "Dog belonged to a visitor")
+		frappe.set_user("Administrator")
+		doc.reload()
+		self.assertEqual((doc.status, doc.reversed_by, doc.reversal_reason, doc.credit_note), ("Reversed", manager, "Dog belonged to a visitor", note))
+		cn = frappe.get_doc("Sales Invoice", note)
+		self.assertEqual((cn.is_return, cn.docstatus, cn.return_against, cn.grand_total), (1, 1, doc.invoice, -7500))
+		self.assertEqual(frappe.db.get_value("Sales Invoice", doc.invoice, "outstanding_amount"), 0)
+		with self.assertRaises(frappe.ValidationError):
+			self.infraction.reverse(doc.name, "again")  # only once
+
+	def test_an_undeclared_fine_cannot_be_reversed(self):
+		doc = self.propose()
+		frappe.set_user(self.user("Estate Manager"))
+		with self.assertRaises(frappe.ValidationError):
+			self.infraction.reverse(doc.name, "x")
+		frappe.set_user("Administrator")
 
 	def test_fines_count_towards_the_three_month_suspension(self):
 		self.bill(2)
@@ -612,9 +675,12 @@ class TestInfraction(Base):
 		frappe.db.set_value("Contact", self.contact.name, "staff_user", manager)
 		frappe.set_user(manager)
 		with self.assertRaises(frappe.PermissionError):
-			self.infraction.approve(doc.name)
+			self.infraction.declare(doc.name)
 		with self.assertRaises(frappe.PermissionError):
-			self.infraction.reject(doc.name, "mine")
+			self.infraction.withdraw(doc.name, "mine")
+		with self.assertRaises(frappe.PermissionError):
+			doc.amount = 1
+			doc.save(ignore_permissions=True)  # editing your own household's fine is refused too
 		self.assertEqual(frappe.db.get_value("Infraction", doc.name, "status"), "Proposed")
 		with self.assertRaises(frappe.PermissionError):
 			self.propose()  # proposing against your own household is refused too
