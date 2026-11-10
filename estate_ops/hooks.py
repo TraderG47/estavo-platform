@@ -20,6 +20,7 @@ after_install = "estate_ops.install.after_install"
 
 doctype_js = {"Contact": "public/js/contact.js"}
 
+before_tests = "estate_ops.utils.test_guard.before_tests"
 after_migrate = ["estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.portal.workspaces.apply_to_all_staff"]
 
 scheduler_events = {
@@ -66,6 +67,9 @@ override_whitelisted_methods = {
 }
 
 doc_events = {
+	"*": {
+		"before_insert": "estate_ops.utils.test_guard.before_insert",
+	},
 	"Contact": {
 		"before_insert": "estate_ops.whatsapp.contacts.block_duplicate_contact",
 	},
