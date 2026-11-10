@@ -1,0 +1,107 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-11-10 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "gateway_account",
+  "merchant_reference",
+  "squad_transaction_ref",
+  "event_status",
+  "amount_received",
+  "received_on",
+  "source",
+  "processed",
+  "process_result",
+  "raw_payload"
+ ],
+ "fields": [
+  {
+   "fieldname": "gateway_account",
+   "fieldtype": "Link",
+   "options": "Payment Gateway Account",
+   "label": "Gateway account",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "merchant_reference",
+   "fieldtype": "Data",
+   "label": "Merchant reference (our ref)",
+   "read_only": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "squad_transaction_ref",
+   "fieldtype": "Data",
+   "label": "Squad transaction reference",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "event_status",
+   "fieldtype": "Data",
+   "label": "Status reported",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "amount_received",
+   "fieldtype": "Data",
+   "label": "Amount received",
+   "read_only": 1
+  },
+  {
+   "fieldname": "received_on",
+   "fieldtype": "Datetime",
+   "label": "Received on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Data",
+   "label": "Source",
+   "read_only": 1,
+   "description": "webhook, query job or retry"
+  },
+  {
+   "fieldname": "processed",
+   "fieldtype": "Check",
+   "label": "Processed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "process_result",
+   "fieldtype": "Data",
+   "label": "Result",
+   "read_only": 1
+  },
+  {
+   "fieldname": "raw_payload",
+   "fieldtype": "Code",
+   "options": "JSON",
+   "label": "Raw payload (as received)",
+   "read_only": 1
+  }
+ ],
+ "modified": "2026-11-10 14:00:00.000000",
+ "module": "Estate Ops",
+ "name": "Gateway Event",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Accountant",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

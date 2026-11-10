@@ -144,5 +144,31 @@
   "modified": "2026-11-10 12:00:00.000000",
   "type": "Custom",
   "method": "estate_ops.utils.workspace_cards.lawma_owed_to_lawma"
+ },
+ {
+  "doctype": "Number Card",
+  "name": "Gateway transactions today",
+  "label": "Gateway transactions today",
+  "is_public": 1,
+  "is_standard": 0,
+  "show_percentage_stats": 0,
+  "color": "#1a73e8",
+  "function": "Count",
+  "modified": "2026-11-10 12:00:00.000000",
+  "type": "Custom",
+  "method": "estate_ops.utils.workspace_cards.gateway_transactions_today"
+ },
+ {
+  "doctype": "Number Card",
+  "name": "Squad Clearing balance",
+  "label": "Squad Clearing balance",
+  "is_public": 1,
+  "is_standard": 0,
+  "show_percentage_stats": 0,
+  "color": "#1a7f37",
+  "function": "Count",
+  "modified": "2026-11-10 12:00:00.000000",
+  "type": "Custom",
+  "method": "estate_ops.utils.workspace_cards.squad_clearing_balance"
  }
 ]

@@ -191,6 +191,22 @@
    },
    {
     "type": "Link",
+    "label": "Payment Gateway Accounts",
+    "link_type": "DocType",
+    "link_to": "Payment Gateway Account",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Payments change log",
+    "link_type": "DocType",
+    "link_to": "Gateway Change Log",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
     "label": "Infraction Types (optional tags for reports)",
     "link_type": "DocType",
     "link_to": "Infraction Type",
@@ -251,7 +267,7 @@
   "type": "Workspace",
   "icon": "wallet",
   "sequence_id": -9,
-  "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Estate Accountant</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Billed this month\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Collected this month\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Outstanding estate charges\", \"col\": 3}}, {\"id\": \"b04\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Outstanding LAWMA\", \"col\": 3}}, {\"id\": \"b05\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Credit held\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units in Grace\", \"col\": 3}}, {\"id\": \"b07\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units Suspended\", \"col\": 3}}, {\"id\": \"b08\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"LAWMA owed to LAWMA\", \"col\": 3}}, {\"id\": \"b09\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b10\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Record a payment\", \"col\": 3}}, {\"id\": \"b11\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bank Reconciliation\", \"col\": 3}}, {\"id\": \"b12\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Unallocated payments / credit\", \"col\": 3}}, {\"id\": \"b13\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Billing Run (this month's exceptions)\", \"col\": 3}}, {\"id\": \"b14\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LAWMA Defaulters\", \"col\": 3}}, {\"id\": \"b15\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LAWMA Fees Payable (General Ledger)\", \"col\": 3}}, {\"id\": \"b16\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Accounts Receivable ageing\", \"col\": 3}}, {\"id\": \"b17\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Statement of Account\", \"col\": 3}}, {\"id\": \"b18\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Levy Run\", \"col\": 3}}, {\"id\": \"b19\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Invoices\", \"col\": 3}}, {\"id\": \"b20\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b21\", \"type\": \"card\", \"data\": {\"card_name\": \"Month-end\", \"col\": 4}}]",
+  "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Estate Accountant</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Billed this month\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Collected this month\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Outstanding estate charges\", \"col\": 3}}, {\"id\": \"b04\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Outstanding LAWMA\", \"col\": 3}}, {\"id\": \"b05\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Credit held\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Gateway transactions today\", \"col\": 3}}, {\"id\": \"b07\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Squad Clearing balance\", \"col\": 3}}, {\"id\": \"b08\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units in Grace\", \"col\": 3}}, {\"id\": \"b09\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units Suspended\", \"col\": 3}}, {\"id\": \"b10\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"LAWMA owed to LAWMA\", \"col\": 3}}, {\"id\": \"b11\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b12\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Record a payment\", \"col\": 3}}, {\"id\": \"b13\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bank Reconciliation\", \"col\": 3}}, {\"id\": \"b14\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Unallocated payments / credit\", \"col\": 3}}, {\"id\": \"b15\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Gateway Transactions\", \"col\": 3}}, {\"id\": \"b16\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Billing Run (this month's exceptions)\", \"col\": 3}}, {\"id\": \"b17\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LAWMA Defaulters\", \"col\": 3}}, {\"id\": \"b18\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"LAWMA Fees Payable (General Ledger)\", \"col\": 3}}, {\"id\": \"b19\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Accounts Receivable ageing\", \"col\": 3}}, {\"id\": \"b20\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Statement of Account\", \"col\": 3}}, {\"id\": \"b21\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Levy Run\", \"col\": 3}}, {\"id\": \"b22\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Invoices\", \"col\": 3}}, {\"id\": \"b23\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b24\", \"type\": \"card\", \"data\": {\"card_name\": \"Month-end\", \"col\": 4}}, {\"id\": \"b25\", \"type\": \"card\", \"data\": {\"card_name\": \"Online payments\", \"col\": 4}}]",
   "modified": "2026-11-10 12:00:00.000000",
   "roles": [
    {
@@ -302,6 +318,35 @@
     "onboard": 0,
     "is_query_report": 1,
     "report_ref_doctype": "GL Entry"
+   },
+   {
+    "type": "Card Break",
+    "label": "Online payments",
+    "hidden": 0
+   },
+   {
+    "type": "Link",
+    "label": "Gateway Transactions",
+    "link_type": "DocType",
+    "link_to": "Gateway Transaction",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Gateway Events (raw webhooks)",
+    "link_type": "DocType",
+    "link_to": "Gateway Event",
+    "onboard": 0,
+    "is_query_report": 0
+   },
+   {
+    "type": "Link",
+    "label": "Payment Gateway Accounts",
+    "link_type": "DocType",
+    "link_to": "Payment Gateway Account",
+    "onboard": 0,
+    "is_query_report": 0
    }
   ],
   "shortcuts": [
@@ -323,6 +368,12 @@
     "link_to": "Payment Entry",
     "doc_view": "List",
     "stats_filter": "{\"docstatus\": 1, \"payment_type\": \"Receive\", \"party_type\": \"Customer\", \"unallocated_amount\": [\">\", 0]}"
+   },
+   {
+    "label": "Gateway Transactions",
+    "type": "DocType",
+    "link_to": "Gateway Transaction",
+    "doc_view": "List"
    },
    {
     "label": "Billing Run (this month's exceptions)",
@@ -390,6 +441,14 @@
    {
     "label": "Credit held",
     "number_card_name": "Credit held"
+   },
+   {
+    "label": "Gateway transactions today",
+    "number_card_name": "Gateway transactions today"
+   },
+   {
+    "label": "Squad Clearing balance",
+    "number_card_name": "Squad Clearing balance"
    },
    {
     "label": "Units in Grace",

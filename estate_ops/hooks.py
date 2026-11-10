@@ -21,7 +21,7 @@ after_install = "estate_ops.install.after_install"
 doctype_js = {"Contact": "public/js/contact.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.portal.workspaces.apply_to_all_staff"]
+after_migrate = ["estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.portal.workspaces.apply_to_all_staff"]
 
 scheduler_events = {
 	"hourly": [
@@ -48,6 +48,10 @@ scheduler_events = {
 		"30 0 1 * *": ["estate_ops.billing.suspension.run_monthly_check"],
 		# 08:00 daily: LAWMA defaulter list / reminders / manager updates (day-of-month logic inside).
 		"0 8 * * *": ["estate_ops.billing.lawma.run_daily"],
+		# Phase 5: ask Squad about sessions past their expiry (missed webhooks), retry unposted payments.
+		"*/10 * * * *": ["estate_ops.payments.jobs.expire_and_query", "estate_ops.payments.jobs.retry_unposted"],
+		# 07:30 daily: the Estate Accountant's list of unpaid/mismatched sessions; trim old webhook events.
+		"30 7 * * *": ["estate_ops.payments.jobs.daily_report", "estate_ops.payments.jobs.purge_old_events"],
 	},
 }
 
@@ -83,6 +87,7 @@ doc_events = {
 	},
 	"Payment Entry": {
 		"before_validate": "estate_ops.billing.allocation.auto_allocate",
+		"validate": "estate_ops.payments.processing.payment_entry_validate",
 		"before_submit": "estate_ops.portal.self_dealing.payment_entry",
 		"before_cancel": "estate_ops.portal.self_dealing.payment_entry",
 		"on_submit": [
@@ -145,6 +150,12 @@ fixtures = [
 					"Sales Invoice-charge_kind",
 					"Sales Invoice-levy_run",
 					"Sales Invoice-infraction",
+					"Payment Entry-gateway_account",
+					"Payment Entry-gateway_environment",
+					"Payment Entry-gateway_payment_mode",
+					"Payment Entry-gateway_reference",
+					"Payment Entry-gateway_section",
+					"Payment Entry-gateway_transaction",
 					"Customer-estate_former_resident_debt",
 					"Item-vat_applicable",
 					"Item-vat_pricing",
@@ -155,7 +166,7 @@ fixtures = [
 			]
 		],
 	},
-	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA"]]]},
+	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance"]]]},
 	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Estate Accountant", "Estate Office"]]]},
 	{
 		"doctype": "Role",

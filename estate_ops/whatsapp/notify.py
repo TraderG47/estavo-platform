@@ -338,7 +338,9 @@ def send_payment_receipt(payment):
 	contact, company = customer_recipient(pe.party)
 	if not contact or pe.docstatus != 1:
 		return None
-	amount, date, ref = money(pe.paid_amount, pe.paid_from_account_currency), formatdate(pe.posting_date, "d MMM yyyy"), pe.reference_no or pe.name
+	# an online payment's receipt states the amount paid, not the total transferred (which includes the processing fee)
+	paid = frappe.db.get_value("Gateway Transaction", pe.gateway_transaction, "net_amount") if pe.get("gateway_transaction") else None
+	amount, date, ref = money(paid if paid else pe.paid_amount, pe.paid_from_account_currency), formatdate(pe.posting_date, "d MMM yyyy"), pe.reference_no or pe.name
 	return send(
 		"payment_receipt", company, contact, [amount, date, ref], dual=True, button_params=[pe.name],
 		subject=f"Payment received: {ref}",

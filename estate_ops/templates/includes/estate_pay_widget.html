@@ -1,0 +1,134 @@
+{# Online payment by bank transfer (Squad Dynamic Virtual Account). Shown only when payment mode lets this user pay. #}
+<style>
+	.gw-banner { background: #fff3cd; border: 1px solid #e0b400; color: #6b5200; padding: .5rem .75rem; border-radius: 8px; margin-bottom: .75rem; font-weight: 600; text-align: center; }
+	.gw-opt { display: block; width: 100%; text-align: left; margin: .35rem 0; padding: .6rem .75rem; border: 1px solid #d0d0d0; border-radius: 8px; background: #fff; cursor: pointer; }
+	.gw-opt.on { border-color: #0aa05a; background: #eefaf3; }
+	.gw-table { width: 100%; border-collapse: collapse; margin: .5rem 0; }
+	.gw-table td { padding: .3rem 0; border-bottom: 1px solid #f0f0f0; }
+	.gw-table tr.total td { font-weight: 700; border-bottom: 0; }
+	.gw-box { background: #0b2e1f; color: #fff; border-radius: 10px; padding: 1rem; margin: .5rem 0; }
+	.gw-box strong { font-size: 1.15rem; }
+	.gw-warn { background: #fdecea; border: 1px solid #e57373; padding: .5rem .75rem; border-radius: 8px; margin: .5rem 0; }
+	.gw-ok { background: #e6f6ea; border: 1px solid #6bbf84; padding: .75rem; border-radius: 8px; margin: .5rem 0; font-weight: 600; }
+</style>
+<section class="card status-card">
+	<div class="muted">{{ "Amount owed" if owed > 0 else "Nothing owed" }}</div>
+	<div class="balance">{{ naira(owed) }}</div>
+	{% if credit_text %}<p class="credit">{{ credit_text }}</p>{% endif %}
+</section>
+<section class="card" id="gw" data-token="{{ gateway.token or '' }}" data-customer="{{ customer }}">
+	{% if gateway.banner %}<div class="gw-banner">{{ gateway.banner }}</div>{% endif %}
+	<h2>Pay online</h2>
+	<div id="gw-choose">
+		{% if gateway.units|length > 1 %}
+		<label for="gw-unit" class="muted">Unit</label>
+		<select id="gw-unit">{% for u in gateway.units %}<option value="{{ u.unit }}">{{ u.unit_label }}</option>{% endfor %}</select>
+		{% else %}<p class="muted">{{ gateway.units[0].unit_label }}</p>{% endif %}
+		{% for u in gateway.units %}
+		<div class="gw-unit" data-unit="{{ u.unit }}" {% if not loop.first %}hidden{% endif %}>
+			{% for o in u.options %}
+			<button type="button" class="gw-opt" data-purpose="{{ o.purpose }}" {% if o.amount %}data-amount="{{ o.amount }}"{% endif %}>
+				<strong>{{ o.label }}</strong>{% if o.amount %} — {{ naira(o.amount) }}{% endif %}
+			</button>
+			{% if o.purpose == "custom" %}
+			<div class="gw-extra" data-for="custom" hidden><label class="muted">Amount ({{ naira(o.min) }} to {{ naira(o.max) }})</label>
+				<input type="number" class="gw-amount" min="{{ o.min|int }}" max="{{ o.max|int }}" step="1" inputmode="numeric"></div>
+			{% elif o.purpose == "ahead" %}
+			<div class="gw-extra" data-for="ahead" hidden><label class="muted">How many months</label>
+				<select class="gw-amount">{% for c in o.choices %}<option value="{{ c.amount }}">{{ c.months }} month{{ "s" if c.months > 1 }} — {{ naira(c.amount) }}</option>{% endfor %}</select></div>
+			{% endif %}
+			{% endfor %}
+		</div>
+		{% endfor %}
+		<table class="gw-table" id="gw-quote" hidden>
+			<tr><td>Amount being paid</td><td id="q-net" style="text-align:right"></td></tr>
+			<tr><td>Payment processing fee</td><td id="q-base" style="text-align:right"></td></tr>
+			<tr><td>VAT on the fee</td><td id="q-vat" style="text-align:right"></td></tr>
+			<tr class="total"><td>Total to transfer</td><td id="q-gross" style="text-align:right"></td></tr>
+		</table>
+		<button type="button" class="btn btn-primary" id="gw-go" disabled>Get transfer details</button>
+		<p class="muted" id="gw-err" style="color:#b00020" hidden></p>
+	</div>
+	<div id="gw-session" hidden>
+		<div class="gw-box">
+			<div>Transfer exactly <strong id="s-gross"></strong> to</div>
+			<div><strong id="s-number"></strong> — <span id="s-bank"></span></div>
+			<div id="s-name"></div>
+			<div class="muted" style="color:#bcd">Within <span id="s-clock"></span> · Reference <span id="s-ref"></span></div>
+		</div>
+		<table class="gw-table">
+			<tr><td>Amount being paid</td><td id="s-net" style="text-align:right"></td></tr>
+			<tr><td>Payment processing fee</td><td id="s-base" style="text-align:right"></td></tr>
+			<tr><td>VAT on the fee</td><td id="s-vat" style="text-align:right"></td></tr>
+		</table>
+		<div class="gw-warn" id="s-mismatch" hidden>We received a different amount. Your bank will refund it. This transfer account is still open: please send exactly <strong class="s-gross2"></strong>.</div>
+		<div class="gw-ok" id="s-done" hidden>Payment received. Thank you. <a href="/my-estate/payments">See your payments</a></div>
+		<div class="gw-warn" id="s-expired" hidden>This transfer account has expired. Please start again.</div>
+		<div class="gw-warn" id="s-review" hidden>Your payment has been received and is being checked by the estate office.</div>
+	</div>
+</section>
+<script>
+(function () {
+	var root = document.getElementById("gw"), token = root.dataset.token, customer = root.dataset.customer;
+	var chosen = null, session = null, timer = null, poll = null;
+	function q(sel, ctx) { return (ctx || root).querySelector(sel); }
+	function qa(sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
+	function naira(n) { return "₦" + Number(n).toLocaleString("en-NG", {minimumFractionDigits: (Math.round(n) === n ? 0 : 2), maximumFractionDigits: 2}); }
+	function call(method, args, post) {
+		var body = Object.assign({}, args); if (token) body.token = token; else body.customer = customer;
+		var opts = {method: post ? "POST" : "GET", headers: {"Accept": "application/json", "X-Frappe-CSRF-Token": "{{ csrf_token }}"}};
+		var url = "/api/method/estate_ops.payments.portal." + method;
+		if (post) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+		else url += "?" + new URLSearchParams(body).toString();
+		return fetch(url, opts).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw j; return j.message; }); });
+	}
+	function errText(e) {
+		try { var m = JSON.parse(e._server_messages)[0]; return JSON.parse(m).message.replace(/<[^>]+>/g, ""); } catch (x) { return "Something went wrong. Please try again."; }
+	}
+	function unitEl() { var s = q("#gw-unit"); var u = s ? s.value : q(".gw-unit").dataset.unit; return {unit: u, el: q('.gw-unit[data-unit="' + (window.CSS ? CSS.escape(u) : u) + '"]')}; }
+	function amountFor(btn, el) {
+		if (btn.dataset.amount) return null;
+		var input = q('.gw-extra[data-for="' + btn.dataset.purpose + '"] .gw-amount', el); return input ? input.value : null;
+	}
+	function refresh() {
+		var u = unitEl(); var btn = q(".gw-opt.on", u.el); var err = q("#gw-err"); err.hidden = true;
+		if (!btn) { q("#gw-quote").hidden = true; q("#gw-go").disabled = true; return; }
+		var amount = amountFor(btn, u.el);
+		if (!btn.dataset.amount && !amount) { q("#gw-quote").hidden = true; q("#gw-go").disabled = true; return; }
+		call("quote", {unit: u.unit, purpose: btn.dataset.purpose, amount: amount || ""}).then(function (r) {
+			q("#q-net").textContent = naira(r.net); q("#q-base").textContent = naira(r.base_fee); q("#q-vat").textContent = naira(r.vat); q("#q-gross").textContent = naira(r.gross);
+			q("#gw-quote").hidden = false; q("#gw-go").disabled = false; chosen = {unit: u.unit, purpose: btn.dataset.purpose, amount: amount};
+		}).catch(function (e) { q("#gw-quote").hidden = true; q("#gw-go").disabled = true; err.textContent = errText(e); err.hidden = false; });
+	}
+	qa(".gw-opt").forEach(function (b) {
+		b.addEventListener("click", function () {
+			var blk = b.closest(".gw-unit");
+			Array.prototype.forEach.call(blk.querySelectorAll(".gw-opt"), function (x) { x.classList.remove("on"); });
+			Array.prototype.forEach.call(blk.querySelectorAll(".gw-extra"), function (x) { x.hidden = x.dataset["for"] !== b.dataset.purpose; });
+			b.classList.add("on"); refresh();
+		});
+	});
+	qa(".gw-amount").forEach(function (i) { i.addEventListener("input", function () { clearTimeout(i._t); i._t = setTimeout(refresh, 300); }); i.addEventListener("change", refresh); });
+	var sel = q("#gw-unit"); if (sel) sel.addEventListener("change", function () { qa(".gw-unit").forEach(function (d) { d.hidden = d.dataset.unit !== sel.value; }); q("#gw-quote").hidden = true; q("#gw-go").disabled = true; refresh(); });
+	function clock() {
+		if (!session) return; var s = Math.max(0, session.seconds_left - Math.round((Date.now() - session.at) / 1000));
+		q("#s-clock").textContent = Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); if (s <= 0) clearInterval(timer);
+	}
+	function showStatus(st) {
+		q("#s-mismatch").hidden = st !== "MISMATCH"; q("#s-done").hidden = st !== "SUCCESS"; q("#s-expired").hidden = st !== "EXPIRED"; q("#s-review").hidden = st !== "NEEDS_REVIEW";
+		if (st === "SUCCESS" || st === "EXPIRED") { clearInterval(poll); clearInterval(timer); }
+	}
+	q("#gw-go").addEventListener("click", function () {
+		var go = this; go.disabled = true; // no double submit
+		call("confirm", {unit: chosen.unit, purpose: chosen.purpose, amount: chosen.amount || ""}, true).then(function (s) {
+			session = s; session.at = Date.now();
+			q("#s-gross").textContent = naira(s.gross); qa(".s-gross2").forEach(function (e) { e.textContent = naira(s.gross); });
+			q("#s-number").textContent = s.account_number; q("#s-bank").textContent = s.bank; q("#s-name").textContent = s.account_name; q("#s-ref").textContent = s.ref;
+			q("#s-net").textContent = naira(s.net); q("#s-base").textContent = naira(s.base_fee); q("#s-vat").textContent = naira(s.vat);
+			q("#gw-choose").hidden = true; q("#gw-session").hidden = false; showStatus(s.status);
+			timer = setInterval(clock, 1000); clock();
+			poll = setInterval(function () { call("status", {ref: s.ref}).then(function (r) { showStatus(r.status); }).catch(function () {}); }, 5000);
+		}).catch(function (e) { var err = q("#gw-err"); err.textContent = errText(e); err.hidden = false; go.disabled = false; });
+	});
+})();
+</script>

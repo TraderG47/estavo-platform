@@ -1,0 +1,155 @@
+{
+ "actions": [],
+ "autoname": "field:account_name",
+ "creation": "2026-11-10 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "account_name",
+  "provider",
+  "merchant_owner",
+  "environment",
+  "enabled",
+  "mock_mode",
+  "section_key",
+  "secret_key",
+  "key_status",
+  "key_changed_on",
+  "key_changed_by",
+  "section_webhook",
+  "webhook_url",
+  "settlement_account",
+  "companies"
+ ],
+ "fields": [
+  {
+   "fieldname": "account_name",
+   "fieldtype": "Data",
+   "label": "Label",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "e.g. Flexsource - Squad sandbox, Kingsbay - Squad live"
+  },
+  {
+   "fieldname": "provider",
+   "fieldtype": "Select",
+   "options": "Squad",
+   "default": "Squad",
+   "label": "Provider",
+   "reqd": 1
+  },
+  {
+   "fieldname": "merchant_owner",
+   "fieldtype": "Data",
+   "label": "Merchant owner",
+   "description": "Whose Squad merchant account this is, e.g. Flexsource Ltd"
+  },
+  {
+   "fieldname": "environment",
+   "fieldtype": "Select",
+   "options": "sandbox\nlive",
+   "default": "sandbox",
+   "label": "Environment",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "sandbox calls sandbox-api-d.squadco.com, live calls api-d.squadco.com. The key must match (sandbox_sk_ on sandbox, sk_ on live)."
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Enabled",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "mock_mode",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Mock mode",
+   "in_list_view": 1,
+   "description": "Issue fake transfer accounts and make no Squad calls. Needed until Squad has profiled the account for dynamic virtual accounts."
+  },
+  {
+   "fieldname": "section_key",
+   "fieldtype": "Section Break",
+   "label": "Secret key"
+  },
+  {
+   "fieldname": "secret_key",
+   "fieldtype": "Password",
+   "label": "Secret key",
+   "description": "Paste a new key to change it. It is stored encrypted and never shown again. Or load it from a file with: bench --site <site> load-gateway-secret"
+  },
+  {
+   "fieldname": "key_status",
+   "fieldtype": "Data",
+   "label": "Key status",
+   "read_only": 1
+  },
+  {
+   "fieldname": "key_changed_on",
+   "fieldtype": "Datetime",
+   "label": "Key last changed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "key_changed_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Key last changed by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_webhook",
+   "fieldtype": "Section Break",
+   "label": "Webhook"
+  },
+  {
+   "fieldname": "webhook_url",
+   "fieldtype": "Data",
+   "label": "Webhook URL for this account",
+   "read_only": 1,
+   "description": "Paste this into the Squad dashboard of this merchant account (done by hand; the system never changes a Squad dashboard)."
+  },
+  {
+   "fieldname": "settlement_account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "label": "Settlement bank account",
+   "description": "The estate bank account Squad settles into (for matching in Bank Reconciliation)."
+  },
+  {
+   "fieldname": "companies",
+   "fieldtype": "Table",
+   "options": "Payment Gateway Account Company",
+   "label": "Estates (Companies) using this account"
+  }
+ ],
+ "modified": "2026-11-10 14:00:00.000000",
+ "module": "Estate Ops",
+ "name": "Payment Gateway Account",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "share": 1
+  },
+  {
+   "role": "Estate Accountant",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "title_field": "account_name"
+}

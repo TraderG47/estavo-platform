@@ -18,12 +18,28 @@ def authorised_receipt(payment: str) -> dict:
 	return receipt_data(payment)
 
 
+def gateway_breakdown(pe) -> dict | None:
+	"""For an online (gateway) payment: what was paid, the processing fee, VAT on it and the total
+	transferred. Only the amount paid reduced what the unit owes. None for any other payment."""
+	if not pe.get("gateway_transaction"):
+		return None
+	txn = frappe.db.get_value("Gateway Transaction", pe.gateway_transaction, ["net_amount", "base_fee", "fee_vat", "gross_amount", "payment_mode", "environment"], as_dict=True)
+	if not txn:
+		return None
+	return {
+		"net": naira(txn.net_amount), "fee": naira(txn.base_fee), "vat": naira(txn.fee_vat), "gross": naira(txn.gross_amount),
+		"demo": txn.payment_mode == "Demo" or txn.environment == "sandbox", "net_value": txn.net_amount,
+	}
+
+
 def receipt_data(payment: str) -> dict:
 	pe = frappe.get_doc("Payment Entry", payment)
 	if pe.docstatus != 1 or pe.party_type != "Customer":
 		frappe.throw("Receipt not found.", frappe.DoesNotExistError)
+	breakdown = gateway_breakdown(pe)
 	return {
 		"payment": pe.name,
+		"breakdown": breakdown,
 		"customer": pe.party,
 		"customer_name": pe.party_name or frappe.db.get_value("Customer", pe.party, "customer_name"),
 		"date": formatdate(pe.posting_date, "d MMM yyyy"),
@@ -49,7 +65,13 @@ def receipt_html(data: dict) -> str:
 			<tr><th>Receipt</th><td>{{ d.payment }}</td></tr>
 			<tr><th>Received from</th><td>{{ d.customer_name }}</td></tr>
 			<tr><th>Date</th><td>{{ d.date }}</td></tr>
-			<tr><th>Amount</th><td>{{ d.amount }}</td></tr>
+			{% if d.breakdown %}
+			<tr><th>Amount paid</th><td>{{ d.breakdown.net }}</td></tr>
+			<tr><th>Payment processing fee</th><td>{{ d.breakdown.fee }}</td></tr>
+			<tr><th>VAT on the fee</th><td>{{ d.breakdown.vat }}</td></tr>
+			<tr><th>Total transferred</th><td>{{ d.breakdown.gross }}</td></tr>
+			{% if d.breakdown.demo %}<tr><th colspan="2">DEMO - no real money</th></tr>{% endif %}
+			{% else %}<tr><th>Amount</th><td>{{ d.amount }}</td></tr>{% endif %}
 			<tr><th>Reference</th><td>{{ d.reference }}</td></tr>
 			{% if d.mode %}<tr><th>Paid by</th><td>{{ d.mode }}</td></tr>{% endif %}
 			{% for inv in d.invoices %}<tr><th>Applied to</th><td>{{ inv.name }} ({{ inv.allocated }})</td></tr>{% endfor %}

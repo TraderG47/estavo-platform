@@ -108,21 +108,24 @@ class TestWorkspaces(IntegrationTestCase):
 		doc = frappe.get_doc("Workspace", "Estate Accountant")
 		self.assertEqual(
 			[s.label for s in doc.shortcuts],
-			["Record a payment", "Bank Reconciliation", "Unallocated payments / credit", "Billing Run (this month's exceptions)", "LAWMA Defaulters",
+			["Record a payment", "Bank Reconciliation", "Unallocated payments / credit", "Gateway Transactions", "Billing Run (this month's exceptions)", "LAWMA Defaulters",
 			"LAWMA Fees Payable (General Ledger)", "Accounts Receivable ageing", "Statement of Account", "Levy Run", "Sales Invoices"],
 		)
 		self.assertEqual(
 			[c.number_card_name for c in doc.number_cards],
-			["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
+			["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Gateway transactions today", "Squad Clearing balance", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
 		)
-		self.assertEqual([l.label for l in doc.links if l.type == "Card Break"], ["Month-end"])
+		self.assertEqual([l.label for l in doc.links if l.type == "Card Break"], ["Month-end", "Online payments"])
 		self.assertEqual(
-			[l.link_to for l in doc.links if l.type == "Link"], ["Collections vs Billed", "Income Excluding LAWMA", "Profit and Loss Statement", "Balance Sheet"]
+			[l.link_to for l in doc.links if l.type == "Link"],
+			["Collections vs Billed", "Income Excluding LAWMA", "Profit and Loss Statement", "Balance Sheet", "Gateway Transaction", "Gateway Event", "Payment Gateway Account"],
 		)
 		self.assertFalse(frappe.db.exists("Number Card", "Draft payments"))
 		for l in doc.links:
-			if l.type == "Link":
+			if l.type == "Link" and l.link_type == "Report":
 				self.assertTrue(frappe.db.exists("Report", l.link_to), l.link_to)
+			elif l.type == "Link":
+				self.assertTrue(frappe.db.exists("DocType", l.link_to), l.link_to)
 		unallocated = next(s for s in doc.shortcuts if s.label.startswith("Unallocated"))
 		self.assertIn("unallocated_amount", unallocated.stats_filter)
 		self.assertEqual(next(s for s in doc.shortcuts if s.label == "Record a payment").doc_view, "New")

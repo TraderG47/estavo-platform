@@ -56,7 +56,7 @@
   "fieldtype": "Check",
   "default": "0",
   "insert_after": "virtual_account_name",
-  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` — a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
+  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` \u2014 a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
  },
  {
   "doctype": "Custom Field",
@@ -78,7 +78,7 @@
   "fieldtype": "Link",
   "options": "Unit",
   "insert_after": "party",
-  "description": "Which Unit this recurring billing is for — used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
+  "description": "Which Unit this recurring billing is for \u2014 used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
  },
  {
   "doctype": "Custom Field",
@@ -324,5 +324,75 @@
   "description": "Exclusive: VAT is added to the price. Inclusive: the price already contains VAT.",
   "doctype": "Custom Field",
   "name": "Item-vat_pricing"
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldname": "gateway_section",
+  "label": "Online payment (gateway)",
+  "fieldtype": "Section Break",
+  "insert_after": "reference_date",
+  "read_only": 0,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Payment Entry-gateway_section",
+  "collapsible": 1
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldname": "gateway_account",
+  "label": "Gateway account",
+  "fieldtype": "Link",
+  "insert_after": "gateway_section",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Payment Entry-gateway_account",
+  "options": "Payment Gateway Account"
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldname": "gateway_environment",
+  "label": "Gateway environment",
+  "fieldtype": "Data",
+  "insert_after": "gateway_account",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Payment Entry-gateway_environment"
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldname": "gateway_payment_mode",
+  "label": "Payment mode at the time",
+  "fieldtype": "Data",
+  "insert_after": "gateway_environment",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Payment Entry-gateway_payment_mode"
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldname": "gateway_reference",
+  "label": "Gateway reference",
+  "fieldtype": "Data",
+  "insert_after": "gateway_payment_mode",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Payment Entry-gateway_reference",
+  "search_index": 1
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldname": "gateway_transaction",
+  "label": "Gateway Transaction",
+  "fieldtype": "Link",
+  "insert_after": "gateway_reference",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Payment Entry-gateway_transaction",
+  "options": "Gateway Transaction"
  }
 ]

@@ -1,0 +1,11 @@
+"""Schema guarantees that a DocType JSON cannot express."""
+
+import frappe
+
+
+def after_migrate():
+	"""(gateway account, Squad reference) is unique on a Gateway Transaction. NULLs stay distinct,
+	so sessions that have not received a payment yet do not clash."""
+	if not frappe.db.table_exists("Gateway Transaction"):
+		return
+	frappe.db.add_unique("Gateway Transaction", ["gateway_account", "squad_transaction_ref"], constraint_name="unique_gateway_squad_ref")

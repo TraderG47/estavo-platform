@@ -1,3 +1,4 @@
+{% if gateway and gateway.available %}{% include "templates/includes/estate_pay_widget.html" %}{% else %}
 {# The amount screen. Until Squad (Phase 5) it shows transfer details, as the WhatsApp PAY command does. #}
 <section class="card status-card">
 	<div class="muted">{{ "Amount owed" if owed > 0 else "Nothing owed" }}</div>
@@ -43,3 +44,5 @@
 	input.addEventListener("input", update);
 })();
 </script>
+
+{% endif %}

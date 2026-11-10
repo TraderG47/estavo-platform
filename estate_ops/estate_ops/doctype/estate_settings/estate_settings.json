@@ -55,7 +55,20 @@
   "escalate_suspended_to_owner",
   "owner_escalation_template",
   "retention_section",
-  "former_resident_retention_years"
+  "former_resident_retention_years",
+  "payments_section",
+  "active_gateway_account",
+  "payment_mode",
+  "demo_testers",
+  "payments_fallback_email",
+  "min_custom_payment",
+  "advance_months_cap",
+  "transfer_session_minutes",
+  "surcharge_col",
+  "gateway_surcharge_percent",
+  "gateway_surcharge_cap",
+  "surcharge_vat_enabled",
+  "surcharge_vat_percent"
  ],
  "fields": [
   {
@@ -360,10 +373,90 @@
    "fieldtype": "Data",
    "label": "Role change",
    "description": "Approved template name for role-change notices (kingsbay_role_change)."
+  },
+  {
+   "fieldname": "payments_section",
+   "fieldtype": "Section Break",
+   "label": "Payments (Phase 5, Squad)"
+  },
+  {
+   "fieldname": "active_gateway_account",
+   "fieldtype": "Link",
+   "options": "Payment Gateway Account",
+   "label": "Active payment gateway account",
+   "description": "New transfer sessions use this account. Switching to Kingsbay's live account is a settings change, not a code change."
+  },
+  {
+   "fieldname": "payment_mode",
+   "fieldtype": "Select",
+   "options": "Off\nDemo\nLive",
+   "default": "Off",
+   "label": "Payment mode",
+   "description": "Off: no Pay button anywhere (webhooks for sessions already issued are still processed). Demo: needs a sandbox account; the Pay button shows only to the Demo testers. Live: needs a live account; all residents."
+  },
+  {
+   "fieldname": "demo_testers",
+   "fieldtype": "Table",
+   "options": "Demo Tester",
+   "label": "Demo testers"
+  },
+  {
+   "fieldname": "payments_fallback_email",
+   "fieldtype": "Data",
+   "options": "Email",
+   "label": "Payments email (fallback)",
+   "description": "Squad needs an email for each transfer account. Used when the payer has no real email (placeholder resident emails are never sent to Squad)."
+  },
+  {
+   "fieldname": "min_custom_payment",
+   "fieldtype": "Currency",
+   "default": "1000",
+   "label": "Minimum for 'Pay another amount'"
+  },
+  {
+   "fieldname": "advance_months_cap",
+   "fieldtype": "Int",
+   "default": "12",
+   "label": "Pay ahead: most months (1 to 12)"
+  },
+  {
+   "fieldname": "transfer_session_minutes",
+   "fieldtype": "Int",
+   "default": "40",
+   "label": "Transfer window (minutes, 5 to 1440)"
+  },
+  {
+   "fieldname": "surcharge_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "gateway_surcharge_percent",
+   "fieldtype": "Float",
+   "default": "1",
+   "label": "Processing fee (% the payer adds on top)",
+   "description": "0 turns the surcharge off."
+  },
+  {
+   "fieldname": "gateway_surcharge_cap",
+   "fieldtype": "Currency",
+   "default": "1000",
+   "label": "Processing fee cap (before VAT)"
+  },
+  {
+   "fieldname": "surcharge_vat_enabled",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "VAT on the processing fee"
+  },
+  {
+   "fieldname": "surcharge_vat_percent",
+   "fieldtype": "Float",
+   "default": "7.5",
+   "label": "VAT % on the fee"
   }
  ],
  "links": [],
- "modified": "2026-11-02 00:00:00.000000",
+ "modified": "2026-11-10 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

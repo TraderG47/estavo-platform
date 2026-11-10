@@ -96,3 +96,20 @@ def lawma_owed_to_lawma():
 			and account in (select name from tabAccount where account_name = 'LAWMA Fees Payable')"""
 		)
 	)
+
+
+@frappe.whitelist()
+def gateway_transactions_today():
+	"""Online payment sessions started today (any status)."""
+	return {"value": frappe.db.count("Gateway Transaction", {"creation": [">=", today()]}), "fieldtype": "Int", "route": ["List", "Gateway Transaction"]}
+
+
+@frappe.whitelist()
+def squad_clearing_balance():
+	"""Money Squad holds for the estate that has not yet been settled to the bank: the Squad Clearing accounts."""
+	return _money(
+		_scalar(
+			"""select sum(debit - credit) from `tabGL Entry` where is_cancelled = 0
+			and account in (select name from tabAccount where account_name like 'Squad Clearing (%%)')"""
+		)
+	)

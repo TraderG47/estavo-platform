@@ -1,0 +1,261 @@
+{
+ "actions": [],
+ "autoname": "field:our_ref",
+ "creation": "2026-11-10 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "our_ref",
+  "status",
+  "gateway_account",
+  "environment",
+  "payment_mode",
+  "company",
+  "customer",
+  "unit",
+  "purpose",
+  "allocation",
+  "section_amounts",
+  "net_amount",
+  "base_fee",
+  "fee_vat",
+  "gross_amount",
+  "settings_snapshot",
+  "section_dva",
+  "dva_account_number",
+  "dva_account_name",
+  "dva_bank",
+  "expires_at",
+  "section_result",
+  "squad_transaction_ref",
+  "sender_name",
+  "sender_bank",
+  "payment_entry",
+  "mismatch_amount",
+  "retry_count",
+  "last_error",
+  "resolved_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "our_ref",
+   "fieldtype": "Data",
+   "label": "Our reference",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "options": "PENDING\nSUCCESS\nMISMATCH\nEXPIRED\nNEEDS_REVIEW",
+   "default": "PENDING",
+   "label": "Status",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "gateway_account",
+   "fieldtype": "Link",
+   "options": "Payment Gateway Account",
+   "label": "Gateway account",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "environment",
+   "fieldtype": "Data",
+   "label": "Environment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_mode",
+   "fieldtype": "Data",
+   "label": "Payment mode at the time",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "label": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "label": "Customer",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "options": "Unit",
+   "label": "Unit",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "purpose",
+   "fieldtype": "Select",
+   "options": "everything\nrestore\nlawma\ncustom\nahead",
+   "label": "Purpose",
+   "read_only": 1
+  },
+  {
+   "fieldname": "allocation",
+   "fieldtype": "Code",
+   "options": "JSON",
+   "label": "Selected invoices (JSON)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_amounts",
+   "fieldtype": "Section Break",
+   "label": "Amounts"
+  },
+  {
+   "fieldname": "net_amount",
+   "fieldtype": "Currency",
+   "label": "Amount being paid",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "base_fee",
+   "fieldtype": "Currency",
+   "label": "Processing fee",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fee_vat",
+   "fieldtype": "Currency",
+   "label": "VAT on fee",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gross_amount",
+   "fieldtype": "Currency",
+   "label": "Total to transfer",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "settings_snapshot",
+   "fieldtype": "Code",
+   "options": "JSON",
+   "label": "Fee settings when issued",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_dva",
+   "fieldtype": "Section Break",
+   "label": "Transfer account"
+  },
+  {
+   "fieldname": "dva_account_number",
+   "fieldtype": "Data",
+   "label": "Account number",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dva_account_name",
+   "fieldtype": "Data",
+   "label": "Account name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dva_bank",
+   "fieldtype": "Data",
+   "label": "Bank",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "label": "Expires at",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_result",
+   "fieldtype": "Section Break",
+   "label": "Result"
+  },
+  {
+   "fieldname": "squad_transaction_ref",
+   "fieldtype": "Data",
+   "label": "Squad transaction reference",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sender_name",
+   "fieldtype": "Data",
+   "label": "Sender name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sender_bank",
+   "fieldtype": "Data",
+   "label": "Sender bank",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_entry",
+   "fieldtype": "Link",
+   "options": "Payment Entry",
+   "label": "Payment Entry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mismatch_amount",
+   "fieldtype": "Currency",
+   "label": "Wrong amount received",
+   "read_only": 1
+  },
+  {
+   "fieldname": "retry_count",
+   "fieldtype": "Int",
+   "label": "Posting retries",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_error",
+   "fieldtype": "Small Text",
+   "label": "Last error",
+   "read_only": 1
+  },
+  {
+   "fieldname": "resolved_on",
+   "fieldtype": "Datetime",
+   "label": "Resolved on",
+   "read_only": 1
+  }
+ ],
+ "modified": "2026-11-10 14:00:00.000000",
+ "module": "Estate Ops",
+ "name": "Gateway Transaction",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Accountant",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Manager",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "title_field": "our_ref"
+}

@@ -1,5 +1,6 @@
 import frappe
 
+from estate_ops.payments import portal as payments_portal
 from estate_ops.portal import accounts, pages
 
 no_cache = 1
@@ -12,6 +13,7 @@ def get_context(context):
 	context.account, context.customer = account, customer
 	context.customer_name = frappe.db.get_value("Customer", customer, "customer_name")
 	context.update(pay_data(customer))
+	context.gateway = payments_portal.page_state(customer)
 	return context
 
 

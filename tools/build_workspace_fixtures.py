@@ -35,6 +35,8 @@ CARDS = [
 	card("Outstanding LAWMA", method="estate_ops.utils.workspace_cards.outstanding_lawma", color="#9a6700"),
 	card("Credit held", method="estate_ops.utils.workspace_cards.credit_held", color="#1a73e8"),
 	card("LAWMA owed to LAWMA", method="estate_ops.utils.workspace_cards.lawma_owed_to_lawma", color="#cf222e"),
+	card("Gateway transactions today", method="estate_ops.utils.workspace_cards.gateway_transactions_today", color="#1a73e8"),
+	card("Squad Clearing balance", method="estate_ops.utils.workspace_cards.squad_clearing_balance", color="#1a7f37"),
 ]
 
 
@@ -91,7 +93,7 @@ KINGSBAY = workspace(
 		("Billing", [link("Billing run log and exceptions", "Billing Run"), link("Levy Run", "Levy Run"), link("Infraction (fines)", "Infraction"),
 			link("Unit Charge Settings (on the Unit)", "Unit Charge Setting"), link("LAWMA Defaulters", "LAWMA Defaulters", "Report")]),
 		("Communication", [link("WhatsApp Message Log", "WhatsApp Message Log"), link("WhatsApp Template Status", "WhatsApp Template Status"), link("Issues", "Issue")]),
-		("Settings", [link("Estate Settings", "Estate Settings"), link("Infraction Types (optional tags for reports)", "Infraction Type"), link("Staff actions on related accounts", "Staff actions on related accounts", "Report")]),
+		("Settings", [link("Estate Settings", "Estate Settings"), link("Payment Gateway Accounts", "Payment Gateway Account"), link("Payments change log", "Gateway Change Log"), link("Infraction Types (optional tags for reports)", "Infraction Type"), link("Staff actions on related accounts", "Staff actions on related accounts", "Report")]),
 	],
 	["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues"],
 	[shortcut("Gate page", "/gate", "URL", url="/gate")],
@@ -102,12 +104,14 @@ ACCOUNTANT = workspace(
 	[
 		("Month-end", [link("Collections vs billed (by month)", "Collections vs Billed", "Report"), link("Income excluding LAWMA", "Income Excluding LAWMA", "Report"),
 			link("Profit and Loss", "Profit and Loss Statement", "Report"), link("Balance Sheet", "Balance Sheet", "Report")]),
+		("Online payments", [link("Gateway Transactions", "Gateway Transaction"), link("Gateway Events (raw webhooks)", "Gateway Event"), link("Payment Gateway Accounts", "Payment Gateway Account")]),
 	],
-	["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
+	["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Gateway transactions today", "Squad Clearing balance", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
 	[
 		shortcut("Record a payment", "Payment Entry", doc_view="New"),
 		shortcut("Bank Reconciliation", "Bank Reconciliation Tool", doc_view=""),
 		shortcut("Unallocated payments / credit", "Payment Entry", stats_filter=json.dumps({"docstatus": 1, "payment_type": "Receive", "party_type": "Customer", "unallocated_amount": [">", 0]})),
+		shortcut("Gateway Transactions", "Gateway Transaction"),
 		shortcut("Billing Run (this month's exceptions)", "Billing Run"),
 		shortcut("LAWMA Defaulters", "LAWMA Defaulters", "Report", report_ref_doctype="LAWMA Defaulter"),
 		shortcut("LAWMA Fees Payable (General Ledger)", "/desk/query-report/General Ledger?account=LAWMA%20Fees%20Payable%20-%20KE&group_by=Group%20by%20Voucher%20(Consolidated)", "URL", url="/desk/query-report/General Ledger?account=LAWMA%20Fees%20Payable%20-%20KE&group_by=Group%20by%20Voucher%20(Consolidated)"),

@@ -7,7 +7,7 @@ from frappe.utils import flt
 
 
 def auto_allocate(doc, method=None):
-	if doc.party_type != "Customer" or doc.payment_type != "Receive" or doc.get("references") or not doc.is_new():
+	if doc.party_type != "Customer" or doc.payment_type != "Receive" or doc.get("references") or not doc.is_new() or doc.flags.get("skip_auto_allocate"):
 		return
 	remaining = flt(doc.paid_amount)
 	if remaining <= 0:

@@ -17,15 +17,67 @@ DEFAULTS = {
 	"escalate_suspended_to_owner": 1,
 	"notifications_enabled": 0,
 	"former_resident_retention_years": 10,
+	"payment_mode": "Off",
+	"min_custom_payment": 1000,
+	"advance_months_cap": 12,
+	"transfer_session_minutes": 40,
+	"gateway_surcharge_percent": 1,
+	"gateway_surcharge_cap": 1000,
+	"surcharge_vat_enabled": 1,
+	"surcharge_vat_percent": 7.5,
 }
 
 
 class EstateSettings(Document):
+	def validate(self):
+		self.validate_payments()
+
+	def validate_payments(self):
+		"""Payment mode must match the active account's environment (live money never runs on the
+		sandbox key, nor the reverse), and the numbers must be sane."""
+		months = 12 if self.advance_months_cap in (None, "") else int(self.advance_months_cap)
+		minutes = 40 if self.transfer_session_minutes in (None, "") else int(self.transfer_session_minutes)
+		if not 1 <= months <= 12:
+			frappe.throw("Pay ahead: the most months must be between 1 and 12.")
+		if not 5 <= minutes <= 1440:
+			frappe.throw("The transfer window must be between 5 and 1440 minutes.")
+		if not 0 <= float(self.gateway_surcharge_percent if self.gateway_surcharge_percent is not None else 1) < 100:
+			frappe.throw("The processing fee percentage must be from 0 up to (not including) 100.")
+		if float(self.gateway_surcharge_cap or 0) < 0 or float(self.min_custom_payment or 0) < 0:
+			frappe.throw("The processing fee cap and the minimum payment cannot be negative.")
+		if not 0 <= float(self.surcharge_vat_percent if self.surcharge_vat_percent is not None else 7.5) <= 100:
+			frappe.throw("VAT on the fee must be between 0 and 100 percent.")
+		mode = self.payment_mode or "Off"
+		if mode == "Off":
+			return
+		if not self.active_gateway_account:
+			frappe.throw(f"{mode} mode needs an active payment gateway account.")
+		environment, enabled = frappe.db.get_value("Payment Gateway Account", self.active_gateway_account, ["environment", "enabled"])
+		if not enabled:
+			frappe.throw("The active payment gateway account is disabled.")
+		needed = {"Demo": "sandbox", "Live": "live"}[mode]
+		if environment != needed:
+			frappe.throw(f"{mode} mode needs a {needed} gateway account, but {self.active_gateway_account} is a {environment} account. "
+				f"{'Live money can never run on the sandbox key' if mode == 'Live' else 'Demo can never run on a live key'}.")
+
 	def on_update(self):
 		from estate_ops.billing.setup import apply_access_code_account
 
 		if self.has_value_changed("access_code_income_treatment"):
 			apply_access_code_account(self.company)
+		self.log_and_prepare_payments()
+
+	def log_and_prepare_payments(self):
+		from estate_ops.payments import accounting, gateway
+
+		before = self.get_doc_before_save()
+		for field, label, default in (("payment_mode", "Payment mode", "Off"), ("active_gateway_account", "Active gateway account", None)):
+			old = before.get(field) if before else default
+			if (old or None) != (self.get(field) or None):
+				gateway.log_change(f"{label} changed", old, self.get(field), self.get("active_gateway_account"), self.company)
+		if self.active_gateway_account and frappe.db.exists("Payment Gateway Account", self.active_gateway_account):
+			accounting.ensure_for(self.company, self.active_gateway_account)
+			accounting.attach_company(self.active_gateway_account, self.company)
 
 
 def get_setting(company: str, fieldname: str):

@@ -1,0 +1,77 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-11-10 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "changed_by",
+  "what",
+  "gateway_account",
+  "company",
+  "old_value",
+  "new_value"
+ ],
+ "fields": [
+  {
+   "fieldname": "changed_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Changed by",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "what",
+   "fieldtype": "Data",
+   "label": "What changed",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "gateway_account",
+   "fieldtype": "Link",
+   "options": "Payment Gateway Account",
+   "label": "Gateway account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "label": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "old_value",
+   "fieldtype": "Data",
+   "label": "Was",
+   "read_only": 1
+  },
+  {
+   "fieldname": "new_value",
+   "fieldtype": "Data",
+   "label": "Now",
+   "read_only": 1,
+   "description": "Never holds a secret key."
+  }
+ ],
+ "modified": "2026-11-10 14:00:00.000000",
+ "module": "Estate Ops",
+ "name": "Gateway Change Log",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Accountant",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

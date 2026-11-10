@@ -11,7 +11,13 @@
 			<tr><td>Receipt</td><td>{{ receipt.payment }}</td></tr>
 			<tr><td>Received from</td><td>{{ receipt.customer_name }}</td></tr>
 			<tr><td>Date</td><td>{{ receipt.date }}</td></tr>
-			<tr><td>Amount</td><td><strong>{{ receipt.amount }}</strong></td></tr>
+			{% if receipt.breakdown %}
+			<tr><td>Amount paid</td><td><strong>{{ receipt.breakdown.net }}</strong></td></tr>
+			<tr><td>Payment processing fee</td><td>{{ receipt.breakdown.fee }}</td></tr>
+			<tr><td>VAT on the fee</td><td>{{ receipt.breakdown.vat }}</td></tr>
+			<tr><td>Total transferred</td><td>{{ receipt.breakdown.gross }}</td></tr>
+			{% if receipt.breakdown.demo %}<tr><td colspan="2"><strong>DEMO - no real money</strong></td></tr>{% endif %}
+			{% else %}<tr><td>Amount</td><td><strong>{{ receipt.amount }}</strong></td></tr>{% endif %}
 			<tr><td>Reference</td><td>{{ receipt.reference }}</td></tr>
 			{% if receipt.mode %}<tr><td>Paid by</td><td>{{ receipt.mode }}</td></tr>{% endif %}
 			{% for inv in receipt.invoices %}

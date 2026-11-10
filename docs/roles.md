@@ -258,3 +258,14 @@ overrides only, no views.
 |---|---|---|---|---|
 | Infraction | propose, edit and withdraw (create/write) | create/write, **declare** (raises the invoice), withdraw, **reverse with a credit note** | same | read |
 | Infraction Type (optional report tag, no amounts) | read | read/write/create/delete | same | read |
+
+### Payments (Phase 5)
+
+| Doctype | Estate Office | Estate Manager | System Manager | Estate Accountant |
+|---|---|---|---|---|
+| Payment Gateway Account (key, environment, mock mode) | none | none | create/write/delete, Test connection | read |
+| Estate Settings > Payments (account, mode, demo testers, fee) | none | none | write | none |
+| Gateway Transaction, Gateway Event, Gateway Change Log | none | read (transactions) | read | read |
+
+Payment mode, the active account, the environment and the key are changed only by a System Manager; each
+change is logged (never the key) and emailed to the System Managers.

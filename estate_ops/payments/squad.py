@@ -1,0 +1,166 @@
+"""Squad Dynamic Virtual Accounts (DVA): the adapter and the webhook endpoint.
+
+Ported from the v1 UISP plugin (reference/squad-v1/lib.php: wsp_squad_*):
+* base URLs: sandbox https://sandbox-api-d.squadco.com, live https://api-d.squadco.com;
+  `Authorization: Bearer <secret key>`.
+* amounts to Squad are kobo integers; an empty POST body is `{}`, never `[]`; 30 s timeout.
+* webhook header `x-squad-encrypted-body` is HMAC-SHA512, keyed with the secret key, over the
+  JSON of exactly three fields {transaction_reference, amount_received, merchant_reference}
+  in that order, unescaped slashes (this corrects spec §9: the DVA signature is NOT over the
+  raw body). Compared in constant time and case-insensitively.
+* `merchant_reference` in the webhook is our `transaction_ref`; `amount_received` is naira.
+Mock mode returns a fake DVA and never touches the network."""
+
+import hashlib
+import hmac
+import json
+import time
+import zlib
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+
+import frappe
+import requests
+from frappe.utils import add_to_date, now_datetime
+
+from estate_ops.payments.providers import GatewayAdapter, GatewayError
+
+SANDBOX_URL = "https://sandbox-api-d.squadco.com"
+LIVE_URL = "https://api-d.squadco.com"
+TIMEOUT = 30
+SIGNATURE_HEADER = "x-squad-encrypted-body"
+MOCK_QUERY_RESULTS: dict = {}  # tests: {reference: [{"status": "SUCCESS", ...}]}
+
+
+def base_url(environment: str) -> str:
+	return LIVE_URL if environment == "live" else SANDBOX_URL
+
+
+def _php_string(value) -> str:
+	"""(string)$v as v1's PHP does for the three signed fields."""
+	if value is None:
+		return ""
+	if isinstance(value, bool):
+		return "1" if value else ""
+	if isinstance(value, float) and value.is_integer():
+		return str(int(value))
+	return str(value)
+
+
+def signature_for(payload: dict, secret: str) -> str:
+	"""The signature Squad sends for this payload (also used to sign mock test webhooks)."""
+	signed = {
+		"transaction_reference": _php_string(payload.get("transaction_reference")),
+		"amount_received": _php_string(payload.get("amount_received")),
+		"merchant_reference": _php_string(payload.get("merchant_reference")),
+	}
+	body = json.dumps(signed, separators=(",", ":"), ensure_ascii=True)  # PHP json_encode + JSON_UNESCAPED_SLASHES
+	return hmac.new(secret.encode(), body.encode(), hashlib.sha512).hexdigest()
+
+
+class SquadAdapter(GatewayAdapter):
+	def __init__(self, account):
+		self.account = account
+		self.environment = account.environment
+		self.mock = bool(account.mock_mode)
+
+	def secret(self) -> str:
+		return self.account.get_password("secret_key", raise_exception=False) or ""
+
+	# -- raw HTTP ------------------------------------------------------------
+	def _request(self, method: str, path: str, body: dict | None = None) -> dict:
+		secret = self.secret()
+		if not secret:
+			raise GatewayError("This gateway account has no secret key.")
+		headers = {"Authorization": f"Bearer {secret}", "Content-Type": "application/json"}
+		data = None
+		if method == "POST":
+			data = "{}" if not body else json.dumps(body, separators=(",", ":"))  # never "[]"
+		try:
+			response = requests.request(method, base_url(self.environment) + path, headers=headers, data=data, timeout=TIMEOUT)
+			decoded = response.json()
+		except requests.RequestException as e:
+			raise GatewayError(f"Squad request failed: {type(e).__name__}") from None
+		except ValueError:
+			raise GatewayError("Squad returned something that is not JSON.") from None
+		if not isinstance(decoded, dict):
+			raise GatewayError("Squad returned an unexpected response.")
+		return decoded
+
+	# -- the interface -------------------------------------------------------
+	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str) -> dict:
+		if self.mock:
+			return {
+				"account_number": "9000" + str(abs(zlib.crc32(reference.encode())))[:6].zfill(6),
+				"account_name": "KINGSBAY ESTATE (MOCK)",
+				"bank": "GTBank (Mock, no Squad call)",
+				"expected_amount": f"{Decimal(amount_kobo) / 100:.2f}",
+				"expires_at": (now_datetime() + timedelta(seconds=duration_seconds)).isoformat(),
+			}
+		out = self._request(
+			"POST", "/virtual-account/initiate-dynamic-virtual-account",
+			{"amount": int(amount_kobo), "duration": int(duration_seconds), "transaction_ref": reference, "email": email},
+		)
+		if out.get("success") is not True or not isinstance(out.get("data"), dict):
+			raise GatewayError("Squad could not issue a transfer account: " + str(out.get("message") or "unknown error")[:200])
+		return out["data"]
+
+	def verify_webhook(self, payload: dict, signature: str) -> bool:
+		secret = self.secret()
+		if not secret or not signature:
+			return False
+		return hmac.compare_digest(signature_for(payload, secret).lower(), (signature or "").strip().lower())
+
+	def parse_webhook(self, payload: dict) -> dict:
+		return {
+			"reference": _php_string(payload.get("merchant_reference")),
+			"gateway_ref": _php_string(payload.get("transaction_reference")) or None,
+			"status": _php_string(payload.get("transaction_status") or "UNKNOWN").upper(),
+			"amount": _decimal(payload.get("amount_received")),
+			"sender_name": _php_string(payload.get("sender_name")) or None,
+		}
+
+	def query_reference(self, reference: str) -> list:
+		"""Squad's own record of this reference (source of truth for missed webhooks)."""
+		if self.mock:
+			return list(MOCK_QUERY_RESULTS.get(reference, []))
+		out = self._request("GET", "/virtual-account/get-dynamic-virtual-account-transactions/" + requests.utils.quote(reference, safe=""))
+		rows = (out.get("data") or {}).get("rows") or []
+		return [
+			{
+				"status": str(r.get("transaction_status") or "").upper(),
+				"gateway_ref": r.get("transaction_reference"),
+				"amount": _decimal(r.get("transaction_amount") or r.get("amount_received") or r.get("amount")) if (r.get("transaction_amount") or r.get("amount_received") or r.get("amount")) else None,
+				"sender_name": r.get("sender_name"),
+			}
+			for r in rows
+			if isinstance(r, dict)
+		]
+
+	def test_connection(self) -> str:
+		"""One harmless authenticated GET (a reference that does not exist). Returns a message."""
+		if self.mock:
+			return "Mock mode is on: no call was made to Squad."
+		out = self._request("GET", "/virtual-account/get-dynamic-virtual-account-transactions/KBE-CONNECTION-TEST-" + str(int(time.time())))
+		if out.get("status") == 401 or out.get("success") is False and "unauthor" in str(out.get("message", "")).lower():
+			raise GatewayError("Squad rejected the key: " + str(out.get("message"))[:150])
+		return "OK: Squad accepted the key (" + self.environment + ")."
+
+
+def _decimal(value) -> Decimal | None:
+	try:
+		return Decimal(str(value).replace(",", "")) if value not in (None, "") else None
+	except InvalidOperation:
+		return None
+
+
+# -- the endpoint ---------------------------------------------------------------
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def webhook(account: str | None = None):
+	"""POST /api/method/estate_ops.payments.squad.webhook?account=<Payment Gateway Account>"""
+	from estate_ops.payments import processing
+
+	status, detail = processing.handle_webhook(account or "", frappe.request.get_data() or b"", frappe.get_request_header(SIGNATURE_HEADER) or "")
+	frappe.local.response["http_status_code"] = status
+	return {"status": "ok" if status < 400 else "error", "detail": detail}

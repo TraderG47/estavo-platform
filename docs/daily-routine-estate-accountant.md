@@ -13,6 +13,8 @@ You land on **Estate Accountant** (desk > Estate Ops). Stock, Manufacturing, HR 
 - **LAWMA Defaulters** (1st to 8th); **LAWMA Fees Payable** shows the ledger of what is held for LAWMA. LAWMA is a pass-through, never income. When you pay LAWMA, record it against that account; the **LAWMA owed to LAWMA** card should fall.
 - **Levy Run** and **Statement of Account** as needed.
 
+**Online payments** (when switched on): **Gateway Transactions** (today's sessions), **Squad Clearing balance** (what Squad still holds; settle it to the bank with a transfer and match it in Bank Reconciliation). A daily email lists sessions that expired unpaid and any wrong-amount (MISMATCH) or NEEDS_REVIEW payment to chase.
+
 **Month-end** (Month-end section): **Collections vs billed (by month)**, **Income excluding LAWMA**, **Profit and Loss**, **Balance Sheet**.
 
 **You cannot** act on your own household's account (the system refuses). Credit notes and write-offs are logged in **Staff actions on related accounts**. Fines are proposed by the office and approved by the Estate Manager; you see them as invoices.
