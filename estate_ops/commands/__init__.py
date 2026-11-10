@@ -33,7 +33,7 @@ def load_secret_into(account: str, path: str, var: str = "SQUAD_SECRET_KEY") -> 
 	"""Load the key from the file into the account (validated against its environment). Returns a message without the key."""
 	key = read_env_value(path, var)
 	frappe.set_user("Administrator")
-	doc = frappe.get_doc("Payment Gateway Account", account)
+	doc = frappe.get_doc("Estate Payment Gateway", account)
 	doc.secret_key = key
 	doc.save(ignore_permissions=True)
 	frappe.db.commit()
@@ -48,7 +48,7 @@ def fire_test_webhook(reference: str, status: str = "SUCCESS", amount: float | N
 	txn = frappe.db.get_value("Gateway Transaction", {"our_ref": reference}, ["gateway_account", "gross_amount"], as_dict=True)
 	if not txn:
 		raise click.ClickException(f"No session with reference {reference}.")
-	account = frappe.get_doc("Payment Gateway Account", txn.gateway_account)
+	account = frappe.get_doc("Estate Payment Gateway", txn.gateway_account)
 	if not account.mock_mode:
 		raise click.ClickException(f"{account.name} is not in mock mode; refusing to forge a webhook for a real account.")
 	secret = account.get_password("secret_key", raise_exception=False)

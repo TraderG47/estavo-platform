@@ -6,7 +6,7 @@ plugin is read-only in `~/estate-erp/reference/squad-v1/` and is never installed
 ## Switches (all per Company, in Estate Settings, System Manager only)
 | Setting | Meaning |
 |---|---|
-| Active payment gateway account | which Payment Gateway Account new transfer sessions use |
+| Active payment gateway account | which Estate Payment Gateway new transfer sessions use |
 | Payment mode | **Off** (no Pay button anywhere; webhooks for sessions already issued are still processed), **Demo** (sandbox account only; Pay button for the Demo testers, "DEMO - no real money" banner), **Live** (live account only; every resident) |
 | Demo testers | users who see the Pay button in Demo mode |
 | Processing fee %, cap, VAT on the fee | the surcharge the payer adds on top |
@@ -17,15 +17,33 @@ sandbox key, nor the reverse). Changes are logged in **Gateway Change Log** and 
 Managers (held back while the notifications master switch is off).
 
 ## Gateway account
-Desk > **Payment Gateway Account**: label, provider, environment, mock mode, secret key (encrypted,
+Desk > **Estate Payment Gateway** (not ERPNext's own "Payment Gateway Account", which is a different doctype; ours was
+renamed to avoid the clash): an **ID** (a short slug such as `flexsource-sandbox`, set once, used in the webhook URL so it has
+no spaces), a **label** (what people see, e.g. "Flexsource - Squad sandbox"), provider, environment, mock mode, secret key (encrypted,
 never shown again), a read-only **webhook URL** to paste into that merchant's Squad dashboard (done by
 hand; nothing here changes a Squad dashboard), and **Test connection** (one harmless call; in mock mode
 it calls nothing). A `sandbox_sk_` key only on a sandbox account, an `sk_` key only on a live one.
 
 Load a key from a file without ever printing it:
 
-    bench --site portal.kingsbayestate.com.ng load-gateway-secret "Flexsource - Squad sandbox" \
+    bench --site portal.kingsbayestate.com.ng load-gateway-secret flexsource-sandbox \
         --file ~/gitops/secrets/squad-flexsource-sandbox.env     # file must be chmod 600
+
+## Alerts and who gets them
+- **Staff alerts** (a key, environment, mock-mode, enabled, payment-mode or active-account change; a payment that could not
+  be posted after 5 tries) go to the System Managers **even when the notifications switch is off**. The key is never in them.
+- **Messages to residents** (receipts, reminders, and so on) still follow the switch.
+- The Estate Accountant's daily list of expired, wrong-amount and needs-review sessions follows the switch.
+- If Squad's own record shows a SUCCESS with **no amount, or a different amount**, nothing is assumed or posted: the session
+  becomes **NEEDS_REVIEW**, is not retried automatically, and is in the Accountant's daily list.
+
+## Demo mode and pay links
+A `/p/<token>` link shows Pay in Demo mode only if the link's customer is on the account of a Demo tester; for everyone else it
+shows nothing.
+
+## Pay ahead for several units
+A customer billed monthly charges on **more than one unit** pays ahead in whole months of the **total** of those charges (the cap
+is `advance_months_cap` months of that total). One-unit customers: unchanged.
 
 ## Mock testing (test-estate.local only)
 Mock mode issues a fake transfer account and makes no Squad call. To "pay" a session:

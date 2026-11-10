@@ -13,7 +13,7 @@ POST = "estate_ops.whatsapp.template_api.requests.post"
 DT = api.DOCTYPE
 ORDER = [
 	"kingsbay_invoice_issued", "kingsbay_payment_receipt", "kingsbay_payment_reminder",
-	"kingsbay_verification_prompt", "kingsbay_household_invite", "kingsbay_landlord_overdue",
+	"kingsbay_number_confirmation", "kingsbay_household_invite", "kingsbay_landlord_overdue",
 	"kingsbay_issue_update", "kingsbay_monthly_statement", "kingsbay_levy_notice",
 	"kingsbay_pre_due_reminder", "kingsbay_overdue_notice", "kingsbay_account_suspended",
 	"kingsbay_services_restored", "kingsbay_lawma_reminder", "kingsbay_credit_low", "kingsbay_role_change",
@@ -84,7 +84,7 @@ class TestSubmission(TemplateApiBase):
 			n = t["body"].count("{{")
 			self.assertEqual(len(body["example"]["body_text"][0]), n)  # one sample per variable
 			self.assertNotRegex(t["body"], r"^\{\{|\}\}[.!?]?$")  # variable not first or last
-			self.assertEqual(p["components"][1], {"type": "FOOTER", "text": "Kingsbay Estate"})
+			self.assertEqual(p["components"][1], {"type": "FOOTER", "text": t.get("footer", "Kingsbay Estate")})
 
 	def test_button_shapes(self):
 		by = {t["key"]: api.build_payload(t, t["name"]) for t in api.TEMPLATES}
@@ -93,7 +93,7 @@ class TestSubmission(TemplateApiBase):
 		rec = by["payment_receipt"]["components"][2]["buttons"][0]
 		self.assertTrue(rec["url"].endswith("/my-estate/receipt/{{1}}"))
 		self.assertEqual(rec["example"], ["https://portal.kingsbayestate.com.ng/my-estate/receipt/ACC-PAY-2026-00045"])
-		self.assertEqual([b["text"] for b in by["verification_prompt"]["components"][2]["buttons"]], ["Yes, it's me", "No"])
+		self.assertEqual([b["text"] for b in by["verification_prompt"]["components"][2]["buttons"]], ["YES", "NO"])
 		self.assertEqual({b["type"] for b in by["verification_prompt"]["components"][2]["buttons"]}, {"QUICK_REPLY"})
 		self.assertEqual(by["household_invite"]["components"][2]["buttons"], [{"type": "QUICK_REPLY", "text": "Confirm"}])
 		self.assertEqual(len(by["landlord_escalation"]["components"]), 2)  # no buttons

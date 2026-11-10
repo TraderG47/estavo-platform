@@ -347,7 +347,7 @@
   "no_copy": 1,
   "doctype": "Custom Field",
   "name": "Payment Entry-gateway_account",
-  "options": "Payment Gateway Account"
+  "options": "Estate Payment Gateway"
  },
  {
   "dt": "Payment Entry",

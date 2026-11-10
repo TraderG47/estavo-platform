@@ -406,5 +406,7 @@ def send_reply(to: str, reply_parts):
 		if isinstance(part, tuple) and part[0] == "pdf":
 			_, pdf_bytes, filename, caption = part
 			client.send_pdf(to, pdf_bytes, filename, caption=caption)
+		elif getattr(part, "buttons", None):  # a ButtonPrompt: interactive message with YES / NO buttons
+			client.send_interactive_buttons(to, str(part), list(part.buttons), footer=getattr(part, "footer", None))
 		else:
 			client.send_text_message(to, part)

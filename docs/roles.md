@@ -263,7 +263,7 @@ overrides only, no views.
 
 | Doctype | Estate Office | Estate Manager | System Manager | Estate Accountant |
 |---|---|---|---|---|
-| Payment Gateway Account (key, environment, mock mode) | none | none | create/write/delete, Test connection | read |
+| Estate Payment Gateway (key, environment, mock mode) | none | none | create/write/delete, Test connection | read |
 | Estate Settings > Payments (account, mode, demo testers, fee) | none | none | write | none |
 | Gateway Transaction, Gateway Event, Gateway Change Log | none | read (transactions) | read | read |
 

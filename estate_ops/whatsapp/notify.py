@@ -563,18 +563,33 @@ def recent_notices(company, limit=5):
 
 
 def send_verification_prompt(row, auto=True):
-	"""The 'Are you <name> of <unit>?' prompt by template (with Yes/No quick-reply
-	buttons), for a prompt the estate starts itself. Inbound-triggered prompts are
-	in-window plain text and unaffected by the master switch. `row` is a Unit
-	Occupant row dict."""
+	"""Ask a number to confirm it belongs to this resident record. Inside the 24-hour window (the normal
+	case) it goes as a free-form interactive message with YES / NO buttons; only when the estate starts it
+	outside the window is the approved template `kingsbay_number_confirmation` used. The wording is the
+	same either way. Typed YES / NO work like the buttons. `row` is a Unit Occupant row dict."""
+	from estate_ops.whatsapp import prompts
 	from estate_ops.whatsapp.verification import is_blocked
 
 	if is_blocked(row.contact):
 		return {"whatsapp": "skipped", "email": "skipped"}  # denied/ignored: only the office can lift this
 	company = frappe.db.get_value("Unit", row.unit, "company")
-	first_name = frappe.db.get_value("Contact", row.contact, "first_name") or "there"
+	params = prompts.confirmation_params(row)
+	mobile = frappe.db.get_value("Contact", row.contact, "mobile_no")
+	if mobile and in_session_window(row.contact):
+		if auto and not enabled(company):
+			_log("verification_prompt", SUPPRESSED, None, ("Unit Occupant", row.name), row.contact)
+			return {"whatsapp": "suppressed", "email": "suppressed"}
+		if auto and _already_sent("verification_prompt", row.name, "WhatsApp", 1):
+			return {"whatsapp": "duplicate", "email": "none"}
+		try:
+			client.send_interactive_buttons(wa_id(mobile), prompts.render(*params), list(prompts.BUTTONS), footer=prompts.NUMBER_CONFIRMATION_FOOTER)
+			_log("verification_prompt", "Sent", "WhatsApp", ("Unit Occupant", row.name), row.contact, "interactive (24h window)")
+			return {"whatsapp": "sent", "email": "none"}
+		except Exception:
+			frappe.log_error(title="verification prompt (interactive) not delivered; trying the template", message=f"{row.name}")
+			_log("verification_prompt", "Failed", "WhatsApp", ("Unit Occupant", row.name), row.contact, "interactive")
 	return send(
-		"verification_prompt", company, row.contact, [first_name, unit_address(row.unit)], quick_replies=["YES", "NO"],
+		"verification_prompt", company, row.contact, params, quick_replies=list(prompts.BUTTONS),
 		reference=("Unit Occupant", row.name), dedupe_days=1 if auto else None, auto=auto,
 	)
 

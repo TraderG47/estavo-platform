@@ -27,9 +27,9 @@
    "description": "Bank-type account the Payment Entries go into. Created automatically."
   }
  ],
- "modified": "2026-11-10 14:00:00.000000",
+ "modified": "2026-11-10 20:00:00.000000",
  "module": "Estate Ops",
- "name": "Payment Gateway Account Company",
+ "name": "Estate Payment Gateway Company",
  "owner": "Administrator",
  "permissions": [],
  "sort_field": "creation",

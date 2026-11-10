@@ -81,10 +81,19 @@ def unit_monthly(customer: str, unit: str) -> float:
 	return sum(flt(l["amount"]) for l in fee_lines(doc, settings) if billing.billed_customer(unit, l["billed_party"]) == customer)
 
 
+def monthly_basis(customer: str, unit: str) -> float:
+	"""What "a month" is for pay ahead. A Customer billed monthly charges on one unit: that unit's monthly
+	charge. A Customer billed on more than one unit: the TOTAL of their monthly charges across those units
+	(credit is one pot for the whole account)."""
+	per_unit = {u: unit_monthly(customer, u) for u in units_of(customer)}
+	billed = {u: m for u, m in per_unit.items() if m > 0}
+	return sum(billed.values()) if len(billed) > 1 else per_unit.get(unit, 0.0)
+
+
 def advance_choices(customer: str, unit: str, company: str) -> list:
 	"""[{months, amount}]: amounts that land the Customer's credit on an exact whole number of
-	months of this unit's monthly charge, up to the cap (design §4.4)."""
-	monthly = fees.to_kobo(unit_monthly(customer, unit))
+	months of their monthly charges (this unit's, or the total across their units), up to the cap (design §4.4)."""
+	monthly = fees.to_kobo(monthly_basis(customer, unit))
 	if monthly <= 0:
 		return []
 	cap = gateway.clamp(get_setting(company, "advance_months_cap") or 12, 1, 12)
@@ -211,7 +220,8 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 	if unit not in units_of(customer):
 		frappe.throw("That unit isn't on this account.", frappe.PermissionError)
 	company = frappe.db.get_value("Unit", unit, "company")
-	state = gateway.availability(company, user or frappe.session.user)
+	who = user or frappe.session.user
+	state = gateway.availability(company, who, customer if who == "Guest" else None)
 	if not state["available"]:
 		frappe.throw("Online payment isn't available right now.")
 	account = gateway.active_account(company)

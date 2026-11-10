@@ -120,12 +120,12 @@ def office_resend_verification(unit_occupant: str):
 	return send_verification_prompt(row, auto=False)  # a person pressed the button: not held by the master switch
 
 
-def _prompt_text(row: dict) -> str:
-	first_name = frappe.db.get_value("Contact", row.contact, "first_name") or "there"
-	return (
-		f"Welcome to {_company_name_for_unit(row.unit)}. Are you {first_name} of {unit_address(row.unit)}? "
-		"Reply YES to confirm or NO if this is wrong."
-	)
+def _prompt_text(row: dict):
+	"""The number-confirmation prompt (same wording as the template), sent as an interactive message with
+	YES / NO buttons: this runs when the person has just messaged us, so we are inside the 24-hour window."""
+	from estate_ops.whatsapp import prompts
+
+	return prompts.ButtonPrompt(prompts.confirmation_text(row))
 
 
 def _send_prompt(row: dict):

@@ -1,4 +1,4 @@
-frappe.ui.form.on("Payment Gateway Account", {
+frappe.ui.form.on("Estate Payment Gateway", {
 	refresh(frm) {
 		if (frm.is_new()) return;
 		frm.add_custom_button(__("Test connection"), () =>

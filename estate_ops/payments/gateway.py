@@ -19,15 +19,23 @@ def payment_mode(company: str) -> str:
 def active_account(company: str):
 	"""The estate's active gateway account (a document) if it exists and is enabled."""
 	name = get_setting(company, "active_gateway_account")
-	if not name or not frappe.db.exists("Payment Gateway Account", name):
+	if not name or not frappe.db.exists("Estate Payment Gateway", name):
 		return None
-	account = frappe.get_doc("Payment Gateway Account", name)
+	account = frappe.get_doc("Estate Payment Gateway", name)
 	return account if account.enabled else None
 
 
-def availability(company: str, user: str | None = None) -> dict:
+def linked_to_a_tester(customer: str, testers) -> bool:
+	"""True if the Customer is on the account of any Demo tester (the tester's own resident or landlord account)."""
+	from estate_ops.portal import accounts
+
+	return any(customer in {a["customer"] for a in accounts.accounts_for_user(u)} for u in testers)
+
+
+def availability(company: str, user: str | None = None, customer: str | None = None) -> dict:
 	"""{available, mode, banner, account}: whether this user is offered the Pay button.
-	Off: nobody. Demo: only the Demo testers, on a sandbox account. Live: every resident, on a live account."""
+	Off: nobody. Demo: only the Demo testers on a sandbox account; a /p/<token> link (a Guest) shows Pay
+	only when the link's Customer is linked to a Demo tester. Live: every resident, on a live account."""
 	user = user or frappe.session.user
 	mode = payment_mode(company)
 	out = {"available": False, "mode": mode, "banner": None, "account": None}
@@ -38,7 +46,12 @@ def availability(company: str, user: str | None = None) -> dict:
 		return out
 	if mode == DEMO:
 		testers = {r.user for r in frappe.get_doc("Estate Settings", company).get("demo_testers")}
-		if account.environment != "sandbox" or user == "Guest" or user not in testers:
+		if account.environment != "sandbox":
+			return out
+		if user == "Guest":
+			if not (customer and linked_to_a_tester(customer, testers)):
+				return out
+		elif user not in testers:
 			return out
 		out["banner"] = DEMO_BANNER
 	elif mode == LIVE and account.environment != "live":
@@ -55,13 +68,9 @@ def system_manager_emails() -> list:
 
 
 def email_system_managers(company: str | None, subject: str, body: str) -> None:
-	"""Tell the System Managers. Held back, like every automatic message, while the estate's
-	notifications master switch is off (the change itself is always logged)."""
-	if company:
-		if not int(get_setting(company, "notifications_enabled") or 0):
-			return
-	elif not frappe.db.exists("Estate Settings", {"notifications_enabled": 1}):
-		return  # a change to a gateway account itself: held back unless some estate has notifications on
+	"""Security and admin alerts to the System Managers (key, environment, mode and active-account
+	changes, dead-letter payments). These are staff-only, so they go out whether or not the estate's
+	notifications master switch is on; messages to residents still follow the switch."""
 	recipients = system_manager_emails()
 	if recipients:
 		frappe.sendmail(recipients=recipients, subject=subject, message=body)

@@ -377,14 +377,16 @@
   {
    "fieldname": "payments_section",
    "fieldtype": "Section Break",
-   "label": "Payments (Phase 5, Squad)"
+   "label": "Payments",
+   "permlevel": 1
   },
   {
    "fieldname": "active_gateway_account",
    "fieldtype": "Link",
-   "options": "Payment Gateway Account",
+   "options": "Estate Payment Gateway",
    "label": "Active payment gateway account",
-   "description": "New transfer sessions use this account. Switching to Kingsbay's live account is a settings change, not a code change."
+   "description": "The Squad account new transfer sessions use. Switching to Kingsbay's live account is a settings change, not a code change.",
+   "permlevel": 1
   },
   {
    "fieldname": "payment_mode",
@@ -392,71 +394,89 @@
    "options": "Off\nDemo\nLive",
    "default": "Off",
    "label": "Payment mode",
-   "description": "Off: no Pay button anywhere (webhooks for sessions already issued are still processed). Demo: needs a sandbox account; the Pay button shows only to the Demo testers. Live: needs a live account; all residents."
+   "description": "Off: no Pay button anywhere (webhooks for sessions already issued are still processed). Demo: needs a sandbox account; only the Demo testers (and links belonging to them) see Pay. Live: needs a live account; every resident sees Pay.",
+   "permlevel": 1
   },
   {
    "fieldname": "demo_testers",
    "fieldtype": "Table",
    "options": "Demo Tester",
-   "label": "Demo testers"
+   "label": "Demo testers",
+   "description": "Users who see the Pay button in Demo mode. A /p/<token> link also shows Pay when its customer is linked to one of them.",
+   "permlevel": 1
   },
   {
    "fieldname": "payments_fallback_email",
    "fieldtype": "Data",
    "options": "Email",
    "label": "Payments email (fallback)",
-   "description": "Squad needs an email for each transfer account. Used when the payer has no real email (placeholder resident emails are never sent to Squad)."
+   "description": "Squad needs an email for each transfer account. Used when the payer has no real email (placeholder resident emails are never sent to Squad).",
+   "permlevel": 1
   },
   {
    "fieldname": "min_custom_payment",
    "fieldtype": "Currency",
    "default": "1000",
-   "label": "Minimum for 'Pay another amount'"
+   "label": "Minimum for 'Pay another amount'",
+   "description": "The smallest amount a payer may choose under 'Pay another amount' (naira).",
+   "permlevel": 1
   },
   {
    "fieldname": "advance_months_cap",
    "fieldtype": "Int",
    "default": "12",
-   "label": "Pay ahead: most months (1 to 12)"
+   "label": "Pay ahead: most months (1 to 12)",
+   "description": "Pay ahead: the most months of charges a payer can hold in credit, from 1 to 12.",
+   "permlevel": 1
   },
   {
    "fieldname": "transfer_session_minutes",
    "fieldtype": "Int",
    "default": "40",
-   "label": "Transfer window (minutes, 5 to 1440)"
+   "label": "Transfer window (minutes, 5 to 1440)",
+   "description": "How long a transfer account stays open, in minutes (5 to 1440).",
+   "permlevel": 1
   },
   {
    "fieldname": "surcharge_col",
-   "fieldtype": "Column Break"
+   "fieldtype": "Column Break",
+   "permlevel": 1
   },
   {
    "fieldname": "gateway_surcharge_percent",
    "fieldtype": "Float",
    "default": "1",
    "label": "Processing fee (% the payer adds on top)",
-   "description": "0 turns the surcharge off."
+   "description": "The processing fee the payer adds on top, as a percentage, grossed up so the estate receives the full amount after Squad's fee. 0 turns it off.",
+   "permlevel": 1
   },
   {
    "fieldname": "gateway_surcharge_cap",
    "fieldtype": "Currency",
    "default": "1000",
-   "label": "Processing fee cap (before VAT)"
+   "label": "Processing fee cap (before VAT)",
+   "description": "The most the base processing fee can be, in naira, before VAT.",
+   "permlevel": 1
   },
   {
    "fieldname": "surcharge_vat_enabled",
    "fieldtype": "Check",
    "default": "1",
-   "label": "VAT on the processing fee"
+   "label": "VAT on the processing fee",
+   "description": "Tick if VAT is charged on the processing fee. Untick to switch it off (e.g. on tax advice).",
+   "permlevel": 1
   },
   {
    "fieldname": "surcharge_vat_percent",
    "fieldtype": "Float",
    "default": "7.5",
-   "label": "VAT % on the fee"
+   "label": "VAT % on the fee",
+   "description": "VAT rate on the processing fee, as a percentage (7.5).",
+   "permlevel": 1
   }
  ],
  "links": [],
- "modified": "2026-11-10 14:00:00.000000",
+ "modified": "2026-11-10 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",
@@ -472,6 +492,12 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
+   "write": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
    "write": 1
   }
  ],

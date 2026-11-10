@@ -31,7 +31,7 @@
   {
    "fieldname": "gateway_account",
    "fieldtype": "Link",
-   "options": "Payment Gateway Account",
+   "options": "Estate Payment Gateway",
    "label": "Gateway account",
    "read_only": 1
   },

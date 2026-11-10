@@ -93,10 +93,10 @@ KINGSBAY = workspace(
 		("Billing", [link("Billing run log and exceptions", "Billing Run"), link("Levy Run", "Levy Run"), link("Infraction (fines)", "Infraction"),
 			link("Unit Charge Settings (on the Unit)", "Unit Charge Setting"), link("LAWMA Defaulters", "LAWMA Defaulters", "Report")]),
 		("Communication", [link("WhatsApp Message Log", "WhatsApp Message Log"), link("WhatsApp Template Status", "WhatsApp Template Status"), link("Issues", "Issue")]),
-		("Settings", [link("Estate Settings", "Estate Settings"), link("Payment Gateway Accounts", "Payment Gateway Account"), link("Payments change log", "Gateway Change Log"), link("Infraction Types (optional tags for reports)", "Infraction Type"), link("Staff actions on related accounts", "Staff actions on related accounts", "Report")]),
+		("Settings", [link("Estate Settings", "Estate Settings"), link("Estate Payment Gateways", "Estate Payment Gateway"), link("Payments change log", "Gateway Change Log"), link("Infraction Types (optional tags for reports)", "Infraction Type"), link("Staff actions on related accounts", "Staff actions on related accounts", "Report")]),
 	],
 	["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues"],
-	[shortcut("Gate page", "/gate", "URL", url="/gate")],
+	[shortcut("Gate page", "/gate", "URL", url="/gate"), shortcut("Estate Settings", "Estate Settings"), shortcut("Estate Payment Gateways", "Estate Payment Gateway")],
 	"Kingsbay Estate",
 )
 ACCOUNTANT = workspace(
@@ -104,7 +104,7 @@ ACCOUNTANT = workspace(
 	[
 		("Month-end", [link("Collections vs billed (by month)", "Collections vs Billed", "Report"), link("Income excluding LAWMA", "Income Excluding LAWMA", "Report"),
 			link("Profit and Loss", "Profit and Loss Statement", "Report"), link("Balance Sheet", "Balance Sheet", "Report")]),
-		("Online payments", [link("Gateway Transactions", "Gateway Transaction"), link("Gateway Events (raw webhooks)", "Gateway Event"), link("Payment Gateway Accounts", "Payment Gateway Account")]),
+		("Online payments", [link("Gateway Transactions", "Gateway Transaction"), link("Gateway Events (raw webhooks)", "Gateway Event"), link("Estate Payment Gateways", "Estate Payment Gateway")]),
 	],
 	["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Gateway transactions today", "Squad Clearing balance", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
 	[

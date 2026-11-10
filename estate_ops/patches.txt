@@ -10,3 +10,5 @@ estate_ops.patches.billing_types_and_unit_owners
 estate_ops.patches.kingsbay_estate_spelling
 estate_ops.patches.retire_generic_accountant_cards
 estate_ops.patches.fines_free_form
+estate_ops.patches.estate_payment_gateway
+estate_ops.patches.retire_verification_prompt_template

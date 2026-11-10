@@ -32,9 +32,9 @@ def handle_webhook(account_name: str, raw: bytes, signature: str) -> tuple:
 		return 400, "bad payload"
 	if not isinstance(payload, dict):
 		return 400, "bad payload"
-	if not account_name or not frappe.db.exists("Payment Gateway Account", account_name):
+	if not account_name or not frappe.db.exists("Estate Payment Gateway", account_name):
 		return 404, "unknown account"
-	account = frappe.get_doc("Payment Gateway Account", account_name)
+	account = frappe.get_doc("Estate Payment Gateway", account_name)
 	adapter = get_adapter(account)
 	if not adapter.verify_webhook(payload, signature):
 		frappe.log_error(title="Squad webhook: bad signature", message=f"account={account_name} ref={str(payload.get('merchant_reference'))[:60]}")
@@ -226,7 +226,7 @@ def payment_entry_validate(doc, method=None):
 def reprocess_from_stored_event(txn_name: str) -> tuple | None:
 	"""Re-run a session that could not be posted, from the verified event we stored."""
 	txn = frappe.get_doc("Gateway Transaction", txn_name)
-	account = frappe.get_doc("Payment Gateway Account", txn.gateway_account)
+	account = frappe.get_doc("Estate Payment Gateway", txn.gateway_account)
 	row = frappe.db.get_value(
 		"Gateway Event", {"merchant_reference": txn.our_ref, "gateway_account": account.name, "event_status": "SUCCESS", "processed": 0},
 		["name", "raw_payload"], order_by="creation desc", as_dict=True,

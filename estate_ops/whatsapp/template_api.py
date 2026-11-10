@@ -12,6 +12,7 @@ import requests
 from frappe.utils import now_datetime
 
 from estate_ops.whatsapp.client import GRAPH_API_VERSION
+from estate_ops.whatsapp.prompts import NUMBER_CONFIRMATION_BODY, NUMBER_CONFIRMATION_FOOTER
 
 PORTAL = "https://portal.kingsbayestate.com.ng"
 FOOTER = "Kingsbay Estate"
@@ -52,10 +53,12 @@ TEMPLATES = [
 		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
 	},
 	{
-		"key": "verification_prompt", "name": "kingsbay_verification_prompt", "field": "wa_template_verification_prompt",
-		"body": "Hello from Kingsbay Estate. Are you {{1}} of {{2}}? Reply YES or NO.",
-		"samples": ["Ada", "Block A, Flat 4"],
-		"buttons": [{"type": "QUICK_REPLY", "text": "Yes, it's me"}, {"type": "QUICK_REPLY", "text": "No"}],
+		# Replaces kingsbay_verification_prompt, which Meta reclassified as MARKETING.
+		"key": "verification_prompt", "name": "kingsbay_number_confirmation", "field": "wa_template_verification_prompt",
+		"body": NUMBER_CONFIRMATION_BODY,
+		"samples": ["Gabriel Adeyemo", "House 17, Unit 2"],
+		"buttons": [{"type": "QUICK_REPLY", "text": "YES"}, {"type": "QUICK_REPLY", "text": "NO"}],
+		"footer": NUMBER_CONFIRMATION_FOOTER,
 	},
 	{
 		"key": "household_invite", "name": "kingsbay_household_invite", "field": "wa_template_household_invite",
@@ -176,7 +179,7 @@ def build_payload(definition: dict, name: str) -> dict:
 	body = {"type": "BODY", "text": definition["body"]}
 	if definition["samples"]:
 		body["example"] = {"body_text": [list(definition["samples"])]}
-	components = [body, {"type": "FOOTER", "text": FOOTER}]
+	components = [body, {"type": "FOOTER", "text": definition.get("footer", FOOTER)}]
 	if definition["buttons"]:
 		components.append({"type": "BUTTONS", "buttons": [dict(b) for b in definition["buttons"]]})
 	return {"name": name, "category": "UTILITY", "language": "en", "components": components}
@@ -197,6 +200,19 @@ def create_remote(definition: dict, name: str) -> dict:
 
 class TemplateSubmitError(Exception):
 	pass
+
+
+def delete_remote(name: str) -> dict:
+	"""Delete a template (all languages) from the WABA by name. Used once, to retire a template that
+	Meta reclassified; it is never called by a job."""
+	token, waba = _config()
+	response = requests.delete(
+		f"https://graph.facebook.com/{GRAPH_API_VERSION}/{waba}/message_templates", params={"name": name},
+		headers={"Authorization": f"Bearer {token}"}, timeout=30,
+	)
+	if not response.ok:
+		raise TemplateSubmitError(_graph_error(response))
+	return response.json()
 
 
 # --- local rows --------------------------------------------------------------

@@ -55,7 +55,7 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		reply_parts = verification.handle_unverified_message(row, "hello")
 		self.assertEqual(len(reply_parts), 1)
 		reply = reply_parts[0]
-		self.assertIn("Are you Dapo", reply)
+		self.assertIn("resident record of Dapo", reply)
 		from estate_ops.utils.address import unit_address
 
 		self.assertIn(unit_address(self.unit.name), reply)
@@ -151,7 +151,7 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		frappe.db.set_value("Contact", self.contact.name, "mobile_no", new_phone)
 		self.assertFalse(verification.is_blocked(self.contact.name))
 		new_row = resolve_active_occupant_row(new_phone)
-		self.assertIn("Are you Dapo", verification.handle_unverified_message(new_row, "hi")[0])
+		self.assertIn("resident record of Dapo", verification.handle_unverified_message(new_row, "hi")[0])
 
 	def test_office_clearing_the_denial_allows_a_fresh_prompt(self):
 		from unittest.mock import patch
@@ -161,7 +161,7 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		with patch("estate_ops.whatsapp.verification.frappe.sendmail"):
 			verification.handle_unverified_message(row, "no")
 		verification.clear_block(self.contact.name)
-		self.assertIn("Are you Dapo", verification.handle_unverified_message(row, "hi")[0])
+		self.assertIn("resident record of Dapo", verification.handle_unverified_message(row, "hi")[0])
 
 	def test_unanswered_prompt_expires_and_next_message_sends_it_again_up_to_three_times(self):
 		from unittest.mock import patch
@@ -177,10 +177,10 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 
 		with patch("estate_ops.whatsapp.verification.frappe.sendmail") as mail:
 			for n in (1, 2, 3):
-				self.assertIn("Are you Dapo", verification.handle_unverified_message(row, "hello")[0])
+				self.assertIn("resident record of Dapo", verification.handle_unverified_message(row, "hello")[0])
 				self.assertEqual(self._occupant_state().verification_prompt_count, n)
 				# a message inside the 24h window repeats the prompt without counting
-				self.assertIn("Are you Dapo", verification.handle_unverified_message(row, "hello?")[0])
+				self.assertIn("resident record of Dapo", verification.handle_unverified_message(row, "hello?")[0])
 				self.assertEqual(self._occupant_state().verification_prompt_count, n)
 				expire()
 				verification.check_verification_timeouts()

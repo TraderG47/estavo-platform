@@ -158,7 +158,7 @@ def _decimal(value) -> Decimal | None:
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def webhook(account: str | None = None):
-	"""POST /api/method/estate_ops.payments.squad.webhook?account=<Payment Gateway Account>"""
+	"""POST /api/method/estate_ops.payments.squad.webhook?account=<Estate Payment Gateway>"""
 	from estate_ops.payments import processing
 
 	# Squad POSTs JSON. For a JSON body Frappe builds form_dict from the body alone and drops the

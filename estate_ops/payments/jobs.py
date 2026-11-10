@@ -30,18 +30,26 @@ def expire_and_query():
 
 def _check(name: str):
 	txn = frappe.get_doc("Gateway Transaction", name)
-	account = frappe.get_doc("Payment Gateway Account", txn.gateway_account)
+	account = frappe.get_doc("Estate Payment Gateway", txn.gateway_account)
 	try:
 		rows = get_adapter(account).query_reference(txn.our_ref)
 	except GatewayError:
 		return  # Squad unreachable: leave it for the next run rather than wrongly expiring a paid session
 	success = next((r for r in rows if r["status"] == "SUCCESS"), None)
 	if success:
-		norm = {
-			"reference": txn.our_ref, "gateway_ref": success.get("gateway_ref"), "status": "SUCCESS", "sender_name": success.get("sender_name"),
-			# a DVA SUCCESS means the exact amount arrived (a wrong amount is MISMATCH); use Squad's figure when it gives one
-			"amount": success["amount"] if success.get("amount") is not None else Decimal(str(txn.gross_amount)),
-		}
+		expected, amount = Decimal(str(txn.gross_amount)), success.get("amount")
+		if amount is None or abs(amount - expected) >= Decimal("0.01"):
+			# Never assume: Squad says SUCCESS but not for the amount we expect (or gives none). Post nothing.
+			shown = "no amount" if amount is None else f"₦{amount}"
+			processing.record_event(account.name, {"reference": txn.our_ref, "gateway_ref": success.get("gateway_ref"), "status": "SUCCESS", "amount": amount},
+				json.dumps({"source": "query", "row": {k: str(v) for k, v in success.items()}}), "query job")
+			frappe.db.set_value(
+				"Gateway Transaction", name,
+				{"status": "NEEDS_REVIEW", "retry_count": processing.MAX_RETRIES,  # not retried automatically: a person checks it in Squad
+				 "last_error": f"Squad shows a SUCCESS for this reference with {shown} (expected ₦{expected}). Nothing was posted; check it in the Squad dashboard."},
+			)
+			return
+		norm = {"reference": txn.our_ref, "gateway_ref": success.get("gateway_ref"), "status": "SUCCESS", "sender_name": success.get("sender_name"), "amount": amount}
 		event = processing.record_event(account.name, norm, json.dumps({"source": "query", "row": {k: str(v) for k, v in success.items()}}), "query job")
 		processing.process_event(account, norm, event)
 		return
@@ -74,7 +82,7 @@ def daily_report():
 		if not expired and not open_:
 			continue
 		rows = "".join(f"<li>{frappe.utils.escape_html(r.name)}: {frappe.utils.escape_html(str(r.unit))}, ₦{r.gross_amount:,.2f}" + (f" (wrong amount received ₦{r.mismatch_amount:,.2f})" if r.get("mismatch_amount") else "") + "</li>" for r in expired)
-		rows2 = "".join(f"<li>{frappe.utils.escape_html(r.name)} [{r.status}]: {frappe.utils.escape_html(str(r.unit))}, ₦{r.gross_amount:,.2f}</li>" for r in open_)
+		rows2 = "".join(f"<li>{frappe.utils.escape_html(r.name)} [{r.status}]: {frappe.utils.escape_html(str(r.unit))}, ₦{r.gross_amount:,.2f}" + (f" - {frappe.utils.escape_html(r.last_error[:200])}" if r.get("last_error") else "") + "</li>" for r in open_)
 		recipients = frappe.db.sql_list(
 			"""select distinct u.email from tabUser u join `tabHas Role` hr on hr.parent = u.name where hr.role = 'Estate Accountant'
 			and hr.parenttype = 'User' and u.enabled = 1 and ifnull(u.email, '') != ''"""

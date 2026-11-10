@@ -1,6 +1,6 @@
 # WhatsApp message templates (submit in WhatsApp Manager)
 
-Nine templates, all **Utility**, **English (`en`)**, footer **Kingsbay Estate**.
+Sixteen templates, all **Utility**, **English (`en`)**, footer **Kingsbay Estate**.
 Create each in WhatsApp Manager → Message templates → Create template and copy
 the fields exactly as shown; `{{1}}`, `{{2}}`… are Meta's variable syntax. Paste the
 **samples** into the "Add sample" boxes (Meta requires one per variable). No header.
@@ -14,7 +14,7 @@ the fields exactly as shown; `{{1}}`, `{{2}}`… are Meta's variable syntax. Pas
 | 1 | 3 | `kingsbay_invoice_issued` | Utility |
 | 2 | 4 | `kingsbay_payment_receipt` | Utility |
 | 3 | 5 | `kingsbay_payment_reminder` | Utility |
-| 4 | 1 | `kingsbay_verification_prompt` | Utility |
+| 4 | 1 | `kingsbay_number_confirmation` | Utility |
 | 5 | 2 | `kingsbay_household_invite` | Utility |
 | 6 | 6 | `kingsbay_landlord_overdue` | Utility |
 | 7 | 7 | `kingsbay_issue_update` | Utility |
@@ -187,24 +187,32 @@ Reminder: invoice {{1}} for {{2}} has a due date of {{3}} and is not yet fully p
 
 > One wording covers "due soon" and "overdue"; `{{2}}` is the amount still outstanding.
 
-## 1. Verification prompt
+## 1. Number confirmation (replaces `kingsbay_verification_prompt`)
 
-- **Name:** `kingsbay_verification_prompt`
+Meta reclassified the old `kingsbay_verification_prompt` as **Marketing**, so it is retired (no longer
+used, and deleted in WhatsApp Manager). Its replacement states a fact about the resident record and what
+happens until the number is confirmed, which is what makes it a Utility message.
+
+- **Name:** `kingsbay_number_confirmation`
 - **Category:** Utility
 - **Language:** English (en)
 - **Body:**
 ```
-Hello from Kingsbay Estate. Are you {{1}} of {{2}}? Reply YES or NO.
+Account update from Kingsbay Estate: this WhatsApp number has been added to the resident record of {{1}}, {{2}}. Reply YES to confirm it is your number, or NO if it is not. This number will not receive estate notices or access codes until it is confirmed.
 ```
-- **Samples:** `{{1}}` = `Ada`  ·  `{{2}}` = `Block A, Flat 4`
-- **Button 1:** Quick reply · Text `Yes, it's me`
-- **Button 2:** Quick reply · Text `No`
-- **Footer:** `Kingsbay Estate`
+- **Samples:** `{{1}}` = `Gabriel Adeyemo`  ·  `{{2}}` = `House 17, Unit 2`
+- **Button 1:** Quick reply · Text `YES`
+- **Button 2:** Quick reply · Text `NO`
+- **Footer:** `Kingsbay Estate Office`
 
-> The bot treats a tap on either button exactly like typed YES / NO (the code sends
-> the payloads `YES` / `NO`; the button text is also recognised). The normal
-> verification prompt is a plain-text reply inside the 24h window; this template is
-> for a prompt the estate starts itself (`notify.send_verification_prompt`).
+> **How it is sent.** Inside the 24-hour window (the normal case: the person has just messaged the estate
+> line) the prompt goes as a **free-form interactive message** with the same wording and YES / NO reply
+> buttons and the same footer, so no template is involved. The template is used only when the office
+> starts verification outside the window (`notify.send_verification_prompt`). A tap on either button, from
+> either kind of message, and typed YES / NO all do exactly the same thing (the code recognises the
+> button payload `YES` / `NO` and the interactive reply id). The wording lives once, in
+> `whatsapp/prompts.py`, and is checked against the template body by a test.
+> If Meta reclassifies this template too, do not resubmit variations: tell the estate manager.
 
 ## 2. Household invite
 

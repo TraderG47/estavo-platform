@@ -36,6 +36,25 @@ def send_text_message(to: str, body: str):
 	return response.json()
 
 
+def send_interactive_buttons(to: str, body: str, buttons: list, footer: str = None):
+	"""A free-form message with reply buttons (only inside the 24-hour window). Each button is
+	`id` = `title` (e.g. YES, NO): a tap comes back to the webhook as an interactive button reply."""
+	access_token, phone_number_id = _config()
+	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
+	interactive = {
+		"type": "button", "body": {"text": body},
+		"action": {"buttons": [{"type": "reply", "reply": {"id": str(b), "title": str(b)}} for b in buttons]},
+	}
+	if footer:
+		interactive["footer"] = {"text": footer}
+	response = requests.post(
+		url, json={"messaging_product": "whatsapp", "to": to, "type": "interactive", "interactive": interactive},
+		headers={"Authorization": f"Bearer {access_token}"}, timeout=15,
+	)
+	response.raise_for_status()
+	return response.json()
+
+
 def send_template_message(to: str, template: str, body_params: list, language: str = "en", button_params: list = None, quick_replies: list = None):
 	"""An approved message template (needed to start a conversation outside the
 	24h window). `body_params` fill the template's {{1}}, {{2}}... text variables.

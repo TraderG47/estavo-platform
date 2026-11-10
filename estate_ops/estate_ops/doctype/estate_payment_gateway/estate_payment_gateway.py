@@ -1,3 +1,4 @@
+import re
 from urllib.parse import quote
 
 import frappe
@@ -16,12 +17,15 @@ def key_matches_environment(key: str, environment: str) -> bool:
 	return key.startswith("sk_") and not key.startswith("sandbox_")
 
 
-class PaymentGatewayAccount(Document):
+class EstatePaymentGateway(Document):
 	def validate(self):
+		if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", self.gateway_id or ""):
+			frappe.throw("The ID may only hold lowercase letters, digits and hyphens (it goes into the webhook URL), e.g. flexsource-sandbox.")
+		self.account_name = (self.account_name or self.gateway_id).strip()
 		self.check_key_and_environment()
 		self.webhook_url = webhook_url(self.name)
 		for row in self.companies:
-			row.clearing_account = accounting.ensure_for(row.company, self.name, self.environment)["clearing"]
+			row.clearing_account = accounting.ensure_for(row.company, self.name, self.environment, self.account_name)["clearing"]
 
 	def check_key_and_environment(self):
 		given = (self.get("secret_key") or "").strip()
@@ -49,6 +53,8 @@ class PaymentGatewayAccount(Document):
 				frappe.throw(f"{row.company} runs {row.payment_mode} mode on this account, which needs a {wanted[row.payment_mode]} account. Switch its payment mode first.")
 
 	def on_update(self):
+		if self.flags.skip_change_log:
+			return
 		before = self.get_doc_before_save()
 		if before is None:
 			gateway.log_change("Gateway account created", None, f"{self.environment}, mock {'on' if self.mock_mode else 'off'}", self.name)

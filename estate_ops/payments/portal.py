@@ -28,7 +28,7 @@ def page_state(customer: str, token: str | None = None) -> dict:
 	units, mode, banner = [], gateway.OFF, None
 	for unit in sessions.units_of(customer):
 		block = sessions.pay_options(customer, unit)
-		state = gateway.availability(block["company"], user)
+		state = gateway.availability(block["company"], user, customer if token else None)
 		if not state["available"]:
 			continue
 		mode, banner = state["mode"], state["banner"]

@@ -1,10 +1,11 @@
 {
  "actions": [],
- "autoname": "field:account_name",
+ "autoname": "field:gateway_id",
  "creation": "2026-11-10 00:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "gateway_id",
   "account_name",
   "provider",
   "merchant_owner",
@@ -23,13 +24,23 @@
  ],
  "fields": [
   {
+   "fieldname": "gateway_id",
+   "fieldtype": "Data",
+   "label": "ID",
+   "reqd": 1,
+   "unique": 1,
+   "set_only_once": 1,
+   "in_list_view": 1,
+   "description": "Short ID used in the webhook URL: lowercase letters, digits and hyphens, e.g. flexsource-sandbox. Cannot be changed once saved."
+  },
+  {
    "fieldname": "account_name",
    "fieldtype": "Data",
    "label": "Label",
    "reqd": 1,
-   "unique": 1,
+   "unique": 0,
    "in_list_view": 1,
-   "description": "e.g. Flexsource - Squad sandbox, Kingsbay - Squad live"
+   "description": "The name people see, e.g. Flexsource - Squad sandbox, Kingsbay - Squad live"
   },
   {
    "fieldname": "provider",
@@ -122,13 +133,13 @@
   {
    "fieldname": "companies",
    "fieldtype": "Table",
-   "options": "Payment Gateway Account Company",
+   "options": "Estate Payment Gateway Company",
    "label": "Estates (Companies) using this account"
   }
  ],
- "modified": "2026-11-10 14:00:00.000000",
+ "modified": "2026-11-10 20:00:00.000000",
  "module": "Estate Ops",
- "name": "Payment Gateway Account",
+ "name": "Estate Payment Gateway",
  "owner": "Administrator",
  "permissions": [
   {

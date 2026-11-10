@@ -52,7 +52,7 @@ class EstateSettings(Document):
 			return
 		if not self.active_gateway_account:
 			frappe.throw(f"{mode} mode needs an active payment gateway account.")
-		environment, enabled = frappe.db.get_value("Payment Gateway Account", self.active_gateway_account, ["environment", "enabled"])
+		environment, enabled = frappe.db.get_value("Estate Payment Gateway", self.active_gateway_account, ["environment", "enabled"])
 		if not enabled:
 			frappe.throw("The active payment gateway account is disabled.")
 		needed = {"Demo": "sandbox", "Live": "live"}[mode]
@@ -75,7 +75,7 @@ class EstateSettings(Document):
 			old = before.get(field) if before else default
 			if (old or None) != (self.get(field) or None):
 				gateway.log_change(f"{label} changed", old, self.get(field), self.get("active_gateway_account"), self.company)
-		if self.active_gateway_account and frappe.db.exists("Payment Gateway Account", self.active_gateway_account):
+		if self.active_gateway_account and frappe.db.exists("Estate Payment Gateway", self.active_gateway_account):
 			accounting.ensure_for(self.company, self.active_gateway_account)
 			accounting.attach_company(self.active_gateway_account, self.company)
 

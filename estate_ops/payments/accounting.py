@@ -17,8 +17,10 @@ VAT = "VAT on Processing Fees"
 MODE_LIVE, MODE_SANDBOX = "Squad", "Squad (Sandbox)"
 
 
-def clearing_account_name(gateway_account: str) -> str:
-	return f"Squad Clearing ({gateway_account})"
+def clearing_account_name(gateway_account: str, label: str | None = None) -> str:
+	"""Named after the gateway account's label (what people see), not its ID."""
+	label = label or (frappe.db.get_value("Estate Payment Gateway", gateway_account, "account_name") if frappe.db.exists("Estate Payment Gateway", gateway_account) else None)
+	return f"Squad Clearing ({label or gateway_account})"
 
 
 def _group(company, names, root_type):
@@ -62,19 +64,19 @@ def ensure_mode_of_payment(name: str, company: str, account: str):
 		mode.save()
 
 
-def ensure_for(company: str, gateway_account: str, environment: str | None = None) -> dict:
+def ensure_for(company: str, gateway_account: str, environment: str | None = None, label: str | None = None) -> dict:
 	"""Create (or find) every account this gateway account needs in `company`; returns them.
 	Does not touch the gateway account's own Companies table (its controller does that)."""
-	clearing = _ensure_account(company, clearing_account_name(gateway_account), ["Bank Accounts"], "Asset", "Bank")
+	clearing = _ensure_account(company, clearing_account_name(gateway_account, label), ["Bank Accounts"], "Asset", "Bank")
 	accounts = {"clearing": clearing, **fee_accounts(company)}
-	environment = environment or frappe.db.get_value("Payment Gateway Account", gateway_account, "environment") or "sandbox"
+	environment = environment or frappe.db.get_value("Estate Payment Gateway", gateway_account, "environment") or "sandbox"
 	ensure_mode_of_payment(MODE_SANDBOX if environment == "sandbox" else MODE_LIVE, company, clearing)
 	return accounts
 
 
 def attach_company(gateway_account: str, company: str) -> None:
 	"""Make sure the gateway account lists this Company (and its clearing account)."""
-	doc = frappe.get_doc("Payment Gateway Account", gateway_account)
+	doc = frappe.get_doc("Estate Payment Gateway", gateway_account)
 	if any(r.company == company for r in doc.companies):
 		return
 	doc.append("companies", {"company": company})
@@ -83,7 +85,7 @@ def attach_company(gateway_account: str, company: str) -> None:
 
 
 def clearing_account(gateway_account: str, company: str) -> str:
-	found = frappe.db.get_value("Payment Gateway Account Company", {"parent": gateway_account, "company": company}, "clearing_account")
+	found = frappe.db.get_value("Estate Payment Gateway Company", {"parent": gateway_account, "company": company}, "clearing_account")
 	return found or ensure_for(company, gateway_account)["clearing"]
 
 

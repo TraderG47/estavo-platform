@@ -118,7 +118,7 @@ class TestWorkspaces(IntegrationTestCase):
 		self.assertEqual([l.label for l in doc.links if l.type == "Card Break"], ["Month-end", "Online payments"])
 		self.assertEqual(
 			[l.link_to for l in doc.links if l.type == "Link"],
-			["Collections vs Billed", "Income Excluding LAWMA", "Profit and Loss Statement", "Balance Sheet", "Gateway Transaction", "Gateway Event", "Payment Gateway Account"],
+			["Collections vs Billed", "Income Excluding LAWMA", "Profit and Loss Statement", "Balance Sheet", "Gateway Transaction", "Gateway Event", "Estate Payment Gateway"],
 		)
 		self.assertFalse(frappe.db.exists("Number Card", "Draft payments"))
 		for l in doc.links:
