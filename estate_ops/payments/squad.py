@@ -161,6 +161,9 @@ def webhook(account: str | None = None):
 	"""POST /api/method/estate_ops.payments.squad.webhook?account=<Payment Gateway Account>"""
 	from estate_ops.payments import processing
 
-	status, detail = processing.handle_webhook(account or "", frappe.request.get_data() or b"", frappe.get_request_header(SIGNATURE_HEADER) or "")
+	# Squad POSTs JSON. For a JSON body Frappe builds form_dict from the body alone and drops the
+	# query string, so the account named in the URL is read from the request's own args.
+	account = account or frappe.request.args.get("account") or ""
+	status, detail = processing.handle_webhook(account, frappe.request.get_data() or b"", frappe.get_request_header(SIGNATURE_HEADER) or "")
 	frappe.local.response["http_status_code"] = status
 	return {"status": "ok" if status < 400 else "error", "detail": detail}

@@ -444,6 +444,35 @@ class TestWebhook(Base):
 		self.assertIn(squad.webhook, frappe.guest_methods)
 		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[squad.webhook], ["POST"])
 
+	def test_the_real_endpoint_reads_the_account_from_the_url_for_a_json_post_like_squad_sends(self):
+		"""Frappe drops the query string from form_dict when the body is JSON; the endpoint must still find the account."""
+		from types import SimpleNamespace
+
+		self.bill(0, amount=10000)
+		txn = self.session("everything")
+		payload = {"transaction_reference": "SQDHTTP", "merchant_reference": txn.our_ref, "amount_received": f"{txn.gross_amount:.2f}", "transaction_status": "SUCCESS"}
+		raw = json.dumps(payload).encode()
+		sig = squad.signature_for(payload, self.key)
+
+		def call(account_in_url, signature):
+			frappe.local.request = SimpleNamespace(
+				args={"account": account_in_url} if account_in_url else {}, get_data=lambda: raw, headers={squad.SIGNATURE_HEADER: signature}, method="POST"
+			)
+			frappe.local.form_dict = frappe._dict(payload)  # what Frappe builds for a JSON body: no "account" in it
+			frappe.local.response = frappe._dict()
+			try:
+				with patch("frappe.get_request_header", side_effect=lambda k, default=None: frappe.local.request.headers.get(k, default)):
+					out = squad.webhook(**{k: v for k, v in frappe.local.form_dict.items() if k == "account"})
+			finally:
+				frappe.local.request = None
+			return frappe.local.response.get("http_status_code"), out
+
+		self.assertEqual(call(None, sig)[0], 404)  # no account anywhere
+		self.assertEqual(call(self.account.name, "0" * 128)[0], 401)
+		status, out = call(self.account.name, sig)
+		self.assertEqual((status, out["detail"]), (200, "applied"))
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "SUCCESS")
+
 	def test_oversized_and_malformed_bodies_are_refused(self):
 		self.assertEqual(processing.handle_webhook(self.account.name, b"x" * (10 * 1024 + 1), "s")[0], 413)
 		self.assertEqual(processing.handle_webhook(self.account.name, b"not json", "s")[0], 400)
