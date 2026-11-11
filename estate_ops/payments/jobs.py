@@ -12,6 +12,7 @@ from estate_ops.payments.providers import GatewayError, get_adapter
 
 GRACE_MINUTES = 5
 RETENTION_DAYS = 365
+REJECTED_RETENTION_DAYS = 90  # rejected (bad signature) events are noise after a quarter
 
 
 def expire_and_query():
@@ -95,3 +96,4 @@ def daily_report():
 def purge_old_events():
 	"""Raw webhook events are kept for 365 days (audit and disputes), then removed."""
 	frappe.db.delete("Gateway Event", {"creation": ["<", add_to_date(now_datetime(), days=-RETENTION_DAYS)]})
+	frappe.db.delete("Gateway Event", {"event_status": "REJECTED_SIGNATURE", "creation": ["<", add_to_date(now_datetime(), days=-REJECTED_RETENTION_DAYS)]})

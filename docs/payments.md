@@ -31,7 +31,7 @@ it calls nothing). A `sandbox_sk_` key only on a sandbox account, an `sk_` key o
 Load a key from a file without ever printing it:
 
     bench --site portal.kingsbayestate.com.ng load-gateway-secret squad-sandbox \
-        --file ~/gitops/secrets/squad-flexsource-sandbox.env     # file must be chmod 600
+        --file ~/gitops/secrets/squad-sandbox.env     # file must be chmod 600
 
 ## The one permanent webhook URL
     https://portal.kingsbayestate.com.ng/api/method/estate_ops.payments.squad.webhook
@@ -41,14 +41,30 @@ The same for the sandbox and the live Squad account: **no `?account=` and no mer
 * The payment is found by its `merchant_reference` (our `KBE-...` reference) and verified with the key of **the account that
   issued that session**, whatever the estate's active account is now. A signature from any other account is refused (401).
   A session still in flight when the estate switches from sandbox to live is therefore still paid correctly.
-* An unknown reference: the raw event is stored (marked unverified, capped at 200 an hour), then checked against the active
-  account's key; if that vouches for it the webhook is acknowledged ("unknown reference"), otherwise 401.
+* An unknown reference is acknowledged ("unknown reference", raw event stored) only if the active account's key vouches for
+  it; otherwise 401.
 * A stray `?account=` is still accepted but ignored and never shown anywhere.
 * **Switching from Demo to Live happens only in Estate Settings** (Active payment gateway account + Payment mode), never in the URL.
 
+## Rejected webhooks (bad or missing signature)
+A rejection is **not an application error**, so it never goes to the Error Log. Each one is a **Gateway Event** with status
+`REJECTED_SIGNATURE`, the client IP (the real visitor address, via `CF-Connecting-IP`; see `real-client-ip.md`), the time, the
+reference and the reason ("bad signature", "missing signature", with "unknown reference" or the issuing session). Nothing that
+looks like a key is ever stored: key prefixes (`sk_...`, `sandbox_sk_...`) and long unbroken tokens (hex signatures, base64) are
+replaced by `[redacted]`, and the signature header itself is never kept. At most 1,000 are stored an hour; they are trimmed after 90 days.
+
+* **Burst alert:** more than **10 rejections in an hour** (editable: Estate Settings > Payments > *Webhook rejections that raise an
+  alert*) sends the System Managers **one** alert (top addresses, latest references; never a key), at most one an hour, even when the
+  notifications switch is off (it is a staff alert).
+* **Smoke tests:** a test run on this server sends the header `X-Estate-Smoke-Test: 1`. It is honoured **only when the request
+  really comes from this machine (loopback)**, so nobody outside can use it to hide a flood. Such events are recorded with
+  *Smoke test* ticked, are never counted towards a burst and never alert. Example:
+  `docker exec estate-erp-backend-1 curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Host: portal.kingsbayestate.com.ng' -H 'X-Estate-Smoke-Test: 1' -H 'Content-Type: application/json' -d '{"merchant_reference":"KBE-SMOKE"}' http://localhost:8000/api/method/estate_ops.payments.squad.webhook`
+  (expect 401).
+
 ## Alerts and who gets them
 - **Staff alerts** (a key, environment, mock-mode, enabled, payment-mode or active-account change; a payment that could not
-  be posted after 5 tries) go to the System Managers **even when the notifications switch is off**. The key is never in them.
+  be posted after 5 tries; a burst of rejected webhooks) go to the System Managers **even when the notifications switch is off**. The key is never in them.
 - **Messages to residents** (receipts, reminders, and so on) still follow the switch.
 - The Estate Accountant's daily list of expired, wrong-amount and needs-review sessions follows the switch.
 - If Squad's own record shows a SUCCESS with **no amount, or a different amount**, nothing is assumed or posted: the session

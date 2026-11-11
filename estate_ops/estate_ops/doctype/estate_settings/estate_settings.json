@@ -68,7 +68,8 @@
   "gateway_surcharge_percent",
   "gateway_surcharge_cap",
   "surcharge_vat_enabled",
-  "surcharge_vat_percent"
+  "surcharge_vat_percent",
+  "webhook_rejection_alert_threshold"
  ],
  "fields": [
   {
@@ -473,10 +474,18 @@
    "label": "VAT % on the fee",
    "description": "VAT rate on the processing fee, as a percentage (7.5).",
    "permlevel": 1
+  },
+  {
+   "fieldname": "webhook_rejection_alert_threshold",
+   "fieldtype": "Int",
+   "default": "10",
+   "permlevel": 1,
+   "label": "Webhook rejections that raise an alert (per hour)",
+   "description": "Rejected webhooks (bad or missing signature) are recorded as Gateway Events. When more than this many arrive within an hour, the System Managers get one alert (at most one an hour, sent even when notifications are off). Smoke tests from this server are never counted."
   }
  ],
  "links": [],
- "modified": "2026-11-10 20:00:00.000000",
+ "modified": "2026-11-11 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

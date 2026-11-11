@@ -162,9 +162,15 @@ def webhook(account: str | None = None):
 
 	The one permanent URL, the same for the sandbox and the live Squad account: it carries no account name.
 	Which account's key verifies a payment is decided from the payment's own session, never from the URL
-	(a stray `?account=` is still accepted and ignored)."""
+	(a stray `?account=` is still accepted and ignored).
+
+	A smoke test from this server marks itself with the header `X-Estate-Smoke-Test: 1`. The mark is honoured only
+	when the request really comes from this machine (loopback), so nobody outside can use it to hide a flood."""
 	from estate_ops.payments import processing
 
-	status, detail = processing.handle_webhook(frappe.request.get_data() or b"", frappe.get_request_header(SIGNATURE_HEADER) or "", account)
+	ip = processing.client_ip_of_request()
+	marked = bool(frappe.get_request_header(processing.SMOKE_TEST_HEADER))
+	is_test = marked and ip in processing.LOOPBACK
+	status, detail = processing.handle_webhook(frappe.request.get_data() or b"", frappe.get_request_header(SIGNATURE_HEADER) or "", account, ip, is_test)
 	frappe.local.response["http_status_code"] = status
 	return {"status": "ok" if status < 400 else "error", "detail": detail}

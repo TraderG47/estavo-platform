@@ -10,6 +10,8 @@
   "squad_transaction_ref",
   "event_status",
   "verified",
+  "client_ip",
+  "is_test",
   "amount_received",
   "received_on",
   "source",
@@ -58,6 +60,21 @@
    "description": "Events for a reference we do not know are stored before they are verified."
   },
   {
+   "fieldname": "client_ip",
+   "fieldtype": "Data",
+   "label": "Client IP",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "The real visitor address (from CF-Connecting-IP, trusted only from the webcontrol Tailscale address)."
+  },
+  {
+   "fieldname": "is_test",
+   "fieldtype": "Check",
+   "label": "Smoke test",
+   "read_only": 1,
+   "description": "Sent from this server with the smoke-test header: recorded, never counted or alerted."
+  },
+  {
    "fieldname": "amount_received",
    "fieldtype": "Data",
    "label": "Amount received",
@@ -96,7 +113,7 @@
    "read_only": 1
   }
  ],
- "modified": "2026-11-11 09:00:00.000000",
+ "modified": "2026-11-11 12:00:00.000000",
  "module": "Estate Ops",
  "name": "Gateway Event",
  "owner": "Administrator",

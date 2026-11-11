@@ -25,6 +25,7 @@ DEFAULTS = {
 	"gateway_surcharge_cap": 1000,
 	"surcharge_vat_enabled": 1,
 	"surcharge_vat_percent": 7.5,
+	"webhook_rejection_alert_threshold": 10,
 }
 
 
@@ -47,6 +48,8 @@ class EstateSettings(Document):
 			frappe.throw("The processing fee cap and the minimum payment cannot be negative.")
 		if not 0 <= float(self.surcharge_vat_percent if self.surcharge_vat_percent is not None else 7.5) <= 100:
 			frappe.throw("VAT on the fee must be between 0 and 100 percent.")
+		if not 1 <= int(10 if self.webhook_rejection_alert_threshold in (None, "") else self.webhook_rejection_alert_threshold) <= 100000:
+			frappe.throw("The webhook rejection alert threshold must be at least 1.")
 		mode = self.payment_mode or "Off"
 		if mode == "Off":
 			return

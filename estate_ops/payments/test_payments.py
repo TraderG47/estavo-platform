@@ -547,10 +547,13 @@ class TestWebhook(Base):
 	def test_valid_signature_posts_and_an_invalid_one_is_refused(self):
 		self.bill(0, amount=10000)
 		txn = self.session("everything")
+		squad_errors = frappe.db.count("Error Log", {"method": ["like", "%Squad%"]})
 		(code, detail), payload = self.pay(txn, sign=False)
 		self.assertEqual((code, detail), (401, "bad signature"))
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "PENDING")
-		self.assertEqual(frappe.db.count("Gateway Event", {"merchant_reference": txn.our_ref}), 0)  # unverified noise is not stored
+		rejected = frappe.get_all("Gateway Event", filters={"merchant_reference": txn.our_ref}, fields=["event_status", "verified"])
+		self.assertEqual([(r.event_status, r.verified) for r in rejected], [("REJECTED_SIGNATURE", 0)])  # recorded as a rejection, never as a payment event
+		self.assertEqual(frappe.db.count("Error Log", {"method": ["like", "%Squad%"]}), squad_errors)  # and not an application error
 		(code, _), _ = self.pay(txn, key="sandbox_sk_" + "z" * 24)  # signed with the wrong key
 		self.assertEqual(code, 401)
 		(code, detail), _ = self.pay(txn)
@@ -631,21 +634,23 @@ class TestWebhook(Base):
 		code, detail = processing.handle_webhook(json.dumps(payload).encode(), squad.signature_for(payload, self.key))
 		self.assertEqual((code, detail), (200, "unknown reference"))
 		event = frappe.get_doc("Gateway Event", {"merchant_reference": "KBE-NOPE"})
-		self.assertEqual((event.verified, event.gateway_account, event.process_result), (1, self.account.name, "unknown reference"))  # stored, then vouched for by the active account
+		self.assertEqual((event.verified, event.gateway_account, event.process_result), (1, self.account.name, "unknown reference"))  # vouched for by the active account, stored raw
 
-	def test_an_unknown_reference_is_stored_raw_then_refused_if_no_active_key_vouches_for_it(self):
+	def test_an_unknown_reference_nobody_vouches_for_is_recorded_as_a_rejection(self):
 		payload = {"transaction_reference": "T", "merchant_reference": "KBE-FORGED", "amount_received": "1.00", "transaction_status": "SUCCESS"}
 		body = json.dumps(payload).encode()
-		self.assertEqual(processing.handle_webhook(body, squad.signature_for(payload, "sandbox_sk_" + "z" * 24))[0], 401)
+		self.assertEqual(processing.handle_webhook(body, squad.signature_for(payload, "sandbox_sk_" + "z" * 24), client_ip="203.0.113.5")[0], 401)
 		event = frappe.get_doc("Gateway Event", {"merchant_reference": "KBE-FORGED"})
-		self.assertEqual((event.verified, event.gateway_account, json.loads(event.raw_payload)), (0, None, payload))  # kept for the audit, marked unverified
+		self.assertEqual((event.event_status, event.verified, event.gateway_account, event.client_ip, event.is_test), ("REJECTED_SIGNATURE", 0, None, "203.0.113.5", 0))
+		self.assertIn("unknown reference", event.process_result)
+		self.assertTrue(event.received_on)
 		self.assertEqual(frappe.db.count("Gateway Transaction", {"our_ref": "KBE-FORGED"}), 0)
 
-	def test_the_unverified_event_store_is_capped_per_hour(self):
-		with patch.object(processing, "UNVERIFIED_CAP_PER_HOUR", 2):
+	def test_the_rejection_store_is_capped_per_hour_but_every_request_is_still_refused(self):
+		with patch.object(processing, "REJECTED_STORE_CAP_PER_HOUR", 2):
 			for i in range(4):
 				payload = {"transaction_reference": f"T{i}", "merchant_reference": f"KBE-FLOOD-{i}", "amount_received": "1.00", "transaction_status": "SUCCESS"}
-				self.assertEqual(processing.handle_webhook(json.dumps(payload).encode(), "0" * 128)[0], 401)  # still refused every time
+				self.assertEqual(processing.handle_webhook(json.dumps(payload).encode(), "0" * 128)[0], 401)
 		self.assertEqual(frappe.db.count("Gateway Event", {"merchant_reference": ["like", "KBE-FLOOD-%"]}), 2)
 
 	def test_switching_from_sandbox_to_live_with_a_session_in_flight(self):
@@ -942,6 +947,153 @@ class TestWebhook(Base):
 		with patch.object(notify, "customer_recipient", return_value=("CONTACT-1", self.company)), patch.object(notify, "send") as send:
 			notify.send_payment_receipt(frappe.db.get_value("Gateway Transaction", txn.name, "payment_entry"))
 		self.assertEqual(send.call_args.args[3][0], notify.money(10000, "NGN"))
+
+
+# --- rejected webhooks: recorded, not logged as errors; a burst alerts once -------------------------------------------------
+class TestRejectedWebhooks(Base):
+	def reject(self, n=1, ip="203.0.113.7", is_test=False, signature="0" * 128, reference=None):
+		out = []
+		for i in range(n):
+			payload = {"transaction_reference": f"T{i}", "merchant_reference": reference or f"KBE-REJ-{frappe.generate_hash(length=6)}", "amount_received": "1.00", "transaction_status": "SUCCESS"}
+			out.append(processing.handle_webhook(json.dumps(payload).encode(), signature, client_ip=ip, is_test=is_test)[0])
+		return out
+
+	def events(self, **filters):
+		return frappe.get_all("Gateway Event", filters={"event_status": "REJECTED_SIGNATURE", **filters}, fields=["merchant_reference", "client_ip", "received_on", "is_test", "process_result", "raw_payload", "verified"])
+
+	def test_a_rejection_is_a_gateway_event_with_ip_time_and_reference_and_no_error_log_entry(self):
+		errors_before = frappe.db.count("Error Log")
+		self.assertEqual(self.reject(1, reference="KBE-ABC-20261111101010-xy123"), [401])
+		(event,) = self.events(merchant_reference="KBE-ABC-20261111101010-xy123")
+		self.assertEqual((event.client_ip, event.is_test, event.verified), ("203.0.113.7", 0, 0))
+		self.assertIn("bad signature", event.process_result)
+		self.assertLessEqual(abs((frappe.utils.now_datetime() - event.received_on).total_seconds()), 60)
+		self.assertEqual(frappe.db.count("Error Log"), errors_before)  # not an application error
+
+	def test_a_missing_signature_is_recorded_as_missing(self):
+		self.reject(1, signature="", reference="KBE-MISSING")
+		self.assertIn("missing signature", self.events(merchant_reference="KBE-MISSING")[0].process_result)
+
+	def test_a_rejection_for_a_real_session_names_the_session_and_posts_nothing(self):
+		inv = self.bill(0, amount=10000)
+		txn = self.session("everything")
+		payload = {"transaction_reference": "T", "merchant_reference": txn.our_ref, "amount_received": f"{txn.gross_amount:.2f}", "transaction_status": "SUCCESS"}
+		self.assertEqual(processing.handle_webhook(json.dumps(payload).encode(), "f" * 128, client_ip="198.51.100.9")[0], 401)
+		self.assertEqual(self.events(merchant_reference=txn.our_ref)[0].client_ip, "198.51.100.9")
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "PENDING")
+		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 10000)
+
+	def test_nothing_that_looks_like_a_key_or_a_signature_is_ever_stored(self):
+		secret = "sandbox_sk_" + "A1b2C3d4E5" * 3
+		livekey = "sk_live_" + "Zz9Yy8Xx7W" * 2
+		signature = "deadbeef" * 16  # a 128-character hex signature
+		payload = {"transaction_reference": "T", "merchant_reference": "KBE-LEAK-" + secret, "amount_received": "1.00", "transaction_status": "SUCCESS",
+			"note": f"my key is {secret} and {livekey}", "blob": "QUJD" * 20}
+		processing.handle_webhook(json.dumps(payload).encode(), signature, client_ip="203.0.113.7")
+		stored = json.dumps(frappe.get_all("Gateway Event", filters={"event_status": "REJECTED_SIGNATURE"}, fields=["*"]), default=str)
+		for needle in (secret, livekey, signature, "A1b2C3d4E5A1b2C3d4E5", "QUJD" * 20, "Zz9Yy8Xx7WZz9Yy8Xx7W"):
+			self.assertNotIn(needle, stored)
+		self.assertIn("[redacted]", stored)
+		self.assertEqual(processing.scrub("KBE-HOUSE17UNIT2-20261110121212-abcde"), "KBE-HOUSE17UNIT2-20261110121212-abcde")  # our own references are left alone
+
+	def test_no_burst_no_alert_and_the_threshold_is_exclusive(self):
+		with patch("estate_ops.payments.gateway.email_system_managers") as mail:
+			self.reject(10)  # exactly the default threshold of 10: not "more than"
+		mail.assert_not_called()
+
+	def test_more_than_ten_in_an_hour_alerts_once_even_with_notifications_off(self):
+		manager = self.user("System Manager")
+		frappe.db.set_value("User", manager, "email", f"sm.{frappe.generate_hash(length=5)}@example.com")
+		self.settings(notifications_enabled=0)
+		with patch("frappe.sendmail") as mail:
+			self.reject(11, ip="203.0.113.50")
+			self.reject(5, ip="203.0.113.51")  # still inside the same hour: no second alert
+		self.assertEqual(mail.call_count, 1)
+		kwargs = mail.call_args.kwargs
+		self.assertIn(frappe.db.get_value("User", manager, "email"), kwargs["recipients"])
+		self.assertIn("11", kwargs["subject"])
+		self.assertIn("203.0.113.50 (11)", kwargs["message"])
+		self.assertNotRegex(kwargs["message"], r"sk_|[A-Za-z0-9+/=_]{40,}")  # nothing key-like in the alert
+		self.assertEqual(frappe.db.count("Gateway Change Log", {"what": "Webhook rejection alert"}), 1)
+
+	def test_the_alert_can_repeat_after_an_hour_and_the_threshold_is_editable(self):
+		with patch("frappe.sendmail") as mail:
+			self.reject(11)
+			self.assertEqual(mail.call_count, 1)
+			frappe.db.set_value("Gateway Change Log", {"what": "Webhook rejection alert"}, "creation", add_to_date(now_datetime(), hours=-2), update_modified=False)
+			self.reject(1)
+			self.assertEqual(mail.call_count, 2)  # an hour has passed: the next rejection in a burst alerts again
+		frappe.db.delete("Gateway Event", {"event_status": "REJECTED_SIGNATURE"})
+		frappe.db.delete("Gateway Change Log", {"what": "Webhook rejection alert"})
+		self.settings(webhook_rejection_alert_threshold=3)
+		with patch("frappe.sendmail") as mail:
+			self.reject(3)
+			mail.assert_not_called()
+			self.reject(1)  # the fourth is more than 3
+			self.assertEqual(mail.call_count, 1)
+		with self.assertRaises(frappe.ValidationError):
+			self.settings(webhook_rejection_alert_threshold=0)
+
+	def test_older_rejections_do_not_count_towards_a_burst(self):
+		self.reject(8)
+		for name in frappe.get_all("Gateway Event", filters={"event_status": "REJECTED_SIGNATURE"}, pluck="name"):
+			frappe.db.set_value("Gateway Event", name, "received_on", add_to_date(now_datetime(), hours=-3), update_modified=False)
+		with patch("frappe.sendmail") as mail:
+			self.reject(5)  # 5 in the last hour + 8 older ones: not a burst
+		mail.assert_not_called()
+
+	def test_smoke_tests_are_recorded_as_tests_and_never_count_or_alert(self):
+		with patch("frappe.sendmail") as mail:
+			self.assertEqual(set(self.reject(30, ip="127.0.0.1", is_test=True)), {401})
+		mail.assert_not_called()
+		self.assertEqual(len(self.events(is_test=1)), 30)
+		self.assertEqual(len(self.events(is_test=0)), 0)
+		with patch("frappe.sendmail") as mail:
+			self.reject(11)  # real ones still count on their own
+		self.assertEqual(mail.call_count, 1)
+
+	def test_the_smoke_test_header_is_honoured_only_from_this_machine(self):
+		from types import SimpleNamespace
+
+		def hit(ip, header):
+			frappe.local.request = SimpleNamespace(args={}, get_data=lambda: json.dumps({"merchant_reference": f"KBE-HDR-{ip}"}).encode(),
+				headers={squad.SIGNATURE_HEADER: "0" * 128, **({processing.SMOKE_TEST_HEADER: "1"} if header else {})}, method="POST")
+			frappe.local.request_ip = ip
+			frappe.local.response = frappe._dict()
+			try:
+				with patch("frappe.get_request_header", side_effect=lambda k, default=None: frappe.local.request.headers.get(k, default)):
+					squad.webhook()
+			finally:
+				frappe.local.request = None
+			return frappe.local.response.get("http_status_code")
+
+		self.assertEqual(hit("127.0.0.1", True), 401)
+		self.assertEqual(hit("203.0.113.9", True), 401)  # an outsider claiming to be a test
+		self.assertEqual(hit("203.0.113.10", False), 401)
+		by_ip = {e.client_ip: e.is_test for e in self.events()}
+		self.assertEqual(by_ip, {"127.0.0.1": 1, "203.0.113.9": 0, "203.0.113.10": 0})  # only the local one is a test; the claim from outside is ignored
+		with patch("frappe.sendmail") as mail:
+			for i in range(12):
+				frappe.local.request = SimpleNamespace(args={}, get_data=lambda i=i: json.dumps({"merchant_reference": f"KBE-FLOOD-{i}"}).encode(),
+					headers={squad.SIGNATURE_HEADER: "0" * 128, processing.SMOKE_TEST_HEADER: "1"}, method="POST")
+				frappe.local.request_ip = "198.51.100.77"
+				frappe.local.response = frappe._dict()
+				with patch("frappe.get_request_header", side_effect=lambda k, default=None: frappe.local.request.headers.get(k, default)):
+					squad.webhook()
+			frappe.local.request = None
+		self.assertEqual(mail.call_count, 1)  # a flood from outside that carries the header still alerts
+
+	def test_rejected_events_are_trimmed_after_90_days(self):
+		self.reject(1, reference="KBE-OLD")
+		name = frappe.db.get_value("Gateway Event", {"merchant_reference": "KBE-OLD"}, "name")
+		frappe.db.set_value("Gateway Event", name, "creation", add_to_date(now_datetime(), days=-100), update_modified=False)
+		jobs.purge_old_events()
+		self.assertFalse(frappe.db.exists("Gateway Event", name))
+
+	def test_the_threshold_field_is_in_the_payments_section_for_system_managers(self):
+		field = frappe.get_meta("Estate Settings").get_field("webhook_rejection_alert_threshold")
+		self.assertEqual((field.permlevel, field.default, field.fieldtype), (1, "10", "Int"))
+		self.assertTrue(field.description.strip())
 
 
 # --- what the pay page calls (token link and logged-in) ---------------------------------------------------
@@ -1323,7 +1475,7 @@ class TestConcurrentWebhooks(IntegrationTestCase):
 # --- the Payments section of Estate Settings ----------------------------------------------------------------------
 class TestEstateSettingsPayments(IntegrationTestCase):
 	FIELDS = ("gateway_surcharge_percent", "gateway_surcharge_cap", "surcharge_vat_enabled", "surcharge_vat_percent", "advance_months_cap",
-		"transfer_session_minutes", "min_custom_payment", "payment_mode", "demo_testers", "active_gateway_account", "payments_fallback_email")
+		"transfer_session_minutes", "min_custom_payment", "payment_mode", "demo_testers", "active_gateway_account", "payments_fallback_email", "webhook_rejection_alert_threshold")
 
 	def test_a_labelled_payments_section_with_a_description_on_every_field(self):
 		meta = frappe.get_meta("Estate Settings")
