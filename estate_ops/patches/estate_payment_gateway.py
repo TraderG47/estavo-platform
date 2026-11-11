@@ -40,7 +40,7 @@ def copy_one(row):
 		companies = frappe.db.sql(f"select company from `tab{OLD_CHILD}` where parent = %s order by idx", old_id) if frappe.db.table_exists(OLD_CHILD) else []
 		doc = frappe.get_doc(
 			{
-				"doctype": NEW, "gateway_id": new_id, "account_name": label, "provider": row.get("provider") or "Squad", "merchant_owner": row.get("merchant_owner"),
+				"doctype": NEW, "gateway_id": new_id, "account_name": label, "provider": row.get("provider") or "Squad", "merchant_note": row.get("merchant_owner"),
 				"environment": row.get("environment") or "sandbox", "enabled": row.get("enabled"), "mock_mode": row.get("mock_mode"),
 				"settlement_account": row.get("settlement_account"), "companies": [{"company": c[0]} for c in companies],
 			}

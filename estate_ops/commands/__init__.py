@@ -58,7 +58,7 @@ def fire_test_webhook(reference: str, status: str = "SUCCESS", amount: float | N
 		"transaction_reference": f"MOCKSQD{frappe.generate_hash(length=10).upper()}", "merchant_reference": reference,
 		"amount_received": f"{(amount if amount is not None else txn.gross_amount):.2f}", "transaction_status": status, "sender_name": "MOCK SENDER",
 	}
-	result = processing.handle_webhook(account.name, json.dumps(payload).encode(), signature_for(payload, secret))
+	result = processing.handle_webhook(json.dumps(payload).encode(), signature_for(payload, secret))
 	frappe.db.commit()
 	return result
 

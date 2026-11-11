@@ -1,5 +1,4 @@
 import re
-from urllib.parse import quote
 
 import frappe
 from frappe.model.document import Document
@@ -20,10 +19,10 @@ def key_matches_environment(key: str, environment: str) -> bool:
 class EstatePaymentGateway(Document):
 	def validate(self):
 		if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", self.gateway_id or ""):
-			frappe.throw("The ID may only hold lowercase letters, digits and hyphens (it goes into the webhook URL), e.g. flexsource-sandbox.")
+			frappe.throw("The ID may only hold lowercase letters, digits and hyphens (it is the record's name), e.g. squad-sandbox.")
 		self.account_name = (self.account_name or self.gateway_id).strip()
 		self.check_key_and_environment()
-		self.webhook_url = webhook_url(self.name)
+		self.webhook_url = webhook_url()
 		for row in self.companies:
 			row.clearing_account = accounting.ensure_for(row.company, self.name, self.environment, self.account_name)["clearing"]
 
@@ -82,5 +81,6 @@ class EstatePaymentGateway(Document):
 			return {"ok": False, "message": str(e)}
 
 
-def webhook_url(name: str) -> str:
-	return f"{frappe.utils.get_url()}/api/method/estate_ops.payments.squad.webhook?account={quote(name or '', safe='')}"
+def webhook_url(name: str | None = None) -> str:
+	"""The one permanent webhook URL: the same for the sandbox and the live account, with no account name in it."""
+	return f"{frappe.utils.get_url()}/api/method/estate_ops.payments.squad.webhook"

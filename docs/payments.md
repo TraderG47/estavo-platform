@@ -18,16 +18,33 @@ Managers (held back while the notifications master switch is off).
 
 ## Gateway account
 Desk > **Estate Payment Gateway** (not ERPNext's own "Payment Gateway Account", which is a different doctype; ours was
-renamed to avoid the clash): an **ID** (a short slug such as `flexsource-sandbox`, set once, used in the webhook URL so it has
-no spaces), a **label** (what people see, e.g. "Flexsource - Squad sandbox"), provider, environment, mock mode, secret key (encrypted,
-never shown again), a read-only **webhook URL** to paste into that merchant's Squad dashboard (done by
+renamed to avoid the clash): an **ID** (a short slug such as `squad-sandbox` or `squad-live`, set once; it is the record's name), a **label**
+(what people see: "Squad - Sandbox", "Squad - Live"), provider, environment, mock mode, secret key (encrypted,
+never shown again), a **Merchant (desk note)** saying which merchant's Squad account the key belongs to (currently Flexsource's
+sandbox account; for staff only, never used by the system), the **Estate bank account in ERPNext (for reconciliation)**
+(optional: the bank account in the estate's books that Squad pays out into, used only to match payouts in Bank Reconciliation;
+where Squad actually pays out is set on Squad's website; blank on the sandbox gateway), and the read-only **webhook URL**
+(the same on every record) to paste into that merchant's Squad dashboard (done by
 hand; nothing here changes a Squad dashboard), and **Test connection** (one harmless call; in mock mode
 it calls nothing). A `sandbox_sk_` key only on a sandbox account, an `sk_` key only on a live one.
 
 Load a key from a file without ever printing it:
 
-    bench --site portal.kingsbayestate.com.ng load-gateway-secret flexsource-sandbox \
+    bench --site portal.kingsbayestate.com.ng load-gateway-secret squad-sandbox \
         --file ~/gitops/secrets/squad-flexsource-sandbox.env     # file must be chmod 600
+
+## The one permanent webhook URL
+    https://portal.kingsbayestate.com.ng/api/method/estate_ops.payments.squad.webhook
+
+The same for the sandbox and the live Squad account: **no `?account=` and no merchant or account name**. Squad's dashboard
+(sandbox and live each have their own) is set to this address once and never changes.
+* The payment is found by its `merchant_reference` (our `KBE-...` reference) and verified with the key of **the account that
+  issued that session**, whatever the estate's active account is now. A signature from any other account is refused (401).
+  A session still in flight when the estate switches from sandbox to live is therefore still paid correctly.
+* An unknown reference: the raw event is stored (marked unverified, capped at 200 an hour), then checked against the active
+  account's key; if that vouches for it the webhook is acknowledged ("unknown reference"), otherwise 401.
+* A stray `?account=` is still accepted but ignored and never shown anywhere.
+* **Switching from Demo to Live happens only in Estate Settings** (Active payment gateway account + Payment mode), never in the URL.
 
 ## Alerts and who gets them
 - **Staff alerts** (a key, environment, mock-mode, enabled, payment-mode or active-account change; a payment that could not
@@ -57,9 +74,9 @@ not in mock mode.
 1. The payer opens the pay page, chooses a unit and what to pay, sees the breakdown, and confirms. One
    transfer session (Gateway Transaction, `KBE-<unit>-<time>-<rand>`) is issued; a live session for the
    same unit and purpose is reused.
-2. Squad's webhook arrives (`/api/method/estate_ops.payments.squad.webhook?account=<name>`), is verified
+2. Squad's webhook arrives (the one permanent URL, below), is verified
    with the key of the account in its URL, and is stored raw in **Gateway Event** before anything else.
-3. Exact amount: one Payment Entry into **Squad Clearing (<account>)**, against the invoices the payer
+3. Exact amount: one Payment Entry into **Squad Clearing (Sandbox)** / **Squad Clearing**, against the invoices the payer
    chose; the surcharge and its VAT go to **Payment Processing Fees Recovered** and **VAT on Processing
    Fees**. Wrong amount: **MISMATCH** (Squad's bank refunds the payer; the session stays open).
 4. The unit's status is re-run (a suspended unit that reaches the threshold is restored) and the receipt
@@ -68,7 +85,7 @@ not in mock mode.
    payment is retried from its stored event and, after 5 tries, emailed to the System Managers.
 
 ## Reconciling with the bank
-Squad settles the next day. Record it as a transfer from **Squad Clearing (<account>)** to the bank
+Squad settles the next day. Record it as a transfer from **Squad Clearing (Sandbox)** / **Squad Clearing** to the bank
 account and match it in **Bank Reconciliation**. Squad's own fee is booked to **Payment Gateway Charges**
 at that point. The **Squad Clearing balance** card on the Estate Accountant workspace is what Squad still
 holds for the estate.

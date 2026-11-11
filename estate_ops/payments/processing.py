@@ -22,8 +22,19 @@ MAX_RETRIES = 5
 
 # -- the endpoint's work ----------------------------------------------------------
 
-def handle_webhook(account_name: str, raw: bytes, signature: str) -> tuple:
-	"""(http status, detail). Used by the endpoint and by the mock test command."""
+UNVERIFIED_CAP_PER_HOUR = 200  # raw events stored for references we do not know, per hour (a flood cannot fill the database)
+
+
+def handle_webhook(raw: bytes, signature: str, hint: str | None = None) -> tuple:
+	"""(http status, detail). Used by the endpoint and by the mock test command.
+
+	ONE permanent URL serves every gateway account (sandbox and live alike), so the account is never
+	taken from the URL. `hint` (a stray `?account=`) is accepted and ignored: it is never trusted.
+	* The session is found by its `merchant_reference` (our reference); the signature is verified with the
+	  key of THE ACCOUNT THAT ISSUED THAT SESSION, whatever the estate's active account is now. A signature
+	  made with any other account's key is refused.
+	* An unknown reference: the raw event is stored, then verified against the key(s) of the active account(s).
+	  Verified: acknowledged (so Squad stops retrying). Not verified: 401."""
 	if len(raw) > MAX_BODY:
 		return 413, "body too large"
 	try:
@@ -32,23 +43,57 @@ def handle_webhook(account_name: str, raw: bytes, signature: str) -> tuple:
 		return 400, "bad payload"
 	if not isinstance(payload, dict):
 		return 400, "bad payload"
-	if not account_name or not frappe.db.exists("Estate Payment Gateway", account_name):
-		return 404, "unknown account"
-	account = frappe.get_doc("Estate Payment Gateway", account_name)
-	adapter = get_adapter(account)
-	if not adapter.verify_webhook(payload, signature):
-		frappe.log_error(title="Squad webhook: bad signature", message=f"account={account_name} ref={str(payload.get('merchant_reference'))[:60]}")
-		return 401, "bad signature"
-	norm = adapter.parse_webhook(payload)
-	event = record_event(account.name, norm, raw.decode("utf-8", "replace"), "webhook")
-	return process_event(account, norm, event)
+	text = raw.decode("utf-8", "replace")
+	reference = str(payload.get("merchant_reference") or "")
+	issuer = frappe.db.get_value("Gateway Transaction", {"our_ref": reference}, "gateway_account") if reference else None
+
+	if issuer:
+		account = frappe.get_doc("Estate Payment Gateway", issuer)
+		adapter = get_adapter(account)
+		if not adapter.verify_webhook(payload, signature):
+			frappe.log_error(title="Squad webhook: bad signature", message=f"ref={reference[:60]} (session issued by {issuer})")
+			return 401, "bad signature"
+		norm = adapter.parse_webhook(payload)
+		return process_event(account, norm, record_event(account.name, norm, text, "webhook"))
+
+	# Unknown reference: keep the raw event, then see whether an active account's key vouches for it.
+	norm = {"reference": reference, "gateway_ref": str(payload.get("transaction_reference") or "") or None,
+		"status": str(payload.get("transaction_status") or "UNKNOWN").upper(), "amount": _amount(payload.get("amount_received"))}
+	event = store_unverified(norm, text)
+	for account in active_accounts():
+		if get_adapter(account).verify_webhook(payload, signature):
+			if event:
+				frappe.db.set_value("Gateway Event", event, {"gateway_account": account.name, "verified": 1, "process_result": "unknown reference"})
+				frappe.db.commit()
+			return 200, "unknown reference"  # ack so Squad stops retrying a reference that is not ours
+	return 401, "bad signature"
 
 
-def record_event(account: str, norm: dict, raw_text: str, source: str) -> str:
+def _amount(value):
+	try:
+		return Decimal(str(value).replace(",", "")) if value not in (None, "") else None
+	except Exception:
+		return None
+
+
+def active_accounts() -> list:
+	"""The gateway account(s) currently active in Estate Settings (enabled ones only)."""
+	names = {n for n in frappe.get_all("Estate Settings", pluck="active_gateway_account") if n}
+	return [frappe.get_doc("Estate Payment Gateway", n) for n in sorted(names) if frappe.db.get_value("Estate Payment Gateway", n, "enabled")]
+
+
+def store_unverified(norm: dict, raw_text: str) -> str | None:
+	"""Store the raw event of a reference we do not know, before verifying it (capped per hour)."""
+	if frappe.db.count("Gateway Event", {"verified": 0, "creation": [">", add_to_date(now_datetime(), hours=-1)]}) >= UNVERIFIED_CAP_PER_HOUR:
+		return None
+	return record_event(None, norm, raw_text, "webhook", verified=0)
+
+
+def record_event(account: str | None, norm: dict, raw_text: str, source: str, verified: int = 1) -> str:
 	"""Store the event as received before anything else touches it."""
 	event = frappe.get_doc(
 		{
-			"doctype": "Gateway Event", "gateway_account": account, "merchant_reference": norm["reference"],
+			"doctype": "Gateway Event", "gateway_account": account, "merchant_reference": norm["reference"], "verified": verified,
 			"squad_transaction_ref": norm.get("gateway_ref"), "event_status": norm["status"],
 			"amount_received": None if norm.get("amount") is None else str(norm["amount"]), "received_on": now_datetime(),
 			"source": source, "raw_payload": raw_text,

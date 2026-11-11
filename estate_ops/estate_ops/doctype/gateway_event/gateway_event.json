@@ -9,6 +9,7 @@
   "merchant_reference",
   "squad_transaction_ref",
   "event_status",
+  "verified",
   "amount_received",
   "received_on",
   "source",
@@ -46,6 +47,15 @@
    "label": "Status reported",
    "read_only": 1,
    "in_list_view": 1
+  },
+  {
+   "fieldname": "verified",
+   "fieldtype": "Check",
+   "label": "Signature verified",
+   "read_only": 1,
+   "default": "1",
+   "in_list_view": 1,
+   "description": "Events for a reference we do not know are stored before they are verified."
   },
   {
    "fieldname": "amount_received",
@@ -86,7 +96,7 @@
    "read_only": 1
   }
  ],
- "modified": "2026-11-10 14:00:00.000000",
+ "modified": "2026-11-11 09:00:00.000000",
  "module": "Estate Ops",
  "name": "Gateway Event",
  "owner": "Administrator",
