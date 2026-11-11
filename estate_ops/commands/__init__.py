@@ -96,4 +96,48 @@ def squad_test_webhook(context, reference, status, amount):
 		frappe.destroy()
 
 
-commands = [load_gateway_secret, squad_test_webhook]
+@click.command("squad-create-pool")
+@click.argument("gateway")
+@click.argument("count", required=False, type=click.IntRange(min=1))
+@pass_context
+def squad_create_pool(context, gateway, count):
+	"""Provision Squad transfer accounts for a gateway (POST /virtual-account/create-dynamic-virtual-account, body {},
+	250 ms apart). With COUNT: exactly that many. Without: enough to reach the gateway's Target pool size.
+	Each result is shown and logged (never a key); the running count is recorded on the gateway."""
+	from estate_ops.payments import pool
+
+	frappe.init(site=get_site(context))
+	frappe.connect()
+	try:
+		frappe.set_user("Administrator")
+		if not frappe.db.exists("Estate Payment Gateway", gateway):
+			raise click.ClickException(f"No gateway {gateway!r}.")
+		result = pool.provision(gateway, count, say=click.echo)
+		if result["requested"] == 0:
+			click.echo("Nothing to do: the pool is already at (or above) its target. Give a COUNT, or raise the Target pool size.")
+	finally:
+		frappe.destroy()
+
+
+@click.command("squad-pool-status")
+@click.argument("gateway")
+@pass_context
+def squad_pool_status(context, gateway):
+	"""Best-effort pool report, as v1: Squad documents no endpoint that lists pool accounts, so when it cannot tell
+	this says UNKNOWN plainly and shows our own record instead. Creates nothing."""
+	from estate_ops.payments import pool
+
+	frappe.init(site=get_site(context))
+	frappe.connect()
+	try:
+		if not frappe.db.exists("Estate Payment Gateway", gateway):
+			raise click.ClickException(f"No gateway {gateway!r}.")
+		report = pool.status(gateway)
+		click.echo(report["text"])
+		click.echo(f"Recorded as created through this system: {report['recorded']}. Target pool size: {report['target']}. Last top-up: {report['last_top_up'] or 'never'}.")
+		click.echo("(No accounts created: pool-status is a read-only check.)")
+	finally:
+		frappe.destroy()
+
+
+commands = [load_gateway_secret, squad_test_webhook, squad_create_pool, squad_pool_status]

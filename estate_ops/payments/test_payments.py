@@ -13,6 +13,7 @@ from estate_ops.billing import credit as credit_mod
 from estate_ops.billing import suspension
 from estate_ops.billing.setup import setup_billing
 from estate_ops.payments import accounting, fees, gateway, jobs, processing, sessions
+from estate_ops.payments import pool as pool_mod
 from estate_ops.payments import portal as pay_portal
 from estate_ops.payments import squad
 from estate_ops.utils import account_status as status_mod
@@ -1094,6 +1095,243 @@ class TestRejectedWebhooks(Base):
 		field = frappe.get_meta("Estate Settings").get_field("webhook_rejection_alert_threshold")
 		self.assertEqual((field.permlevel, field.default, field.fieldtype), (1, "10", "Int"))
 		self.assertTrue(field.description.strip())
+
+
+# --- the transfer-account pool (ported from v1: create-pool / pool-status) -----------------------------------------------------------------
+class TestPool(Base):
+	def gw(self, target=5, mock=0, created=0):
+		account = self.make_account(mock=mock)
+		account.target_pool_size = target
+		account.save(ignore_permissions=True)
+		if created:
+			account.db_set("pool_accounts_created", created)
+		return account
+
+	def run_pool(self, name, count=None):
+		said = []
+		with patch("estate_ops.payments.pool.time.sleep") as sleep:
+			result = pool_mod.provision(name, count, say=said.append)
+		return result, said, sleep
+
+	def real_response(self, payload=None, ok=True):
+		class Resp:
+			def json(self_inner):
+				return payload if payload is not None else {"status": 200, "success": True, "message": "Success"}
+
+		return Resp()
+
+	def test_the_fields_exist_with_the_right_shape_and_no_hard_coded_size(self):
+		meta = frappe.get_meta("Estate Payment Gateway")
+		target = meta.get_field("target_pool_size")
+		self.assertEqual((target.fieldtype, target.default, bool(target.non_negative)), ("Int", "0", True))
+		self.assertTrue(target.description.strip())
+		self.assertIn("same moment", target.description)
+		for name in ("pool_accounts_created", "last_pool_top_up"):
+			self.assertEqual(meta.get_field(name).read_only, 1)
+		self.assertEqual({p.role for p in meta.permissions if p.write}, {"System Manager"})  # editable by a System Manager only
+		self.assertEqual(self.account.target_pool_size, 0)  # nothing is assumed: the number is configuration, not code
+
+	def test_provisioning_to_the_target_in_mock_mode_makes_no_squad_call(self):
+		account = self.gw(target=5, mock=1)
+		with patch("requests.request", side_effect=AssertionError("network!")):
+			result, said, sleep = self.run_pool(account.name)
+		self.assertEqual(result, {"requested": 5, "created": 5, "failed": 0})
+		self.assertEqual([c.args[0] for c in sleep.call_args_list], [0.25] * 4)  # 250 ms between calls, none after the last
+		account.reload()
+		self.assertEqual(account.pool_accounts_created, 5)
+		self.assertTrue(account.last_pool_top_up)
+		self.assertEqual([l for l in said if l.strip().startswith("[")][0].strip()[:9], "[1/5] OK:")
+
+	def test_an_explicit_count_ignores_the_target_and_nothing_is_done_when_already_at_target(self):
+		account = self.gw(target=2, mock=1)
+		result, _, _ = self.run_pool(account.name, 3)
+		self.assertEqual(result["created"], 3)
+		account.reload()
+		self.assertEqual(account.pool_accounts_created, 3)
+		result, said, sleep = self.run_pool(account.name)  # already above the target
+		self.assertEqual(result, {"requested": 0, "created": 0, "failed": 0})
+		sleep.assert_not_called()
+
+	def test_only_the_shortfall_is_provisioned(self):
+		account = self.gw(target=5, mock=1, created=3)
+		result, _, _ = self.run_pool(account.name)
+		self.assertEqual(result["requested"], 2)
+		self.assertEqual(frappe.db.get_value("Estate Payment Gateway", account.name, "pool_accounts_created"), 5)
+
+	def test_real_mode_posts_an_object_body_with_the_bearer_key_and_counts_only_real_successes(self):
+		account = self.gw(target=4, mock=0)
+		replies = iter([
+			self.real_response(), self.real_response({"status": 400, "success": False, "message": "Merchant is not profiled for this feature"}),
+			self.real_response({"status": 200, "success": False, "message": "odd"}), self.real_response(),
+		])
+		sent = []
+
+		def fake(method, url, headers=None, data=None, timeout=None):
+			sent.append((method, url, headers, data, timeout))
+			return next(replies)
+
+		with patch("requests.request", side_effect=fake):
+			result, said, _ = self.run_pool(account.name)
+		self.assertEqual(result, {"requested": 4, "created": 2, "failed": 2})
+		self.assertEqual({(m, u, d, t) for m, u, _h, d, t in sent}, {("POST", "https://sandbox-api-d.squadco.com/virtual-account/create-dynamic-virtual-account", "{}", 30)})  # body {} never []
+		self.assertEqual(sent[0][2]["Authorization"], f"Bearer {self.key}")
+		self.assertEqual(frappe.db.get_value("Estate Payment Gateway", account.name, "pool_accounts_created"), 2)
+		self.assertTrue(any("FAIL: status=400 message=Merchant is not profiled" in l for l in said))
+		self.assertNotIn(self.key, "\n".join(said))  # a key is never shown
+
+	def test_a_transport_failure_is_one_failed_call_and_the_rest_carry_on(self):
+		import requests as real_requests
+
+		account = self.gw(target=3, mock=0)
+		answers = [real_requests.ConnectionError("down"), self.real_response(), self.real_response()]
+
+		def fake(*args, **kwargs):
+			value = answers.pop(0)
+			if isinstance(value, Exception):
+				raise value
+			return value
+
+		with patch("requests.request", side_effect=fake):
+			result, said, _ = self.run_pool(account.name)
+		self.assertEqual(result, {"requested": 3, "created": 2, "failed": 1})
+		self.assertTrue(any("FAIL" in l and "Squad request failed" in l for l in said))
+
+	def test_each_top_up_is_logged_and_a_target_change_too(self):
+		account = self.gw(target=2, mock=1)
+		self.run_pool(account.name)
+		account.reload()
+		account.target_pool_size = 8
+		account.save(ignore_permissions=True)
+		whats = [l.what for l in frappe.get_all("Gateway Change Log", filters={"gateway_account": account.name}, fields=["what"])]
+		self.assertIn("Pool top-up", whats)
+		self.assertIn("Target pool size changed", whats)
+
+	def test_pool_status_says_plainly_when_squad_cannot_tell(self):
+		account = self.gw(target=5, mock=0, created=3)
+		with patch("requests.request", side_effect=lambda *a, **k: self.real_response({"status": 404, "success": False, "message": "not found", "data": None})):
+			report = pool_mod.status(account.name)
+		self.assertEqual((report["known"], report["squad_count"], report["recorded"], report["target"]), (False, None, 3, 5))
+		self.assertIn("UNKNOWN", report["text"])
+		self.assertIn("no endpoint", report["text"])
+
+	def test_pool_status_uses_squads_count_when_it_gives_one(self):
+		account = self.gw(target=5, mock=0)
+		with patch("requests.request", return_value=self.real_response({"status": 200, "success": True, "data": {"count": 7}})):
+			report = pool_mod.status(account.name)
+		self.assertEqual((report["known"], report["squad_count"]), (True, 7))
+		self.assertIn("7", report["text"])
+		rows = {"status": 200, "success": True, "data": {"rows": [1, 2, 3]}}
+		with patch("requests.request", return_value=self.real_response(rows)):
+			self.assertEqual(pool_mod.status(account.name)["squad_count"], 3)
+		mock_account = self.gw(target=1, mock=1)
+		self.assertFalse(pool_mod.status(mock_account.name)["known"])  # mock mode asks nothing
+
+	def test_the_commands_are_registered(self):
+		from estate_ops import commands as cmds
+
+		self.assertEqual({"squad-create-pool", "squad-pool-status"} <= {c.name for c in cmds.commands}, True)
+		create = next(c for c in cmds.commands if c.name == "squad-create-pool")
+		self.assertEqual([p.name for p in create.params], ["gateway", "count"])
+		self.assertFalse(create.params[1].required)  # N is optional: omitted means "up to the target"
+
+	def test_the_desk_button_needs_a_system_manager_and_runs_the_same_logic_in_the_background(self):
+		account = self.gw(target=4, mock=1)
+		frappe.set_user("Administrator")
+		with patch("frappe.enqueue") as enqueue:
+			out = account.top_up_pool()
+		self.assertTrue(out["started"])
+		self.assertIn("4 account(s)", out["message"])
+		self.assertEqual((enqueue.call_args.args[0], enqueue.call_args.kwargs["gateway_name"], enqueue.call_args.kwargs["count"]), ("estate_ops.payments.pool.provision", account.name, None))
+		account.db_set("pool_accounts_created", 4)
+		with patch("frappe.enqueue") as enqueue:
+			again = frappe.get_doc("Estate Payment Gateway", account.name).top_up_pool()
+		self.assertFalse(again["started"])
+		enqueue.assert_not_called()
+		frappe.set_user(self.user("Estate Manager"))
+		with self.assertRaises(frappe.PermissionError):
+			account.top_up_pool()
+
+	def test_the_desk_form_asks_for_confirmation_before_topping_up(self):
+		js = open(frappe.get_app_path("estate_ops", "estate_ops", "doctype", "estate_payment_gateway", "estate_payment_gateway.js")).read()
+		self.assertIn("Top up pool to target", js)
+		self.assertIn("frappe.confirm", js)
+		self.assertLess(js.index("frappe.confirm"), js.index('frm.call("top_up_pool")'))  # the call is inside the confirmation
+		self.assertIn('has_role("System Manager")', js)
+
+	# -- exhaustion -------------------------------------------------------------------------------------------
+	def prepare(self):
+		"""Something to pay and a Demo tester to pay it (set up before any mail is patched: a mode change is itself an alert)."""
+		self.bill(0, amount=10000)
+		self.last_user = self.user()
+		self.mode("Demo", [self.last_user])
+		frappe.set_user("Administrator")
+
+	def exhaust(self, message="Squad could not issue a transfer account: No available virtual account in the pool"):
+		from estate_ops.payments.providers import GatewayError
+
+		if not hasattr(self, "_prepared"):
+			self.prepare()
+			self._prepared = True
+		with patch("estate_ops.payments.squad.SquadAdapter.create_transfer_session", side_effect=GatewayError(message)):
+			with self.assertRaises(frappe.ValidationError) as caught:
+				sessions.start_session(self.customer.name, self.unit.name, "everything", user=self.last_user)
+		return str(caught.exception)
+
+	def test_when_no_pool_account_is_free_the_resident_is_told_payments_are_busy(self):
+		errors = frappe.db.count("Error Log")
+		self.assertIn("Payments are busy, please try again in a few minutes.", self.exhaust())
+		failed = frappe.get_all("Gateway Transaction", filters={"status": "FAILED", "customer": self.customer.name}, fields=["our_ref", "last_error", "gateway_account", "unit", "gross_amount", "resolved_on", "environment"])
+		self.assertEqual(len(failed), 1)
+		self.assertIn("No available virtual account", failed[0].last_error)  # the reason is kept
+		self.assertEqual((failed[0].gateway_account, failed[0].unit, failed[0].gross_amount, failed[0].environment), (self.account.name, self.unit.name, 10108.67, "sandbox"))
+		self.assertTrue(failed[0].our_ref.startswith("KBE-"))
+		self.assertEqual(frappe.db.count("Error Log"), errors)  # a busy pool is not an application error
+
+	def test_exhaustion_alerts_the_system_managers_once_an_hour_even_with_notifications_off(self):
+		manager = self.user("System Manager")
+		frappe.db.set_value("User", manager, "email", f"sm.{frappe.generate_hash(length=5)}@example.com")
+		self.settings(notifications_enabled=0)
+		self.prepare()
+		self._prepared = True
+		with patch("frappe.sendmail") as mail:
+			self.exhaust()
+			self.exhaust()  # a second failure inside the hour
+		self.assertEqual(mail.call_count, 1)
+		kwargs = mail.call_args.kwargs
+		self.assertIn(frappe.db.get_value("User", manager, "email"), kwargs["recipients"])
+		self.assertIn("Top up pool to target", kwargs["message"])  # suggests the top-up
+		self.assertIn("squad-create-pool", kwargs["message"])
+		self.assertNotRegex(kwargs["message"], r"sk_|[A-Za-z0-9+/=_]{40,}")
+		frappe.db.set_value("Gateway Change Log", {"what": "Pool exhausted alert"}, "creation", add_to_date(now_datetime(), hours=-2), update_modified=False)
+		with patch("frappe.sendmail") as mail:
+			self.exhaust()
+		self.assertEqual(mail.call_count, 1)  # an hour has passed: alert again
+		self.assertEqual(frappe.db.count("Gateway Transaction", {"status": "FAILED", "customer": self.customer.name}), 3)
+
+	def test_other_failures_get_the_generic_message_no_alert_and_are_still_recorded(self):
+		errors = frappe.db.count("Error Log")
+		self.prepare()
+		self._prepared = True
+		with patch("frappe.sendmail") as mail:
+			message = self.exhaust("Squad could not issue a transfer account: You are not profiled for this feature")
+		self.assertIn("We couldn't set up your transfer account just now", message)
+		self.assertNotIn("busy", message)
+		mail.assert_not_called()
+		self.assertEqual(frappe.db.count("Gateway Transaction", {"status": "FAILED", "customer": self.customer.name}), 1)
+		self.assertEqual(frappe.db.count("Error Log"), errors + 1)  # a real fault is an Error Log entry
+
+	def test_what_counts_as_exhaustion(self):
+		for text in ("No available virtual account", "Pool exhausted", "no free account", "NONE AVAILABLE", "Virtual account pool is empty"):
+			self.assertTrue(pool_mod.is_exhausted(text), text)
+		for text in ("You are not profiled for this feature", "Merchant is not profiled for the pool feature", "Invalid amount", "timeout", ""):
+			self.assertFalse(pool_mod.is_exhausted(text), text)
+
+	def test_a_failed_attempt_is_not_reused_and_the_next_one_works(self):
+		self.exhaust()
+		txn = sessions.start_session(self.customer.name, self.unit.name, "everything", user=self.last_user)  # the pool has accounts again (mock)
+		self.assertEqual(txn.status, "PENDING")
+		self.assertEqual(frappe.db.count("Gateway Transaction", {"status": "FAILED", "customer": self.customer.name}), 1)
+		self.assertIn("FAILED", frappe.get_meta("Gateway Transaction").get_field("status").options)
 
 
 # --- what the pay page calls (token link and logged-in) ---------------------------------------------------

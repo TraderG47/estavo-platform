@@ -19,7 +19,7 @@ from frappe.utils import flt, get_system_timezone, now_datetime
 
 from estate_ops.billing import credit as credit_mod
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
-from estate_ops.payments import fees, gateway
+from estate_ops.payments import fees, gateway, pool
 from estate_ops.payments.providers import GatewayError, get_adapter
 from estate_ops.utils import account_status as status_mod
 from estate_ops.utils import billing
@@ -239,18 +239,23 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 	breakdown = fees.compute_with(fees.to_kobo(net), snapshot)
 	minutes = gateway.clamp(get_setting(company, "transfer_session_minutes") or 40, 5, 1440)
 	reference = new_reference(unit)
+	session_fields = {
+		"payment_mode": state["mode"], "company": company, "customer": customer, "unit": unit, "purpose": purpose, "allocation": json.dumps(plan_allocation(customer, unit, purpose, net)),
+		"net_amount": fees.to_naira(breakdown["net"]), "base_fee": fees.to_naira(breakdown["base_fee"]), "fee_vat": fees.to_naira(breakdown["vat"]),
+		"gross_amount": fees.to_naira(breakdown["gross"]), "settings_snapshot": json.dumps(snapshot),
+	}
 	try:
 		dva = get_adapter(account).create_transfer_session(breakdown["gross"], minutes * 60, reference, payer_email(customer, company))
 	except GatewayError as e:
+		pool.record_failed(account, session_fields, reference, str(e))
+		if pool.is_exhausted(str(e)):  # no pool account was free
+			pool.alert_exhausted(account, reference)
+			frappe.throw(pool.BUSY_MESSAGE)
 		frappe.log_error(title="Squad: could not issue a transfer account", message=f"{reference}: {e}")
 		frappe.throw("We couldn't set up your transfer account just now. Please try again in a few minutes.")
 	txn = frappe.get_doc(
 		{
-			"doctype": "Gateway Transaction", "our_ref": reference, "status": "PENDING", "gateway_account": account.name,
-			"environment": account.environment, "payment_mode": state["mode"], "company": company, "customer": customer, "unit": unit,
-			"purpose": purpose, "allocation": json.dumps(plan_allocation(customer, unit, purpose, net)),
-			"net_amount": fees.to_naira(breakdown["net"]), "base_fee": fees.to_naira(breakdown["base_fee"]), "fee_vat": fees.to_naira(breakdown["vat"]),
-			"gross_amount": fees.to_naira(breakdown["gross"]), "settings_snapshot": json.dumps(snapshot),
+			"doctype": "Gateway Transaction", "our_ref": reference, "status": "PENDING", "gateway_account": account.name, "environment": account.environment, **session_fields,
 			"dva_account_number": dva.get("account_number"), "dva_account_name": dva.get("account_name"), "dva_bank": dva.get("bank"),
 			"expires_at": _parse_expiry(dva.get("expires_at"), now_datetime() + timedelta(minutes=minutes)),
 		}

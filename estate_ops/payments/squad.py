@@ -105,6 +105,34 @@ class SquadAdapter(GatewayAdapter):
 			raise GatewayError("Squad could not issue a transfer account: " + str(out.get("message") or "unknown error")[:200])
 		return out["data"]
 
+	def create_pool_account(self) -> dict:
+		"""One call to POST /virtual-account/create-dynamic-virtual-account (body {}, as v1: never []).
+		Returns {ok, status, message}; a transport failure raises GatewayError."""
+		if self.mock:
+			return {"ok": True, "status": 200, "message": "mock: no call made to Squad"}
+		out = self._request("POST", "/virtual-account/create-dynamic-virtual-account")
+		status = out.get("status")
+		return {"ok": out.get("success") is True and status == 200, "status": status, "message": str(out.get("message") or "")[:200]}
+
+	def query_pool_count(self) -> int | None:
+		"""Best effort, as v1: Squad documents no endpoint that lists or counts pool accounts, so try the most
+		plausible candidates and say None ("unknown") when none answers usefully."""
+		if self.mock:
+			return None
+		for path in ("/virtual-account", "/virtual-account/list"):
+			try:
+				data = self._request("GET", path).get("data")
+			except GatewayError:
+				continue
+			if isinstance(data, dict):
+				if isinstance(data.get("count"), int):
+					return data["count"]
+				if isinstance(data.get("rows"), list):
+					return len(data["rows"])
+			elif isinstance(data, list) and data:
+				return len(data)
+		return None
+
 	def verify_webhook(self, payload: dict, signature: str) -> bool:
 		secret = self.secret()
 		if not secret or not signature:

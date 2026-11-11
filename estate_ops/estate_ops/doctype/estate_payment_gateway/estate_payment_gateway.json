@@ -20,6 +20,10 @@
   "section_webhook",
   "webhook_url",
   "settlement_account",
+  "section_pool",
+  "target_pool_size",
+  "pool_accounts_created",
+  "last_pool_top_up",
   "companies"
  ],
  "fields": [
@@ -132,13 +136,41 @@
    "reqd": 0
   },
   {
+   "fieldname": "section_pool",
+   "fieldtype": "Section Break",
+   "label": "Transfer account pool",
+   "collapsible": 0
+  },
+  {
+   "fieldname": "target_pool_size",
+   "fieldtype": "Int",
+   "label": "Target pool size",
+   "default": "0",
+   "non_negative": 1,
+   "description": "How many Squad transfer accounts this gateway keeps ready. Each payment in progress uses one for its transfer window, so this limits how many residents can pay at the same moment. Top the pool up to this number with the button below, or with the squad-create-pool command."
+  },
+  {
+   "fieldname": "pool_accounts_created",
+   "fieldtype": "Int",
+   "label": "Pool accounts created",
+   "read_only": 1,
+   "default": "0",
+   "description": "Running count of accounts provisioned through this system. Squad has no endpoint that lists them, so this is our own record."
+  },
+  {
+   "fieldname": "last_pool_top_up",
+   "fieldtype": "Datetime",
+   "label": "Last pool top-up",
+   "read_only": 1
+  },
+  {
    "fieldname": "companies",
    "fieldtype": "Table",
    "options": "Estate Payment Gateway Company",
    "label": "Estates (Companies) using this account"
   }
  ],
- "modified": "2026-11-11 09:00:00.000000",
+ "modified": "2026-11-11 15:00:00.000000",
  "module": "Estate Ops",
  "name": "Estate Payment Gateway",
  "owner": "Administrator",

@@ -22,6 +22,14 @@ class GatewayAdapter(ABC):
 		"""{reference, gateway_ref, status, amount (Decimal naira), sender_name}"""
 
 	@abstractmethod
+	def create_pool_account(self) -> dict:
+		"""Provision one transfer account in the gateway's pool: {ok, status, message}."""
+
+	@abstractmethod
+	def query_pool_count(self) -> int | None:
+		"""How many pool accounts the gateway says exist, or None when it cannot tell."""
+
+	@abstractmethod
 	def query_reference(self, reference: str) -> list:
 		"""The gateway's own records for one of our references: [{status, gateway_ref, amount (Decimal naira or None)}]."""
 

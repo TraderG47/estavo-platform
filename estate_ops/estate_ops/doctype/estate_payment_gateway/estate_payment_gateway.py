@@ -62,13 +62,27 @@ class EstatePaymentGateway(Document):
 			return
 		if self.flags.key_changed:
 			gateway.log_change("Secret key changed", None, "(key not shown)", self.name)
-		for field, label in (("environment", "Environment"), ("mock_mode", "Mock mode"), ("enabled", "Enabled")):
+		for field, label in (("environment", "Environment"), ("mock_mode", "Mock mode"), ("enabled", "Enabled"), ("target_pool_size", "Target pool size")):
 			if before.get(field) != self.get(field):
 				gateway.log_change(f"{label} changed", before.get(field), self.get(field), self.name)
 
 	def on_trash(self):
 		if frappe.db.exists("Gateway Transaction", {"gateway_account": self.name}):
 			frappe.throw("This account has payment history and cannot be deleted. Disable it instead.")
+
+	@frappe.whitelist()
+	def top_up_pool(self):
+		"""System Manager button: provision pool accounts up to the Target pool size (the same logic as the
+		squad-create-pool command). It runs in the background (each call is paced 250 ms apart)."""
+		if "System Manager" not in frappe.get_roles():
+			frappe.throw("Only a System Manager can top up the pool.", frappe.PermissionError)
+		from estate_ops.payments import pool
+
+		needed = pool.needed_to_reach_target(self)
+		if needed <= 0:
+			return {"started": False, "message": f"Nothing to do: {int(self.pool_accounts_created or 0)} recorded as created, target {int(self.target_pool_size or 0)}. Raise the Target pool size first to add more."}
+		frappe.enqueue("estate_ops.payments.pool.provision", queue="long", timeout=1800, gateway_name=self.name, count=None)
+		return {"started": True, "message": f"Topping up: {needed} account(s) are being provisioned in the background. Reload this page in a minute to see the count and time."}
 
 	@frappe.whitelist()
 	def test_connection(self):

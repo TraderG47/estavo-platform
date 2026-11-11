@@ -33,6 +33,44 @@ Load a key from a file without ever printing it:
     bench --site portal.kingsbayestate.com.ng load-gateway-secret squad-sandbox \
         --file ~/gitops/secrets/squad-sandbox.env     # file must be chmod 600
 
+## The transfer-account pool
+Every payment in progress holds one Squad transfer account (a "pool account") for its transfer window, so the **size of the pool
+limits how many residents can pay at the same moment**. v1 had `create-pool` and `pool-status`; both are ported.
+
+* **Target pool size** (on each Estate Payment Gateway, System Manager only; nothing is hard-coded): how many transfer accounts
+  this gateway keeps ready. Suggested: 5 on `squad-sandbox`; the live gateway's value is set at go-live.
+* **Pool accounts created** and **Last pool top-up** (read-only on the gateway): our own running count and time. Squad has no
+  endpoint that lists pool accounts, so this is a record of what was provisioned through this system, not Squad's number.
+* **Top up pool to target** (button, System Manager, asks for confirmation): provisions the shortfall in the background. The same
+  logic as the command:
+
+      bench --site portal.kingsbayestate.com.ng squad-create-pool <gateway> [N]
+      bench --site portal.kingsbayestate.com.ng squad-pool-status <gateway>
+
+  `squad-create-pool` calls `POST /virtual-account/create-dynamic-virtual-account` with body `{}` (as v1: never `[]`), 250 ms apart,
+  shows and logs each result (never a key), and records the count. With `N` it creates exactly N; without it, enough to reach the
+  target. `squad-pool-status` asks Squad on a best-effort basis (`GET /virtual-account`, `/virtual-account/list`) and says
+  **UNKNOWN** plainly when Squad cannot tell; it creates nothing.
+* **When the pool is exhausted** (Squad refuses a new transfer account because none is free): the resident sees "Payments are busy,
+  please try again in a few minutes."; the attempt is recorded as a **FAILED** Gateway Transaction with Squad's reason; the System
+  Managers get one alert an hour (a staff alert, sent even with notifications off) suggesting a top-up. Any other failure (for
+  example "not profiled for this feature") gets a generic message, a FAILED record and an Error Log entry, and no pool alert.
+  Squad does not document the exhaustion wording, so it is matched loosely (`pool.EXHAUSTED_HINTS`) and will be tightened once the
+  real message has been seen.
+
+## Go-live checklist (switching to Live payments)
+Do these in order; nothing here is done by the system on its own.
+1. A **live** Estate Payment Gateway exists (`squad-live`, label "Squad - Live", environment live), its key loaded with
+   `load-gateway-secret` from `~/gitops/secrets/squad-live.env` (an `sk_` key; never a `sandbox_sk_` key), and Squad has profiled the
+   live merchant account for dynamic virtual accounts.
+2. The live Squad dashboard's webhook is set, by hand, to the one permanent URL (no `?account=`).
+3. **Set Target pool size on Kingsbay's live gateway and run 'Top up pool to target' before switching Payment mode to Live.**
+4. Optional: fill in *Estate bank account in ERPNext (for reconciliation)* so Squad payouts can be matched in Bank Reconciliation.
+5. Confirm the VAT-on-fee setting with the tax adviser, and that two-factor is enforced for System Users (see `roles.md`).
+6. Only then, in Estate Settings: **Active payment gateway account** = the live gateway, then **Payment mode** = Live (the app refuses
+   Live on a sandbox account). Make one small real payment and check it end to end (Gateway Transaction, Payment Entry, receipt,
+   ledger) before telling residents.
+
 ## The one permanent webhook URL
     https://portal.kingsbayestate.com.ng/api/method/estate_ops.payments.squad.webhook
 

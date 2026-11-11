@@ -49,7 +49,7 @@
   {
    "fieldname": "status",
    "fieldtype": "Select",
-   "options": "PENDING\nSUCCESS\nMISMATCH\nEXPIRED\nNEEDS_REVIEW",
+   "options": "PENDING\nSUCCESS\nMISMATCH\nEXPIRED\nNEEDS_REVIEW\nFAILED",
    "default": "PENDING",
    "label": "Status",
    "in_list_view": 1,
@@ -234,7 +234,7 @@
    "read_only": 1
   }
  ],
- "modified": "2026-11-10 14:00:00.000000",
+ "modified": "2026-11-11 15:00:00.000000",
  "module": "Estate Ops",
  "name": "Gateway Transaction",
  "owner": "Administrator",
