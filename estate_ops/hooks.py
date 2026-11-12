@@ -70,6 +70,11 @@ override_whitelisted_methods = {
 	"frappe.email.get_contact_list": "estate_ops.email_filter.get_contact_list",
 }
 
+override_doctype_dashboards = {
+	"Customer": ["estate_ops.payments.dashboard.customer"],
+	"Unit": ["estate_ops.payments.dashboard.unit"],
+}
+
 doc_events = {
 	"*": {
 		"before_insert": "estate_ops.utils.test_guard.before_insert",
@@ -86,7 +91,7 @@ doc_events = {
 		"validate": "estate_ops.portal.accounts_policy.validate_user",
 	},
 	"Payment Entry": {
-		"before_validate": "estate_ops.billing.allocation.auto_allocate",
+		"before_validate": ["estate_ops.payments.processing.payment_entry_reference_required", "estate_ops.billing.allocation.auto_allocate"],
 		"validate": "estate_ops.payments.processing.payment_entry_validate",
 		"before_submit": "estate_ops.portal.self_dealing.payment_entry",
 		"before_cancel": "estate_ops.portal.self_dealing.payment_entry",
@@ -156,6 +161,10 @@ fixtures = [
 					"Payment Entry-gateway_reference",
 					"Payment Entry-gateway_section",
 					"Payment Entry-gateway_transaction",
+					"Payment Entry-gateway_our_reference",
+					"Payment Entry-gateway_sender_name",
+					"Payment Entry-gateway_sender_bank",
+					"Payment Entry-unit",
 					"Customer-estate_former_resident_debt",
 					"Item-vat_applicable",
 					"Item-vat_pricing",

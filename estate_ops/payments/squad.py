@@ -8,7 +8,9 @@ Ported from the v1 UISP plugin (reference/squad-v1/lib.php: wsp_squad_*):
   JSON of exactly three fields {transaction_reference, amount_received, merchant_reference}
   in that order, unescaped slashes (this corrects spec §9: the DVA signature is NOT over the
   raw body). Compared in constant time and case-insensitively.
-* `merchant_reference` in the webhook is our `transaction_ref`; `amount_received` is naira.
+* `merchant_reference` in the webhook is our `transaction_ref`; `amount_received` is naira (a string). The real sandbox
+  webhook (docs/squad-sandbox-payloads.md) also has `transaction_reference` (Squad's REF... id), `sender_name` and
+  `date` (UTC); it has no sender bank.
 Mock mode returns a fake DVA and never touches the network."""
 
 import hashlib
@@ -146,6 +148,8 @@ class SquadAdapter(GatewayAdapter):
 			"status": _php_string(payload.get("transaction_status") or "UNKNOWN").upper(),
 			"amount": _decimal(payload.get("amount_received")),
 			"sender_name": _php_string(payload.get("sender_name")) or None,
+			"sender_bank": _php_string(payload.get("sender_bank") or payload.get("bank_name")) or None,  # the real sandbox webhook carries no sender bank
+			"paid_at": _local_time(payload.get("date")),  # UTC ISO ("2026-11-12T10:18:12.027Z") as the estate's local time
 		}
 
 	def query_reference(self, reference: str) -> list:
@@ -157,7 +161,9 @@ class SquadAdapter(GatewayAdapter):
 		return [
 			{
 				"status": str(r.get("transaction_status") or "").upper(),
-				"gateway_ref": r.get("transaction_reference"),
+				# the real rows' transaction_reference is OUR reference (the one we sent), never Squad's own REF... id
+				"gateway_ref": None,
+				"paid_at": _local_time(r.get("created_at")),
 				"amount": _decimal(r.get("transaction_amount") or r.get("amount_received") or r.get("amount")) if (r.get("transaction_amount") or r.get("amount_received") or r.get("amount")) else None,
 				"sender_name": r.get("sender_name"),
 			}
@@ -173,6 +179,23 @@ class SquadAdapter(GatewayAdapter):
 		if out.get("status") == 401 or out.get("success") is False and "unauthor" in str(out.get("message", "")).lower():
 			raise GatewayError("Squad rejected the key: " + str(out.get("message"))[:150])
 		return "OK: Squad accepted the key (" + self.environment + ")."
+
+
+def _local_time(value):
+	"""Squad's ISO time (UTC, "Z") as a naive datetime in the system time zone; None if it cannot be read."""
+	if not value:
+		return None
+	try:
+		from dateutil import parser as dateparser
+		from dateutil import tz
+		from frappe.utils import get_system_timezone
+
+		parsed = dateparser.parse(str(value))
+		if parsed.tzinfo is not None:
+			parsed = parsed.astimezone(tz.gettz(get_system_timezone())).replace(tzinfo=None)
+		return parsed
+	except Exception:
+		return None
 
 
 def _decimal(value) -> Decimal | None:

@@ -9,6 +9,7 @@ from frappe.utils import add_to_date, getdate, now_datetime
 
 from estate_ops.payments import gateway, processing
 from estate_ops.payments.providers import GatewayError, get_adapter
+from estate_ops.payments.service_user import as_gateway
 
 GRACE_MINUTES = 5
 RETENTION_DAYS = 365
@@ -22,7 +23,8 @@ def expire_and_query():
 	for name in frappe.get_all("Gateway Transaction", filters={"status": ["in", ["PENDING", "MISMATCH"]], "expires_at": ["<", cutoff]}, pluck="name"):
 		frappe.db.savepoint("gateway_job")
 		try:
-			_check(name)
+			with as_gateway():  # the scheduler runs as Administrator; posting money runs as "Payment Gateway"
+				_check(name)
 			frappe.db.commit()
 		except Exception:
 			frappe.db.rollback(save_point="gateway_job")
@@ -44,19 +46,17 @@ def _check(name: str):
 			shown = "no amount" if amount is None else f"₦{amount}"
 			processing.record_event(account.name, {"reference": txn.our_ref, "gateway_ref": success.get("gateway_ref"), "status": "SUCCESS", "amount": amount},
 				json.dumps({"source": "query", "row": {k: str(v) for k, v in success.items()}}), "query job")
-			frappe.db.set_value(
-				"Gateway Transaction", name,
-				{"status": "NEEDS_REVIEW", "retry_count": processing.MAX_RETRIES,  # not retried automatically: a person checks it in Squad
-				 "last_error": f"Squad shows a SUCCESS for this reference with {shown} (expected ₦{expected}). Nothing was posted; check it in the Squad dashboard."},
-			)
+			note = f"Squad shows a SUCCESS for this reference with {shown} (expected ₦{expected}). Nothing was posted; check it in the Squad dashboard."
+			processing.set_status(name, "NEEDS_REVIEW", note[:140], retry_count=processing.MAX_RETRIES, last_error=note)  # not retried automatically: a person checks it in Squad
 			return
-		norm = {"reference": txn.our_ref, "gateway_ref": success.get("gateway_ref"), "status": "SUCCESS", "sender_name": success.get("sender_name"), "amount": amount}
+		norm = {"reference": txn.our_ref, "gateway_ref": success.get("gateway_ref"), "status": "SUCCESS", "sender_name": success.get("sender_name"),
+			"sender_bank": success.get("sender_bank"), "paid_at": success.get("paid_at"), "amount": amount}
 		event = processing.record_event(account.name, norm, json.dumps({"source": "query", "row": {k: str(v) for k, v in success.items()}}), "query job")
 		processing.process_event(account, norm, event)
 		return
 	frappe.db.sql("select status from `tabGateway Transaction` where name = %s for update", name)
 	if frappe.db.get_value("Gateway Transaction", name, "status") in processing.OPEN[:2]:
-		frappe.db.set_value("Gateway Transaction", name, {"status": "EXPIRED", "resolved_on": now_datetime()})
+		processing.set_status(name, "EXPIRED", "no payment found by the expiry check", resolved_on=now_datetime())
 
 
 def retry_unposted():
@@ -64,7 +64,8 @@ def retry_unposted():
 	for name in frappe.get_all("Gateway Transaction", filters={"status": "NEEDS_REVIEW", "retry_count": ["<", processing.MAX_RETRIES]}, pluck="name"):
 		frappe.db.savepoint("gateway_job")
 		try:
-			processing.reprocess_from_stored_event(name)
+			with as_gateway():
+				processing.reprocess_from_stored_event(name)
 		except Exception:
 			frappe.db.rollback(save_point="gateway_job")
 			frappe.log_error(title="Gateway retry failed", message=f"{name}\n{frappe.get_traceback()}")

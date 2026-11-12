@@ -12,6 +12,8 @@ import frappe
 from frappe import _
 from frappe.utils import today
 
+from estate_ops.payments.service_user import USER as GATEWAY_USER
+
 LOG = "Staff Action Log"
 EXEMPT = "Administrator"
 
@@ -79,6 +81,8 @@ def check(action: str, customers, reference_doctype: str = "", reference_name: s
 			continue
 		if user == EXEMPT:
 			outcome = "Done by Administrator"
+		elif user == GATEWAY_USER:  # the payment service user is never "related" staff; its actions are logged like anyone's
+			outcome = "Done by Payment Gateway"
 		elif user in staff:
 			outcome, refused = "Refused (own household)", True
 		else:

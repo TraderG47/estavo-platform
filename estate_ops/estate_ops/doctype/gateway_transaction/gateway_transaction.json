@@ -34,7 +34,9 @@
   "mismatch_amount",
   "retry_count",
   "last_error",
-  "resolved_on"
+  "resolved_on",
+  "section_history",
+  "status_history"
  ],
  "fields": [
   {
@@ -232,9 +234,22 @@
    "fieldtype": "Datetime",
    "label": "Resolved on",
    "read_only": 1
+  },
+  {
+   "fieldname": "section_history",
+   "fieldtype": "Section Break",
+   "label": "Status history"
+  },
+  {
+   "fieldname": "status_history",
+   "fieldtype": "Table",
+   "label": "Status history",
+   "options": "Gateway Status Change",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
- "modified": "2026-11-11 15:00:00.000000",
+ "modified": "2026-11-12 12:00:00.000000",
  "module": "Estate Ops",
  "name": "Gateway Transaction",
  "owner": "Administrator",
@@ -253,6 +268,12 @@
    "role": "Estate Manager",
    "read": 1,
    "report": 1
+  },
+  {
+   "role": "Payment Gateway Service",
+   "read": 1,
+   "write": 1,
+   "create": 1
   }
  ],
  "sort_field": "creation",

@@ -374,7 +374,7 @@
  {
   "dt": "Payment Entry",
   "fieldname": "gateway_reference",
-  "label": "Gateway reference",
+  "label": "Squad transaction reference",
   "fieldtype": "Data",
   "insert_after": "gateway_payment_mode",
   "read_only": 1,
@@ -394,5 +394,51 @@
   "doctype": "Custom Field",
   "name": "Payment Entry-gateway_transaction",
   "options": "Gateway Transaction"
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldtype": "Data",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "fieldname": "gateway_our_reference",
+  "label": "Our reference (KBE-...)",
+  "insert_after": "gateway_transaction",
+  "search_index": 1,
+  "name": "Payment Entry-gateway_our_reference"
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldtype": "Data",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "fieldname": "gateway_sender_name",
+  "label": "Sender name",
+  "insert_after": "gateway_our_reference",
+  "name": "Payment Entry-gateway_sender_name"
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldtype": "Data",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "fieldname": "gateway_sender_bank",
+  "label": "Sender bank",
+  "insert_after": "gateway_sender_name",
+  "name": "Payment Entry-gateway_sender_bank"
+ },
+ {
+  "dt": "Payment Entry",
+  "fieldtype": "Link",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "fieldname": "unit",
+  "label": "Unit",
+  "options": "Unit",
+  "insert_after": "gateway_sender_bank",
+  "name": "Payment Entry-unit"
  }
 ]

@@ -237,7 +237,7 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 
 	snapshot = fees.settings_for(company)
 	breakdown = fees.compute_with(fees.to_kobo(net), snapshot)
-	minutes = gateway.clamp(get_setting(company, "transfer_session_minutes") or 40, 5, 1440)
+	minutes = gateway.clamp(get_setting(company, "transfer_session_minutes") or 40, 15, 1440)
 	reference = new_reference(unit)
 	session_fields = {
 		"payment_mode": state["mode"], "company": company, "customer": customer, "unit": unit, "purpose": purpose, "allocation": json.dumps(plan_allocation(customer, unit, purpose, net)),

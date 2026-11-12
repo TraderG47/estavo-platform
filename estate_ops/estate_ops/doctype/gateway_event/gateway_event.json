@@ -127,6 +127,12 @@
    "role": "Estate Accountant",
    "read": 1,
    "report": 1
+  },
+  {
+   "role": "Payment Gateway Service",
+   "read": 1,
+   "write": 1,
+   "create": 1
   }
  ],
  "sort_field": "creation",

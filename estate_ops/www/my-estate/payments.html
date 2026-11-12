@@ -4,7 +4,11 @@
 <h1>Payments &amp; Receipts</h1>
 <section class="card">
 	{% if rows %}<table class="simple-table">{% for r in rows %}
-		<tr><td>{{ r.posting_date }}</td><td><a href="/my-estate/receipt/{{ r.name }}">{{ r.name }}</a></td><td>{{ naira(r.paid_amount) }}{% if r.unallocated_amount %}<br><span class="muted">{{ naira(r.unallocated_amount) }} held as credit</span>{% endif %}</td></tr>{% endfor %}</table>
+		<tr><td>{{ r.posting_date }}</td><td><a href="/my-estate/receipt/{{ r.name }}">{{ r.name }}</a>{% if r.refs.ours %}<br><span class="muted">{{ r.refs.ours }}{% if r.refs.squad %}<br>Squad: {{ r.refs.squad }}{% endif %}</span>{% elif r.refs.reference != r.name %}<br><span class="muted">Ref: {{ r.refs.reference }}</span>{% endif %}</td><td>{{ naira(r.paid_amount) }}{% if r.unallocated_amount %}<br><span class="muted">{{ naira(r.unallocated_amount) }} held as credit</span>{% endif %}</td></tr>{% endfor %}</table>
 	{% else %}<p class="muted">No payments yet.</p>{% endif %}
 </section>
+{% if attempts %}<h2>Other attempts</h2>
+<section class="card"><table class="simple-table">{% for a in attempts %}
+	<tr><td>{{ frappe.utils.format_datetime(a.creation, "d MMM yyyy") }}</td><td>{{ a.our_ref }}</td><td>{{ naira(a.gross_amount) }}</td><td>{{ a.status|replace("_", " ")|title }}</td></tr>{% endfor %}</table>
+	<p class="muted">An attempt that was not paid or could not be completed. Nothing was taken unless a receipt is listed above.</p></section>{% endif %}
 {% endblock %}

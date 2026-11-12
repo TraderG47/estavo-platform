@@ -11,9 +11,11 @@ import re
 from decimal import Decimal
 
 import frappe
-from frappe.utils import add_to_date, flt, now_datetime, today
+from frappe.utils import add_to_date, flt, getdate, now_datetime, today
 
+from estate_ops.estate_ops.doctype.gateway_transaction.gateway_transaction import add_history
 from estate_ops.payments import accounting, fees, gateway
+from estate_ops.payments.service_user import as_gateway
 from estate_ops.payments.providers import get_adapter
 
 MAX_BODY = 10 * 1024
@@ -63,16 +65,18 @@ def handle_webhook(raw: bytes, signature: str, hint: str | None = None, client_i
 			record_rejection(reference, text, why + f" (session issued by {issuer})", client_ip, is_test)
 			return 401, "bad signature"
 		norm = adapter.parse_webhook(payload)
-		return process_event(account, norm, record_event(account.name, norm, text, "webhook"))
+		with as_gateway():  # the whole chain (event, Payment Entry, session, restore, receipt) runs as "Payment Gateway"
+			return process_event(account, norm, record_event(account.name, norm, text, "webhook", client_ip=client_ip))
 
 	# Unknown reference: only an active account's key can vouch for it.
 	for account in active_accounts():
 		if get_adapter(account).verify_webhook(payload, signature):
 			norm = {"reference": reference, "gateway_ref": str(payload.get("transaction_reference") or "") or None,
 				"status": str(payload.get("transaction_status") or "UNKNOWN").upper(), "amount": _amount(payload.get("amount_received"))}
-			event = record_event(account.name, norm, text, "webhook")
-			frappe.db.set_value("Gateway Event", event, "process_result", "unknown reference")
-			frappe.db.commit()
+			with as_gateway():
+				event = record_event(account.name, norm, text, "webhook", client_ip=client_ip)
+				frappe.db.set_value("Gateway Event", event, "process_result", "unknown reference")
+				frappe.db.commit()
 			return 200, "unknown reference"  # ack so Squad stops retrying a reference that is not ours
 	record_rejection(reference, text, why + " (unknown reference)", client_ip, is_test)
 	return 401, "bad signature"
@@ -154,14 +158,15 @@ def _amount(value):
 		return None
 
 
-def record_event(account: str | None, norm: dict, raw_text: str, source: str, verified: int = 1) -> str:
-	"""Store the event as received before anything else touches it."""
+def record_event(account: str | None, norm: dict, raw_text: str, source: str, verified: int = 1, client_ip: str | None = None) -> str:
+	"""Store the event as received before anything else touches it, with the caller's address (webhooks; the
+	jobs that ask Squad themselves have none)."""
 	event = frappe.get_doc(
 		{
 			"doctype": "Gateway Event", "gateway_account": account, "merchant_reference": norm["reference"], "verified": verified,
 			"squad_transaction_ref": norm.get("gateway_ref"), "event_status": norm["status"],
 			"amount_received": None if norm.get("amount") is None else str(norm["amount"]), "received_on": now_datetime(),
-			"source": source, "raw_payload": raw_text,
+			"source": source, "raw_payload": raw_text, "client_ip": ((client_ip or (client_ip_of_request() if source == "webhook" else "") or "")[:64]) or None,
 		}
 	).insert(ignore_permissions=True)
 	frappe.db.commit()
@@ -189,7 +194,7 @@ def process_event(account, norm: dict, event: str | None) -> tuple:
 	txn = frappe.get_doc("Gateway Transaction", name)
 
 	if norm["status"] == "MISMATCH":
-		txn.db_set({"status": "MISMATCH", "mismatch_amount": flt(norm.get("amount")) or None})
+		set_status(txn, "MISMATCH", "Squad reported a wrong amount", mismatch_amount=flt(norm.get("amount")) or None)
 		_finish(event, "mismatch recorded")
 		return 200, "mismatch recorded"
 	if norm["status"] != "SUCCESS":
@@ -199,7 +204,7 @@ def process_event(account, norm: dict, event: str | None) -> tuple:
 	expected = Decimal(str(txn.gross_amount))
 	received = norm.get("amount")
 	if received is None or abs(received - expected) >= Decimal("0.01"):  # exact match, no tolerance
-		txn.db_set({"status": "MISMATCH", "mismatch_amount": flt(received) or None})
+		set_status(txn, "MISMATCH", "wrong amount received: not posted", mismatch_amount=flt(received) or None)
 		_finish(event, "wrong amount: recorded, not posted")
 		return 200, "mismatch recorded"
 	duplicate = norm.get("gateway_ref") and frappe.db.exists(
@@ -214,21 +219,30 @@ def process_event(account, norm: dict, event: str | None) -> tuple:
 
 	frappe.db.savepoint("gateway_post")
 	try:
-		entry = post_payment_entry(txn, account, norm.get("gateway_ref"))
+		entry = post_payment_entry(txn, account, norm.get("gateway_ref"), norm)
 	except Exception as e:
 		frappe.db.rollback(save_point="gateway_post")  # undo a half-built Payment Entry, keep the stored event
 		txn.reload()
 		_review(txn, event, str(e)[:500])
 		frappe.log_error(title="Gateway payment could not be posted", message=f"{txn.name}\n{frappe.get_traceback()}")
 		return 500, "post failed"
-	txn.db_set(
-		{
-			"status": "SUCCESS", "payment_entry": entry, "squad_transaction_ref": norm.get("gateway_ref"), "sender_name": norm.get("sender_name"),
-			"resolved_on": now_datetime(), "last_error": None,
-		}
+	set_status(
+		txn, "SUCCESS", f"posted {entry}", payment_entry=entry, squad_transaction_ref=norm.get("gateway_ref"), sender_name=norm.get("sender_name"),
+		sender_bank=norm.get("sender_bank"), resolved_on=now_datetime(), last_error=None,
 	)
 	_finish(event, f"posted {entry}", processed=True)
 	return 200, "applied"
+
+
+def set_status(txn, status: str, note: str | None = None, **fields) -> None:
+	"""Change a session's status (a Gateway Transaction or its name) and stamp the change in its status history."""
+	name = txn if isinstance(txn, str) else txn.name
+	values = {"status": status, **fields}
+	if isinstance(txn, str):
+		frappe.db.set_value("Gateway Transaction", name, values)
+	else:
+		txn.db_set(values)
+	add_history(name, status, note)
 
 
 def _finish(event, text, processed=False):
@@ -248,7 +262,7 @@ def _consistent(txn) -> bool:
 
 def _review(txn, event, error):
 	retries = (txn.retry_count or 0) + 1
-	txn.db_set({"status": "NEEDS_REVIEW", "last_error": error, "retry_count": retries})
+	set_status(txn, "NEEDS_REVIEW", error[:140], last_error=error, retry_count=retries)
 	if event:
 		_result(event, f"NEEDS_REVIEW: {error[:100]}")
 	frappe.db.commit()
@@ -261,11 +275,13 @@ def _review(txn, event, error):
 
 # -- posting --------------------------------------------------------------------
 
-def post_payment_entry(txn, account, gateway_ref: str | None) -> str:
+def post_payment_entry(txn, account, gateway_ref: str | None, norm: dict | None = None) -> str:
 	"""One Payment Entry against the unit's billed Customer. The references are the invoices the payer
 	chose; the remainder of the amount paid stays as unallocated credit. The surcharge and its VAT never
 	reduce what the unit owes: they go to their own accounts as deductions."""
+	norm = norm or {}
 	reference = gateway_ref or txn.our_ref
+	paid_on = getdate(norm["paid_at"]) if norm.get("paid_at") else getdate(today())
 	existing = frappe.db.get_value("Payment Entry", {"gateway_account": account.name, "gateway_reference": reference, "docstatus": ["!=", 2]}, "name")
 	if existing:
 		return existing
@@ -302,21 +318,29 @@ def post_payment_entry(txn, account, gateway_ref: str | None) -> str:
 			"party": txn.customer, "mode_of_payment": accounting.mode_of_payment(account.environment),
 			"paid_from": get_party_account("Customer", txn.customer, company), "paid_to": accts["clearing"],
 			"paid_amount": flt(txn.gross_amount), "received_amount": flt(txn.gross_amount), "source_exchange_rate": 1, "target_exchange_rate": 1,
-			"reference_no": reference, "reference_date": today(), "references": references, "deductions": deductions,
+			"reference_no": reference, "reference_date": paid_on, "references": references, "deductions": deductions,
 			"gateway_account": account.name, "gateway_environment": account.environment, "gateway_reference": reference,
 			"gateway_transaction": txn.name, "gateway_payment_mode": txn.payment_mode,
+			"gateway_our_reference": txn.our_ref, "gateway_sender_name": norm.get("sender_name"), "gateway_sender_bank": norm.get("sender_bank"), "unit": txn.unit,
 		}
 	)
 	entry.flags.ignore_permissions = True
 	entry.flags.skip_auto_allocate = True  # exactly the invoices the payer chose; the rest stays credit
-	user = frappe.session.user
-	frappe.set_user("Administrator")  # a webhook has no user; the Customer's receivable account needs one (as make_invoice)
-	try:
-		entry.insert()
-		entry.submit()
-	finally:
-		frappe.set_user(user)
+	entry.insert()  # runs as the "Payment Gateway" service user (service_user.as_gateway), never Administrator
+	entry.submit()
 	return entry.name
+
+
+REFERENCE_REQUIRED_MODES = ("Bank Transfer", accounting.MODE_LIVE, accounting.MODE_SANDBOX)
+
+
+def payment_entry_reference_required(doc, method=None):
+	"""A bank transfer or Squad payment must carry its transaction reference (Reference No), so it shows in the General
+	Ledger, the Statement of Account and Bank Reconciliation. (before_validate: our message comes before ERPNext's.)"""
+	if doc.get("party_type") == "Customer" and doc.get("payment_type") == "Receive" and doc.get("mode_of_payment"):
+		mode_type = frappe.db.get_value("Mode of Payment", doc.mode_of_payment, "type")
+		if (doc.mode_of_payment in REFERENCE_REQUIRED_MODES or mode_type == "Bank") and not (doc.get("reference_no") or "").strip():
+			frappe.throw(f"Reference No is required for {doc.mode_of_payment}: enter the bank or Squad transaction reference.", title="Reference No")
 
 
 def payment_entry_validate(doc, method=None):

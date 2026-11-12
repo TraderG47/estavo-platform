@@ -8,4 +8,7 @@ def after_migrate():
 	so sessions that have not received a payment yet do not clash."""
 	if not frappe.db.table_exists("Gateway Transaction"):
 		return
+	from estate_ops.payments import service_user
+
+	service_user.ensure()  # the "Payment Gateway" user, its roles and its Company permission (safe to re-run)
 	frappe.db.add_unique("Gateway Transaction", ["gateway_account", "squad_transaction_ref"], constraint_name="unique_gateway_squad_ref")

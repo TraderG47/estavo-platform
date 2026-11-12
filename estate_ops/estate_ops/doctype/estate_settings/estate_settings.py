@@ -40,8 +40,8 @@ class EstateSettings(Document):
 		minutes = 40 if self.transfer_session_minutes in (None, "") else int(self.transfer_session_minutes)
 		if not 1 <= months <= 12:
 			frappe.throw("Pay ahead: the most months must be between 1 and 12.")
-		if not 5 <= minutes <= 1440:
-			frappe.throw("The transfer window must be between 5 and 1440 minutes.")
+		if not 15 <= minutes <= 1440:
+			frappe.throw("The transfer window must be between 15 and 1440 minutes (Squad's minimum is 15).")
 		if not 0 <= float(self.gateway_surcharge_percent if self.gateway_surcharge_percent is not None else 1) < 100:
 			frappe.throw("The processing fee percentage must be from 0 up to (not including) 100.")
 		if float(self.gateway_surcharge_cap or 0) < 0 or float(self.min_custom_payment or 0) < 0:

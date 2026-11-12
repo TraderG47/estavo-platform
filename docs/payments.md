@@ -10,7 +10,7 @@ plugin is read-only in `~/estate-erp/reference/squad-v1/` and is never installed
 | Payment mode | **Off** (no Pay button anywhere; webhooks for sessions already issued are still processed), **Demo** (sandbox account only; Pay button for the Demo testers, "DEMO - no real money" banner), **Live** (live account only; every resident) |
 | Demo testers | users who see the Pay button in Demo mode |
 | Processing fee %, cap, VAT on the fee | the surcharge the payer adds on top |
-| Minimum for "Pay another amount", Pay ahead months (1-12), Transfer window (5-1440 min), Payments email | as named |
+| Minimum for "Pay another amount", Pay ahead months (1-12), Transfer window (15-1440 min), Payments email | as named |
 
 A mode that does not match the active account's environment is refused (live money never runs on the
 sandbox key, nor the reverse). Changes are logged in **Gateway Change Log** and emailed to the System
@@ -137,6 +137,39 @@ not in mock mode.
    is sent (subject to the notifications switch).
 5. Every 10 minutes a job asks Squad about sessions past their expiry (missed webhooks); an unposted
    payment is retried from its stored event and, after 5 tries, emailed to the System Managers.
+
+## Who posts a payment: the "Payment Gateway" service user
+A webhook has no logged-in user and the scheduler is Administrator; neither posts money. The whole processing chain
+(store the event, post and submit the Payment Entry, update the Gateway Transaction, restore a suspended unit, queue the
+receipt, and the 10-minute query and retry jobs) runs inside `estate_ops.payments.service_user.as_gateway()` as the user
+`payment.gateway@kingsbayestate.com.ng` ("Payment Gateway"), so every record's owner/modified-by reads "Payment Gateway".
+* System User, **no password, login disabled, no API key**: nobody can log in as it (not by password, not by the email link).
+* Roles: the standard **Accounts User** and the narrow **Payment Gateway Service** (read Unit and Estate Settings; read/write/create
+  Gateway Transaction and Gateway Event). It has a User Permission for the estate's Company. Created and kept in order by
+  every `bench migrate` (`payments.setup.after_migrate`).
+* Never Administrator. It is not "staff" in the self-dealing sense, so it is not refused on a staff household's account; its
+  actions there are logged as usual ("Done by Payment Gateway" in the Staff Action Log).
+* Tests drive the real endpoint as Guest and the jobs as the scheduler (`TestServiceUserAndRealEndpoint`); ordinary webhook
+  tests also fire as Guest now.
+
+## Transaction ids, per subscriber
+* **Payment Entry** (every gateway payment): ERPNext's **Reference No** = Squad's transaction reference (`REF...`), **Reference Date** = the
+  payment date from Squad's webhook (the posting day if Squad gave none), so it shows in the General Ledger, Statement of Account and Bank
+  Reconciliation. Our reference (`KBE-...`), the Gateway Transaction link, sender name, sender bank (Squad's webhook has none) and the Unit
+  are in their own fields. A payment found by the expiry check (no webhook) has no Squad id: our reference stands in. Recording a payment by
+  hand in **Bank Transfer** or **Squad** mode (or any Bank-type mode) needs a Reference No.
+* **Gateway Transaction**: always linked to Customer and Unit; both references; **Status history** (every change, timestamped:
+  PENDING, MISMATCH, SUCCESS, EXPIRED, FAILED, NEEDS_REVIEW). Failed and expired attempts are kept; nothing in the app deletes a Gateway Transaction.
+* **Customer** and **Unit** have a Payments connections section (Gateway Transactions and Payment Entries).
+* Desk report **Subscriber Payment Log** (customer, unit, dates, status; exportable; Estate Accountant, Estate Manager, System Manager).
+  The receipt column is the resident's portal receipt link (it opens for that resident's login).
+* Residents: the Payments page (also lists failed and expired attempts), the receipt (web and PDF), the WhatsApp/email receipt
+  (`KBE-... (Squad REF...)`) and the statement all show both references.
+
+## The Squad sandbox, as seen in the first real test (2026-11-12)
+See `docs/squad-sandbox-payloads.md` in estate-erp. Squad's simulate call refuses a wrong amount (400), so a real MISMATCH cannot be made in the
+sandbox (automated tests only). The re-query rows carry **no amount** and their `transaction_reference` is *our* reference, so a missed webhook
+found by the 10-minute job always lands in NEEDS_REVIEW for a person to confirm in the Squad dashboard (the job never assumes an amount).
 
 ## Reconciling with the bank
 Squad settles the next day. Record it as a transfer from **Squad Clearing (Sandbox)** / **Squad Clearing** to the bank

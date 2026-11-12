@@ -434,8 +434,8 @@
    "fieldname": "transfer_session_minutes",
    "fieldtype": "Int",
    "default": "40",
-   "label": "Transfer window (minutes, 5 to 1440)",
-   "description": "How long a transfer account stays open, in minutes (5 to 1440).",
+   "label": "Transfer window (minutes, 15 to 1440)",
+   "description": "How long a transfer account stays open, in minutes (15 to 1440; Squad's minimum is 15).",
    "permlevel": 1
   },
   {

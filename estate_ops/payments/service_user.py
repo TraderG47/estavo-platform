@@ -1,0 +1,104 @@
+"""The "Payment Gateway" service user.
+
+A gateway webhook has no logged-in user (Frappe runs it as Guest) and the 10-minute jobs run as Administrator.
+Neither is right for posting money: ERPNext checks the *current user's* permission on the receivable and
+clearing accounts, and Administrator is break-glass only (and would flood the related-accounts report).
+
+So the whole processing chain (record the event, post the Payment Entry, update the Gateway Transaction, restore
+a suspended unit, queue the receipt) runs as this one dedicated user inside `as_gateway()`. The audit trail then
+reads "Payment Gateway". The user:
+
+* is a System User with NO password, login DISABLED (enabled = 0) and NO API key, so nobody can ever log in as it
+  (not by password, not by the email login link, not by API);
+* has only what posting a gateway payment needs: the standard `Accounts User` role (post Payment Entries, read
+  accounts, customers and invoices) plus the narrow role `Payment Gateway Service` (read the unit and the
+  estate's payment settings; read and write Gateway Transactions and Events);
+* is scoped to the estate's Company with a User Permission, like every estate staff user;
+* is not "staff" in the self-dealing sense, so it is never refused on a staff household's account; its actions
+  on such accounts are logged as usual ("Done by Payment Gateway").
+"""
+
+from contextlib import contextmanager
+
+import frappe
+
+USER = "payment.gateway@kingsbayestate.com.ng"
+FULL_NAME = "Payment Gateway"
+ROLE = "Payment Gateway Service"
+STANDARD_ROLES = ("Accounts User",)
+
+# doctype (one with Custom DocPerm rows) -> rights of ROLE on it
+RIGHTS = {
+	"Unit": ("read",),
+	"Estate Settings": ("read",),
+}  # Gateway Transaction and Gateway Event carry the role in their own DocType JSON
+
+
+def ensure() -> str:
+	"""Create the role, its permissions and the user if missing. Safe to re-run. Returns the user name."""
+	_ensure_role()
+	_ensure_permissions()
+	_ensure_user()
+	return USER
+
+
+def _ensure_role():
+	if not frappe.db.exists("Role", ROLE):
+		frappe.get_doc({"doctype": "Role", "role_name": ROLE, "desk_access": 0}).insert(ignore_permissions=True)
+
+
+def _ensure_permissions():
+	from frappe.permissions import add_permission, update_permission_property
+
+	for doctype, rights in RIGHTS.items():
+		if not frappe.db.exists("DocType", doctype):
+			continue
+		add_permission(doctype, ROLE, 0)  # copies the standard rights across first if the doctype had none of its own
+		for right in ("read", "write", "create"):
+			update_permission_property(doctype, ROLE, 0, right, 1 if right in rights else 0)
+
+
+def _ensure_user():
+	companies = [c for c in frappe.get_all("Company", pluck="name")]
+	if not frappe.db.exists("User", USER):
+		user = frappe.get_doc(
+			{
+				"doctype": "User", "email": USER, "first_name": FULL_NAME, "user_type": "System User", "enabled": 0,
+				"send_welcome_email": 0, "new_password": None, "roles": [],
+			}
+		)
+		user.flags.ignore_permissions = True
+		user.flags.no_welcome_mail = True
+		user.insert()
+	user = frappe.get_doc("User", USER)
+	wanted = {ROLE, *STANDARD_ROLES}
+	have = {r.role for r in user.roles}
+	changed = False
+	for role in sorted(wanted - have):
+		user.append("roles", {"role": role})
+		changed = True
+	if user.enabled or user.user_type != "System User":
+		user.enabled, user.user_type = 0, "System User"
+		changed = True
+	if changed:
+		user.flags.ignore_permissions = True
+		user.save()
+	# never a key: remove one if somebody generated it
+	if frappe.db.get_value("User", USER, "api_key"):
+		frappe.db.set_value("User", USER, {"api_key": None})
+	for company in companies:
+		if not frappe.db.exists("User Permission", {"user": USER, "allow": "Company", "for_value": company}):
+			frappe.get_doc({"doctype": "User Permission", "user": USER, "allow": "Company", "for_value": company}).insert(ignore_permissions=True)
+
+
+@contextmanager
+def as_gateway():
+	"""Run the block as the Payment Gateway user and put the previous user back, whatever happens."""
+	if not frappe.db.exists("User", USER):
+		ensure()
+	previous = frappe.session.user
+	frappe.set_user(USER)
+	try:
+		yield
+	finally:
+		frappe.set_user(previous)

@@ -1,0 +1,22 @@
+{
+ "actions": [],
+ "creation": "2026-11-12 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": ["status", "changed_on", "changed_by", "note"],
+ "fields": [
+  {"fieldname": "status", "fieldtype": "Data", "in_list_view": 1, "label": "Status", "read_only": 1},
+  {"fieldname": "changed_on", "fieldtype": "Datetime", "in_list_view": 1, "label": "Changed on", "read_only": 1},
+  {"fieldname": "changed_by", "fieldtype": "Data", "in_list_view": 1, "label": "Changed by", "read_only": 1},
+  {"fieldname": "note", "fieldtype": "Small Text", "label": "Note", "read_only": 1}
+ ],
+ "istable": 1,
+ "modified": "2026-11-12 00:00:00.000000",
+ "module": "Estate Ops",
+ "name": "Gateway Status Change",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "ASC"
+}

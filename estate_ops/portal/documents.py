@@ -32,6 +32,23 @@ def gateway_breakdown(pe) -> dict | None:
 	}
 
 
+def payment_references(pe) -> dict:
+	"""The ids a payer can quote: our payment reference (KBE-...) and Squad's transaction reference. A payment recorded
+	by hand shows just its Reference No."""
+	ours = pe.get("gateway_our_reference") or None
+	theirs = pe.get("gateway_reference") if ours else None
+	if ours and theirs == ours:
+		theirs = None  # no Squad id was ever received (found by the expiry check): do not show ours twice
+	return {"ours": ours, "squad": theirs, "reference": pe.reference_no or pe.name}
+
+
+def reference_text(refs: dict) -> str:
+	"""One line for messages: 'KBE-... (Squad REF...)' for an online payment, the Reference No otherwise."""
+	if refs["ours"]:
+		return refs["ours"] + (f" (Squad {refs['squad']})" if refs["squad"] else "")
+	return refs["reference"]
+
+
 def receipt_data(payment: str) -> dict:
 	pe = frappe.get_doc("Payment Entry", payment)
 	if pe.docstatus != 1 or pe.party_type != "Customer":
@@ -45,6 +62,7 @@ def receipt_data(payment: str) -> dict:
 		"date": formatdate(pe.posting_date, "d MMM yyyy"),
 		"amount": naira(pe.paid_amount, currency=pe.paid_from_account_currency or "NGN"),
 		"reference": pe.reference_no or pe.name,
+		"refs": payment_references(pe),
 		"mode": pe.mode_of_payment,
 		"company": pe.company,
 		"invoices": [
@@ -72,7 +90,10 @@ def receipt_html(data: dict) -> str:
 			<tr><th>Total transferred</th><td>{{ d.breakdown.gross }}</td></tr>
 			{% if d.breakdown.demo %}<tr><th colspan="2">DEMO - no real money</th></tr>{% endif %}
 			{% else %}<tr><th>Amount</th><td>{{ d.amount }}</td></tr>{% endif %}
-			<tr><th>Reference</th><td>{{ d.reference }}</td></tr>
+			{% if d.refs.ours %}
+			<tr><th>Payment reference</th><td>{{ d.refs.ours }}</td></tr>
+			{% if d.refs.squad %}<tr><th>Squad transaction reference</th><td>{{ d.refs.squad }}</td></tr>{% endif %}
+			{% else %}<tr><th>Reference</th><td>{{ d.reference }}</td></tr>{% endif %}
 			{% if d.mode %}<tr><th>Paid by</th><td>{{ d.mode }}</td></tr>{% endif %}
 			{% for inv in d.invoices %}<tr><th>Applied to</th><td>{{ inv.name }} ({{ inv.allocated }})</td></tr>{% endfor %}
 		</table>""",
@@ -94,9 +115,11 @@ def statement_data(customer: str, from_date, to_date) -> dict:
 	payments = frappe.get_all(
 		"Payment Entry",
 		filters={"party_type": "Customer", "party": customer, "docstatus": 1, "posting_date": ["between", [from_date, to_date]]},
-		fields=["name", "posting_date", "paid_amount"],
+		fields=["name", "posting_date", "paid_amount", "reference_no", "gateway_our_reference", "gateway_reference"],
 		order_by="posting_date asc",
 	)
+	for row in payments:
+		row["refs"] = payment_references(row)
 	return {
 		"customer": customer,
 		"customer_name": frappe.db.get_value("Customer", customer, "customer_name"),
@@ -124,7 +147,7 @@ def statement_html(data: dict) -> str:
 		<table>
 			<tr><th>Date</th><th>Reference</th><th>Amount</th></tr>
 			{% for row in d.payments %}
-			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}</td><td>{{ naira(row.paid_amount) }}</td></tr>
+			<tr><td>{{ row.posting_date }}</td><td>{{ row.name }}{% if row.refs.ours %}<br>{{ row.refs.ours }}{% if row.refs.squad %}<br>Squad: {{ row.refs.squad }}{% endif %}{% else %}{% if row.refs.reference != row.name %}<br>Ref: {{ row.refs.reference }}{% endif %}{% endif %}</td><td>{{ naira(row.paid_amount) }}</td></tr>
 			{% else %}<tr><td colspan="3">No payments in this period.</td></tr>{% endfor %}
 		</table>""",
 		{"d": data, "frappe": frappe},
