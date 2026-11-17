@@ -56,7 +56,7 @@
   "fieldtype": "Check",
   "default": "0",
   "insert_after": "virtual_account_name",
-  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` \u2014 a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
+  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` — a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
  },
  {
   "doctype": "Custom Field",
@@ -78,7 +78,7 @@
   "fieldtype": "Link",
   "options": "Unit",
   "insert_after": "party",
-  "description": "Which Unit this recurring billing is for \u2014 used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
+  "description": "Which Unit this recurring billing is for — used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
  },
  {
   "doctype": "Custom Field",
@@ -440,5 +440,18 @@
   "options": "Unit",
   "insert_after": "gateway_sender_bank",
   "name": "Payment Entry-unit"
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Contact-estate_details_incomplete",
+  "dt": "Contact",
+  "fieldname": "estate_details_incomplete",
+  "label": "Details incomplete",
+  "fieldtype": "Check",
+  "insert_after": "staff_user",
+  "default": "0",
+  "in_list_view": 0,
+  "in_standard_filter": 1,
+  "description": "Ticked when the office still has to add this person's phone or email (e.g. an owner we only know by name). They get no WhatsApp notices until a number is added; nothing fails."
  }
 ]

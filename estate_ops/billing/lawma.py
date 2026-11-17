@@ -12,7 +12,7 @@ The system never contacts LAWMA. All of it needs billing enabled and the master 
 import frappe
 from frappe.utils import flt, formatdate, getdate, today
 
-from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
+from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
 from estate_ops.utils import account_status as status_mod
 from estate_ops.utils.address import unit_address
 from estate_ops.portal import paylink
@@ -24,8 +24,8 @@ DOCTYPE = "LAWMA Defaulter"
 def run_daily(day=None):
 	day = getdate(day or today())
 	for company in frappe.get_all("Company", pluck="name"):
-		if not int(get_setting(company, "billing_enabled") or 0):
-			continue
+		if not int(get_setting(company, "billing_enabled") or 0) or not lawma_enabled(company):
+			continue  # billing off, or LAWMA switched off: no defaulter list, reminder, update or final list
 		try:
 			process_company(company, day)
 		except Exception:

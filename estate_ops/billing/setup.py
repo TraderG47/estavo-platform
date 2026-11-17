@@ -6,15 +6,18 @@ import frappe
 LAWMA_ACCOUNT = "LAWMA Fees Payable"
 ACCESS_CODE_ACCOUNT = "Access-code Fees Payable to Flexsource"
 ACCESS_CODE_ITEM = "Access Code Service"
+DUES_ITEM = "Monthly estate dues"  # the monthly dues charge: always this name, never "Estate dues" or "security dues"
+OLD_DUES_ITEM = "Estate Dues"
+DUES_DESCRIPTION = "Monthly estate dues"
 ITEMS = {  # item -> (charge_kind, group)
-	"Estate Dues": ("Estate", "Recurring Dues"),
+	DUES_ITEM: ("Estate", "Recurring Dues"),
 	"LAWMA Fee": ("LAWMA", "Recurring Dues"),
 	"Access Code Service": ("Estate", "Recurring Dues"),
 	"Fine": ("Estate", "Fines"),
 }
 # Kingsbay defaults: (item, unit_type) -> amount
 DEFAULTS = {
-	("Estate Dues", "Standalone"): 15000, ("Estate Dues", "Terrace unit"): 15000, ("Estate Dues", "Flat"): 10000,
+	(DUES_ITEM, "Standalone"): 15000, (DUES_ITEM, "Terrace unit"): 15000, (DUES_ITEM, "Flat"): 10000,
 	("LAWMA Fee", "Standalone"): 7000, ("LAWMA Fee", "Terrace unit"): 7000, ("LAWMA Fee", "Flat"): 7000,
 	("Access Code Service", "Standalone"): 1000, ("Access Code Service", "Terrace unit"): 1000, ("Access Code Service", "Flat"): 1000,
 }
@@ -46,6 +49,7 @@ def setup_billing(company: str):
 def ensure_items(company, lawma) -> None:
 	"""Create every charge Item (Estate Dues, LAWMA Fee, Access Code Service, Fine) and make sure
 	each has this Company's income account, so a fresh install or a new estate gets them all."""
+	rename_dues_item()
 	income = frappe.db.get_value("Company", company, "default_income_account")
 	for name, (kind, group) in ITEMS.items():
 		account = lawma if kind == "LAWMA" else income
@@ -60,6 +64,17 @@ def ensure_items(company, lawma) -> None:
 			item.append("item_defaults", {"company": company, "income_account": account})
 			item.flags.ignore_permissions = True
 			item.save()
+
+
+def rename_dues_item() -> bool:
+	"""The dues Item used to be called "Estate Dues". Frappe's own rename moves every link to it (default charges,
+	unit charge settings, levy runs, invoice lines); the Item name, code and description follow. Safe to re-run."""
+	if frappe.db.exists("Item", OLD_DUES_ITEM) and not frappe.db.exists("Item", DUES_ITEM):
+		frappe.rename_doc("Item", OLD_DUES_ITEM, DUES_ITEM, force=True)
+	if frappe.db.exists("Item", DUES_ITEM):
+		frappe.db.set_value("Item", DUES_ITEM, {"item_name": DUES_ITEM, "description": DUES_DESCRIPTION})
+		return True
+	return False
 
 
 def ensure_lawma_account(company, abbr) -> str:

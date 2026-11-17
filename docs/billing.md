@@ -8,9 +8,9 @@ enforced for System Users and Gabriel's approval (see `roles.md`).
 
 ## One-off setup per estate
 `estate_ops.billing.setup.setup_billing(company)` (Estate Manager / System Manager) creates the
-**LAWMA Fees Payable** liability account, the Items (*Estate Dues*, *LAWMA Fee*, *Access Code
+**LAWMA Fees Payable** liability account, the Items (*Monthly estate dues*, *LAWMA Fee*, *Access Code
 Service*, *Fine*; re-running repairs a missing income account) and seeds **Estate Settings → Default monthly charges**: dues ₦15,000 Standalone and
-Terrace unit / ₦10,000 Flat; LAWMA ₦7,000; access code ₦1,000. All editable. A Unit's own
+Terrace unit / ₦10,000 Flat; LAWMA ₦7,000; access code ₦1,000 (Kingsbay now runs it at ₦0, see below). All editable. A Unit's own
 **Charge Settings** (fee, billed to, amount override, "not charged", reason; who/when stamped)
 override them for that unit only.
 
@@ -49,3 +49,27 @@ the Unit's owner by default; an owner of three units is billed three times.
 
 Escalation to the landlord goes to the **Unit's** owner contact. Unit addresses read "House 5",
 "House 17, Unit 2", "House 18, Flat 2" (`utils/address.py`).
+
+
+## The dues charge is called "Monthly estate dues"
+The Item (and every line, text, report and doc) is **Monthly estate dues**, never "Estate dues", "security dues" or
+"security service". It used to be the Item "Estate Dues"; the release renames it with Frappe's own rename, so every link
+follows (default charges, unit charge settings, levy runs). Amounts: ₦15,000 Standalone / Terrace unit, ₦10,000 Flat.
+
+## LAWMA on/off (Estate Settings > LAWMA enabled, System Manager only, per Company)
+ON by default. **OFF** means, from the next job run:
+* the monthly job raises no LAWMA invoice; no LAWMA defaulter list, reminders, manager updates or final list (the 08:00 job returns at once);
+* the pay page has no "Pay LAWMA only"; pay ahead, "covers you to", credit-low and pre-due reminders use the monthly total **without LAWMA**
+  (everything goes through `billing.monthly.fee_lines`, so there is one place that decides);
+* WhatsApp/portal/email wording drops "(excluding LAWMA)" and the portal's "Waste/LAWMA" issue category; the LAWMA workspace cards and the
+  LAWMA Defaulters report say "LAWMA is switched off" instead of showing numbers;
+* nothing already booked changes. **Turning it back ON** bills LAWMA from the next monthly run; nothing is back-billed.
+Approved WhatsApp templates cannot change their wording; see `whatsapp-templates.md` for the ones that still say "(excluding LAWMA)".
+
+## Access-code charge at ₦0
+The Access Code Service default charge can be set to ₦0 per unit type in Estate Settings > Default monthly charges (Kingsbay: ₦0 everywhere).
+A zero-amount charge is never put on an invoice (`fee_lines` skips it), VAT settings are untouched, and raising the price again needs no code change.
+
+## Owners with no number
+A Contact can carry **Details incomplete** (Contact.estate_details_incomplete) while the office still has to add a phone or email. With no
+number or email a notice is logged "Skipped" and nothing fails.

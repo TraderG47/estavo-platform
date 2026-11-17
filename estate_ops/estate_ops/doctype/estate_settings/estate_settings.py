@@ -6,6 +6,7 @@ DEFAULTS = {
 	"reactivation_min_percent": 50,
 	"pre_due_reminder_days": 7,
 	"overdue_reminder_days": "1,15",
+	"lawma_enabled": 1,
 	"lawma_reminder_days": 7,
 	"billing_enabled": 0,
 	"verification_expiry_hours": 24,
@@ -81,6 +82,13 @@ class EstateSettings(Document):
 		if self.active_gateway_account and frappe.db.exists("Estate Payment Gateway", self.active_gateway_account):
 			accounting.ensure_for(self.company, self.active_gateway_account)
 			accounting.attach_company(self.active_gateway_account, self.company)
+
+
+def lawma_enabled(company: str | None) -> bool:
+	"""Is LAWMA switched on for this estate? (Estate Settings > LAWMA enabled; ON when nothing is stored.)"""
+	if not company:
+		return True
+	return bool(int(get_setting(company, "lawma_enabled") or 0)) if frappe.db.exists("Estate Settings", company) else True
 
 
 def get_setting(company: str, fieldname: str):

@@ -188,9 +188,9 @@ class TestMonthlyJob(Base):
 	def test_setup_seeds_defaults_and_lawma_liability_account(self):
 		settings = frappe.get_doc("Estate Settings", self.company)
 		amounts = {(r.item, r.unit_type): r.amount for r in settings.default_charges}
-		self.assertEqual(amounts[("Estate Dues", "Standalone")], 15000)
-		self.assertEqual(amounts[("Estate Dues", "Terrace unit")], 15000)
-		self.assertEqual(amounts[("Estate Dues", "Flat")], 10000)
+		self.assertEqual(amounts[("Monthly estate dues", "Standalone")], 15000)
+		self.assertEqual(amounts[("Monthly estate dues", "Terrace unit")], 15000)
+		self.assertEqual(amounts[("Monthly estate dues", "Flat")], 10000)
 		self.assertEqual(amounts[("LAWMA Fee", "Flat")], 7000)
 		self.assertEqual(amounts[("Access Code Service", "Standalone")], 1000)
 		lawma_item = frappe.get_doc("Item", "LAWMA Fee")
@@ -226,7 +226,7 @@ class TestMonthlyJob(Base):
 
 	def test_unit_override_amount_and_waiver(self):
 		unit = frappe.get_doc("Unit", self.unit.name)
-		unit.append("charge_settings", {"fee": "Estate Dues", "amount_override": 12000, "active": 1, "reason": "agreed discount"})
+		unit.append("charge_settings", {"fee": "Monthly estate dues", "amount_override": 12000, "active": 1, "reason": "agreed discount"})
 		unit.append("charge_settings", {"fee": "Access Code Service", "waive": 1, "active": 1})
 		unit.save(ignore_permissions=True)
 		self.assertTrue(unit.charge_settings[0].set_by)
@@ -240,7 +240,7 @@ class TestMonthlyJob(Base):
 		tenant = make_customer(f"Tenant {frappe.generate_hash(length=5)}")
 		add_occupant(unit, make_contact("Ten", unique_phone()), tenant, role="Primary Resident", is_primary=1)
 		unit = frappe.get_doc("Unit", unit.name)
-		unit.append("charge_settings", {"fee": "Estate Dues", "billed_party": "Owner", "active": 1, "reason": "landlord pays dues"})
+		unit.append("charge_settings", {"fee": "Monthly estate dues", "billed_party": "Owner", "active": 1, "reason": "landlord pays dues"})
 		unit.save(ignore_permissions=True)
 		monthly.generate_monthly_invoices(self.company)
 		by_customer = {r.customer: r.grand_total for r in self.invoices(unit) if r.charge_kind == "Estate"}
@@ -254,7 +254,7 @@ class TestMonthlyJob(Base):
 		add_occupant(other, make_contact("Own", unique_phone()), self.customer, role="Primary Resident", is_primary=1)
 		other.reload()
 		self.assertTrue(other.owner_occupied)
-		other.append("charge_settings", {"fee": "Estate Dues", "billed_party": "Owner", "active": 1})
+		other.append("charge_settings", {"fee": "Monthly estate dues", "billed_party": "Owner", "active": 1})
 		other.save(ignore_permissions=True)
 		monthly.generate_monthly_invoices(self.company)
 		estate = [r for r in self.invoices(other) if r.charge_kind == "Estate"]
@@ -469,7 +469,7 @@ class TestLevyRun(Base):
 		units = [make_unit(self.company, unit_type="Terrace unit", building_type="Terrace", owner_customer=owner.name) for _ in range(3)]
 		for u in units:
 			add_occupant(u, make_contact("T", unique_phone()), make_customer(f"Ten {frappe.generate_hash(length=5)}"), role="Primary Resident", is_primary=1)
-		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "New gatehouse", "item": "Estate Dues", "amount": 15000, "due_date": add_days(today(), 30), "billed_party": "Owner", "target": "Unit type", "unit_type": "Terrace unit"}).insert(ignore_permissions=True)
+		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "New gatehouse", "item": "Monthly estate dues", "amount": 15000, "due_date": add_days(today(), 30), "billed_party": "Owner", "target": "Unit type", "unit_type": "Terrace unit"}).insert(ignore_permissions=True)
 		out = levy.run_levy(run.name)
 		invoices = frappe.get_all("Sales Invoice", filters={"customer": owner.name, "charge_kind": "Levy", "docstatus": 1}, fields=["unit", "grand_total"])
 		self.assertEqual(sorted(i.unit for i in invoices), sorted(u.name for u in units))
@@ -479,7 +479,7 @@ class TestLevyRun(Base):
 			levy.run_levy(run.name)  # already run
 
 	def test_only_estate_manager_can_run(self):
-		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "X", "item": "Estate Dues", "amount": 1, "due_date": today(), "target": "All units"}).insert(ignore_permissions=True)
+		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "X", "item": "Monthly estate dues", "amount": 1, "due_date": today(), "target": "All units"}).insert(ignore_permissions=True)
 		frappe.set_user("Guest")
 		with self.assertRaises(frappe.PermissionError):
 			levy.run_levy(run.name)
@@ -495,7 +495,7 @@ class TestGuardsOnCharges(Base):
 		frappe.db.set_value("Contact", self.contact.name, "staff_user", staff)
 		frappe.set_user(staff)
 		unit = frappe.get_doc("Unit", self.unit.name)
-		unit.append("charge_settings", {"fee": "Estate Dues", "waive": 1, "active": 1})
+		unit.append("charge_settings", {"fee": "Monthly estate dues", "waive": 1, "active": 1})
 		with self.assertRaises(frappe.PermissionError):
 			unit.save(ignore_permissions=True)
 
@@ -686,8 +686,252 @@ class TestInfraction(Base):
 			self.propose()  # proposing against your own household is refused too
 
 	def test_estate_manager_can_run_a_levy_too(self):
-		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "Gate", "item": "Estate Dues", "amount": 100, "due_date": add_days(today(), 30), "billed_party": "Occupant", "target": "All units"}).insert(ignore_permissions=True)
+		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "Gate", "item": "Monthly estate dues", "amount": 100, "due_date": add_days(today(), 30), "billed_party": "Occupant", "target": "All units"}).insert(ignore_permissions=True)
 		frappe.set_user(self.user("Estate Manager"))
 		out = levy.run_levy(run.name)
 		self.assertGreaterEqual(out["created"], 1)
 		self.assertNotEqual(frappe.session.user, "Administrator")  # the elevation is undone
+
+
+ESTATE_OPS_ROOT = __import__("os").path.dirname(__import__("os").path.dirname(__file__))
+SETTINGS_MODULE = "estate_ops.estate_ops.doctype.estate_settings.estate_settings.lawma_enabled"
+
+
+class TestLawmaSwitchAndZeroAccessCharge(Base):
+	"""Estate Settings > LAWMA enabled, the zero-amount access-code charge, and the 'Monthly estate dues' name."""
+
+	def setUp(self):
+		super().setUp()
+		setup_billing(self.company)
+
+	def lawma_off(self):
+		set_estate_setting(self, self.company, lawma_enabled=0)
+
+	def kinds(self, unit=None):
+		return sorted(frappe.get_all("Sales Invoice", filters={"unit": (unit or self.unit).name, "docstatus": 1}, pluck="charge_kind"))
+
+	def zero_access_code(self):
+		settings = frappe.get_doc("Estate Settings", self.company)
+		for row in settings.default_charges:
+			if row.item == "Access Code Service":
+				row.amount = 0
+		settings.save(ignore_permissions=True)
+
+	# --- the switch ---------------------------------------------------------------
+	def test_default_is_on_and_the_field_is_system_manager_only(self):
+		from estate_ops.estate_ops.doctype.estate_settings.estate_settings import lawma_enabled
+
+		self.assertTrue(lawma_enabled(self.company))
+		field = frappe.get_meta("Estate Settings").get_field("lawma_enabled")
+		self.assertEqual(field.permlevel, 1)  # permlevel 1 is granted to System Manager only
+		self.assertEqual([p.role for p in frappe.get_meta("Estate Settings").permissions if p.permlevel == 1], ["System Manager"])
+
+	def test_off_the_monthly_job_raises_no_lawma_invoice(self):
+		self.lawma_off()
+		monthly.generate_monthly_invoices(self.company)
+		self.assertEqual(self.kinds(), ["Estate"])
+
+	def test_on_it_still_raises_both(self):
+		monthly.generate_monthly_invoices(self.company)
+		self.assertEqual(self.kinds(), ["Estate", "LAWMA"])
+
+	def test_off_the_daily_lawma_job_does_nothing_and_on_it_runs(self):
+		with patch.object(lawma, "process_company") as run:
+			self.lawma_off()
+			lawma.run_daily(get_first_day(today()))
+			self.assertNotIn(self.company, [c.args[0] for c in run.call_args_list])
+			set_estate_setting(self, self.company, lawma_enabled=1)
+			lawma.run_daily(get_first_day(today()))
+			self.assertIn(self.company, [c.args[0] for c in run.call_args_list])
+
+	def test_off_every_monthly_total_leaves_lawma_out(self):
+		from estate_ops.billing import credit as credit_mod
+		from estate_ops.payments import sessions
+
+		self.zero_access_code()
+		on_total = credit_mod.monthly_total(self.customer.name)
+		self.assertEqual(on_total, 22000)  # dues 15,000 + LAWMA 7,000 (access code is zero)
+		self.lawma_off()
+		self.assertEqual(credit_mod.monthly_total(self.customer.name), 15000)
+		self.assertEqual(sessions.unit_monthly(self.customer.name, self.unit.name), 15000)
+		self.assertEqual([k for k, _a in credit_mod.monthly_lines(self.customer.name)], ["Estate"])
+		choices = sessions.advance_choices(self.customer.name, self.unit.name, self.company)
+		self.assertEqual([c["amount"] for c in choices[:3]], [15000, 30000, 45000])
+
+	def test_off_covers_you_to_counts_months_of_dues_only(self):
+		from estate_ops.billing import credit as credit_mod
+
+		self.zero_access_code()
+		self.lawma_off()
+		with patch.object(credit_mod, "credit", return_value=45000):
+			self.assertEqual(credit_mod.months_covered(self.customer.name), 3)  # on, with LAWMA: 2
+
+	def test_off_no_pay_lawma_only_option_and_it_is_refused_server_side(self):
+		from estate_ops.payments import sessions
+
+		self.bill(1, kind="LAWMA", amount=7000)
+		self.bill(1, kind="Estate", amount=15000)
+		on = [o["purpose"] for o in sessions.pay_options(self.customer.name, self.unit.name)["options"]]
+		self.assertIn("lawma", on)
+		self.lawma_off()
+		off = [o["purpose"] for o in sessions.pay_options(self.customer.name, self.unit.name)["options"]]
+		self.assertNotIn("lawma", off)
+		self.assertIn("everything", off)
+		with self.assertRaises(frappe.ValidationError):
+			sessions.amount_for(self.customer.name, self.unit.name, "lawma")
+
+	def test_off_reminder_texts_never_mention_lawma(self):
+		self.assertIn("LAWMA", reminders._excl(self.company))
+		self.lawma_off()
+		self.assertEqual(reminders._excl(self.company), "")
+
+	def test_off_pre_due_reminder_total_excludes_lawma_invoices(self):
+		next_first = add_months(get_first_day(today()), 1)
+		self.bill(-1, kind="Estate", amount=15000)  # falls due on the 1st of next month
+		self.bill(-1, kind="LAWMA", amount=7000)
+		self.lawma_off()
+		amounts = []
+
+		def fake_send(key, co, contact, params, **kw):
+			amounts.append(params[0])
+			return {"whatsapp": "sent", "email": "none"}
+
+		with patch.object(notify, "send", side_effect=fake_send), patch.object(reminders, "pre_due_window", return_value=True):
+			reminders.send_pre_due_reminders(self.company, add_days(next_first, -2))
+		self.assertEqual(amounts, [notify.money(15000)])
+
+	def test_off_cards_and_report_say_lawma_is_switched_off(self):
+		from estate_ops.estate_ops.report.lawma_defaulters import lawma_defaulters
+		from estate_ops.utils import workspace_cards
+
+		with patch(SETTINGS_MODULE, return_value=False):
+			self.assertEqual(workspace_cards.outstanding_lawma()["value"], "LAWMA is switched off")
+			self.assertEqual(workspace_cards.lawma_owed_to_lawma()["value"], "LAWMA is switched off")
+			columns, data, message = lawma_defaulters.execute({})
+			self.assertEqual(data, [])
+			self.assertIn("LAWMA is switched off", message)
+		with patch(SETTINGS_MODULE, return_value=True):
+			self.assertEqual(workspace_cards.outstanding_lawma()["fieldtype"], "Currency")
+			self.assertEqual(len(lawma_defaulters.execute({})), 2)
+
+	def test_off_the_portal_offers_no_lawma_issue_category(self):
+		from estate_ops.portal import issues
+
+		self.assertIn("Waste/LAWMA", issues.offered_categories(self.customer.name))
+		self.lawma_off()
+		self.assertNotIn("Waste/LAWMA", issues.offered_categories(self.customer.name))
+
+	def test_turning_it_back_on_bills_from_the_next_run_and_back_bills_nothing(self):
+		last_month = add_months(get_first_day(today()), -1)
+		self.lawma_off()
+		monthly.generate_monthly_invoices(self.company, month=last_month)
+		self.assertEqual(self.kinds(), ["Estate"])
+		set_estate_setting(self, self.company, lawma_enabled=1)
+		monthly.generate_monthly_invoices(self.company)  # this month's run
+		self.assertEqual(self.kinds(), ["Estate", "Estate", "LAWMA"])
+		lawma_months = frappe.get_all("Sales Invoice", filters={"unit": self.unit.name, "charge_kind": "LAWMA", "docstatus": 1}, pluck="billing_month")
+		self.assertEqual([getdate(m) for m in lawma_months], [get_first_day(today())])  # only this month, nothing back-billed
+
+	# --- the access-code charge at zero -------------------------------------------------
+	def test_zero_access_code_puts_no_line_on_the_invoice_and_no_vat_change(self):
+		self.zero_access_code()
+		self.lawma_off()
+		monthly.generate_monthly_invoices(self.company)
+		invoice = frappe.get_doc("Sales Invoice", frappe.get_all("Sales Invoice", filters={"unit": self.unit.name, "docstatus": 1}, pluck="name")[0])
+		self.assertEqual([i.item_code for i in invoice.items], ["Monthly estate dues"])
+		self.assertEqual(invoice.grand_total, 15000)
+		self.assertEqual(invoice.total_taxes_and_charges or 0, 0)
+
+	def test_the_access_code_price_can_be_raised_again_with_no_code_change(self):
+		self.zero_access_code()
+		settings = frappe.get_doc("Estate Settings", self.company)
+		for row in settings.default_charges:
+			if row.item == "Access Code Service":
+				row.amount = 500
+		settings.save(ignore_permissions=True)
+		lines = monthly.fee_lines(frappe.get_doc("Unit", self.unit.name), frappe.get_doc("Estate Settings", self.company))
+		self.assertIn(("Access Code Service", 500), [(l["item"], l["amount"]) for l in lines])
+
+	def test_each_units_monthly_bill_is_the_dues_only(self):
+		from estate_ops.billing import credit as credit_mod
+
+		self.zero_access_code()
+		self.lawma_off()
+		flat = make_unit(self.company, unit_type="Flat", building_type="Flats")
+		other = make_customer(f"Flat {frappe.generate_hash(length=5)}")
+		add_occupant(flat, make_contact("Flatty", unique_phone()), other, role="Primary Resident", is_primary=1)
+		self.assertEqual(credit_mod.monthly_total(self.customer.name), 15000)  # Standalone
+		self.assertEqual(credit_mod.monthly_total(other.name), 10000)  # Flat
+
+	# --- the name ---------------------------------------------------------------------
+	def test_the_dues_item_is_called_monthly_estate_dues_with_its_description(self):
+		from estate_ops.billing.setup import DUES_DESCRIPTION, DUES_ITEM
+
+		self.assertEqual(DUES_ITEM, "Monthly estate dues")
+		self.assertFalse(frappe.db.exists("Item", "Estate Dues"))
+		self.assertEqual(frappe.db.get_value("Item", DUES_ITEM, ["item_name", "description"]), (DUES_ITEM, DUES_DESCRIPTION))
+		monthly.generate_monthly_invoices(self.company)
+		line = frappe.get_all("Sales Invoice Item", filters={"parent": ["in", frappe.get_all("Sales Invoice", filters={"unit": self.unit.name}, pluck="name")], "item_code": DUES_ITEM}, fields=["description"])[0]
+		self.assertTrue(line.description.startswith("Monthly estate dues for "))
+
+	def test_renaming_the_old_item_moves_every_link(self):
+		from estate_ops.billing.setup import DUES_ITEM, OLD_DUES_ITEM, rename_dues_item
+
+		frappe.rename_doc("Item", DUES_ITEM, OLD_DUES_ITEM, force=True)  # pretend this is production before the release
+		self.assertTrue(rename_dues_item())
+		self.assertTrue(frappe.db.exists("Item", DUES_ITEM))
+		self.assertFalse(frappe.db.exists("Item", OLD_DUES_ITEM))
+		items = frappe.get_all("Estate Default Charge", filters={"parent": self.company}, pluck="item")
+		self.assertIn(DUES_ITEM, items)
+		self.assertNotIn(OLD_DUES_ITEM, items)
+
+	def test_no_old_wording_left_in_the_app(self):
+		import os
+		import re
+
+		bad = re.compile(r"Estate Dues|[Ss]ecurity dues|[Ss]ecurity service|Estate dues")
+		hits = []
+		skip = ("test_", "rename_dues_item.py", "setup.py", "billing.md", "whatsapp-templates.md")  # the rename and the two docs that describe it name the old item
+		repo = os.path.dirname(ESTATE_OPS_ROOT)
+		for base in (ESTATE_OPS_ROOT, os.path.join(repo, "docs")):
+			for root, _d, files in os.walk(base):
+				if "__pycache__" in root or "node_modules" in root:
+					continue
+				for f in files:
+					if f.endswith((".py", ".json", ".html", ".js", ".md", ".txt")) and not f.startswith(skip) and f not in skip:
+						text = open(os.path.join(root, f), encoding="utf-8", errors="ignore").read()
+						if bad.search(text):
+							hits.append(os.path.join(root, f))
+		self.assertEqual(hits, [])
+
+	# --- an owner with no number (Sam) --------------------------------------------------
+	def test_a_contact_with_no_phone_or_email_is_skipped_not_failed(self):
+		sam = frappe.get_doc({"doctype": "Contact", "first_name": "Sam", "estate_details_incomplete": 1}).insert(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Contact", sam.name, "estate_details_incomplete"), 1)
+		with patch("estate_ops.whatsapp.notify.frappe.sendmail") as mail:
+			result = notify.send("pre_due_reminder", self.company, sam.name, ["₦1", "May", "1 Jun"], dual=True, reference=("Customer", "sam-test"))
+		self.assertNotIn("sent", result.values())
+		self.assertNotIn("failed", result.values())
+		mail.assert_not_called()
+
+	# --- a staff member who is also a resident: two separate logins ---------------------------
+	def test_resident_login_uses_the_residents_own_email_and_never_touches_the_staff_user(self):
+		from estate_ops.portal import self_dealing, website_users
+
+		tag = frappe.generate_hash(length=6).lower()
+		staff_email, resident_email = f"sec.{tag}@example.com", f"resident.{tag}@example.org"
+		staff = frappe.get_doc({"doctype": "User", "email": staff_email, "first_name": "Sec", "send_welcome_email": 0, "user_type": "System User",
+			"roles": [{"role": "Estate Manager"}]}).insert(ignore_permissions=True)
+		before = (staff.user_type, sorted(r.role for r in staff.roles), staff.enabled)
+		resident = frappe.get_doc({"doctype": "Contact", "first_name": "Sec", "last_name": tag, "email_ids": [{"email_id": resident_email, "is_primary": 1}],
+			"phone_nos": [{"phone": unique_phone(), "is_primary_mobile_no": 1}], "staff_user": staff_email}).insert(ignore_permissions=True)
+		customer = make_customer(f"Sec household {tag}")
+		unit = make_unit(self.company, unit_type="Standalone", building_type="Standalone")
+		add_occupant(unit, resident, customer, role="Primary Resident", is_primary=1, whatsapp_verified=1)
+		login = website_users.ensure_website_user(resident.name, customer.name)
+		self.assertEqual(login, resident_email)
+		self.assertEqual(frappe.db.get_value("User", login, "user_type"), "Website User")
+		self.assertEqual(frappe.db.get_value("Contact", resident.name, "user"), resident_email)
+		after = frappe.get_doc("User", staff_email)
+		self.assertEqual((after.user_type, sorted(r.role for r in after.roles), after.enabled), before)  # the staff User is untouched
+		self.assertIn(staff_email, self_dealing.related_staff(customer.name))  # and she is "related": the guards refuse her on this household

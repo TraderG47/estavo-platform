@@ -269,3 +269,7 @@ overrides only, no views.
 
 Payment mode, the active account, the environment and the key are changed only by a System Manager; each
 change is logged (never the key) and emailed to the System Managers.
+
+
+## Estate Settings > LAWMA enabled
+A permlevel-1 field (System Manager only, like the payment settings). An Estate Manager sees LAWMA's effects but cannot switch it.

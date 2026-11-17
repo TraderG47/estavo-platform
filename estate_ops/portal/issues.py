@@ -14,6 +14,16 @@ from frappe import _
 from frappe.utils import add_days, cint, escape_html, get_datetime, now_datetime
 
 CATEGORIES = ("Security", "Maintenance", "Waste/LAWMA", "Billing", "Noise/Neighbour", "Other")
+
+
+def offered_categories(customer=None) -> tuple:
+	"""The categories the portal offers. "Waste/LAWMA" is left out while LAWMA is switched off for the estate
+	(an old report in that category still shows, and the server still accepts the value)."""
+	from estate_ops.estate_ops.doctype.estate_settings.estate_settings import lawma_enabled
+
+	company = frappe.db.get_value("Unit", {"occupant": customer}, "company") if customer else None
+	company = company or (frappe.get_all("Company", pluck="name") or [None])[0]
+	return CATEGORIES if lawma_enabled(company) else tuple(c for c in CATEGORIES if c != "Waste/LAWMA")
 STATUS_LABEL = {"Open": "Open", "On Hold": "In progress", "Replied": "Replied", "Resolved": "Resolved", "Closed": "Closed"}
 REOPEN_DAYS = 7
 MAX_PHOTOS, MAX_PHOTO_BYTES = 3, 5 * 1024 * 1024

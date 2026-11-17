@@ -70,8 +70,20 @@ def outstanding_estate_charges():
 	)
 
 
+def _lawma_off():
+	"""The value of a LAWMA card while LAWMA is switched off (any estate on the site still has it on -> None)."""
+	from estate_ops.estate_ops.doctype.estate_settings.estate_settings import lawma_enabled
+
+	companies = frappe.get_all("Company", pluck="name")
+	if companies and not any(lawma_enabled(c) for c in companies):
+		return {"value": "LAWMA is switched off", "fieldtype": "Data"}
+	return None
+
+
 @frappe.whitelist()
 def outstanding_lawma():
+	if (off := _lawma_off()):
+		return off
 	return _money(
 		_scalar("select sum(outstanding_amount) from `tabSales Invoice` where docstatus = 1 and outstanding_amount > 0 and charge_kind = 'LAWMA'"),
 		["List", "Sales Invoice"],
@@ -90,6 +102,8 @@ def credit_held():
 @frappe.whitelist()
 def lawma_owed_to_lawma():
 	"""Balance of the 'LAWMA Fees Payable' liability account: collected for LAWMA and not yet paid over."""
+	if (off := _lawma_off()):
+		return off
 	return _money(
 		_scalar(
 			"""select sum(credit - debit) from `tabGL Entry` where is_cancelled = 0

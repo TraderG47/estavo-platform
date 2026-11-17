@@ -3,14 +3,14 @@
 On the 1st, for every unit of an estate with billing enabled, raise that month's
 invoices: due on the 1st of the following month, whole calendar month, never
 pro-rated, and safe to re-run (one set per unit, billed party, kind and month).
-Estate dues and the access-code charge share one invoice; LAWMA has its own."""
+Monthly estate dues and the access-code charge share one invoice; LAWMA has its own."""
 
 import frappe
 
 from estate_ops.billing import credit as credit_mod
 from frappe.utils import add_months, get_first_day, getdate, now_datetime, today
 
-from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
+from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
 from estate_ops.utils import billing
 from estate_ops.utils.address import unit_address
 
@@ -29,12 +29,16 @@ def run_for_enabled_estates():
 
 def fee_lines(unit: dict, settings) -> list:
 	"""[{item, charge_kind, amount, billed_party}] for one unit: estate defaults for its
-	unit type, then the unit's own active Charge Settings."""
+	unit type, then the unit's own active Charge Settings. Zero-amount charges are skipped (never a ₦0 line),
+	and LAWMA lines are skipped while LAWMA is switched off."""
 	overrides = {r.fee: r for r in unit.get("charge_settings") or [] if r.active}
 	lines = []
+	lawma_on = lawma_enabled(unit.company)
 	for row in settings.default_charges:
 		if row.unit_type != unit.unit_type:
 			continue
+		if (row.charge_kind or "Estate") == "LAWMA" and not lawma_on:
+			continue  # LAWMA is switched off: not billed, and not in any monthly total (pay ahead, covers you to, reminders)
 		line = {"item": row.item, "charge_kind": row.charge_kind or "Estate", "amount": row.amount, "billed_party": row.billed_party or OCCUPANT}
 		own = overrides.get(row.item)
 		if own:

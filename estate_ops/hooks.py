@@ -146,6 +146,7 @@ fixtures = [
 					"Contact-estate_retention_review_due",
 					"Contact-estate_anonymised",
 					"Contact-staff_user",
+					"Contact-estate_details_incomplete",
 					"Contact-verification_denied_on",
 					"Contact-verification_denied_number",
 					"Contact-verification_block_reason",

@@ -19,5 +19,5 @@ def get_context(context):
 			pages.flash(frappe.utils.strip_html(str(e)), "err")
 			pages.redirect("/my-estate/issues")
 	context.rows = issues.list_for(context.customer)
-	context.categories = issues.CATEGORIES
+	context.categories = issues.offered_categories(context.customer)
 	return context

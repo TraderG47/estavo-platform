@@ -12,6 +12,7 @@
   "reactivation_min_percent",
   "pre_due_reminder_days",
   "overdue_reminder_days",
+  "lawma_enabled",
   "lawma_reminder_days",
   "verification_expiry_hours",
   "billing_section",
@@ -285,6 +286,14 @@
    "default": "1,15",
    "label": "Overdue reminders: days of the month",
    "description": "Comma-separated days; a reminder also goes out on the first day of the last week of the month."
+  },
+  {
+   "fieldname": "lawma_enabled",
+   "fieldtype": "Check",
+   "default": "1",
+   "permlevel": 1,
+   "label": "LAWMA enabled",
+   "description": "System Manager only. OFF: no LAWMA invoices, reminders, defaulter lists or emails, no \"Pay LAWMA only\" option, and the monthly total (pay ahead, covers you to, reminders) leaves LAWMA out. Turning it back ON restores everything from the next monthly run; nothing is back-billed."
   },
   {
    "fieldname": "lawma_reminder_days",

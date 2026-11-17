@@ -322,3 +322,11 @@ Update from Kingsbay Estate: your role for {{1}} is now {{2}}. {{3}} Reply HELP 
 {{1}} = unit address. {{2}} = new role (Primary Resident / Deputy / Household). {{3}} = one-line explanation. Samples: `House 17, Unit 2` · `Deputy` · `You can now manage the household and pay bills.` Used only outside the 24-hour window (inside it the same sentence goes as free text).
 
 `{{3}}` by case: Deputy appointed: "You can now manage the household and pay bills." · New Primary Resident: "You now manage the household, its bills and its access codes." · Former Primary Resident demoted to Deputy: "You can still manage the household and pay bills, but you are no longer the primary resident." · Household (Deputy removed): "You are still part of the household, but you no longer manage it."
+
+
+## Wording that still says "(excluding LAWMA)" (LAWMA switched off)
+Approved template bodies cannot be reworded without a resubmission, so with LAWMA switched off these two still carry the phrase
+(the free-text/email copies drop it automatically). They are **listed, not resubmitted**:
+* `overdue_notice` ("... has unpaid estate charges (excluding LAWMA): {{2}} ...")
+* `account_suspended` ("... months of unpaid estate charges (excluding LAWMA) ...")
+`lawma_reminder` is simply never sent while LAWMA is off. None of the templates uses the old dues names ("Estate Dues", "security dues").

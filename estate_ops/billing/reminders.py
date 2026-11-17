@@ -6,7 +6,7 @@ import calendar
 import frappe
 from frappe.utils import add_days, add_months, flt, formatdate, get_first_day, getdate, today
 
-from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
+from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
 from estate_ops.utils import account_status as status_mod
 from estate_ops.utils.address import unit_address
 from estate_ops.billing import credit as credit_mod
@@ -14,6 +14,11 @@ from estate_ops.portal import paylink
 from estate_ops.whatsapp import notify
 
 PORTAL = notify.PORTAL
+
+
+def _excl(company) -> str:
+	"""' (excluding LAWMA)' only while LAWMA exists at all; with LAWMA switched off the texts never mention it."""
+	return " (excluding LAWMA)" if lawma_enabled(company) else ""
 
 
 def run_daily():
@@ -46,7 +51,7 @@ def overdue_day(company, day=None):
 
 
 def send_pre_due_reminders(company, day=None):
-	"""Last week of the month, for what falls due on the 1st (the total including LAWMA).
+	"""Last week of the month, for what falls due on the 1st (the total, including LAWMA while LAWMA is on).
 	* credit covers it: nothing is sent;
 	* credit covers part of it: the credit-low notice goes INSTEAD of the pre-due one
 	  (never both), with the shortfall;
@@ -58,8 +63,9 @@ def send_pre_due_reminders(company, day=None):
 	next_first = add_months(get_first_day(day), 1)
 	rows = frappe.db.sql(
 		"""select customer, sum(outstanding_amount) amount from `tabSales Invoice`
-		where company = %s and docstatus = 1 and is_return = 0 and outstanding_amount > 0 and due_date = %s group by customer""",
-		(company, next_first),
+		where company = %s and docstatus = 1 and is_return = 0 and outstanding_amount > 0 and due_date = %s
+		and (%s or ifnull(charge_kind, '') != 'LAWMA') group by customer""",
+		(company, next_first, 1 if lawma_enabled(company) else 0),
 		as_dict=True,
 	)
 	sent = 0
@@ -83,7 +89,7 @@ def send_pre_due_reminders(company, day=None):
 					reference=("Customer", f"{row.customer}:credit:{day}{suffix}"), dedupe_days=1,
 				)
 			else:
-				amount = notify.money(total)  # the total falling due, LAWMA included
+				amount = notify.money(total)  # the total falling due
 				result = notify.send(
 					"pre_due_reminder", co, contact, [amount, month, due], dual=True, button_params=[paylink.make_token(row.customer)],
 					subject=f"Payment due on {due}",
@@ -112,7 +118,7 @@ def send_overdue_reminders(company, day=None):
 				"overdue_notice", co, contact, [address, months, total, when], dual=True, button_params=[paylink.make_token(unit.occupant)],
 				subject=f"Overdue estate charges for {address}",
 				email_body=notify._html(
-					f"The account for {address} has unpaid estate charges (excluding LAWMA): {months}. Total owed: {total}.",
+					f"The account for {address} has unpaid estate charges{_excl(company)}: {months}. Total owed: {total}.",
 					f"If this is not paid by {when}, estate services for your household will be withdrawn, including all access codes.",
 					f"Pay now: {paylink.pay_url(unit.occupant)}",
 				),
@@ -130,7 +136,7 @@ def send_suspended(unit, customer, state, required):
 			"account_suspended", co, contact, [address, str(state["months_owed"]), need], dual=True, button_params=[paylink.make_token(customer)],
 			subject=f"Estate services on hold for {address}",
 			email_body=notify._html(
-				f"Estate services for {address} have been withdrawn because the account has {state['months_owed']} months of unpaid estate charges (excluding LAWMA).",
+				f"Estate services for {address} have been withdrawn because the account has {state['months_owed']} months of unpaid estate charges{_excl(frappe.db.get_value('Unit', unit, 'company'))}.",
 				"All access codes for your household are cancelled and new ones cannot be created.",
 				f"Paying at least {need} restores your services. Pay now: {paylink.pay_url(customer)}",
 			),

@@ -18,7 +18,7 @@ from dateutil import tz
 from frappe.utils import flt, get_system_timezone, now_datetime
 
 from estate_ops.billing import credit as credit_mod
-from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
+from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
 from estate_ops.payments import fees, gateway, pool
 from estate_ops.payments.providers import GatewayError, get_adapter
 from estate_ops.utils import account_status as status_mod
@@ -71,7 +71,7 @@ def _fill(rows, limit_kobo=None) -> list:
 
 
 def unit_monthly(customer: str, unit: str) -> float:
-	"""What this unit is billed to this Customer each month (dues + access charge + LAWMA)."""
+	"""What this unit is billed to this Customer each month (monthly estate dues + access charge + LAWMA while LAWMA is on)."""
 	from estate_ops.billing.monthly import fee_lines
 
 	doc = frappe.get_doc("Unit", unit)
@@ -130,7 +130,7 @@ def pay_options(customer: str, unit: str) -> dict:
 		restore = restore_amount(customer, unit, estate)
 		if restore:
 			options.append({"purpose": "restore", "label": LABELS["restore"], "amount": restore})
-		if owed_lawma > 0:
+		if owed_lawma > 0 and lawma_enabled(company):  # no "Pay LAWMA only" while LAWMA is switched off
 			options.append({"purpose": "lawma", "label": LABELS["lawma"], "amount": owed_lawma})
 		options.append({"purpose": "custom", "label": LABELS["custom"], "amount": None, "min": min(minimum, owed), "max": owed})
 	else:
