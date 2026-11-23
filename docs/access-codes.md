@@ -89,6 +89,18 @@ Invalid-code attempts are rate limited per guard (10 per 5 minutes).
 Expired codes are marked by the 5-minute scheduler job `expire_codes` and also at
 verification time.
 
+## Gates and the check-in notice (spec §4, decision 26)
+**Gates.** `Gate` doctype: gate name, estate (Company), type **Physical / Virtual**, active. Seeded: **Main Gate** and **Back Gate** (physical). A **Virtual** gate is for traffic diverted through a neighbouring estate: the Estate Manager creates it when needed ("Via <estate name>"), keeps it active during the diversion and switches it off afterwards; none are seeded. Only **active** gates appear in the `/gate` picker.
+* `default_gate` in Estate Settings (Main Gate for Kingsbay); an optional `default_gate` on a guard's User overrides it (empty for the current guard; set it on the User form, System Manager).
+* **/gate picker** preselects: the gate last used on this phone, then the guard's default, then the estate default.
+* **`check_in` checks the gate on the server.** Accepted only if it is an active Gate of the guard's Company (the guard's `estate_company`, or the code's Company when the guard has none). Otherwise the guard's default, then the estate default, then blank (the notice says "at the estate gate"). A wrong or missing gate never blocks a check-in; the fallback is recorded on the use row (`gate_requested`, `gate_fallback`).
+
+**Check-in notice to the issuer** (`access/checkin_notice.py`). After each `Access Code Use` row is committed a background job WhatsApps the code's issuer: visitor, masked code, gate, time, and the guard ("Musa A."). One notice per row (the row name is the key); a Special group entry is one notice.
+* Sent only if the issuer (`requested_by`) is still an active, WhatsApp-verified occupant of that unit; otherwise logged Skipped ("issuer no longer active", "issuer not verified"). Desk-issued codes: Skipped ("desk-issued").
+* Inside the 24-hour window: free text. Otherwise the template `kingsbay_code_checkin`, only once its name is in Estate Settings (*Code check-in notice*); until then Skipped. No email fallback.
+* Switch: Estate Settings > *Notify the code issuer on check-in* (default on). Not held by the notifications master switch.
+* Logged in the **Estate Notification Log** (links to the Access Code and the use row). The row's *Notice* status follows Meta's delivery statuses (Sent, Delivered, Read, Failed; never backwards). A send that failed on our side is retried at 1, 5 and 15 minutes, then stays Failed. Shown as the *Notice* column in **Access Code History**.
+
 ## Time zone
 
 Frappe stores naive datetimes in the **system** time zone, which is

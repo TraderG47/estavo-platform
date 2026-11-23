@@ -17,6 +17,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, format_datetime, get_datetime, now_datetime
 
+from estate_ops.access import checkin_notice, gates
 from estate_ops.access.service import time_left_text
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
@@ -139,12 +140,15 @@ def check_in(code: str, headcount: int = 1, gate: str = "", note: str = "") -> d
 		}
 
 	entered_at = now_datetime()
-	doc.append(
+	chosen = gates.resolve(frappe.session.user, gates.guard_company(frappe.session.user, doc.company), gate)
+	use = doc.append(
 		"uses",
 		{
 			"used_on": entered_at,
 			"headcount": headcount,
-			"gate": (gate or "")[:140],
+			"gate": chosen["gate"],
+			"gate_requested": chosen["requested"] if chosen["fallback"] else "",
+			"gate_fallback": chosen["fallback"],
 			"guard": frappe.session.user,
 			"note": (note or "")[:500],
 		},
@@ -153,10 +157,26 @@ def check_in(code: str, headcount: int = 1, gate: str = "", note: str = "") -> d
 	if doc.uses_count >= doc.max_uses:
 		doc.status = "Used"
 	doc.save(ignore_permissions=True)
+	use_name = use.name
 	frappe.db.commit()
+	# After the commit, in the background: it never slows the gate, and a failed send never undoes the entry.
+	try:
+		checkin_notice.enqueue(doc.name, use_name)
+	except Exception:
+		frappe.log_error(title="Check-in notice not queued", message=f"{doc.name} / {use_name}")
 	return {
 		"ok": True,
 		"admitted": headcount,
 		"entered_at": format_datetime(entered_at, "d MMM yyyy, h:mm:ss a"),
+		"gate": chosen["gate"] or gates.UNKNOWN_GATE_WORDING,
+		"gate_note": chosen["fallback"],
 		**_summary(doc),
 	}
+
+
+@frappe.whitelist()
+def gate_options() -> dict:
+	"""The /gate picker: active gates of the guard's estate and the defaults to preselect from."""
+	_require_gate_role()
+	company = gates.guard_company(frappe.session.user)
+	return gates.options_for(frappe.session.user, company)

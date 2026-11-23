@@ -41,6 +41,8 @@ scheduler_events = {
 	"cron": {
 		# Access Codes past valid_to -> Expired (verification also checks).
 		"*/5 * * * *": ["estate_ops.access.service.expire_codes"],
+		# Check-in notices that failed to send: retry with backoff (1, 5, 15 minutes), at most 3 retries.
+		"* * * * *": ["estate_ops.access.checkin_notice.retry_failed"],
 		# Template review status from Meta (fills Estate Settings on approval).
 		"0 */6 * * *": ["estate_ops.whatsapp.template_api.sync_statuses"],
 		# The 1st: raise the month's invoices first, then check who is now late.
@@ -133,6 +135,7 @@ fixtures = [
 				"in",
 				[
 					"Customer-estate_status_override",
+					"User-default_gate",
 					"Customer-estate_status_reason",
 					"Customer-virtual_account_number",
 					"Customer-virtual_account_bank",

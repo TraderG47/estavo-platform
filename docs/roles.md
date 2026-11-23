@@ -273,3 +273,7 @@ change is logged (never the key) and emailed to the System Managers.
 
 ## Estate Settings > LAWMA enabled
 A permlevel-1 field (System Manager only, like the payment settings). An Estate Manager sees LAWMA's effects but cannot switch it.
+
+
+## Gates
+`Gate` (name, estate, Physical / Virtual, active): Estate Manager and System Manager can create and edit (Estate Manager creates the Virtual gates for a diversion and switches them off afterwards); Estate Office read-only; only System Manager can delete. A guard's own `default_gate` is on the User form (System Manager). Estate Settings > *Default gate* and *Notify the code issuer on check-in* are ordinary (permlevel 0) fields.

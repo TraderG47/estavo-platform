@@ -34,7 +34,8 @@ def execute(filters=None):
 		{"label": _("Validity"), "fieldname": "validity", "fieldtype": "Data", "width": 80},
 		{"label": _("Valid until"), "fieldname": "valid_until_text", "fieldtype": "Data", "width": 120},
 		{"label": _("Uses (used/allowed)"), "fieldname": "uses_text", "fieldtype": "Data", "width": 110},
-		{"label": _("Check-ins (time · gate · people)"), "fieldname": "checkins_text", "fieldtype": "Small Text", "width": 300},
+		{"label": _("Check-ins (time · gate · people · guard)"), "fieldname": "checkins_text", "fieldtype": "Small Text", "width": 300},
+		{"label": _("Notice"), "fieldname": "notice_text", "fieldtype": "Small Text", "width": 200},
 		{"label": _("Final status"), "fieldname": "status_label", "fieldtype": "Data", "width": 190},
 		{"label": _("Access Code"), "fieldname": "name", "fieldtype": "Link", "options": "Access Code", "width": 100},
 	]
@@ -45,6 +46,7 @@ def execute(filters=None):
 		r["valid_until_text"] = history.fmt(r["valid_until"])
 		r["uses_text"] = history.uses_text(r)
 		r["checkins_text"] = "\n".join(history.checkin_lines(r))
+		r["notice_text"] = "\n".join(history.notice_lines(r))
 		data.append(r)
 
 	summary = history.summarise(rows)

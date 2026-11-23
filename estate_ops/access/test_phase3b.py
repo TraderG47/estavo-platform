@@ -85,6 +85,11 @@ class TestAccessHistory(AccessTestBase):
 		send(self.primary, self.customer, "CODE Active Visitor")
 		send(self.second, self.customer, "SPECIAL Second Group 4 2d")
 		special = max(self._codes(), key=lambda c: c.creation)
+		for name in ("Main", "North", "Side"):  # the server accepts only active gates of the estate
+			if frappe.db.exists("Gate", name):
+				frappe.db.set_value("Gate", name, {"company": self.company, "active": 1})
+			else:
+				frappe.get_doc({"doctype": "Gate", "gate_name": name, "company": self.company, "gate_type": "Physical", "active": 1}).insert(ignore_permissions=True)
 		frappe.set_user(self._user("Security Gate"))
 		gate.check_in(used.code, gate="North")
 		gate.check_in(special.code, headcount=2, gate="Main", note="two")
@@ -320,7 +325,7 @@ class TestReportPdfLayout(AccessTestBase):
 		self.assertEqual(history.uses_text(row), "4/4")
 		lines = history.checkin_lines(row)
 		self.assertEqual(len(lines), 4)
-		self.assertRegex(lines[0], r"^\d+ \w+, \d+:\d\d [AP]M \u00b7 Main gate \u00b7 \d$")
+		self.assertRegex(lines[0], r"^\d+ \w+, \d+:\d\d [AP]M \u00b7 Main gate \u00b7 \d \u00b7 G$")  # time, gate, people, guard
 
 	def test_desk_report_columns_match_the_pdf(self):
 		from estate_ops.estate_ops.report.access_code_history.access_code_history import execute
@@ -328,7 +333,7 @@ class TestReportPdfLayout(AccessTestBase):
 		columns, _data, *_ = execute({})
 		labels = [c["label"] for c in columns]
 		for pdf_col in ("#", "Code", "Visitor", "Type", "Created by", "Created", "Validity", "Valid until", "Uses (used/allowed)",
-		                "Check-ins (time \u00b7 gate \u00b7 people)", "Final status"):
+		                "Check-ins (time \u00b7 gate \u00b7 people \u00b7 guard)", "Final status"):
 			self.assertIn(pdf_col, labels)
-		order = [labels.index(c) for c in ("#", "Code", "Visitor", "Type", "Created by", "Created", "Validity", "Valid until", "Uses (used/allowed)", "Check-ins (time \u00b7 gate \u00b7 people)", "Final status")]
+		order = [labels.index(c) for c in ("#", "Code", "Visitor", "Type", "Created by", "Created", "Validity", "Valid until", "Uses (used/allowed)", "Check-ins (time \u00b7 gate \u00b7 people \u00b7 guard)", "Final status")]
 		self.assertEqual(order, sorted(order))

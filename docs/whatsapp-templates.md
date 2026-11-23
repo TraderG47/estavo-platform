@@ -1,6 +1,6 @@
 # WhatsApp message templates (submit in WhatsApp Manager)
 
-Sixteen templates, all **Utility**, **English (`en`)**, footer **Kingsbay Estate**.
+Seventeen templates, all **Utility**, **English (`en`)**, footer **Kingsbay Estate**.
 Create each in WhatsApp Manager → Message templates → Create template and copy
 the fields exactly as shown; `{{1}}`, `{{2}}`… are Meta's variable syntax. Paste the
 **samples** into the "Add sample" boxes (Meta requires one per variable). No header.
@@ -323,6 +323,18 @@ Update from Kingsbay Estate: your role for {{1}} is now {{2}}. {{3}} Reply HELP 
 
 `{{3}}` by case: Deputy appointed: "You can now manage the household and pay bills." · New Primary Resident: "You now manage the household, its bills and its access codes." · Former Primary Resident demoted to Deputy: "You can still manage the household and pay bills, but you are no longer the primary resident." · Household (Deputy removed): "You are still part of the household, but you no longer manage it."
 
+
+### 17. Code check-in notice: `kingsbay_code_checkin` (field *Code check-in notice*)
+
+Utility, English, footer "Kingsbay Estate", no buttons. **Not yet submitted: send nothing by template until it shows Active** (free text inside the 24-hour window works without it).
+
+```
+Kingsbay Estate gate update: {{1}} was checked in with your access code {{2}} at {{3}} on {{4}}, cleared by {{5}}. {{6}} Reply CODES to see your active codes.
+```
+
+{{1}} = the visitor name the issuer typed (plus "(n people)" for a group). {{2}} = the masked code (`79••53`). {{3}} = the gate ("the estate gate" when unknown). {{4}} = date and time, Lagos ("23 Nov, 7:42 PM"). {{5}} = the guard, first name and last initial ("Musa A."). {{6}} = "This code is now used up." or "n of m uses left, valid until 26 Nov, 6:00 PM." The body ends with fixed text, as Meta requires. Samples: `Tunde` · `79••53` · `Main Gate` · `23 Nov, 7:42 PM` · `Musa A.` · `This code is now used up.`
+
+Sent to the issuer of the code (the Contact who requested it) when the guard confirms an entry, only if that person is still an active, verified occupant and the estate switch `notify_issuer_on_checkin` is on. Inside the 24-hour window the same sentence goes as free text. Never sent for desk-issued codes. Not held by the notifications master switch. No email fallback.
 
 ## Wording that still says "(excluding LAWMA)" (LAWMA switched off)
 Approved template bodies cannot be reworded without a resubmission, so with LAWMA switched off these two still carry the phrase

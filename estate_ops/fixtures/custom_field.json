@@ -453,5 +453,16 @@
   "in_list_view": 0,
   "in_standard_filter": 1,
   "description": "Ticked when the office still has to add this person's phone or email (e.g. an owner we only know by name). They get no WhatsApp notices until a number is added; nothing fails."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "User-default_gate",
+  "dt": "User",
+  "fieldname": "default_gate",
+  "label": "Default gate",
+  "fieldtype": "Link",
+  "options": "Gate",
+  "insert_after": "estate_company",
+  "description": "Optional, for guards. Overrides the estate's default gate when a check-in names no valid gate."
  }
 ]

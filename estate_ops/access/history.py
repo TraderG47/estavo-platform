@@ -10,6 +10,7 @@ import frappe
 from frappe.utils import add_to_date, format_datetime, get_datetime, now_datetime
 from frappe.utils.pdf import get_pdf
 
+from estate_ops.access import gates
 from estate_ops.access.service import format_minutes
 
 PERIOD_HINT = "Reports cover up to 4 weeks. Use CODES REPORT 1w, 2w, 3w or 4w (default 1w)."
@@ -90,7 +91,7 @@ def collect(
 	for use in frappe.get_all(
 		"Access Code Use",
 		filters={"parent": ["in", [c.name for c in codes]], "parenttype": "Access Code"},
-		fields=["parent", "used_on", "gate", "guard", "headcount", "note"],
+		fields=["parent", "used_on", "gate", "guard", "headcount", "note", "issuer_notice_status", "issuer_notice_reason"],
 		order_by="used_on asc",
 	):
 		uses_by_parent.setdefault(use.parent, []).append(
@@ -98,8 +99,11 @@ def collect(
 				"used_on": use.used_on,
 				"gate": use.gate or "",
 				"guard": _user_name(use.guard),
+				"guard_label": gates.guard_label(use.guard),
 				"headcount": use.headcount,
 				"note": use.note or "",
+				"notice_status": use.issuer_notice_status or "",
+				"notice_reason": use.issuer_notice_reason or "",
 			}
 		)
 
@@ -152,8 +156,20 @@ def fmt(dt) -> str:
 
 
 def checkin_lines(row: dict) -> list[str]:
-	"""One line per check-in: time · gate · people."""
-	return [f"{fmt(u['used_on'])} · {u['gate'] or '-'} · {u['headcount']}" for u in row["checkins"]]
+	"""One line per check-in: time · gate · people · guard."""
+	return [f"{fmt(u['used_on'])} · {u['gate'] or '-'} · {u['headcount']} · {u.get('guard_label') or u.get('guard') or '-'}" for u in row["checkins"]]
+
+
+def notice_lines(row: dict) -> list[str]:
+	"""One line per check-in, in the same order as checkin_lines: the issuer-notice status
+	(Sent / Delivered / Read / Failed / Skipped, with the reason for a skip)."""
+	out = []
+	for u in row["checkins"]:
+		status = u.get("notice_status") or "-"
+		if status == "Skipped" and u.get("notice_reason"):
+			status = f"Skipped ({u['notice_reason']})"
+		out.append(status)
+	return out
 
 
 def uses_text(row: dict) -> str:
@@ -202,7 +218,7 @@ _REPORT_HTML = """
 	</colgroup>
 	<thead>
 		<tr><th>#</th><th>Code</th><th>Visitor</th><th>Type</th><th>Created by</th><th>Created</th><th>Validity</th>
-			<th>Valid until</th><th>Uses</th><th>Check-ins (time &middot; gate &middot; people)</th><th>Final status</th></tr>
+			<th>Valid until</th><th>Uses</th><th>Check-ins (time &middot; gate &middot; people &middot; guard)</th><th>Final status</th></tr>
 	</thead>
 	<tbody>
 	{% for r in rows %}

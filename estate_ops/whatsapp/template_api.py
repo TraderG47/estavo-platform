@@ -133,6 +133,14 @@ TEMPLATES = [
 		"samples": ["House 17, Unit 2", "Deputy", "You can now manage the household and pay bills."],
 		"buttons": [],
 	},
+	{
+		# The body ends with fixed text (Meta does not allow it to end with a variable). {{6}} is
+		# "This code is now used up." or "n of m uses left, valid until 26 Nov, 6:00 PM."
+		"key": "code_checkin", "name": "kingsbay_code_checkin", "field": "wa_template_code_checkin",
+		"body": "Kingsbay Estate gate update: {{1}} was checked in with your access code {{2}} at {{3}} on {{4}}, cleared by {{5}}. {{6}} Reply CODES to see your active codes.",
+		"samples": ["Tunde", "79••53", "Main Gate", "23 Nov, 7:42 PM", "Musa A.", "This code is now used up."],
+		"buttons": [],
+	},
 ]
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 

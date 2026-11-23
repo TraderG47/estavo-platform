@@ -2,6 +2,7 @@ import json
 
 import frappe
 
+from estate_ops.access import checkin_notice
 from estate_ops.whatsapp import commands, verification
 from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_landlord
 from estate_ops.whatsapp.security import verify_webhook_signature
@@ -39,6 +40,16 @@ def _handle_incoming():
 	for entry in payload.get("entry", []):
 		for change in entry.get("changes", []):
 			value = change.get("value", {})
+			# Delivery statuses of messages we sent: record them, never treat them as inbound (no reply).
+			statuses = value.get("statuses", []) or []
+			for event in statuses:
+				try:
+					checkin_notice.handle_status_event(event)
+				except Exception:
+					frappe.db.rollback()
+					frappe.log_error(title="Delivery status not recorded", message=str(event.get("id")))
+			if statuses:
+				frappe.db.commit()
 			for message in value.get("messages", []):
 				if inbound_text(message) is None:
 					continue

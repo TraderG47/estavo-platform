@@ -10,7 +10,11 @@
   "reference_doctype",
   "reference_name",
   "contact",
-  "detail"
+  "detail",
+  "access_code",
+  "access_code_use",
+  "message_id",
+  "delivery_status"
  ],
  "fields": [
   {
@@ -59,6 +63,31 @@
    "fieldtype": "Small Text",
    "label": "Detail",
    "description": "Why a message was skipped, or the WhatsApp template name used. Never message content."
+  },
+  {
+   "fieldname": "access_code",
+   "fieldtype": "Link",
+   "label": "Access Code",
+   "options": "Access Code",
+   "search_index": 1
+  },
+  {
+   "fieldname": "access_code_use",
+   "fieldtype": "Data",
+   "label": "Access Code Use row",
+   "search_index": 1
+  },
+  {
+   "fieldname": "message_id",
+   "fieldtype": "Data",
+   "label": "WhatsApp message id",
+   "search_index": 1
+  },
+  {
+   "fieldname": "delivery_status",
+   "fieldtype": "Select",
+   "label": "Delivery status",
+   "options": "\nSent\nDelivered\nRead\nFailed"
   }
  ],
  "links": [],

@@ -32,7 +32,10 @@
 	<p class="muted">Signed in as {{ guard or frappe.session.user }} &middot; <a href="/?cmd=web_logout">Sign out</a></p>
 
 	<label for="gate-name" class="muted">Gate (remembered on this phone)</label>
-	<input id="gate-name" type="text" placeholder="e.g. Main gate" autocomplete="off">
+	<select id="gate-name" style="width:100%;padding:12px;font-size:1.1rem;margin:6px 0 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+		<option value="">Loading gates...</option>
+	</select>
+	<p class="muted" id="gate-hint" style="display:none"></p>
 
 	<label for="code" class="muted">Visitor's 6-digit code</label>
 	<input id="code" class="code" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" placeholder="______">
@@ -45,8 +48,37 @@
 (function () {
 	const $ = (id) => document.getElementById(id);
 	const METHOD = "/api/method/estate_ops.access.gate.";
-	$("gate-name").value = localStorage.getItem("estate_gate_name") || "";
-	$("gate-name").addEventListener("change", () => localStorage.setItem("estate_gate_name", $("gate-name").value));
+	// Only active gates are offered. Preselect: the gate last used on this phone, then the guard's own
+	// default, then the estate default. The server checks the gate again at check-in.
+	function remembered() { try { return localStorage.getItem("estate_gate_name") || ""; } catch (e) { return ""; } }
+	function remember(v) { try { localStorage.setItem("estate_gate_name", v); } catch (e) {} }
+	async function loadGates() {
+		const sel = $("gate-name");
+		try {
+			const res = await fetch(METHOD + "gate_options", { credentials: "same-origin" });
+			const body = await res.json();
+			const o = body.message || {};
+			const names = (o.gates || []).map((g) => g.name);
+			sel.innerHTML = "";
+			if (!names.length) {
+				sel.innerHTML = '<option value="">No gates set up</option>';
+				$("gate-hint").style.display = "block";
+				$("gate-hint").textContent = "No active gates are set up. Entries will still be recorded, as \"the estate gate\".";
+				return;
+			}
+			(o.gates || []).forEach((g) => {
+				const opt = document.createElement("option");
+				opt.value = g.name; opt.textContent = g.type === "Virtual" ? g.name + " (diversion)" : g.name;
+				sel.appendChild(opt);
+			});
+			const pick = [remembered(), o.guard_default, o.estate_default].find((n) => n && names.includes(n)) || names[0];
+			sel.value = pick;
+		} catch (e) {
+			sel.innerHTML = '<option value="">Gates unavailable</option>';
+		}
+	}
+	$("gate-name").addEventListener("change", () => remember($("gate-name").value));
+	loadGates();
 
 	async function call(fn, args) {
 		const res = await fetch(METHOD + fn, {
@@ -106,6 +138,8 @@
 		html += "<dt>Visitor</dt><dd>" + esc(r.visitor) + "</dd>";
 		html += "<dt>Unit</dt><dd>" + esc(r.unit) + "</dd>";
 		html += "<dt>People admitted</dt><dd>" + esc(r.admitted) + "</dd>";
+		html += "<dt>Gate</dt><dd>" + esc(r.gate) + "</dd>";
+		if (r.gate_note) { html += "<dt>Note</dt><dd style='font-weight:400'>" + esc(r.gate_note) + "</dd>"; }
 		html += "<dt>Time</dt><dd>" + esc(r.entered_at) + "</dd>";
 		if (r.type === "Special") {
 			html += "<dt>Uses remaining</dt><dd>" + esc(r.uses_remaining) + " of " + esc(r.max_uses) + "</dd>";

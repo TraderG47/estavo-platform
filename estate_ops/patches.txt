@@ -15,3 +15,4 @@ estate_ops.patches.retire_verification_prompt_template
 estate_ops.patches.squad_sandbox_names
 estate_ops.patches.clean_payment_gateway_account_leftovers
 estate_ops.patches.rename_dues_item
+estate_ops.patches.seed_gates

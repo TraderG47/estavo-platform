@@ -7,6 +7,8 @@ DEFAULTS = {
 	"pre_due_reminder_days": 7,
 	"overdue_reminder_days": "1,15",
 	"lawma_enabled": 1,
+	"default_gate": "",
+	"notify_issuer_on_checkin": 1,
 	"lawma_reminder_days": 7,
 	"billing_enabled": 0,
 	"verification_expiry_hours": 24,

@@ -4,13 +4,110 @@
  "doctype": "DocType",
  "editable_grid": 1,
  "engine": "InnoDB",
- "field_order": ["used_on", "headcount", "gate", "guard", "note"],
+ "field_order": [
+  "used_on",
+  "headcount",
+  "gate",
+  "gate_requested",
+  "gate_fallback",
+  "guard",
+  "note",
+  "issuer_notice_section",
+  "issuer_notice_status",
+  "issuer_notice_reason",
+  "issuer_notice_attempts",
+  "issuer_notice_last_try",
+  "issuer_notice_message_id"
+ ],
  "fields": [
-  {"fieldname": "used_on", "fieldtype": "Datetime", "in_list_view": 1, "label": "Checked in at", "read_only": 1, "reqd": 1},
-  {"fieldname": "headcount", "fieldtype": "Int", "in_list_view": 1, "label": "Headcount", "read_only": 1, "reqd": 1, "default": "1"},
-  {"fieldname": "gate", "fieldtype": "Data", "in_list_view": 1, "label": "Gate", "read_only": 1},
-  {"fieldname": "guard", "fieldtype": "Link", "in_list_view": 1, "label": "Guard", "options": "User", "read_only": 1},
-  {"fieldname": "note", "fieldtype": "Small Text", "label": "Note", "read_only": 1}
+  {
+   "fieldname": "used_on",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Checked in at",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "headcount",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Headcount",
+   "read_only": 1,
+   "reqd": 1,
+   "default": "1"
+  },
+  {
+   "fieldname": "gate",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Gate",
+   "read_only": 1
+  },
+  {
+   "fieldname": "guard",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Guard",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gate_requested",
+   "fieldtype": "Data",
+   "label": "Gate sent by the guard page",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gate_fallback",
+   "fieldtype": "Data",
+   "label": "Gate fallback note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issuer_notice_section",
+   "fieldtype": "Section Break",
+   "label": "Check-in notice to the code issuer"
+  },
+  {
+   "fieldname": "issuer_notice_status",
+   "fieldtype": "Select",
+   "label": "Notice status",
+   "read_only": 1,
+   "options": "\nSent\nDelivered\nRead\nFailed\nSkipped",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "issuer_notice_reason",
+   "fieldtype": "Data",
+   "label": "Notice detail",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issuer_notice_attempts",
+   "fieldtype": "Int",
+   "label": "Send attempts",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "issuer_notice_last_try",
+   "fieldtype": "Datetime",
+   "label": "Last attempt",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issuer_notice_message_id",
+   "fieldtype": "Data",
+   "label": "WhatsApp message id",
+   "read_only": 1
+  }
  ],
  "istable": 1,
  "links": [],

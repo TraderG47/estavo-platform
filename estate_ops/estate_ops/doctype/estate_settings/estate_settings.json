@@ -27,6 +27,8 @@
   "standard_code_default_validity",
   "special_code_max_validity_days",
   "special_code_max_uses",
+  "default_gate",
+  "notify_issuer_on_checkin",
   "whatsapp_section",
   "whatsapp_sender_number",
   "whatsapp_phone_number_id",
@@ -50,6 +52,7 @@
   "wa_template_lawma",
   "wa_template_credit_low",
   "wa_template_role_change",
+  "wa_template_code_checkin",
   "branding_section",
   "brand_color",
   "escalation_section",
@@ -491,6 +494,26 @@
    "permlevel": 1,
    "label": "Webhook rejections that raise an alert (per hour)",
    "description": "Rejected webhooks (bad or missing signature) are recorded as Gateway Events. When more than this many arrive within an hour, the System Managers get one alert (at most one an hour, sent even when notifications are off). Smoke tests from this server are never counted."
+  },
+  {
+   "fieldname": "default_gate",
+   "fieldtype": "Link",
+   "options": "Gate",
+   "label": "Default gate",
+   "description": "Recorded when a guard's check-in names no valid gate and the guard has no default gate of their own. Must be an active Gate of this estate."
+  },
+  {
+   "fieldname": "notify_issuer_on_checkin",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Notify the code issuer on check-in",
+   "description": "WhatsApp the resident who issued a code when the guard confirms an entry (gate, time and guard). Not held by the notifications master switch."
+  },
+  {
+   "fieldname": "wa_template_code_checkin",
+   "fieldtype": "Data",
+   "label": "Code check-in notice",
+   "description": "Approved template name for the check-in notice (kingsbay_code_checkin). Used only outside the 24-hour window."
   }
  ],
  "links": [],
