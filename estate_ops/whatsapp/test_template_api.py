@@ -16,7 +16,7 @@ ORDER = [
 	"kingsbay_number_confirmation", "kingsbay_household_invite", "kingsbay_landlord_overdue",
 	"kingsbay_issue_update", "kingsbay_monthly_statement", "kingsbay_levy_notice",
 	"kingsbay_pre_due_reminder", "kingsbay_overdue_notice", "kingsbay_account_suspended",
-	"kingsbay_services_restored", "kingsbay_lawma_reminder", "kingsbay_credit_low", "kingsbay_role_change", "kingsbay_code_checkin",
+	"kingsbay_services_restored", "kingsbay_lawma_reminder", "kingsbay_credit_low", "kingsbay_role_change", "kingsbay_visitor_pass_used", "kingsbay_visitor_pass_checkin",
 ]
 
 
@@ -60,7 +60,7 @@ class TemplateApiBase(IntegrationTestCase):
 
 class TestSubmission(TemplateApiBase):
 	def test_definitions_match_submission_order(self):
-		self.assertEqual([t["name"] for t in api.TEMPLATES][:17], ORDER)
+		self.assertEqual([t["name"] for t in api.TEMPLATES][:18], ORDER)
 		self.assertEqual([t["name"] for t in api.TEMPLATES if t.get("hold")], [])
 		self.assertEqual([t["name"] for t in api.TEMPLATES if not t.get("hold")], ORDER)
 
@@ -110,8 +110,8 @@ class TestSubmission(TemplateApiBase):
 		self.assertEqual([s[1]["name"] for s in sent], ORDER)
 		self.assertTrue(all("/999000111/message_templates" in s[0] for s in sent))
 		self.assertEqual(sent[0][2]["Authorization"], "Bearer test-token")
-		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:17]))
-		self.assertEqual(len(sent), 17)
+		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:18]))
+		self.assertEqual(len(sent), 18)
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "meta_template_id"), "id-1")
 
 	def test_existing_template_is_not_resubmitted(self):
@@ -122,7 +122,7 @@ class TestSubmission(TemplateApiBase):
 
 		with patch(GET, return_value=response(remote)), patch(POST, side_effect=post) as posted:
 			results = api.submit_all()
-		self.assertEqual(posted.call_count, 16)  # all but the existing one
+		self.assertEqual(posted.call_count, 17)  # all but the existing one
 		self.assertNotIn(ORDER[0], [c.kwargs["json"]["name"] for c in posted.call_args_list])
 		self.assertEqual((results[0]["submitted"], results[0]["status"]), (False, "APPROVED"))
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "status"), "APPROVED")

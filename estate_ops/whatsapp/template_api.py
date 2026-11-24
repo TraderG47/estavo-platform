@@ -134,11 +134,19 @@ TEMPLATES = [
 		"buttons": [],
 	},
 	{
-		# The body ends with fixed text (Meta does not allow it to end with a variable). {{6}} is
-		# "This code is now used up." or "n of m uses left, valid until 26 Nov, 6:00 PM."
-		"key": "code_checkin", "name": "kingsbay_code_checkin", "field": "wa_template_code_checkin",
-		"body": "Kingsbay Estate gate update: {{1}} was checked in with your access code {{2}} at {{3}} on {{4}}, cleared by {{5}}. {{6}} Reply CODES to see your active codes.",
-		"samples": ["Tunde", "79••53", "Main Gate", "23 Nov, 7:42 PM", "Musa A.", "This code is now used up."],
+		# Gate check-in notice to the code issuer, outside the 24-hour window. No access code in the wording
+		# (Meta read "access code" as a passcode and classed it Authentication). Standard codes, and the final
+		# use of a Special code.
+		"key": "visitor_pass_used", "name": "kingsbay_visitor_pass_used", "field": "wa_template_visitor_pass_used",
+		"body": "Update on the visitor pass you created for {{1}}: entry was confirmed at {{2}} on {{3}} by {{4}}. This pass has now expired.",
+		"samples": ["Tunde", "Main Gate", "24 Nov, 8:15 AM", "Musa A."],
+		"buttons": [],
+	},
+	{
+		# A Special code with uses left: {{2}} "1 person"/"n people", {{6}} "1 entry"/"n entries".
+		"key": "visitor_pass_checkin", "name": "kingsbay_visitor_pass_checkin", "field": "wa_template_visitor_pass_checkin",
+		"body": "Update on the visitor pass you created for {{1}}: entry for {{2}} was confirmed at {{3}} on {{4}} by {{5}}. {{6}} left on this pass.",
+		"samples": ["Tunde", "2 people", "Main Gate", "24 Nov, 8:15 AM", "Musa A.", "2 entries"],
 		"buttons": [],
 	},
 ]
@@ -383,8 +391,11 @@ def _after_status(name: str, remote: dict):
 def fill_settings(row):
 	"""Put an approved template name into the matching Estate Settings field,
 	unless that field already names a different, non-older template."""
-	field = BY_KEY[row.template_key]["field"]
-	base = BY_KEY[row.template_key]["name"]
+	definition = BY_KEY.get(row.template_key)
+	if not definition:  # a retired template: nothing to fill
+		return
+	field = definition["field"]
+	base = definition["name"]
 	for company in frappe.get_all("Estate Settings", pluck="name"):
 		current = (frappe.db.get_value("Estate Settings", company, field) or "").strip()
 		if not current or current.startswith(base):

@@ -11,7 +11,7 @@
   "type": "Workspace",
   "icon": "building",
   "sequence_id": -10,
-  "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Kingsbay Estate</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Occupied units\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units in Grace\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units Suspended\", \"col\": 3}}, {\"id\": \"b04\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Active codes today\", \"col\": 3}}, {\"id\": \"b05\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open issues\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b07\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Gate page\", \"col\": 3}}, {\"id\": \"b08\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estate Settings\", \"col\": 3}}, {\"id\": \"b09\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estate Payment Gateways\", \"col\": 3}}, {\"id\": \"b10\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b11\", \"type\": \"card\", \"data\": {\"card_name\": \"Residents\", \"col\": 4}}, {\"id\": \"b12\", \"type\": \"card\", \"data\": {\"card_name\": \"Access\", \"col\": 4}}, {\"id\": \"b13\", \"type\": \"card\", \"data\": {\"card_name\": \"Billing\", \"col\": 4}}, {\"id\": \"b14\", \"type\": \"card\", \"data\": {\"card_name\": \"Communication\", \"col\": 4}}, {\"id\": \"b15\", \"type\": \"card\", \"data\": {\"card_name\": \"Settings\", \"col\": 4}}]",
+  "content": "[{\"id\": \"b00\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Kingsbay Estate</b></span>\", \"col\": 12}}, {\"id\": \"b01\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Occupied units\", \"col\": 3}}, {\"id\": \"b02\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units in Grace\", \"col\": 3}}, {\"id\": \"b03\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Units Suspended\", \"col\": 3}}, {\"id\": \"b04\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Active codes today\", \"col\": 3}}, {\"id\": \"b05\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open issues\", \"col\": 3}}, {\"id\": \"b06\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b07\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Gate page\", \"col\": 3}}, {\"id\": \"b08\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estate Settings\", \"col\": 3}}, {\"id\": \"b09\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estate Payment Gateways\", \"col\": 3}}, {\"id\": \"b16\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Gates\", \"col\": 3}}, {\"id\": \"b10\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"b11\", \"type\": \"card\", \"data\": {\"card_name\": \"Residents\", \"col\": 4}}, {\"id\": \"b12\", \"type\": \"card\", \"data\": {\"card_name\": \"Access\", \"col\": 4}}, {\"id\": \"b13\", \"type\": \"card\", \"data\": {\"card_name\": \"Billing\", \"col\": 4}}, {\"id\": \"b14\", \"type\": \"card\", \"data\": {\"card_name\": \"Communication\", \"col\": 4}}, {\"id\": \"b15\", \"type\": \"card\", \"data\": {\"card_name\": \"Settings\", \"col\": 4}}]",
   "modified": "2026-11-10 12:00:00.000000",
   "roles": [
    {
@@ -100,6 +100,14 @@
     "onboard": 0,
     "is_query_report": 1,
     "report_ref_doctype": "Access Code"
+   },
+   {
+    "type": "Link",
+    "label": "Gates",
+    "link_type": "DocType",
+    "link_to": "Gate",
+    "onboard": 0,
+    "is_query_report": 0
    },
    {
     "type": "Card Break",
@@ -241,6 +249,12 @@
     "label": "Estate Payment Gateways",
     "type": "DocType",
     "link_to": "Estate Payment Gateway",
+    "doc_view": "List"
+   },
+   {
+    "label": "Gates",
+    "type": "DocType",
+    "link_to": "Gate",
     "doc_view": "List"
    }
   ],

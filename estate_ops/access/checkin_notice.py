@@ -8,8 +8,9 @@ WhatsApp notice: visitor, masked code, gate, time and the guard who cleared it.
   notice is decided, so a retry or a second job can never send twice.
 * Recipient: the Contact that requested the code, only while still an active, WhatsApp-verified
   occupant of that unit. Desk-issued codes have no occupant issuer and send nothing.
-* Inside the 24-hour window: free text. Otherwise the Utility template ``kingsbay_code_checkin``,
-  and only once its name is set in Estate Settings (i.e. approved). No email fallback.
+* Inside the 24-hour window: free text (FREE_TEXT_BODY). Otherwise one of two Utility templates: ``kingsbay_visitor_pass_used``
+  (a Standard code, or the final use of a Special code) or ``kingsbay_visitor_pass_checkin`` (a Special code with uses
+  left), and only once the template's name is set in Estate Settings (i.e. approved). No email fallback.
 * Not held by the notifications master switch (a person sets it off and gate access is live);
   its own switch is ``notify_issuer_on_checkin``.
 * Logged in the Estate Notification Log (with links to the Access Code and the use row). The row's
@@ -40,33 +41,62 @@ def enqueue(code_name: str, use_name: str):
 
 # --- wording -------------------------------------------------------------------------------
 
-def uses_text(code, use) -> str:
-	"""{{6}}: where the code stands right after THIS check-in (not at the time of sending)."""
+def uses_left(code, use) -> int:
+	"""Uses left on the code right after THIS check-in (not at the time of sending)."""
 	used = sum(int(u.headcount or 0) for u in code.uses if u.idx <= use.idx)
-	left = int(code.max_uses or 0) - used
+	return int(code.max_uses or 0) - used
+
+
+def uses_text(code, use) -> str:
+	"""{{6}} of the free text."""
+	left = uses_left(code, use)
 	if left <= 0:
 		return "This code is now used up."
 	return f"{left} of {code.max_uses} uses left, valid until {history.fmt(code.valid_to)}."
 
 
+def people_text(count) -> str:
+	count = int(count or 1)
+	return "1 person" if count == 1 else f"{count} people"
+
+
+def entries_text(count) -> str:
+	count = int(count or 0)
+	return "1 entry" if count == 1 else f"{count} entries"
+
+
 def notice_params(code, use) -> list[str]:
+	"""The free-text values, in the order of FREE_TEXT_BODY."""
 	visitor = clean(code.visitor)
-	if int(use.headcount or 1) > 1:
-		visitor = f"{visitor} ({int(use.headcount)} people)"
+	if code.code_type == "Special":  # a group entry: "Plumbers (3 people)", "Plumbers (1 person)"
+		visitor = f"{visitor} ({people_text(use.headcount)})"
 	return [
 		visitor, history.mask_code(code.code), clean(use.gate) or gates.UNKNOWN_GATE_WORDING,
 		history.fmt(use.used_on), gates.guard_label(use.guard), uses_text(code, use),
 	]
 
 
-def body_template() -> str:
-	from estate_ops.whatsapp.template_api import BY_KEY
+def template_for(code, use) -> tuple[str, list[str]]:
+	"""(key, values) of the approved template that fits: the code is finished after this entry (a Standard
+	code, or the last use of a Special one) -> kingsbay_visitor_pass_used; otherwise the Special one with uses left."""
+	visitor = clean(code.visitor)
+	gate = clean(use.gate) or gates.UNKNOWN_GATE_WORDING
+	when, guard = history.fmt(use.used_on), gates.guard_label(use.guard)
+	left = uses_left(code, use)
+	if left <= 0:
+		return "visitor_pass_used", [visitor, gate, when, guard]
+	return "visitor_pass_checkin", [visitor, people_text(use.headcount), gate, when, guard, entries_text(left)]
 
-	return BY_KEY[KEY]["body"]
+
+# What goes out as free text inside the 24-hour window (the wording the templates replaced).
+FREE_TEXT_BODY = (
+	"Kingsbay Estate gate update: {{1}} was checked in with your access code {{2}} at {{3}} on {{4}}, "
+	"cleared by {{5}}. {{6}} Reply CODES to see your active codes."
+)
 
 
 def free_text(params: list[str]) -> str:
-	text = body_template()
+	text = FREE_TEXT_BODY
 	for i, value in enumerate(params, 1):
 		shown = value if i == 6 else f"*{value}*"  # WhatsApp bold; the closing sentence stays plain
 		text = text.replace("{{%d}}" % i, shown)
@@ -167,14 +197,15 @@ def _send_notice(code_name, use_name, retry):
 			response = client.send_text_message(wa_id(mobile), free_text(params))
 			how = "free text (24h window)"
 		else:
-			template = template_name(code.company, KEY)
+			template_key, template_values = template_for(code, use)
+			template = template_name(code.company, template_key)
 			if not template:
-				reason = "outside the 24-hour window and the template is not approved yet"
+				reason = f"outside the 24-hour window and the {template_key} template is not approved yet"
 				_set(use_name, issuer_notice_status="Skipped", issuer_notice_reason=reason, issuer_notice_last_try=now_datetime())
 				_log(code, use_name, "Skipped", contact, reason)
 				frappe.db.commit()
 				return
-			response = client.send_template_message(wa_id(mobile), template, params)
+			response = client.send_template_message(wa_id(mobile), template, template_values)
 			how = template
 	except Exception:
 		frappe.log_error(title="Check-in notice not delivered", message=f"{code_name} / {use_name} / attempt {attempts}")

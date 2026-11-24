@@ -52,7 +52,8 @@
   "wa_template_lawma",
   "wa_template_credit_low",
   "wa_template_role_change",
-  "wa_template_code_checkin",
+  "wa_template_visitor_pass_used",
+  "wa_template_visitor_pass_checkin",
   "branding_section",
   "brand_color",
   "escalation_section",
@@ -510,10 +511,16 @@
    "description": "WhatsApp the resident who issued a code when the guard confirms an entry (gate, time and guard). Not held by the notifications master switch."
   },
   {
-   "fieldname": "wa_template_code_checkin",
+   "fieldname": "wa_template_visitor_pass_used",
    "fieldtype": "Data",
-   "label": "Code check-in notice",
-   "description": "Approved template name for the check-in notice (kingsbay_code_checkin). Used only outside the 24-hour window."
+   "label": "Visitor pass used (template name)",
+   "description": "Approved template name for the gate check-in notice of a Standard code, or the final use of a Special code (kingsbay_visitor_pass_used)."
+  },
+  {
+   "fieldname": "wa_template_visitor_pass_checkin",
+   "fieldtype": "Data",
+   "label": "Visitor pass check-in (template name)",
+   "description": "Approved template name for the gate check-in notice of a Special code with uses left (kingsbay_visitor_pass_checkin)."
   }
  ],
  "links": [],

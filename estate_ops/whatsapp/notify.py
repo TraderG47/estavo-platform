@@ -46,7 +46,8 @@ SETTING_FIELDS = {
 	"lawma_reminder": "wa_template_lawma",
 	"credit_low": "wa_template_credit_low",
 	"role_change": "wa_template_role_change",
-	"code_checkin": "wa_template_code_checkin",
+	"visitor_pass_used": "wa_template_visitor_pass_used",
+	"visitor_pass_checkin": "wa_template_visitor_pass_checkin",
 }
 
 SUPPRESSED = "Suppressed (notifications disabled)"

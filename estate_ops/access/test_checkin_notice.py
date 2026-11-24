@@ -217,27 +217,102 @@ class TestCheckinNotice(NoticeBase):
 		self.assertEqual(len(self.sent), 2)
 		self.assertIn("*Plumbers (3 people)*", first)
 		self.assertIn("1 of 4 uses left, valid until", first)
+		self.assertIn("*Plumbers (1 person)*", second)  # singular
 		self.assertNotIn("(1 people)", second)
 		self.assertIn("This code is now used up.", second)
 
-	def test_outside_the_window_uses_the_template_only_once_it_is_approved(self):
+	def test_outside_the_window_a_template_is_used_only_once_it_is_approved(self):
 		code = self._code()
 		self._check_in(code, gate_name=self.main)
 		out = self.notify(code)  # no template name set yet
 		self.assertEqual(out.issuer_notice_status, "Skipped")
-		self.assertIn("template is not approved", out.issuer_notice_reason)
+		self.assertIn("visitor_pass_used template is not approved", out.issuer_notice_reason)
 		self.assertEqual(self.sent, [])
-		set_estate_setting(self, self.company, wa_template_code_checkin="kingsbay_code_checkin")
-		code2 = self._code(visitor="Ada")
-		self._check_in(code2, gate_name=self.main)
-		self.assertEqual(self.notify(code2).issuer_notice_status, "Sent")
+
+	def test_standard_code_outside_the_window_goes_by_kingsbay_visitor_pass_used(self):
+		set_estate_setting(self, self.company, wa_template_visitor_pass_used="kingsbay_visitor_pass_used")
+		code = self._code(visitor="Ada")
+		self._check_in(code, gate_name=self.main)
+		self.assertEqual(self.notify(code).issuer_notice_status, "Sent")
 		kind, _to, name, params = self.sent[0]
-		self.assertEqual((kind, name), ("template", "kingsbay_code_checkin"))
-		self.assertEqual(params[0], "Ada")
-		self.assertEqual(params[2], self.main)
-		self.assertEqual(params[4], "Musa A.")
-		self.assertEqual(params[5], "This code is now used up.")
-		self.assertRegex(params[3], r"^\d{1,2} \w{3}, \d{1,2}:\d{2} (AM|PM)$")
+		self.assertEqual((kind, name), ("template", "kingsbay_visitor_pass_used"))
+		self.assertEqual(params[:2], ["Ada", self.main])
+		self.assertRegex(params[2], r"^\d{1,2} \w{3}, \d{1,2}:\d{2} (AM|PM)$")
+		self.assertEqual(params[3], "Musa A.")
+		self.assertEqual(len(params), 4)
+		self.assertNotIn(history.mask_code(code.code), " ".join(params))  # no access code in a template
+
+	def test_special_code_with_uses_left_goes_by_the_checkin_template_and_its_last_use_by_the_used_one(self):
+		set_estate_setting(self, self.company, wa_template_visitor_pass_used="kingsbay_visitor_pass_used", wa_template_visitor_pass_checkin="kingsbay_visitor_pass_checkin")
+		code = self._code(visitor="Plumbers", kind="Special", minutes=3 * 1440, uses=4)
+		self._check_in(code, headcount=3, gate_name=self.main)
+		self.notify(code, 0)
+		kind, _to, name, params = self.sent[0]
+		self.assertEqual(name, "kingsbay_visitor_pass_checkin")
+		self.assertEqual((params[0], params[1], params[2], params[4], params[5]), ("Plumbers", "3 people", self.main, "Musa A.", "1 entry"))
+		self.assertEqual(len(params), 6)
+		self._check_in(code, headcount=1, gate_name=self.main)
+		self.notify(code, 1)
+		self.assertEqual(self.sent[1][2], "kingsbay_visitor_pass_used")  # the final use
+		self.assertEqual(len(self.sent[1][3]), 4)
+
+	def test_the_checkin_template_is_skipped_until_its_own_name_is_set(self):
+		set_estate_setting(self, self.company, wa_template_visitor_pass_used="kingsbay_visitor_pass_used")
+		code = self._code(visitor="Plumbers", kind="Special", minutes=3 * 1440, uses=4)
+		self._check_in(code, headcount=2, gate_name=self.main)
+		out = self.notify(code)
+		self.assertEqual(out.issuer_notice_status, "Skipped")
+		self.assertIn("visitor_pass_checkin template is not approved", out.issuer_notice_reason)
+
+	def test_entries_text(self):
+		self.assertEqual([checkin_notice.entries_text(n) for n in (1, 2, 5)], ["1 entry", "2 entries", "5 entries"])
+
+	def test_template_wording_and_variables(self):
+		from estate_ops.whatsapp.template_api import BY_KEY, TEMPLATES
+		import re
+
+		for old in ("code_checkin", "code_used", "code_checkin_special"):
+			self.assertNotIn(old, BY_KEY)  # rejected by Meta, retired
+		self.assertEqual(
+			BY_KEY["visitor_pass_used"]["body"],
+			"Update on the visitor pass you created for {{1}}: entry was confirmed at {{2}} on {{3}} by {{4}}. This pass has now expired.",
+		)
+		self.assertEqual(
+			BY_KEY["visitor_pass_checkin"]["body"],
+			"Update on the visitor pass you created for {{1}}: entry for {{2}} was confirmed at {{3}} on {{4}} by {{5}}. {{6}} left on this pass.",
+		)
+		for key, n in (("visitor_pass_used", 4), ("visitor_pass_checkin", 6)):
+			d = BY_KEY[key]
+			self.assertEqual(sorted(set(re.findall(r"\{\{(\d)\}\}", d["body"]))), [str(i) for i in range(1, n + 1)])
+			self.assertEqual(len(d["samples"]), n)
+			self.assertFalse(d["body"].rstrip(".").endswith("}}"))  # Meta: a body may not end with a variable
+			self.assertNotIn("code", d["body"].lower())  # Meta read "access code" as an authentication passcode
+		self.assertEqual({d["field"] for d in TEMPLATES if d["key"].startswith("visitor_pass")}, {"wa_template_visitor_pass_used", "wa_template_visitor_pass_checkin"})
+
+	def test_retire_patch_removes_the_rejected_row_but_never_an_approved_one(self):
+		from estate_ops.patches import retire_code_checkin_template as patch
+
+		frappe.get_doc({"doctype": "WhatsApp Template Status", "template_key": "code_checkin", "template_name": "kingsbay_code_checkin", "version": 1, "status": "REJECTED"}).insert(ignore_permissions=True)
+		patch.execute()
+		self.assertFalse(frappe.db.exists("WhatsApp Template Status", "kingsbay_code_checkin"))
+		frappe.get_doc({"doctype": "WhatsApp Template Status", "template_key": "code_checkin", "template_name": "kingsbay_code_checkin", "version": 1, "status": "APPROVED"}).insert(ignore_permissions=True)
+		patch.execute()
+		self.assertTrue(frappe.db.exists("WhatsApp Template Status", "kingsbay_code_checkin"))
+		for key, name in (("code_used", "kingsbay_code_used"), ("code_checkin_special", "kingsbay_code_checkin_special")):
+			frappe.get_doc({"doctype": "WhatsApp Template Status", "template_key": key, "template_name": name, "version": 1, "status": "REJECTED"}).insert(ignore_permissions=True)
+		patch.execute()
+		self.assertFalse(frappe.db.exists("WhatsApp Template Status", "kingsbay_code_used"))
+		self.assertFalse(frappe.db.exists("WhatsApp Template Status", "kingsbay_code_checkin_special"))
+
+	def test_people_text(self):
+		self.assertEqual([checkin_notice.people_text(n) for n in (1, 2, 12)], ["1 person", "2 people", "12 people"])
+
+	def test_standard_code_free_text_has_no_people_suffix(self):
+		self.open_window()
+		code = self._code(visitor="Tunde")
+		self._check_in(code)
+		self.notify(code)
+		self.assertIn("*Tunde* was checked in", self.sent[0][2])
 
 	def test_unknown_gate_reads_the_estate_gate(self):
 		self.open_window()

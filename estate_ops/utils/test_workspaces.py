@@ -50,10 +50,11 @@ class TestWorkspaces(IntegrationTestCase):
 		sections = [l.label for l in doc.links if l.type == "Card Break"]
 		self.assertEqual(sections, ["Residents", "Access", "Billing", "Communication", "Settings"])
 		labels = {l.label for l in doc.links}
-		for needed in ("Units", "Buildings", "Blocks", "Former Residents", "Access Codes", "Access Code History", "Levy Run", "LAWMA Defaulters", "WhatsApp Message Log", "WhatsApp Template Status", "Issues", "Estate Settings", "Staff actions on related accounts"):
+		for needed in ("Units", "Buildings", "Blocks", "Former Residents", "Access Codes", "Access Code History", "Levy Run", "LAWMA Defaulters", "WhatsApp Message Log", "WhatsApp Template Status", "Issues", "Estate Settings", "Staff actions on related accounts", "Gates"):
 			self.assertIn(needed, labels)
 		self.assertEqual([c.number_card_name for c in doc.number_cards], ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues"])
 		self.assertTrue(any(s.url == "/gate" for s in doc.shortcuts))
+		self.assertTrue(any(s.link_to == "Gate" and s.label == "Gates" for s in doc.shortcuts))  # tile on the Kingsbay Estate workspace
 		blocks = json.loads(doc.content)
 		self.assertEqual(sum(b["type"] == "number_card" for b in blocks), 5)
 		for l in doc.links:  # every link points at something that exists

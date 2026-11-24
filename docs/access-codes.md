@@ -97,7 +97,7 @@ verification time.
 
 **Check-in notice to the issuer** (`access/checkin_notice.py`). After each `Access Code Use` row is committed a background job WhatsApps the code's issuer: visitor, masked code, gate, time, and the guard ("Musa A."). One notice per row (the row name is the key); a Special group entry is one notice.
 * Sent only if the issuer (`requested_by`) is still an active, WhatsApp-verified occupant of that unit; otherwise logged Skipped ("issuer no longer active", "issuer not verified"). Desk-issued codes: Skipped ("desk-issued").
-* Inside the 24-hour window: free text. Otherwise the template `kingsbay_code_checkin`, only once its name is in Estate Settings (*Code check-in notice*); until then Skipped. No email fallback.
+* Inside the 24-hour window: free text. Otherwise a template, chosen by the case: `kingsbay_visitor_pass_used` (a Standard code, or the final use of a Special code) or `kingsbay_visitor_pass_checkin` (a Special code with uses left; neither carries the access code), each only once its name is in Estate Settings (*Visitor pass used*, *Visitor pass check-in*); until then Skipped. No email fallback.
 * Switch: Estate Settings > *Notify the code issuer on check-in* (default on). Not held by the notifications master switch.
 * Logged in the **Estate Notification Log** (links to the Access Code and the use row). The row's *Notice* status follows Meta's delivery statuses (Sent, Delivered, Read, Failed; never backwards). A send that failed on our side is retried at 1, 5 and 15 minutes, then stays Failed. Shown as the *Notice* column in **Access Code History**.
 

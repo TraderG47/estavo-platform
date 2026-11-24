@@ -1,6 +1,6 @@
 # WhatsApp message templates (submit in WhatsApp Manager)
 
-Seventeen templates, all **Utility**, **English (`en`)**, footer **Kingsbay Estate**.
+Eighteen templates, all **Utility**, **English (`en`)**, footer **Kingsbay Estate**.
 Create each in WhatsApp Manager → Message templates → Create template and copy
 the fields exactly as shown; `{{1}}`, `{{2}}`… are Meta's variable syntax. Paste the
 **samples** into the "Add sample" boxes (Meta requires one per variable). No header.
@@ -324,17 +324,36 @@ Update from Kingsbay Estate: your role for {{1}} is now {{2}}. {{3}} Reply HELP 
 `{{3}}` by case: Deputy appointed: "You can now manage the household and pay bills." · New Primary Resident: "You now manage the household, its bills and its access codes." · Former Primary Resident demoted to Deputy: "You can still manage the household and pay bills, but you are no longer the primary resident." · Household (Deputy removed): "You are still part of the household, but you no longer manage it."
 
 
-### 17. Code check-in notice: `kingsbay_code_checkin` (field *Code check-in notice*)
+### 17. Visitor pass used: `kingsbay_visitor_pass_used` (field *Visitor pass used*)
 
-Utility, English, footer "Kingsbay Estate", no buttons. **Not yet submitted: send nothing by template until it shows Active** (free text inside the 24-hour window works without it).
+Utility, English, footer "Kingsbay Estate", no buttons. **Not yet approved: send nothing by template until it shows Active** (free text inside the 24-hour window works without it).
 
 ```
-Kingsbay Estate gate update: {{1}} was checked in with your access code {{2}} at {{3}} on {{4}}, cleared by {{5}}. {{6}} Reply CODES to see your active codes.
+Update on the visitor pass you created for {{1}}: entry was confirmed at {{2}} on {{3}} by {{4}}. This pass has now expired.
 ```
 
-{{1}} = the visitor name the issuer typed (plus "(n people)" for a group). {{2}} = the masked code (`79••53`). {{3}} = the gate ("the estate gate" when unknown). {{4}} = date and time, Lagos ("23 Nov, 7:42 PM"). {{5}} = the guard, first name and last initial ("Musa A."). {{6}} = "This code is now used up." or "n of m uses left, valid until 26 Nov, 6:00 PM." The body ends with fixed text, as Meta requires. Samples: `Tunde` · `79••53` · `Main Gate` · `23 Nov, 7:42 PM` · `Musa A.` · `This code is now used up.`
+{{1}} = the visitor name the issuer typed. {{2}} = the gate ("the estate gate" when unknown). {{3}} = date and time, Lagos ("24 Nov, 8:15 AM"). {{4}} = the guard, first name and last initial ("Musa A."). Samples: `Tunde` · `Main Gate` · `24 Nov, 8:15 AM` · `Musa A.`
 
-Sent to the issuer of the code (the Contact who requested it) when the guard confirms an entry, only if that person is still an active, verified occupant and the estate switch `notify_issuer_on_checkin` is on. Inside the 24-hour window the same sentence goes as free text. Never sent for desk-issued codes. Not held by the notifications master switch. No email fallback.
+Used for a **Standard** code, and for the **final use of a Special code** (nothing left on it).
+
+### 18. Visitor pass check-in: `kingsbay_visitor_pass_checkin` (field *Visitor pass check-in*)
+
+Utility, English, footer "Kingsbay Estate", no buttons. Same rule: nothing goes by this template until it shows Active.
+
+```
+Update on the visitor pass you created for {{1}}: entry for {{2}} was confirmed at {{3}} on {{4}} by {{5}}. {{6}} left on this pass.
+```
+
+{{1}} = the visitor. {{2}} = who entered this time, "1 person" or "n people". {{3}} = the gate. {{4}} = date and time (Lagos). {{5}} = the guard ("Musa A."). {{6}} = the entries left, "1 entry" or "n entries". Samples: `Tunde` · `2 people` · `Main Gate` · `24 Nov, 8:15 AM` · `Musa A.` · `2 entries`
+
+Used for a **Special code that still has uses left** after this entry.
+
+**No access code in either template.** Meta read "access code" as a one-time passcode and classed the earlier wording as Authentication. Do not use the Authentication category; these are Utility, a post-event notice to the issuer. The masked code stays in the free-text notice only.
+
+Both go to the issuer of the code (the Contact who requested it) when the guard confirms an entry, only if that person is still an active, verified occupant and the estate switch `notify_issuer_on_checkin` is on. **Inside the 24-hour window** the issuer gets free text instead, with the masked code: "Kingsbay Estate gate update: {{1}} was checked in with your access code {{2}} at {{3}} on {{4}}, cleared by {{5}}. {{6}} Reply CODES to see your active codes." (a Special code's visitor reads "Plumbers (3 people)"). Never sent for desk-issued codes. Not held by the notifications master switch. No email fallback. As for the other templates, approval fills the Estate Settings field.
+
+**Retired, left rejected (never used):** `kingsbay_code_checkin` (one template for both cases), `kingsbay_code_used` and `kingsbay_code_checkin_special`. Meta rejected all three as INCORRECT_CATEGORY (the last two: ids 961730110152598 and 1449012114073146, 24 Nov 2026; `kingsbay_code_used` reviewed as Authentication). Their tracking rows, if present and not approved, are removed by a patch. **Status:** the two replacements are listed in the history below with the result of their submission.
+
 
 ## Wording that still says "(excluding LAWMA)" (LAWMA switched off)
 Approved template bodies cannot be reworded without a resubmission, so with LAWMA switched off these two still carry the phrase
