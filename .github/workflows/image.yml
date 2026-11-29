@@ -49,19 +49,19 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h / | tail -1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: estate_ops
           persist-credentials: false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: frappe/frappe_docker
           ref: ${{ env.FRAPPE_DOCKER_SHA }}
           path: frappe_docker
           persist-credentials: false
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Write the BuildKit secret (apps.json)
         run: |
@@ -82,7 +82,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
 
       - name: Build (loaded locally, not pushed yet)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: frappe_docker
           file: frappe_docker/images/custom/Containerfile
@@ -147,6 +147,42 @@ jobs:
           docker push "$REF"
           docker image inspect "$REF" --format 'digest={{index .RepoDigests 0}} id={{.Id}}' | tee -a "$GITHUB_STEP_SUMMARY"
           echo "Tag: ${{ steps.tag.outputs.tag }}. NOT deployed. Pull and deploy by hand on docker-server." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prune old CI images (ci-* tags and untagged versions only)
+        # Retention rule (Gabriel, 29 Nov): keep the newest ci-* tag (the one just pushed); delete older ci-* tags and
+        # untagged versions. 16-* release tags are NEVER touched: a version is deleted only if every tag on it starts
+        # with "ci-" (or it has none). Uses the built-in token; it needs Admin on the package (Manage Actions access).
+        # A failure here is reported but does not fail the build (the image is already pushed and verified).
+        if: github.ref == 'refs/heads/ci-build'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          KEEP: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -eu
+          api="/users/$OWNER/packages/container/estate-erp/versions"
+          gh api --paginate "$api?per_page=100" > "$RUNNER_TEMP/versions.json"
+          python3 - <<'PY' > "$RUNNER_TEMP/doomed.txt"
+          import json, os
+          keep = os.environ["KEEP"]
+          raw = open(os.path.join(os.environ["RUNNER_TEMP"], "versions.json")).read()
+          dec, i, vers = json.JSONDecoder(), 0, []
+          while i < len(raw):
+              if raw[i].isspace(): i += 1; continue
+              obj, i = dec.raw_decode(raw, i); vers += obj
+          for v in vers:
+              tags = v["metadata"]["container"]["tags"]
+              if keep in tags: continue
+              if all(t.startswith("ci-") for t in tags):      # no tags at all also qualifies
+                  print(v["id"], ",".join(tags) or "(untagged)")
+          PY
+          echo "Deleting from estate-erp (never a 16-* tag):" | tee -a "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/doomed.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          while read -r id what; do
+            [ -n "$id" ] || continue
+            gh api -X DELETE --input /dev/null "$api/$id" && echo "deleted $id $what"
+          done < "$RUNNER_TEMP/doomed.txt"
 
       - name: Log out
         if: always()
