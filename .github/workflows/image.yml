@@ -131,7 +131,7 @@ jobs:
           REF: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
         run: |
           docker run --rm --entrypoint bash "$REF" -c '
-            cat sites/apps.txt; echo ---
+            cat sites/apps.txt; echo; echo ---
             ls apps/estate_ops/estate_ops/access/checkin_notice.py
             for a in frappe erpnext estate_ops; do echo -n "$a "; grep -h "^__version__" apps/$a/$a/__init__.py; done' | tee "$RUNNER_TEMP/apps.txt"
           grep -qx estate_ops "$RUNNER_TEMP/apps.txt"
