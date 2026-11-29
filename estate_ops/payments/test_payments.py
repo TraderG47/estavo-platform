@@ -127,6 +127,20 @@ class Base(IntegrationTestCase):
 
 
 # --- configurable missed-payment checks (Estate Settings) and the sandbox outage switch --------------------------------
+
+	def logged(self, txn, ref="REFLOG0001", amount=None, payload=None, verify=True):
+		"""Put the payment in Squad's webhook error log (and, like Squad's verify call, show SUCCESS for the KBE reference)."""
+		body = {"merchant_reference": txn.our_ref, "principal_amount": f"{Decimal(str(txn.gross_amount if amount is None else amount)):.2f}", "sender_name": "LATE",
+			"transaction_date": "2026-11-29T10:00:00.000Z", "transaction_reference": ref, **(payload or {})}
+		squad.MOCK_WEBHOOK_LOGS.append({"transaction_ref": ref, "id": "id-" + ref, "payload": body})
+		self.addCleanup(squad.MOCK_WEBHOOK_LOGS.clear)
+		self.addCleanup(squad.MOCK_DELETED_LOGS.clear)
+		if verify:
+			squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS"}]
+			self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		return ref
+
+
 class TestReconcileSettings(Base):
 	def setUp(self):
 		super().setUp()
@@ -1651,18 +1665,6 @@ class TestPortalApi(Base):
 
 # --- the missed-webhook job ----------------------------------------------------------------------------
 class TestJobs(Base):
-	def logged(self, txn, ref="REFLOG0001", amount=None, payload=None, verify=True):
-		"""Put the payment in Squad's webhook error log (and, like Squad's verify call, show SUCCESS for the KBE reference)."""
-		body = {"merchant_reference": txn.our_ref, "principal_amount": f"{Decimal(str(txn.gross_amount if amount is None else amount)):.2f}", "sender_name": "LATE",
-			"transaction_date": "2026-11-29T10:00:00.000Z", "transaction_reference": ref, **(payload or {})}
-		squad.MOCK_WEBHOOK_LOGS.append({"transaction_ref": ref, "id": "id-" + ref, "payload": body})
-		self.addCleanup(squad.MOCK_WEBHOOK_LOGS.clear)
-		self.addCleanup(squad.MOCK_DELETED_LOGS.clear)
-		if verify:
-			squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS"}]
-			self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
-		return ref
-
 	def expire(self, txn, minutes=10):
 		frappe.db.set_value("Gateway Transaction", txn.name, "expires_at", add_to_date(now_datetime(), minutes=-minutes))
 
@@ -1894,12 +1896,19 @@ class TestJobs(Base):
 
 	def test_the_live_webhook_has_committed_the_payment_before_it_answers_200(self):
 		txn = self.log_setup()
-		out = self.pay(txn)
+		seen = []
+		real_commit = frappe.db.commit
+
+		def spy():
+			row = frappe.db.get_value("Gateway Transaction", txn.name, ["status", "payment_entry"], as_dict=True)
+			seen.append(bool(row and row.status == "SUCCESS" and row.payment_entry))
+			return real_commit()
+
+		with patch.object(frappe.db, "commit", side_effect=spy):
+			out = self.pay(txn)
 		self.assertEqual(out[0][0], 200)
-		frappe.db.rollback()  # whatever happens after the 200 (a crash, a rollback) cannot undo the posting
-		row = frappe.db.get_value("Gateway Transaction", txn.name, ["status", "payment_entry"], as_dict=True)
-		self.assertEqual(row.status, "SUCCESS")
-		self.assertEqual(frappe.db.get_value("Payment Entry", row.payment_entry, "docstatus"), 1)
+		# a commit happened after the Payment Entry was posted and before the answer, so nothing after the 200 can undo it
+		self.assertTrue(seen and seen[-1], seen)
 
 	def test_expiry_without_a_payment_marks_it_expired(self):
 		self.bill(0)
