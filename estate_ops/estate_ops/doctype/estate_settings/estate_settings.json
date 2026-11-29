@@ -74,7 +74,14 @@
   "gateway_surcharge_cap",
   "surcharge_vat_enabled",
   "surcharge_vat_percent",
-  "webhook_rejection_alert_threshold"
+  "webhook_rejection_alert_threshold",
+  "reconcile_section",
+  "reconcile_enabled",
+  "reconcile_interval_minutes",
+  "reconcile_on_startup_and_deploy",
+  "reconcile_before_suspension_run",
+  "last_reconcile_run",
+  "last_reconcile_result"
  ],
  "fields": [
   {
@@ -521,6 +528,57 @@
    "fieldtype": "Data",
    "label": "Visitor pass check-in (template name)",
    "description": "Approved template name for the gate check-in notice of a Special code with uses left (kingsbay_visitor_pass_checkin)."
+  },
+  {
+   "fieldname": "reconcile_section",
+   "fieldtype": "Section Break",
+   "label": "Missed-payment checks",
+   "permlevel": 2,
+   "description": "Asks Squad which payments it could not tell us about (its webhook error log) and records the ones that pass every check. Only System Manager and Estate Manager can change these."
+  },
+  {
+   "fieldname": "reconcile_enabled",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Missed-payment checks on",
+   "permlevel": 2,
+   "description": "Master switch. Off: nothing runs, including the startup, deploy and pre-suspension runs, and payments missed by the webhook are NOT recorded automatically."
+  },
+  {
+   "fieldname": "reconcile_interval_minutes",
+   "fieldtype": "Int",
+   "default": "10",
+   "label": "Check every (minutes)",
+   "permlevel": 2,
+   "description": "From 5 to 1440 (300 = every 5 hours). Takes effect at once, no restart."
+  },
+  {
+   "fieldname": "reconcile_on_startup_and_deploy",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Also check straight after a restart or deploy",
+   "permlevel": 2
+  },
+  {
+   "fieldname": "reconcile_before_suspension_run",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Also check just before the 1st-of-month suspension run",
+   "permlevel": 2
+  },
+  {
+   "fieldname": "last_reconcile_run",
+   "fieldtype": "Datetime",
+   "label": "Last check",
+   "read_only": 1,
+   "permlevel": 2
+  },
+  {
+   "fieldname": "last_reconcile_result",
+   "fieldtype": "Small Text",
+   "label": "Last result",
+   "read_only": 1,
+   "permlevel": 2
   }
  ],
  "links": [],
@@ -547,6 +605,22 @@
    "permlevel": 1,
    "read": 1,
    "write": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 2,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "Estate Manager",
+   "permlevel": 0,
+   "read": 1
+  },
+  {
+   "role": "Estate Manager",
+   "permlevel": 2,
+   "read": 1
   }
  ],
  "sort_field": "modified",

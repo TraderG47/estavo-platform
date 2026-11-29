@@ -126,6 +126,199 @@ class Base(IntegrationTestCase):
 			frappe.set_user("Administrator")
 
 
+# --- configurable missed-payment checks (Estate Settings) and the sandbox outage switch --------------------------------
+class TestReconcileSettings(Base):
+	def setUp(self):
+		super().setUp()
+		patcher = patch.object(jobs, "estates", return_value=[self.company])  # the test site has other estates' settings rows too
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def set_last(self, minutes_ago):
+		frappe.db.set_value("Estate Settings", self.company, "last_reconcile_run", None if minutes_ago is None else add_to_date(now_datetime(), minutes=-minutes_ago), update_modified=False)
+
+	def test_defaults_are_on_every_ten_minutes_with_both_extra_runs_on(self):
+		doc = frappe.get_doc("Estate Settings", self.company)
+		self.assertEqual([int(doc.get(f)) for f in ("reconcile_enabled", "reconcile_interval_minutes", "reconcile_on_startup_and_deploy", "reconcile_before_suspension_run")], [1, 10, 1, 1])
+
+	def test_the_interval_is_respected_and_a_change_applies_at_once(self):
+		self.settings(reconcile_interval_minutes=300)
+		self.set_last(60)  # an hour ago, interval 5 hours: not due
+		with patch.object(jobs, "reconcile") as run:
+			jobs.scheduled_reconcile()
+			self.assertEqual(run.call_count, 0)
+			self.set_last(301)  # due
+			jobs.scheduled_reconcile()
+			self.assertEqual(run.call_count, 1)
+		self.set_last(60)
+		with patch.object(jobs, "reconcile") as run:
+			self.settings(reconcile_interval_minutes=30)  # shortened: due on the very next tick, no restart
+			jobs.scheduled_reconcile()
+			self.assertEqual(run.call_count, 1)
+		self.set_last(0)
+		with patch.object(jobs, "reconcile") as run:  # a 5-minute interval is not skipped by a few seconds of drift
+			self.settings(reconcile_interval_minutes=5)
+			frappe.db.set_value("Estate Settings", self.company, "last_reconcile_run", add_to_date(now_datetime(), minutes=-4, seconds=-30), update_modified=False)
+			jobs.scheduled_reconcile()
+			self.assertEqual(run.call_count, 1)
+
+	def test_a_run_records_when_and_what(self):
+		self.set_last(None)
+		jobs.scheduled_reconcile()
+		row = frappe.db.get_value("Estate Settings", self.company, ["last_reconcile_run", "last_reconcile_result"], as_dict=True)
+		self.assertTrue(row.last_reconcile_run)
+		self.assertIn("posted", row.last_reconcile_result)
+
+	def test_switched_off_means_no_run_of_any_kind(self):
+		self.settings(reconcile_enabled=0)
+		self.set_last(None)
+		txn_inv = self.bill(0, amount=10000)
+		txn = self.session("everything")
+		squad.MOCK_WEBHOOK_LOGS.append({"transaction_ref": "REFOFF1", "payload": {"merchant_reference": txn.our_ref, "principal_amount": f"{txn.gross_amount:.2f}"}})
+		squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS"}]
+		self.addCleanup(squad.MOCK_WEBHOOK_LOGS.clear)
+		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		with patch.object(jobs, "reconcile") as run:
+			jobs.scheduled_reconcile()
+			jobs.expire_and_query()
+			jobs.reconcile_after_deploy()
+			jobs.reconcile_before_suspension()
+			self.assertEqual(run.call_count, 0)
+		jobs.scheduled_reconcile()
+		jobs.reconcile_after_deploy()
+		jobs.reconcile_before_suspension()
+		self.assertIsNone(frappe.db.get_value("Gateway Transaction", txn.name, "payment_entry"))  # the missed payment was NOT recorded
+		self.assertEqual(squad.MOCK_DELETED_LOGS, [])
+		self.assertEqual(frappe.db.get_value("Sales Invoice", txn_inv.name, "outstanding_amount"), 10000)
+		self.settings(reconcile_enabled=1)  # and when it is switched back on it is picked up
+		jobs.scheduled_reconcile()
+		self.assertTrue(frappe.db.get_value("Gateway Transaction", txn.name, "payment_entry"))
+
+	def test_the_pre_suspension_run_follows_its_own_switch(self):
+		with patch.object(jobs, "reconcile") as run:
+			jobs.reconcile_before_suspension()
+			self.assertEqual((run.call_count, run.call_args.kwargs.get("everything")), (1, True))
+		self.settings(reconcile_before_suspension_run=0)
+		with patch.object(jobs, "reconcile") as run:
+			jobs.reconcile_before_suspension()
+			self.assertEqual(run.call_count, 0)
+			self.set_last(None)
+			jobs.scheduled_reconcile()  # the other runs are not affected by this switch
+			self.assertEqual(run.call_count, 1)
+
+	def test_the_monthly_suspension_job_runs_the_check_first(self):
+		with patch.object(jobs, "reconcile_before_suspension") as pre, patch.object(suspension, "check_company"):
+			suspension.run_monthly_check()
+			self.assertEqual(pre.call_count, 1)
+
+	def test_the_startup_and_deploy_switch(self):
+		with patch.object(jobs, "reconcile") as run:
+			jobs.reconcile_after_deploy()
+			self.assertEqual(run.call_count, 1)
+			self.settings(reconcile_on_startup_and_deploy=0)
+			jobs.reconcile_after_deploy()
+			self.assertEqual(run.call_count, 1)  # off: no deploy run
+			self.set_last(600)  # a long silence: the scheduled run does not widen to every session either
+			jobs.scheduled_reconcile()
+			self.assertEqual((run.call_count, run.call_args.kwargs.get("everything")), (2, False))
+
+	def test_the_interval_must_be_from_5_to_1440(self):
+		for bad in (4, 1441, 0):
+			with self.assertRaises(frappe.ValidationError):
+				self.settings(reconcile_interval_minutes=bad)
+		for good in (5, 300, 1440):
+			self.settings(reconcile_interval_minutes=good)
+
+	def test_every_change_records_who_and_when(self):
+		before = frappe.db.count("Gateway Change Log")
+		self.settings(reconcile_interval_minutes=45)
+		self.settings(reconcile_enabled=0)
+		rows = frappe.get_all("Gateway Change Log", fields=["what", "old_value", "new_value", "changed_by", "creation"], order_by="creation desc", limit=2)
+		self.assertEqual(frappe.db.count("Gateway Change Log"), before + 2)
+		self.assertTrue(all(r.changed_by and r.creation for r in rows))
+		self.assertEqual(sorted((r.what, r.old_value, r.new_value) for r in rows),
+			[("Missed-payment check interval (minutes) changed", "10", "45"), ("Missed-payment checks on changed", "1", "0")])
+
+	def test_an_estate_manager_can_change_the_switches_and_an_ordinary_user_cannot(self):
+		manager = self.user("Estate Manager")
+		frappe.set_user(manager)
+		self.addCleanup(frappe.set_user, "Administrator")
+		out = jobs.update_reconcile_settings(self.company, 1, 120, 0, 1)
+		self.assertEqual(out["interval"], 120)
+		self.assertEqual(frappe.db.get_value("Estate Settings", self.company, "reconcile_on_startup_and_deploy"), 0)
+		self.assertEqual(frappe.db.get_value("Gateway Change Log", {"what": "Missed-payment check interval (minutes) changed"}, "changed_by"), manager)
+		with self.assertRaises(frappe.ValidationError):
+			jobs.update_reconcile_settings(self.company, 1, 3, 1, 1)  # out of range, even for the manager
+		frappe.set_user(self.user("Customer"))
+		with self.assertRaises(frappe.PermissionError):
+			jobs.update_reconcile_settings(self.company, 0, 10, 1, 1)
+
+	def test_the_accountant_workspace_card_counts_estates_with_checks_off(self):
+		self.settings(reconcile_enabled=0)
+		card = frappe.get_doc("Number Card", "Missed-payment checks switched off")
+		self.assertEqual(json.loads(card.filters_json), [["Estate Settings", "reconcile_enabled", "=", 0, False]])
+		self.assertEqual(frappe.db.count("Estate Settings", {"reconcile_enabled": 0, "name": self.company}), 1)
+
+
+class TestOutageSwitch(Base):
+	def test_switching_on_sets_a_30_minute_limit_and_logs_it(self):
+		acct = self.account
+		acct.simulate_webhook_outage = 1
+		acct.save(ignore_permissions=True)
+		acct.reload()
+		minutes = (acct.outage_until - now_datetime()).total_seconds() / 60
+		self.assertTrue(29 <= minutes <= 30.1, minutes)
+		self.assertTrue(frappe.db.exists("Gateway Change Log", {"what": "Webhook outage simulation switched ON", "gateway_account": acct.name}))
+		acct.simulate_webhook_outage = 0
+		acct.save(ignore_permissions=True)
+		self.assertTrue(frappe.db.exists("Gateway Change Log", {"what": "Webhook outage simulation switched OFF", "gateway_account": acct.name}))
+		self.assertIsNone(frappe.db.get_value("Estate Payment Gateway", acct.name, "outage_until"))
+
+	def test_it_is_refused_on_a_live_account(self):
+		live = self.make_account("live")
+		live.simulate_webhook_outage = 1
+		with self.assertRaises(frappe.ValidationError):
+			live.save(ignore_permissions=True)
+
+	def test_only_a_system_manager_can_switch_it(self):
+		frappe.set_user(self.user("Estate Accountant"))
+		self.addCleanup(frappe.set_user, "Administrator")
+		acct = frappe.get_doc("Estate Payment Gateway", self.account.name)
+		acct.simulate_webhook_outage = 1
+		with self.assertRaises((frappe.PermissionError, frappe.ValidationError)):
+			acct.save()
+		self.assertEqual(frappe.db.get_value("Estate Payment Gateway", self.account.name, "simulate_webhook_outage"), 0)
+
+	def test_while_on_the_webhook_answers_503_and_processes_nothing_and_when_off_it_posts(self):
+		self.bill(0, amount=10000)
+		txn = self.session("everything")
+		self.account.simulate_webhook_outage = 1
+		self.account.save(ignore_permissions=True)
+		events = frappe.db.count("Gateway Event")
+		(status, _detail), _payload = self.pay(txn, ref="REFOUT1")
+		self.assertEqual(status, 503)
+		self.assertEqual(frappe.db.count("Gateway Event"), events)  # not even recorded
+		self.assertIsNone(frappe.db.get_value("Gateway Transaction", txn.name, "payment_entry"))
+		self.account.reload()
+		self.account.simulate_webhook_outage = 0
+		self.account.save(ignore_permissions=True)
+		(status, _detail), _payload = self.pay(txn, ref="REFOUT1")
+		self.assertEqual(status, 200)
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "SUCCESS")
+
+	def test_it_switches_itself_off_after_30_minutes(self):
+		from estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway import expire_outage_switches, outage_active
+
+		self.account.simulate_webhook_outage = 1
+		self.account.save(ignore_permissions=True)
+		self.assertTrue(outage_active(self.account.name))
+		frappe.db.set_value("Estate Payment Gateway", self.account.name, "outage_until", add_to_date(now_datetime(), minutes=-1))
+		self.assertFalse(outage_active(self.account.name))  # off at once, whatever the checkbox says
+		expire_outage_switches()
+		self.assertEqual(frappe.db.get_value("Estate Payment Gateway", self.account.name, "simulate_webhook_outage"), 0)
+		self.assertTrue(frappe.db.exists("Gateway Change Log", {"what": ["like", "Webhook outage simulation switched OFF (30-minute limit)%"], "gateway_account": self.account.name}))
+
+
 # --- the surcharge maths (v1's wsp_compute_fee, in kobo) ------------------------------------------
 class TestFees(IntegrationTestCase):
 	def test_uncapped_fee_is_grossed_up_so_the_estate_receives_exactly_the_net(self):
@@ -1458,6 +1651,18 @@ class TestPortalApi(Base):
 
 # --- the missed-webhook job ----------------------------------------------------------------------------
 class TestJobs(Base):
+	def logged(self, txn, ref="REFLOG0001", amount=None, payload=None, verify=True):
+		"""Put the payment in Squad's webhook error log (and, like Squad's verify call, show SUCCESS for the KBE reference)."""
+		body = {"merchant_reference": txn.our_ref, "principal_amount": f"{Decimal(str(txn.gross_amount if amount is None else amount)):.2f}", "sender_name": "LATE",
+			"transaction_date": "2026-11-29T10:00:00.000Z", "transaction_reference": ref, **(payload or {})}
+		squad.MOCK_WEBHOOK_LOGS.append({"transaction_ref": ref, "id": "id-" + ref, "payload": body})
+		self.addCleanup(squad.MOCK_WEBHOOK_LOGS.clear)
+		self.addCleanup(squad.MOCK_DELETED_LOGS.clear)
+		if verify:
+			squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS"}]
+			self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		return ref
+
 	def expire(self, txn, minutes=10):
 		frappe.db.set_value("Gateway Transaction", txn.name, "expires_at", add_to_date(now_datetime(), minutes=-minutes))
 
@@ -1465,13 +1670,13 @@ class TestJobs(Base):
 		inv = self.bill(0, amount=10000)
 		txn = self.session("everything")
 		self.expire(txn)
-		squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS", "gateway_ref": "SQDLATE", "amount": Decimal(str(txn.gross_amount)), "sender_name": "LATE"}]
-		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		self.logged(txn, ref="SQDLATE")
 		jobs.expire_and_query()
 		txn.reload()
 		self.assertEqual((txn.status, txn.squad_transaction_ref), ("SUCCESS", "SQDLATE"))  # the same path as the webhook
 		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 0)
-		self.assertEqual(frappe.db.get_value("Gateway Event", {"merchant_reference": txn.our_ref}, "source"), "query job")
+		self.assertEqual(frappe.db.get_value("Gateway Event", {"merchant_reference": txn.our_ref, "processed": 1}, "source"), "webhook log")
+		self.assertEqual(squad.MOCK_DELETED_LOGS, ["SQDLATE"])  # taken off Squad's list only after posting
 
 	def test_a_query_success_with_no_amount_or_a_different_amount_is_never_assumed(self):
 		inv = self.bill(0, amount=10000)
@@ -1483,7 +1688,7 @@ class TestJobs(Base):
 			jobs.expire_and_query()
 			row = frappe.db.get_value("Gateway Transaction", txn.name, ["status", "payment_entry", "last_error", "retry_count"], as_dict=True)
 			self.assertEqual((row.status, row.payment_entry), ("NEEDS_REVIEW", None), found)
-			self.assertIn("Nothing was posted", row.last_error)
+			self.assertIn("nothing was posted", row.last_error)
 			self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 10000)  # nothing posted
 			jobs.retry_unposted()  # and it is not retried automatically
 			self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "NEEDS_REVIEW")
@@ -1504,14 +1709,197 @@ class TestJobs(Base):
 		sent = [c for c in mail.call_args_list if accountant in (c.kwargs.get("recipients") or [])]
 		self.assertTrue(sent and txn.name in sent[0].kwargs["message"] and "no amount" in sent[0].kwargs["message"])
 
-	def test_an_exact_query_success_still_posts(self):
+	def test_an_exact_log_entry_posts(self):
 		inv = self.bill(0, amount=10000)
 		txn = self.session("everything")
 		self.expire(txn)
-		squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS", "gateway_ref": "SQDEXACT", "amount": Decimal(str(txn.gross_amount))}]
-		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		self.logged(txn, ref="SQDEXACT")
 		jobs.expire_and_query()
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "SUCCESS")
+
+	# -- the missed-webhook rule (29 Nov): post only if Squad says SUCCESS, the amount matches exactly, the KBE reference
+	#    matches exactly and nothing is recorded yet; anything else records nothing and flags the Estate Accountant.
+	def flagged(self, txn, rows, setup=None):
+		inv = frappe.get_doc("Sales Invoice", self.inv_name)
+		accountant = self.user("Estate Accountant")
+		self.expire(txn)
+		squad.MOCK_QUERY_RESULTS[txn.our_ref] = rows
+		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		if setup:
+			setup()
+		with patch("frappe.sendmail") as mail:
+			jobs.expire_and_query()
+		sent = [c for c in mail.call_args_list if accountant in (c.kwargs.get("recipients") or [])]
+		return inv, sent
+
+	def test_a_different_kbe_reference_is_never_posted_and_is_flagged_with_both_references(self):
+		self.inv_name = self.bill(0, amount=10000).name
+		txn = self.session("everything")
+		self.settings(notifications_enabled=0)  # a staff alert: sent whatever the resident switch says
+		inv, sent = self.flagged(txn, [{"status": "SUCCESS", "reference": "KBE-OTHER-20260101000000-zzzzz", "amount": Decimal(str(txn.gross_amount))}])
+		row = frappe.db.get_value("Gateway Transaction", txn.name, ["status", "payment_entry"], as_dict=True)
+		self.assertEqual((row.status, row.payment_entry), ("NEEDS_REVIEW", None))
+		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 10000)
+		self.assertEqual(len(sent), 1)
+		self.assertIn(txn.our_ref, sent[0].kwargs["message"])
+		self.assertIn("KBE-OTHER-20260101000000-zzzzz", sent[0].kwargs["message"])
+		with patch("frappe.sendmail") as mail:
+			jobs.expire_and_query()  # one flag per case, not one per run
+			jobs.retry_unposted()
+		self.assertFalse([c for c in mail.call_args_list if "not posted" in (c.kwargs.get("subject") or "")])
+
+	def test_a_row_without_an_amount_is_flagged_not_posted(self):
+		self.inv_name = self.bill(0, amount=10000).name
+		txn = self.session("everything")
+		inv, sent = self.flagged(txn, [{"status": "SUCCESS", "amount": None}])
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "NEEDS_REVIEW")
+		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 10000)
+		self.assertTrue(sent and "no amount" in sent[0].kwargs["message"])
+
+	def test_a_wrong_amount_is_flagged_not_posted(self):
+		self.inv_name = self.bill(0, amount=10000).name
+		txn = self.session("everything")
+		inv, sent = self.flagged(txn, [{"status": "SUCCESS", "amount": Decimal(str(txn.gross_amount)) - 1}])
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "NEEDS_REVIEW")
+		self.assertEqual(len(sent), 1)
+
+	def test_a_payment_already_recorded_is_never_posted_twice(self):
+		self.inv_name = self.bill(0, amount=10000).name
+		txn = self.session("everything")
+		self.pay(txn)  # the webhook did arrive: posted once
+		txn.reload()
+		first = txn.payment_entry
+		self.assertTrue(first)
+		frappe.db.set_value("Gateway Transaction", txn.name, "status", "PENDING")  # e.g. a status that went back (should never happen)
+		_inv, sent = self.flagged(txn, [{"status": "SUCCESS", "amount": Decimal(str(txn.gross_amount))}])
+		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_transaction": txn.name, "docstatus": 1}), 1)
+		self.assertTrue(sent and first in sent[0].kwargs["message"])
+
+	def test_two_good_success_rows_are_flagged_as_a_possible_double_payment(self):
+		self.inv_name = self.bill(0, amount=10000).name
+		txn = self.session("everything")
+		row = {"status": "SUCCESS", "amount": Decimal(str(txn.gross_amount))}
+		_inv, sent = self.flagged(txn, [dict(row), dict(row)])
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, ["status", "payment_entry"], as_dict=True).payment_entry, None)
+		self.assertTrue(sent and "double payment" in sent[0].kwargs["message"])
+
+	def test_after_an_outage_the_log_is_read_and_an_unexpired_session_is_posted(self):
+		inv = self.bill(0, amount=10000)
+		txn = self.session("everything")  # not expired
+		squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS"}]  # Squad's verify shows it, but the re-query alone never posts
+		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		jobs.expire_and_query()
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "PENDING")
+		self.logged(txn, ref="SQDOUT")  # the missed webhook is now in Squad's log: posted on the very next run, expired or not
+		jobs.expire_and_query()
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "SUCCESS")
+		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 0)
+
+	def test_straight_after_a_deploy_every_open_session_is_checked_but_none_is_expired_early(self):
+		self.bill(0, amount=10000)
+		paid, quiet = self.session("everything"), None
+		self.logged(paid, ref="SQDDEP")
+		jobs.reconcile_after_deploy()
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", paid.name, "status"), "SUCCESS")
+		self.bill(1, amount=5000)
+		quiet = self.session("everything")
+		jobs.reconcile_after_deploy()  # nothing found for it and it has not expired: stays open
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", quiet.name, "status"), "PENDING")
+
+	# -- Squad's webhook error log (the primary path)
+	def log_setup(self, amount=10000):
+		self.inv_name = self.bill(0, amount=amount).name
+		return self.session("everything")
+
+	def run_job(self):
+		accountant = self.user("Estate Accountant")
+		with patch("frappe.sendmail") as mail:
+			jobs.expire_and_query()
+		return [c for c in mail.call_args_list if accountant in (c.kwargs.get("recipients") or [])]
+
+	def test_a_logged_payment_is_posted_as_the_gateway_user_then_deleted_from_squads_log(self):
+		txn = self.log_setup()
+		self.logged(txn, ref="REFPOST1")
+		self.assertEqual(self.run_job(), [])
+		txn.reload()
+		pe = frappe.get_doc("Payment Entry", txn.payment_entry)
+		self.assertEqual((txn.status, pe.gateway_reference, pe.gateway_our_reference, pe.owner), ("SUCCESS", "REFPOST1", txn.our_ref, service_user.USER))
+		self.assertEqual(squad.MOCK_DELETED_LOGS, ["REFPOST1"])
+		self.assertEqual(squad.MOCK_WEBHOOK_LOGS, [])
+		jobs.expire_and_query()  # nothing left to do, nothing posted twice
+		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_transaction": txn.name, "docstatus": 1}), 1)
+
+	def test_a_logged_payment_already_recorded_is_deleted_without_posting_again(self):
+		txn = self.log_setup()
+		self.pay(txn, ref="REFSAME1")  # the webhook did get through
+		txn.reload()
+		first = txn.payment_entry
+		self.logged(txn, ref="REFSAME1")
+		self.assertEqual(self.run_job(), [])
+		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_transaction": txn.name, "docstatus": 1}), 1)
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "payment_entry"), first)
+		self.assertEqual(squad.MOCK_DELETED_LOGS, ["REFSAME1"])
+
+	def test_a_logged_payment_that_fails_the_rule_posts_nothing_keeps_the_entry_and_flags_once(self):
+		cases = {
+			"wrong amount": dict(amount=Decimal("9999.99")),
+			"no amount": dict(payload={"principal_amount": None}),
+			"other KBE reference": dict(payload={"merchant_reference": "KBE-NOPE-20260101000000-zzzzz"}),
+			"no KBE reference": dict(payload={"merchant_reference": "", "transaction_reference": "REFX"}),
+			"status not SUCCESS": dict(payload={"transaction_status": "MISMATCH"}),
+			"verify does not show SUCCESS": dict(verify=False),
+		}
+		for label, kw in cases.items():
+			squad.MOCK_WEBHOOK_LOGS.clear()
+			squad.MOCK_QUERY_RESULTS.clear()
+			frappe.db.sql("update `tabGateway Transaction` set status = 'EXPIRED' where status in ('PENDING', 'MISMATCH', 'NEEDS_REVIEW')")
+			txn = self.log_setup()
+			ref = "REF" + str(abs(hash(label)))[:8]
+			self.logged(txn, ref=ref, **kw)
+			sent = self.run_job()
+			row = frappe.db.get_value("Gateway Transaction", txn.name, ["status", "payment_entry"], as_dict=True)
+			self.assertIsNone(row.payment_entry, label)
+			self.assertEqual(frappe.db.get_value("Sales Invoice", self.inv_name, "outstanding_amount"), 10000, label)
+			self.assertEqual(squad.MOCK_DELETED_LOGS, [], label)  # the entry stays on Squad's list
+			self.assertEqual(len(squad.MOCK_WEBHOOK_LOGS), 1, label)
+			self.assertEqual(len(sent), 1, label)
+			self.assertIn(ref, sent[0].kwargs["message"], label)  # Squad's reference
+			if label not in ("other KBE reference", "no KBE reference"):
+				self.assertIn(txn.our_ref, sent[0].kwargs["message"], label)  # ours
+			self.assertEqual(self.run_job(), [], label)  # flagged once, not on every run
+
+	def test_a_failed_posting_keeps_the_log_entry(self):
+		txn = self.log_setup()
+		self.logged(txn, ref="REFFAIL1")
+		with patch("estate_ops.payments.processing.post_payment_entry", side_effect=Exception("boom")):
+			self.run_job()
+		self.assertEqual(squad.MOCK_DELETED_LOGS, [])
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "NEEDS_REVIEW")
+
+	def test_when_squads_log_cannot_be_read_nothing_happens(self):
+		txn = self.log_setup()
+		with patch("estate_ops.payments.squad.SquadAdapter.webhook_logs", side_effect=GatewayError("down")):
+			jobs.expire_and_query()
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "PENDING")
+
+	def test_the_requery_alone_never_posts_even_with_an_amount(self):
+		txn = self.log_setup()
+		self.expire(txn)
+		squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS", "amount": Decimal(str(txn.gross_amount))}]
+		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		sent = self.run_job()
+		row = frappe.db.get_value("Gateway Transaction", txn.name, ["status", "payment_entry"], as_dict=True)
+		self.assertEqual((row.status, row.payment_entry), ("NEEDS_REVIEW", None))
+		self.assertEqual(len(sent), 1)
+
+	def test_the_live_webhook_has_committed_the_payment_before_it_answers_200(self):
+		txn = self.log_setup()
+		out = self.pay(txn)
+		self.assertEqual(out[0][0], 200)
+		frappe.db.rollback()  # whatever happens after the 200 (a crash, a rollback) cannot undo the posting
+		row = frappe.db.get_value("Gateway Transaction", txn.name, ["status", "payment_entry"], as_dict=True)
+		self.assertEqual(row.status, "SUCCESS")
+		self.assertEqual(frappe.db.get_value("Payment Entry", row.payment_entry, "docstatus"), 1)
 
 	def test_expiry_without_a_payment_marks_it_expired(self):
 		self.bill(0)
@@ -1888,8 +2276,7 @@ class TestServiceUserAndRealEndpoint(Base):
 		self.bill(0, amount=10000)
 		txn = self.session("everything")
 		frappe.db.set_value("Gateway Transaction", txn.name, "expires_at", add_to_date(now_datetime(), minutes=-10))
-		squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS", "gateway_ref": None, "amount": Decimal(str(txn.gross_amount)), "sender_name": "LATE", "paid_at": None}]
-		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		self.logged(txn, ref="SQDSCHED")
 		frappe.set_user("Administrator")  # the scheduler's user
 		jobs.expire_and_query()
 		self.assertEqual(frappe.session.user, "Administrator")
@@ -1897,7 +2284,7 @@ class TestServiceUserAndRealEndpoint(Base):
 		self.assertEqual(txn.status, "SUCCESS")
 		pe = frappe.get_doc("Payment Entry", txn.payment_entry)
 		self.assertEqual(pe.owner, service_user.USER)
-		self.assertEqual((pe.reference_no, pe.gateway_our_reference), (txn.our_ref, txn.our_ref))  # no Squad id from a query row: ours stands in
+		self.assertEqual((pe.reference_no, pe.gateway_our_reference), ("SQDSCHED", txn.our_ref))
 
 	def test_the_retry_job_posts_as_the_payment_gateway_user(self):
 		self.bill(0, amount=10000)

@@ -2,10 +2,12 @@ import re
 
 import frappe
 from frappe.model.document import Document
+from frappe.utils import add_to_date, now_datetime
 
 from estate_ops.payments import accounting, gateway
 from estate_ops.payments.providers import GatewayError, get_adapter
 
+OUTAGE_MINUTES = 30
 PREFIX = {"sandbox": "sandbox_sk_", "live": "sk_"}
 
 
@@ -22,9 +24,28 @@ class EstatePaymentGateway(Document):
 			frappe.throw("The ID may only hold lowercase letters, digits and hyphens (it is the record's name), e.g. squad-sandbox.")
 		self.account_name = (self.account_name or self.gateway_id).strip()
 		self.check_key_and_environment()
+		self.check_outage_switch()
 		self.webhook_url = webhook_url()
 		for row in self.companies:
 			row.clearing_account = accounting.ensure_for(row.company, self.name, self.environment, self.account_name)["clearing"]
+
+	def check_outage_switch(self):
+		"""Test switch: the webhook endpoint answers 503 for this account's sessions. Sandbox only, System Manager only,
+		self-limiting (30 minutes), every change logged."""
+		was = int(self.get_doc_before_save().get("simulate_webhook_outage") or 0) if self.get_doc_before_save() else 0
+		now_on = int(self.get("simulate_webhook_outage") or 0)
+		if now_on and self.environment != "sandbox":
+			frappe.throw("The webhook outage simulation is for sandbox accounts only. It is refused on a live account.")
+		if now_on and not was:
+			frappe.only_for("System Manager")
+			self.outage_until = add_to_date(now_datetime(), minutes=OUTAGE_MINUTES)
+			gateway.log_change("Webhook outage simulation switched ON", "off", f"on until {self.outage_until}", self.name)
+		elif was and not now_on:
+			frappe.only_for("System Manager")
+			self.outage_until = None
+			gateway.log_change("Webhook outage simulation switched OFF", "on", "off", self.name)
+		elif not now_on:
+			self.outage_until = None
 
 	def check_key_and_environment(self):
 		given = (self.get("secret_key") or "").strip()
@@ -98,3 +119,18 @@ class EstatePaymentGateway(Document):
 def webhook_url(name: str | None = None) -> str:
 	"""The one permanent webhook URL: the same for the sandbox and the live account, with no account name in it."""
 	return f"{frappe.utils.get_url()}/api/method/estate_ops.payments.squad.webhook"
+
+
+def outage_active(account: str) -> bool:
+	"""Is the simulated webhook outage on for this (sandbox) account right now? Self-expiring: past `outage_until` it is off
+	whatever the checkbox says (the 5-minute job then also clears the checkbox and logs it)."""
+	row = frappe.db.get_value("Estate Payment Gateway", account, ["simulate_webhook_outage", "outage_until", "environment"], as_dict=True)
+	return bool(row and row.environment == "sandbox" and int(row.simulate_webhook_outage or 0) and row.outage_until and row.outage_until > now_datetime())
+
+
+def expire_outage_switches():
+	"""Every 5 minutes: a switch left on past its 30 minutes is switched off and logged."""
+	for name in frappe.get_all("Estate Payment Gateway", filters={"simulate_webhook_outage": 1, "outage_until": ["<=", now_datetime()]}, pluck="name"):
+		frappe.db.set_value("Estate Payment Gateway", name, {"simulate_webhook_outage": 0, "outage_until": None})
+		gateway.log_change("Webhook outage simulation switched OFF (30-minute limit)", "on", "off", name)
+	frappe.db.commit()

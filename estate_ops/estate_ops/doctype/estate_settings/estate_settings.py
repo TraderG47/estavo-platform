@@ -29,6 +29,10 @@ DEFAULTS = {
 	"surcharge_vat_enabled": 1,
 	"surcharge_vat_percent": 7.5,
 	"webhook_rejection_alert_threshold": 10,
+	"reconcile_enabled": 1,
+	"reconcile_interval_minutes": 10,
+	"reconcile_on_startup_and_deploy": 1,
+	"reconcile_before_suspension_run": 1,
 }
 
 
@@ -53,6 +57,9 @@ class EstateSettings(Document):
 			frappe.throw("VAT on the fee must be between 0 and 100 percent.")
 		if not 1 <= int(10 if self.webhook_rejection_alert_threshold in (None, "") else self.webhook_rejection_alert_threshold) <= 100000:
 			frappe.throw("The webhook rejection alert threshold must be at least 1.")
+		interval = 10 if self.reconcile_interval_minutes in (None, "") else int(self.reconcile_interval_minutes)
+		if not 5 <= interval <= 1440:
+			frappe.throw("Missed-payment checks: the interval must be from 5 to 1440 minutes.")
 		mode = self.payment_mode or "Off"
 		if mode == "Off":
 			return
@@ -81,6 +88,13 @@ class EstateSettings(Document):
 			old = before.get(field) if before else default
 			if (old or None) != (self.get(field) or None):
 				gateway.log_change(f"{label} changed", old, self.get(field), self.get("active_gateway_account"), self.company)
+		for field, label, default in (("reconcile_enabled", "Missed-payment checks on", 1), ("reconcile_interval_minutes", "Missed-payment check interval (minutes)", 10),
+				("reconcile_on_startup_and_deploy", "Missed-payment check after restart/deploy", 1), ("reconcile_before_suspension_run", "Missed-payment check before the suspension run", 1)):
+			old = before.get(field) if before else default
+			old = default if old in (None, "") else int(old)
+			new = default if self.get(field) in (None, "") else int(self.get(field))
+			if old != new:  # who and when are on the Gateway Change Log row itself
+				gateway.log_change(f"{label} changed", old, new, self.get("active_gateway_account"), self.company, notify=False)
 		if self.active_gateway_account and frappe.db.exists("Estate Payment Gateway", self.active_gateway_account):
 			accounting.ensure_for(self.company, self.active_gateway_account)
 			accounting.attach_company(self.active_gateway_account, self.company)

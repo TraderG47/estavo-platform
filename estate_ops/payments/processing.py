@@ -59,6 +59,11 @@ def handle_webhook(raw: bytes, signature: str, hint: str | None = None, client_i
 	issuer = frappe.db.get_value("Gateway Transaction", {"our_ref": reference}, "gateway_account") if reference else None
 
 	if issuer:
+		from estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway import outage_active
+
+		if outage_active(issuer):  # test switch (sandbox only): answer 503 and process NOTHING, so Squad keeps it in its error log
+			return 503, "service unavailable (simulated outage)"
+	if issuer:
 		account = frappe.get_doc("Estate Payment Gateway", issuer)
 		adapter = get_adapter(account)
 		if not adapter.verify_webhook(payload, signature):

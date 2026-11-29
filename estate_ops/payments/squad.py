@@ -31,6 +31,8 @@ SANDBOX_URL = "https://sandbox-api-d.squadco.com"
 LIVE_URL = "https://api-d.squadco.com"
 TIMEOUT = 30
 SIGNATURE_HEADER = "x-squad-encrypted-body"
+MOCK_WEBHOOK_LOGS: list = []  # tests: Squad's webhook error log, [{"transaction_ref": "REF...", "payload": {...}}]
+MOCK_DELETED_LOGS: list = []  # tests: the transaction_refs the job asked Squad to delete
 MOCK_QUERY_RESULTS: dict = {}  # tests: {reference: [{"status": "SUCCESS", ...}]}
 
 
@@ -152,10 +154,46 @@ class SquadAdapter(GatewayAdapter):
 			"paid_at": _local_time(payload.get("date")),  # UTC ISO ("2026-11-12T10:18:12.027Z") as the estate's local time
 		}
 
+	LOG_PAGE_SIZE = 100
+	LOG_MAX_PAGES = 20
+
+	def webhook_logs(self) -> list:
+		"""Squad's webhook error log (webhooks it could not deliver, or that we did not answer 200): GET
+		/virtual-account/webhook/logs?page&perPage. Each entry: {squad_ref (the row's transaction_ref), id, payload}. Pages until a short page."""
+		if self.mock:
+			return [{"squad_ref": r.get("transaction_ref"), "id": r.get("id"), "payload": dict(r.get("payload") or {})} for r in MOCK_WEBHOOK_LOGS]
+		entries = []
+		for page in range(1, self.LOG_MAX_PAGES + 1):
+			out = self._request("GET", f"/virtual-account/webhook/logs?page={page}&perPage={self.LOG_PAGE_SIZE}")
+			if out.get("success") is not True:
+				raise GatewayError("Squad's webhook log could not be read: " + str(out.get("message") or out.get("status"))[:150])
+			rows = (out.get("data") or {}).get("rows") or []
+			for r in rows:
+				if isinstance(r, dict) and r.get("transaction_ref"):
+					payload = r.get("payload")
+					if isinstance(payload, str):
+						try:
+							payload = json.loads(payload)
+						except ValueError:
+							payload = {}
+					entries.append({"squad_ref": str(r["transaction_ref"]), "id": r.get("id"), "payload": payload if isinstance(payload, dict) else {}})
+			if len(rows) < self.LOG_PAGE_SIZE:
+				break
+		return entries
+
+	def delete_webhook_log(self, squad_ref: str) -> bool:
+		"""DELETE /virtual-account/webhook/logs/:transaction_ref (the log entry's own transaction_ref). True when Squad says it is gone."""
+		if self.mock:
+			MOCK_DELETED_LOGS.append(squad_ref)
+			MOCK_WEBHOOK_LOGS[:] = [r for r in MOCK_WEBHOOK_LOGS if r.get("transaction_ref") != squad_ref]
+			return True
+		out = self._request("DELETE", "/virtual-account/webhook/logs/" + requests.utils.quote(squad_ref, safe=""))
+		return out.get("success") is True
+
 	def query_reference(self, reference: str) -> list:
 		"""Squad's own record of this reference (source of truth for missed webhooks)."""
 		if self.mock:
-			return list(MOCK_QUERY_RESULTS.get(reference, []))
+			return [{"reference": reference, **row} for row in MOCK_QUERY_RESULTS.get(reference, [])]  # like Squad: the row carries the reference we asked about
 		out = self._request("GET", "/virtual-account/get-dynamic-virtual-account-transactions/" + requests.utils.quote(reference, safe=""))
 		rows = (out.get("data") or {}).get("rows") or []
 		return [
@@ -163,6 +201,7 @@ class SquadAdapter(GatewayAdapter):
 				"status": str(r.get("transaction_status") or "").upper(),
 				# the real rows' transaction_reference is OUR reference (the one we sent), never Squad's own REF... id
 				"gateway_ref": None,
+				"reference": str(r.get("transaction_reference") or r.get("merchant_reference") or "").strip() or None,  # what Squad says this row is for
 				"paid_at": _local_time(r.get("created_at")),
 				"amount": _decimal(r.get("transaction_amount") or r.get("amount_received") or r.get("amount")) if (r.get("transaction_amount") or r.get("amount_received") or r.get("amount")) else None,
 				"sender_name": r.get("sender_name"),
