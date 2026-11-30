@@ -61,6 +61,23 @@ jobs:
           path: frappe_docker
           persist-credentials: false
 
+      - name: Apply the Python pins (constraints file; Frappe's and ERPNext's own requirement files are not edited)
+        # estate_ops/ci/constraints.txt = exact versions from the tested release image. bench's pip/uv installs read
+        # PIP_CONSTRAINT / UV_CONSTRAINT. The two lines are added to the BUILDER stage of the pinned Containerfile only.
+        run: |
+          set -eu
+          cp estate_ops/ci/constraints.txt frappe_docker/constraints.txt
+          python3 - <<'PY'
+          p = "frappe_docker/images/custom/Containerfile"
+          s = open(p).read()
+          anchor = "# Apply group permissions after app installation and cleanup, before the runtime COPY.\n"
+          assert s.count(anchor) == 1, "Containerfile anchor not found exactly once"
+          add = ("COPY --chown=1000:0 constraints.txt /opt/constraints.txt\n"
+                 "ENV PIP_CONSTRAINT=/opt/constraints.txt UV_CONSTRAINT=/opt/constraints.txt\n\n")
+          open(p, "w").write(s.replace(anchor, add + anchor))
+          PY
+          git -C frappe_docker diff --stat
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Write the BuildKit secret (apps.json)
@@ -136,6 +153,16 @@ jobs:
             for a in frappe erpnext estate_ops; do echo -n "$a "; grep -h "^__version__" apps/$a/$a/__init__.py; done' | tee "$RUNNER_TEMP/apps.txt"
           grep -qx estate_ops "$RUNNER_TEMP/apps.txt"
           docker image inspect "$REF" --format 'size={{.Size}}'
+
+      - name: Pin check (every package must equal the constraints file; fails the job on any difference)
+        env:
+          REF: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+        run: |
+          set -eu
+          docker run --rm --entrypoint bash "$REF" -c 'env/bin/pip freeze' | grep -v -e '^#' -e '^-e ' | LC_ALL=C sort -f > "$RUNNER_TEMP/frozen.txt"
+          grep -v '^#' estate_ops/ci/constraints.txt | LC_ALL=C sort -f > "$RUNNER_TEMP/pinned.txt"
+          if ! diff "$RUNNER_TEMP/pinned.txt" "$RUNNER_TEMP/frozen.txt"; then echo "PIN CHECK FAILED: the image differs from ci/constraints.txt"; exit 1; fi
+          echo "Pin check passed: $(wc -l < "$RUNNER_TEMP/frozen.txt") packages identical to the constraints file." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Log in to ghcr.io (built-in token)
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
