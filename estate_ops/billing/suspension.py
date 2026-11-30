@@ -22,6 +22,12 @@ CANCEL_REASON = "Account on hold"
 
 def run_monthly_check():
 	"""Scheduled on the 1st (hooks.py)."""
+	try:  # first record any payment Squad is still holding, so nobody is judged on a payment we have not recorded yet
+		from estate_ops.payments.jobs import reconcile_before_suspension
+
+		reconcile_before_suspension()
+	except Exception:
+		frappe.log_error(title="Missed-payment check before the suspension run failed")
 	for company in frappe.get_all("Company", pluck="name"):
 		if int(get_setting(company, "billing_enabled") or 0):
 			check_company(company)

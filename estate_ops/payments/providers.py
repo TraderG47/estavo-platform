@@ -33,6 +33,13 @@ class GatewayAdapter(ABC):
 	def query_reference(self, reference: str) -> list:
 		"""The gateway's own records for one of our references: [{status, gateway_ref, amount (Decimal naira or None)}]."""
 
+	def webhook_logs(self) -> list:
+		"""The gateway's log of webhooks it could not deliver: [{squad_ref, id, payload}]. Not every gateway has one."""
+		return []
+
+	def delete_webhook_log(self, squad_ref: str) -> bool:
+		return False
+
 
 def get_adapter(account) -> GatewayAdapter:
 	if account.provider == "Squad":

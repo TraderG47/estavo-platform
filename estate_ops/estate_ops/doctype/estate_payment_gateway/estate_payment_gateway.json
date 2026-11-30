@@ -24,6 +24,9 @@
   "target_pool_size",
   "pool_accounts_created",
   "last_pool_top_up",
+  "section_outage",
+  "simulate_webhook_outage",
+  "outage_until",
   "companies"
  ],
  "fields": [
@@ -168,6 +171,26 @@
    "fieldtype": "Table",
    "options": "Estate Payment Gateway Company",
    "label": "Estates (Companies) using this account"
+  },
+  {
+   "fieldname": "section_outage",
+   "fieldtype": "Section Break",
+   "label": "Test: simulate a webhook outage (sandbox only)",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "simulate_webhook_outage",
+   "fieldtype": "Check",
+   "label": "Simulate webhook outage",
+   "permlevel": 1,
+   "description": "Sandbox accounts only, System Manager only. While on, the webhook endpoint answers 503 for this account's sessions without processing anything, so Squad keeps the payment in its error log. Switches itself off after 30 minutes. Every on/off is logged."
+  },
+  {
+   "fieldname": "outage_until",
+   "fieldtype": "Datetime",
+   "label": "Outage ends (automatic)",
+   "read_only": 1,
+   "permlevel": 1
   }
  ],
  "modified": "2026-11-11 15:00:00.000000",
@@ -191,6 +214,12 @@
    "role": "Estate Accountant",
    "read": 1,
    "report": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
   }
  ],
  "sort_field": "creation",

@@ -114,7 +114,7 @@ class TestWorkspaces(IntegrationTestCase):
 		)
 		self.assertEqual(
 			[c.number_card_name for c in doc.number_cards],
-			["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Gateway transactions today", "Squad Clearing balance", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
+			["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Gateway transactions today", "Squad Clearing balance", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA", "Missed-payment checks switched off"],
 		)
 		self.assertEqual([l.label for l in doc.links if l.type == "Card Break"], ["Month-end", "Online payments"])
 		self.assertEqual(

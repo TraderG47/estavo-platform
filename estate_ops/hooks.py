@@ -18,7 +18,7 @@ app_license = "mit"
 
 after_install = "estate_ops.install.after_install"
 
-doctype_js = {"Contact": "public/js/contact.js"}
+doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
 after_migrate = ["estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.portal.workspaces.apply_to_all_staff"]
@@ -51,7 +51,8 @@ scheduler_events = {
 		# 08:00 daily: LAWMA defaulter list / reminders / manager updates (day-of-month logic inside).
 		"0 8 * * *": ["estate_ops.billing.lawma.run_daily"],
 		# Phase 5: ask Squad about sessions past their expiry (missed webhooks), retry unposted payments.
-		"*/10 * * * *": ["estate_ops.payments.jobs.expire_and_query", "estate_ops.payments.jobs.retry_unposted"],
+		"*/5 * * * *": ["estate_ops.payments.jobs.scheduled_reconcile", "estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway.expire_outage_switches"],
+		"*/10 * * * *": ["estate_ops.payments.jobs.retry_unposted"],
 		# 07:30 daily: the Estate Accountant's list of unpaid/mismatched sessions; trim old webhook events.
 		"30 7 * * *": ["estate_ops.payments.jobs.daily_report", "estate_ops.payments.jobs.purge_old_events"],
 	},
@@ -179,7 +180,7 @@ fixtures = [
 			]
 		],
 	},
-	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance"]]]},
+	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance", "Missed-payment checks switched off"]]]},
 	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Estate Accountant", "Estate Office"]]]},
 	{
 		"doctype": "Role",
