@@ -149,12 +149,11 @@ jobs:
           echo "Tag: ${{ steps.tag.outputs.tag }}. NOT deployed. Pull and deploy by hand on docker-server." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prune old CI images (ci-* tags and untagged versions only)
-        # Retention rule (Gabriel, 29 Nov): keep the newest ci-* tag (the one just pushed); delete older ci-* tags and
-        # untagged versions. 16-* release tags are NEVER touched: a version is deleted only if every tag on it starts
-        # with "ci-" (or it has none). Uses the built-in token; it needs Admin on the package (Manage Actions access).
-        # A failure here is reported but does not fail the build (the image is already pushed and verified).
+        # Retention rule (Gabriel, 29-30 Nov): keep the two newest ci-* tags (the one just pushed and the one before it);
+        # delete older ci-* tags and untagged versions. 16-* release tags are NEVER touched. SAFETY: if any version the
+        # script would delete carries a tag that does not start with "ci-", it deletes NOTHING and fails the job.
+        # Uses the built-in token; needs Admin on the package (Manage Actions access).
         if: github.ref == 'refs/heads/ci-build'
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
@@ -164,23 +163,29 @@ jobs:
           api="/users/$OWNER/packages/container/estate-erp/versions"
           gh api --paginate "$api?per_page=100" > "$RUNNER_TEMP/versions.json"
           python3 - <<'PY' > "$RUNNER_TEMP/doomed.txt"
-          import json, os
-          keep = os.environ["KEEP"]
+          import json, os, sys
+          keep_tag = os.environ["KEEP"]
           raw = open(os.path.join(os.environ["RUNNER_TEMP"], "versions.json")).read()
           dec, i, vers = json.JSONDecoder(), 0, []
           while i < len(raw):
               if raw[i].isspace(): i += 1; continue
               obj, i = dec.raw_decode(raw, i); vers += obj
-          for v in vers:
-              tags = v["metadata"]["container"]["tags"]
-              if keep in tags: continue
-              if all(t.startswith("ci-") for t in tags):      # no tags at all also qualifies
-                  print(v["id"], ",".join(tags) or "(untagged)")
+          tags = lambda v: v["metadata"]["container"]["tags"]
+          ci = sorted((v for v in vers if tags(v) and all(t.startswith("ci-") for t in tags(v))),
+                      key=lambda v: v["created_at"], reverse=True)
+          keep = {v["id"] for v in ci[:2]} | {v["id"] for v in vers if keep_tag in tags(v)}
+          doomed = [v for v in vers if v["id"] not in keep and (not tags(v) or all(t.startswith("ci-") for t in tags(v)))]
+          bad = [v for v in doomed if any(not t.startswith("ci-") for t in tags(v))]
+          if bad:
+              print("ABORT: would delete a non-ci tag", [tags(v) for v in bad], file=sys.stderr); sys.exit(2)
+          for v in doomed:
+              print(v["id"], ",".join(tags(v)) or "(untagged)")
           PY
-          echo "Deleting from estate-erp (never a 16-* tag):" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Keeping the two newest ci-* tags. Deleting (never a 16-* tag):" | tee -a "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/doomed.txt" | tee -a "$GITHUB_STEP_SUMMARY"
           while read -r id what; do
             [ -n "$id" ] || continue
+            case "$what" in 16-*) echo "REFUSING $what"; exit 3;; esac
             gh api -X DELETE --input /dev/null "$api/$id" && echo "deleted $id $what"
           done < "$RUNNER_TEMP/doomed.txt"
 
