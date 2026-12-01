@@ -10,9 +10,8 @@ reads "Payment Gateway". The user:
 
 * is a System User with NO password, login DISABLED (enabled = 0) and NO API key, so nobody can ever log in as it
   (not by password, not by the email login link, not by API);
-* has only what posting a gateway payment needs: the standard `Accounts User` role (post Payment Entries, read
-  accounts, customers and invoices) plus the narrow role `Payment Gateway Service` (read the unit and the
-  estate's payment settings; read and write Gateway Transactions and Events);
+* holds exactly ONE role, `Payment Gateway Service` (no desk access), with only the rights listed in RIGHTS below
+  plus read/write/create on Gateway Transactions and Events (in their DocType JSON). It does not hold `Accounts User`;
 * is scoped to the estate's Company with a User Permission, like every estate staff user;
 * is not "staff" in the self-dealing sense, so it is never refused on a staff household's account; its actions
   on such accounts are logged as usual ("Done by Payment Gateway").
@@ -25,13 +24,18 @@ import frappe
 USER = "payment.gateway@kingsbayestate.com.ng"
 FULL_NAME = "Payment Gateway"
 ROLE = "Payment Gateway Service"
-STANDARD_ROLES = ("Accounts User",)
+STANDARD_ROLES = ()  # none: the standard "Accounts User" role (desk access, 100+ doctypes) is no longer given
+ALL_RIGHTS = ("read", "write", "create", "submit")
 
-# doctype (one with Custom DocPerm rows) -> rights of ROLE on it
+# doctype -> the ONLY rights of ROLE on it (Custom DocPerm rows). Everything the posting chain reads or writes, nothing else.
 RIGHTS = {
+	"Payment Entry": ("read", "write", "create", "submit"),  # post the receipt (no cancel, no delete, no amend)
+	"Sales Invoice": ("read",),  # the invoices the payer chose
+	"Customer": ("read",), "Account": ("read",), "Company": ("read",), "Cost Center": ("read",),
+	"Mode of Payment": ("read",), "Fiscal Year": ("read",),
 	"Unit": ("read",),
 	"Estate Settings": ("read",),
-}  # Gateway Transaction and Gateway Event carry the role in their own DocType JSON
+}  # Gateway Transaction, Gateway Event and Gateway Status Change carry the role in their own DocType JSON
 
 
 def ensure() -> str:
@@ -45,6 +49,8 @@ def ensure() -> str:
 def _ensure_role():
 	if not frappe.db.exists("Role", ROLE):
 		frappe.get_doc({"doctype": "Role", "role_name": ROLE, "desk_access": 0}).insert(ignore_permissions=True)
+	elif frappe.db.get_value("Role", ROLE, "desk_access"):  # a role created by an earlier release had desk access on: switch it off
+		frappe.db.set_value("Role", ROLE, "desk_access", 0)
 
 
 def _ensure_permissions():
@@ -54,7 +60,7 @@ def _ensure_permissions():
 		if not frappe.db.exists("DocType", doctype):
 			continue
 		add_permission(doctype, ROLE, 0)  # copies the standard rights across first if the doctype had none of its own
-		for right in ("read", "write", "create"):
+		for right in ALL_RIGHTS:
 			update_permission_property(doctype, ROLE, 0, right, 1 if right in rights else 0)
 
 
@@ -76,6 +82,9 @@ def _ensure_user():
 	changed = False
 	for role in sorted(wanted - have):
 		user.append("roles", {"role": role})
+		changed = True
+	for row in [r for r in user.roles if r.role not in wanted]:  # e.g. the old "Accounts User": this user holds exactly one role
+		user.remove(row)
 		changed = True
 	if user.enabled or user.user_type != "System User":
 		user.enabled, user.user_type = 0, "System User"
