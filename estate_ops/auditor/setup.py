@@ -279,7 +279,7 @@ def disable_expired():
 def _refuse_if_expired(user: str):
 	if not user or user in ("Guest", "Administrator"):
 		return
-	if ROLE in frappe.get_roles(user) and _expired(user):
+	if _is_auditor(user) and _expired(user):
 		frappe.db.set_value("User", user, "enabled", 0)
 		frappe.db.commit()
 		raise frappe.AuthenticationError(_("This auditor account has expired."))
@@ -296,33 +296,39 @@ def auth_hook():
 
 
 # --- doctypes the auditor must not reach even through Frappe's automatic roles ---------------------------------------
+def _is_auditor(user=None) -> bool:
+	"""Administrator holds every role (get_roles returns them all), so it is never treated as an auditor."""
+	user = user or frappe.session.user
+	return user not in ("Administrator", "Guest") and ROLE in frappe.get_roles(user)
+
+
 def contact_permission_query(user=None):
 	"""Contact: an auditor lists nothing (the automatic All role would otherwise let them create and read their own)."""
-	return "1=0" if ROLE in frappe.get_roles(user or frappe.session.user) else ""
+	return "1=0" if _is_auditor(user) else ""
 
 
 def user_permission_query(user=None):
 	user = user or frappe.session.user
-	return f"`tabUser`.`name` = {frappe.db.escape(user)}" if ROLE in frappe.get_roles(user) else ""
-
-
-def contact_has_permission(doc, ptype=None, user=None, **kwargs):
-	"""A controller hook can only deny: it must return True for everybody it does not concern (None would deny)."""
-	return ROLE not in frappe.get_roles(user or frappe.session.user)
-
-
-def user_has_permission(doc, ptype=None, user=None, **kwargs):
-	"""User: an auditor may read their own record, nothing else and no change (they cannot move their expiry date)."""
-	user = user or frappe.session.user
-	if ROLE in frappe.get_roles(user) and not (ptype == "read" and doc.name == user):
-		return False
-	return True
+	return f"`tabUser`.`name` = {frappe.db.escape(user)}" if _is_auditor(user) else ""
 
 
 def role_permission_query(user=None):
 	"""Role: an auditor lists no roles."""
-	return "1=0" if ROLE in frappe.get_roles(user or frappe.session.user) else ""
+	return "1=0" if _is_auditor(user) else ""
+
+
+# A controller hook can only deny: it must return True for everybody it does not concern (None would deny).
+def contact_has_permission(doc, ptype=None, user=None, **kwargs):
+	return not _is_auditor(user)
 
 
 def role_has_permission(doc, ptype=None, user=None, **kwargs):
-	return ROLE not in frappe.get_roles(user or frappe.session.user)
+	return not _is_auditor(user)
+
+
+def user_has_permission(doc, ptype=None, user=None, **kwargs):
+	"""User: an auditor may read their own record, nothing else (and the guarded fields cannot change, see above)."""
+	user = user or frappe.session.user
+	if _is_auditor(user) and not (ptype == "read" and doc.name == user):
+		return False
+	return True

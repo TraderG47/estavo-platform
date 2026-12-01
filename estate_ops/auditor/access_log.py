@@ -24,9 +24,9 @@ def before_request():
 	cmd = frappe.local.form_dict.get("cmd")
 	if cmd not in READ and cmd not in EXPORT:
 		return
-	from estate_ops.auditor.setup import ROLE
+	from estate_ops.auditor.setup import _is_auditor
 
-	if ROLE not in frappe.get_roles(user):
+	if not _is_auditor(user):
 		return
 	record(cmd, frappe.local.form_dict)
 

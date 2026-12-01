@@ -243,3 +243,14 @@ class TestEstateAuditor(IntegrationTestCase):
 			self.assertTrue(frappe.has_permission("User", "read", doc=frappe.get_doc("User", self.auditor)))
 			self.assertTrue(frappe.has_permission("Role", "read", doc=frappe.get_doc("Role", "Estate Manager")))
 			self.assertTrue(frappe.get_list("Role", pluck="name"))
+
+	def test_administrator_is_never_treated_as_an_auditor(self):
+		# Administrator holds every role, Estate Auditor included: the denial hooks must not catch it
+		frappe.set_user("Administrator")
+		self.assertEqual(setup.contact_permission_query("Administrator"), "")
+		self.assertEqual(setup.user_permission_query("Administrator"), "")
+		self.assertEqual(setup.role_permission_query("Administrator"), "")
+		self.assertTrue(frappe.get_list("Contact", limit=1, pluck="name") is not None)
+		self.assertTrue(frappe.get_list("Role", limit=1, pluck="name"))
+		self.assertTrue(frappe.get_list("User", limit=2, pluck="name"))
+		self.assertEqual(self._logged("Administrator", "frappe.desk.form.load.getdoc", {"doctype": "Unit", "name": "x"}), 0)
