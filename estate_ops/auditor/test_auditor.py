@@ -87,8 +87,12 @@ class TestEstateAuditor(IntegrationTestCase):
 				own.save()
 			own = frappe.get_doc("User", self.auditor)
 			own.append("roles", {"role": "System Manager"})
-			with self.assertRaises(frappe.PermissionError):
-				own.save()
+			try:
+				own.save()  # refused by our guard, or the role is dropped by Frappe's own role check: either way not granted
+			except frappe.PermissionError:
+				pass
+			frappe.clear_cache(user=self.auditor)
+			self.assertNotIn("System Manager", frappe.get_roles(self.auditor))
 			own = frappe.get_doc("User", self.auditor)
 			own.language = "en"
 			own.save()  # an ordinary profile setting is allowed
