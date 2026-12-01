@@ -12,6 +12,7 @@ from frappe.utils import add_days, add_to_date, add_months, get_first_day, now_d
 from estate_ops.billing import credit as credit_mod
 from estate_ops.billing import suspension
 from estate_ops.billing.setup import setup_billing
+from estate_ops.utils.role_users import as_user
 from estate_ops.payments import accounting, fees, gateway, jobs, processing, sessions
 from estate_ops.payments import pool as pool_mod
 from estate_ops.payments import portal as pay_portal
@@ -1850,7 +1851,7 @@ class TestJobs(Base):
 		self.pay(txn, ref="REFCANC1")
 		txn.reload()
 		self.assertTrue(jobs._already_recorded(txn))  # live entry: recorded
-		with service_user.as_gateway():
+		with as_user(self.user("Estate Manager")):  # cancelling is a human's act: the gateway user cannot cancel
 			frappe.get_doc("Payment Entry", txn.payment_entry).cancel()
 		txn.reload()
 		self.assertTrue(txn.payment_entry)  # the session still points at the cancelled entry ...
@@ -1862,7 +1863,7 @@ class TestJobs(Base):
 		self.assertEqual(self.run_job(), [])  # posted by the job, entry deleted from Squad's log
 		txn.reload()
 		pe = txn.payment_entry
-		with service_user.as_gateway():
+		with as_user(self.user("Estate Manager")):  # cancelling is a human's act: the gateway user cannot cancel
 			frappe.get_doc("Payment Entry", pe).cancel()
 		squad.MOCK_DELETED_LOGS.clear()
 		self.logged(txn, ref="REFREV1")  # the same Squad payment shows up in the error log again
@@ -1884,7 +1885,7 @@ class TestJobs(Base):
 		self.logged(txn, ref="REFREV2")
 		self.run_job()
 		txn.reload()
-		with service_user.as_gateway():
+		with as_user(self.user("Estate Manager")):  # cancelling is a human's act: the gateway user cannot cancel
 			frappe.get_doc("Payment Entry", txn.payment_entry).cancel()
 		self.logged(txn, ref="REFOTHER2")  # a different Squad reference for the same closed session
 		sent = self.run_job()
