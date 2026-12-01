@@ -237,6 +237,14 @@ fixtures = [
 jinja = {"methods": ["estate_ops.utils.money.naira", "estate_ops.portal.credit_view.credit_line"]}
 
 before_request = ["estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request"]
+permission_query_conditions = {
+	"Contact": "estate_ops.auditor.setup.contact_permission_query",
+	"User": "estate_ops.auditor.setup.user_permission_query",
+}
+has_permission = {
+	"Contact": "estate_ops.auditor.setup.contact_has_permission",
+	"User": "estate_ops.auditor.setup.user_has_permission",
+}
 on_login = ["estate_ops.auditor.setup.on_login"]
 auth_hooks = ["estate_ops.auditor.setup.auth_hook"]
 update_website_context = ["estate_ops.portal.resident_site.update_website_context"]

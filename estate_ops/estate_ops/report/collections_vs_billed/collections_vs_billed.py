@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-ALLOWED = {"Estate Accountant", "Estate Manager", "System Manager"}
+ALLOWED = {"Estate Accountant", "Estate Manager", "System Manager", "Estate Auditor"}
 
 
 def execute(filters=None):

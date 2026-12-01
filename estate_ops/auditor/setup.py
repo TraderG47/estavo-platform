@@ -64,11 +64,11 @@ def after_migrate():
 	if frappe.flags.in_install:
 		return
 	ensure_role()
+	protect_customer_contact_fields()  # first: the level-1 fields must exist before anyone's levels are counted
 	ensure_auditor_permissions()
 	ensure_system_manager_permissions()
 	ensure_custom_roles()
 	ensure_two_factor()
-	protect_customer_contact_fields()
 	ensure_workspace()
 
 
@@ -272,3 +272,26 @@ def on_login(login_manager=None):
 def auth_hook():
 	"""Every authenticated request: an auditor whose date has passed is signed out at once."""
 	_refuse_if_expired(frappe.session.user)
+
+
+# --- doctypes the auditor must not reach even through Frappe's automatic roles ---------------------------------------
+def contact_permission_query(user=None):
+	"""Contact: an auditor lists nothing (the automatic All role would otherwise let them create and read their own)."""
+	return "1=0" if ROLE in frappe.get_roles(user or frappe.session.user) else ""
+
+
+def user_permission_query(user=None):
+	user = user or frappe.session.user
+	return f"`tabUser`.`name` = {frappe.db.escape(user)}" if ROLE in frappe.get_roles(user) else ""
+
+
+def contact_has_permission(doc, user=None, permission_type=None):
+	if ROLE in frappe.get_roles(user or frappe.session.user):
+		return False
+
+
+def user_has_permission(doc, user=None, permission_type=None):
+	"""User: an auditor may read their own record, nothing else and no change (they cannot move their expiry date)."""
+	user = user or frappe.session.user
+	if ROLE in frappe.get_roles(user) and not (permission_type == "read" and doc.name == user):
+		return False
