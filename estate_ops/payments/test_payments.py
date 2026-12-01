@@ -1842,6 +1842,52 @@ class TestJobs(Base):
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "payment_entry"), first)
 		self.assertEqual(squad.MOCK_DELETED_LOGS, ["REFSAME1"])
 
+	def test_a_cancelled_payment_entry_is_not_a_recorded_payment(self):
+		txn = self.log_setup()
+		self.pay(txn, ref="REFCANC1")
+		txn.reload()
+		self.assertTrue(jobs._already_recorded(txn))  # live entry: recorded
+		with service_user.as_gateway():
+			frappe.get_doc("Payment Entry", txn.payment_entry).cancel()
+		txn.reload()
+		self.assertTrue(txn.payment_entry)  # the session still points at the cancelled entry ...
+		self.assertFalse(jobs._already_recorded(txn))  # ... but it no longer counts as recorded
+
+	def test_a_success_session_whose_entry_was_cancelled_gets_a_quiet_reversed_outcome(self):
+		txn = self.log_setup()
+		self.logged(txn, ref="REFREV1")
+		self.assertEqual(self.run_job(), [])  # posted by the job, entry deleted from Squad's log
+		txn.reload()
+		pe = txn.payment_entry
+		with service_user.as_gateway():
+			frappe.get_doc("Payment Entry", pe).cancel()
+		squad.MOCK_DELETED_LOGS.clear()
+		self.logged(txn, ref="REFREV1")  # the same Squad payment shows up in the error log again
+		self.assertEqual(self.run_job(), [])  # quiet: no email to the accountant
+		self.run_job()  # and quiet the second time too
+		txn.reload()
+		self.assertEqual(txn.status, "SUCCESS")
+		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_transaction": txn.name, "docstatus": 1}), 0)  # nothing re-posted
+		self.assertEqual(frappe.db.get_value("Payment Entry", pe, "docstatus"), 2)
+		self.assertEqual(squad.MOCK_DELETED_LOGS, [])  # Squad's entry is left as evidence
+		events = frappe.get_all("Gateway Event", filters={"squad_transaction_ref": "REFREV1", "process_result": ["like", "reversed%"]}, pluck="process_result")
+		self.assertEqual(len(events), 1, events)  # remembered once
+		self.assertIn("reversed, not re-posted", events[0])
+
+	def test_a_different_squad_payment_for_a_closed_session_is_flagged_not_reversed(self):
+		txn = self.log_setup()
+		self.logged(txn, ref="REFREV2")
+		self.run_job()
+		txn.reload()
+		with service_user.as_gateway():
+			frappe.get_doc("Payment Entry", txn.payment_entry).cancel()
+		self.logged(txn, ref="REFOTHER2")  # a different Squad reference for the same closed session
+		sent = self.run_job()
+		self.assertEqual(len(sent), 1)  # the Estate Accountant is told, once
+		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_transaction": txn.name, "docstatus": 1}), 0)
+		self.assertEqual(squad.MOCK_DELETED_LOGS, ["REFREV2"])  # only the first, genuine one was cleared earlier; the other stays
+		self.assertEqual([r["transaction_ref"] for r in squad.MOCK_WEBHOOK_LOGS], ["REFOTHER2"])
+
 	def test_a_logged_payment_that_fails_the_rule_posts_nothing_keeps_the_entry_and_flags_once(self):
 		cases = {
 			"wrong amount": dict(amount=Decimal("9999.99")),

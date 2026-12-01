@@ -74,7 +74,7 @@ def reconcile_before_suspension():
 
 def reconcile(company: str, everything: bool = False, trigger: str = "scheduled") -> dict:
 	"""One estate: read Squad's webhook error log first, then the open sessions (the re-query fallback)."""
-	stats = {"posted": 0, "flagged": 0, "cleared": 0, "errors": 0, "squad": True}
+	stats = {"posted": 0, "flagged": 0, "cleared": 0, "reversed": 0, "errors": 0, "squad": True}
 	account_name = frappe.db.get_value("Estate Settings", company, "active_gateway_account")
 	account = frappe.get_doc("Estate Payment Gateway", account_name) if account_name and frappe.db.get_value("Estate Payment Gateway", account_name, "enabled") else None
 	if account:
@@ -93,7 +93,7 @@ def reconcile(company: str, everything: bool = False, trigger: str = "scheduled"
 			stats["errors"] += 1
 			frappe.db.rollback(save_point="gateway_job")
 			frappe.log_error(title="Gateway expiry check failed", message=f"{name}\n{frappe.get_traceback()}")
-	result = f"{trigger}: {stats['posted']} posted, {stats['cleared']} already recorded, {stats['flagged']} flagged" + ("" if stats["squad"] else ", Squad could not be reached") + (f", {stats['errors']} errors" if stats["errors"] else "")
+	result = f"{trigger}: {stats['posted']} posted, {stats['cleared']} already recorded, {stats['flagged']} flagged" + (f", {stats['reversed']} reversed, not re-posted" if stats["reversed"] else "") + ("" if stats["squad"] else ", Squad could not be reached") + (f", {stats['errors']} errors" if stats["errors"] else "")
 	frappe.db.set_value("Estate Settings", company, {"last_reconcile_run": now_datetime(), "last_reconcile_result": result[:140]}, update_modified=False)
 	frappe.db.commit()
 	return stats
@@ -127,7 +127,7 @@ def process_webhook_log(accounts: list, stats: dict | None = None) -> dict:
 	recorded for it; post through the same code path as the live webhook, then delete the entry from Squad's log (also when the
 	duplicate check shows it is already recorded). Anything else: record nothing, KEEP the entry, tell the Estate Accountant (once)
 	with both references."""
-	stats = stats if stats is not None else {"posted": 0, "flagged": 0, "cleared": 0, "errors": 0, "squad": True}
+	stats = stats if stats is not None else {"posted": 0, "flagged": 0, "cleared": 0, "reversed": 0, "errors": 0, "squad": True}
 	for account in accounts:
 		adapter = get_adapter(account)
 		try:
@@ -169,10 +169,17 @@ def _handle_log_entry(account, adapter, entry: dict):
 	if frappe.db.exists("Payment Entry", {"gateway_account": account.name, "gateway_reference": squad_ref, "docstatus": 1}):
 		adapter.delete_webhook_log(squad_ref)
 		return "cleared"
+	if txn and txn.status not in processing.OPEN and not _already_recorded(txn):
+		cancelled = _cancelled_entry(account, squad_ref)
+		if cancelled:  # this very payment was posted and then cancelled on purpose (e.g. a sandbox test): never post it again, no alarm
+			_note_reversed(account, txn, facts, cancelled)
+			return "reversed"
 	if txn:
 		recorded = _already_recorded(txn)
 		if recorded:
 			reasons.append(f"a different payment for this transaction is already recorded ({recorded})")
+		elif txn.status not in processing.OPEN:
+			reasons.append(f"the session is already {txn.status}, so nothing was posted")
 		if facts["status"] and facts["status"] != "SUCCESS":
 			reasons.append(f"Squad's status is {facts['status']}, not SUCCESS")
 		if facts["amount"] is None:
@@ -240,8 +247,26 @@ def _judge(txn, row: dict) -> list:
 	return why
 
 
+def _cancelled_entry(account, squad_ref):
+	"""A cancelled Payment Entry that was posted for this Squad reference (and no live one)."""
+	return frappe.db.get_value("Payment Entry", {"gateway_account": account.name, "gateway_reference": squad_ref, "docstatus": 2}, "name")
+
+
+def _note_reversed(account, txn, facts: dict, cancelled: str):
+	"""Quiet outcome: one Gateway Event as the memory ("reversed, not re-posted"), no email, nothing posted,
+	and Squad's entry is left where it is (it is the evidence of what Squad received)."""
+	squad_ref = facts["squad_ref"]
+	if frappe.db.exists("Gateway Event", {"source": LOG_SOURCE, "squad_transaction_ref": squad_ref, "process_result": ["like", "reversed%"]}):
+		return
+	norm = {"reference": txn.our_ref, "gateway_ref": squad_ref, "status": facts["status"] or "UNKNOWN", "amount": facts["amount"]}
+	event = processing.record_event(account.name, norm, json.dumps({"source": LOG_SOURCE, "payload": facts["payload"]}, default=str), LOG_SOURCE)
+	frappe.db.set_value("Gateway Event", event, "process_result", f"reversed, not re-posted (cancelled {cancelled})"[:140])
+
+
 def _already_recorded(txn):
-	return txn.payment_entry or frappe.db.get_value(
+	"""A payment recorded for this session. A CANCELLED Payment Entry is not a recorded payment."""
+	live = txn.payment_entry and frappe.db.get_value("Payment Entry", {"name": txn.payment_entry, "docstatus": ["!=", 2]}, "name")
+	return live or frappe.db.get_value(
 		"Payment Entry", {"docstatus": ["!=", 2], "gateway_transaction": txn.name}, "name"
 	) or frappe.db.get_value("Payment Entry", {"docstatus": ["!=", 2], "gateway_our_reference": txn.our_ref}, "name")
 
