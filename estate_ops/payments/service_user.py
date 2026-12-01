@@ -49,6 +49,8 @@ def ensure() -> str:
 def _ensure_role():
 	if not frappe.db.exists("Role", ROLE):
 		frappe.get_doc({"doctype": "Role", "role_name": ROLE, "desk_access": 0}).insert(ignore_permissions=True)
+	elif frappe.db.get_value("Role", ROLE, "desk_access"):  # a role created by an earlier release had desk access on: switch it off
+		frappe.db.set_value("Role", ROLE, "desk_access", 0)
 
 
 def _ensure_permissions():
