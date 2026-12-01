@@ -176,11 +176,12 @@ def ensure_workspace():
 		"label": AUDIT_WORKSPACE, "title": AUDIT_WORKSPACE, "module": "Estate Ops", "public": 1, "is_hidden": 0,
 		"icon": "review", "content": json.dumps(blocks), "sequence_id": 90,
 	}
-	if frappe.db.exists("Workspace", AUDIT_WORKSPACE):
+	exists = frappe.db.exists("Workspace", AUDIT_WORKSPACE)
+	if exists:
 		doc = frappe.get_doc("Workspace", AUDIT_WORKSPACE)
 		doc.update(values)
 	else:
-		doc = frappe.get_doc({"doctype": "Workspace", "name": AUDIT_WORKSPACE, **values})
+		doc = frappe.get_doc({"doctype": "Workspace", **values})
 	doc.set("shortcuts", [])
 	for row in shortcuts:
 		doc.append("shortcuts", row)
@@ -188,7 +189,7 @@ def ensure_workspace():
 	for role in (ROLE, "System Manager"):
 		doc.append("roles", {"role": role})
 	doc.flags.ignore_permissions = True
-	doc.save()
+	doc.save() if exists else doc.insert()
 
 
 def block_other_modules(user_doc):
