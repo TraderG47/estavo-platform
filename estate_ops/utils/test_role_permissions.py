@@ -168,7 +168,7 @@ class TestSystemManagerAndEstateManagerRights(IntegrationTestCase):
 		frappe.set_user("Administrator")
 
 	def test_the_fixture_gives_the_system_manager_read_and_write_at_every_level_the_fields_use(self):
-		doctypes = {r["parent"] for r in fixture_rows() if frappe.get_meta(r["parent"]).module == "Estate Ops"}  # the stock ones are granted in code
+		doctypes = {r["parent"] for r in fixture_rows() if frappe.get_meta(r["parent"]).module == "Estate Ops" and not frappe.get_meta(r["parent"]).istable}  # the stock ones are granted in code
 		self.assertIn("Estate Settings", doctypes)
 		self.assertEqual(levels_missing_from(fixture_rows(), doctypes), [])
 

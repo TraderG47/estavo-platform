@@ -71,8 +71,8 @@ class TestEstateAuditor(IntegrationTestCase):
 					except frappe.PermissionError:
 						names = []
 					self.assertLessEqual(set(names), {self.auditor} if doctype == "User" else set(), f"auditor lists {doctype}")
-					if doctype in ("User", "Contact"):
-						self.assertFalse(frappe.has_permission(doctype, "read", doc=frappe.new_doc(doctype)) if doctype == "Contact" else frappe.has_permission("User", "read", doc=other))
+					if doctype in ("User", "Contact", "Role"):
+						self.assertFalse(frappe.has_permission("User", "read", doc=other) if doctype == "User" else frappe.has_permission(doctype, "read", doc=frappe.new_doc(doctype)))
 						self.assertFalse(frappe.has_permission(doctype, "create", doc=frappe.new_doc(doctype)))
 					else:
 						self.assertFalse(frappe.has_permission(doctype, "read"), f"auditor can read {doctype}")
