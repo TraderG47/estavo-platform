@@ -13,6 +13,8 @@ controlled, not something to click together by hand in Desk.
 | Estate Accountant | Yes | Billing/financial, read-only on the household structure |
 | Estate Office | Yes | Unit/Building/Occupant/Issue admin — no financial-ledger access |
 | Security Gate | **No** | Gate staff — no back-office access at all |
+| Estate Auditor | Yes (Audit workspace only) | External auditors — read, print and export only (see *Estate Auditor* below) |
+| Payment Gateway Service | **No** | The login-disabled user that posts gateway payments (see *Payments*) |
 
 ## Role Profiles (bundle a custom role with standard ERPNext roles)
 
@@ -36,7 +38,7 @@ controlled, not something to click together by hand in Desk.
 | Contact | read/write (no create) ‡ | read/write/create | read/write/create | none |
 | Sales Invoice | none | read/write/create/submit/cancel | read/write/create/submit | none |
 | Payment Entry | none | read/write/create/submit/cancel | read/write/create/submit | none |
-| Estate Settings | none | read/write/create | read only | none |
+| Estate Settings | none | **read only** (including the Missed-payment checks) | read only | none |
 | GL Entry | **none** | *(via Accounts Manager)* | *(via Accounts User)* | none |
 | Journal Entry | **none** | *(via Accounts Manager)* | *(via Accounts User)* | none |
 
@@ -277,3 +279,74 @@ A permlevel-1 field (System Manager only, like the payment settings). An Estate 
 
 ## Gates
 `Gate` (name, estate, Physical / Virtual, active): Estate Manager and System Manager can create and edit (Estate Manager creates the Virtual gates for a diversion and switches them off afterwards); Estate Office read-only; only System Manager can delete. A guard's own `default_gate` is on the User form (System Manager). Estate Settings > *Default gate* and *Notify the code issuer on check-in* are ordinary (permlevel 0) fields.
+
+
+## System Manager
+Read and write at **every permission level** of every estate_ops doctype and of the estate-relevant ERPNext doctypes
+(Customer, Issue, Payment Entry, Sales Invoice, Journal Entry, Account, Cost Center, Mode of Payment, Item, Bank Account,
+Bank Transaction, Fiscal Year, Company). Create/submit/cancel/delete are not widened. Two groups stay **read-only for
+everybody, System Manager included**, because they are the audit trail: **GL Entry** (the ledger is written only by posting
+a voucher) and the system-written records **Staff Action Log, Gateway Event, Gateway Change Log, Gateway Transaction,
+Resident Archive Log**. The own-household guards (`portal/self_dealing.py`) still apply to a System Manager; only
+Administrator is exempt, and its actions are logged ("Done by Administrator"). The test
+`test_a_system_manager_reads_and_writes_every_permission_level_of_the_estate_doctypes` enforces this as a real System Manager.
+
+## Estate Settings: who sees and changes what
+| Section (permission level) | System Manager | Estate Manager | Estate Accountant / Office / Gate |
+|---|---|---|---|
+| Ordinary fields (0) | read/write | **read only** | Accountant read; others none |
+| Payments, LAWMA switch (1) | read/write | none | none |
+| Missed-payment checks (2) | read/write | **read only** | none |
+
+The Missed-payment checks section sits straight after Payments on the form. (Before 12-01b the fixture shipped no
+level-2 rows, so nobody could see it. A Custom DocPerm row set replaces the standard rows entirely, so every permission
+level a doctype's fields use needs its own row: the tests `test_that_check_fails_without_the_permission_level_2_rows`
+and `test_the_fixture_gives_the_system_manager_read_and_write_at_every_level_the_fields_use` guard this.)
+
+## Payment Gateway Service (the gateway user)
+`payment.gateway@kingsbayestate.com.ng`: System User, **login disabled**, no password, no API key; one role, plus Frappe's
+automatic All and Desk User; Company User Permission; desk access off.
+
+| DocType | read | write | create | submit | cancel |
+|---|---|---|---|---|---|
+| Payment Entry | yes | yes | yes | yes | no |
+| Gateway Transaction, Gateway Event | yes | yes | yes | no | no |
+| Gateway Status Change (child) | via parent | via parent | via parent | no | no |
+| Sales Invoice, Customer, Account, Company, Cost Center, Mode of Payment, Fiscal Year, Unit, Estate Settings (level 0) | yes | no | no | no | no |
+
+Estate Settings holds no secret in any level-0 field (no Password field; the keys live in Estate Payment Gateway, which
+the role cannot read); a test checks this.
+
+## Estate Auditor
+For external auditors. A read-only role: **no create, write, submit, cancel, delete or amend anywhere**.
+
+| DocType | read | print | export | report |
+|---|---|---|---|---|
+| GL Entry, Journal Entry, Sales Invoice (incl. credit notes), Payment Entry | yes | yes | yes | yes |
+| Bank Transaction, Bank Reconciliation Tool | yes | yes | yes | yes |
+| Gateway Transaction, Gateway Event, Levy Run, Infraction | yes | yes | yes | yes |
+| Customer (level 0 only: **not** the mirrored phone and email), Unit, Building, Block | yes | yes | yes | yes |
+| Company, Account, Cost Center, Fiscal Year | yes | yes | yes | yes |
+
+Reports: General Ledger (the *LAWMA Fees Payable* shortcut is a General Ledger filter), Trial Balance, Profit and Loss
+Statement, Balance Sheet, Accounts Receivable, Collections vs Billed, Bank Reconciliation Statement.
+
+**No access:** Estate Payment Gateway (and its Company table), User (own record readable, nothing editable), Role, Estate Settings,
+WhatsApp Message Log, Estate Notification Log, Access Code, Access Code Use, Contact (denied by a permission hook, because the
+automatic All role would otherwise leave a right behind), Gateway Change Log, Staff Action Log. `Customer.mobile_no` and
+`email_id` (copies of the primary Contact's) are moved to permission level 1, which the auditor does not hold; every other
+role that reads Customer keeps level-1 read.
+Frappe's automatic **All** and **Desk User** roles remain on every System User and give only trivial personal rights (Notes,
+ToDo and similar); the role itself grants nothing beyond the table.
+
+**Desk:** desk access on, default workspace **Audit** (shortcuts to the records and reports above), every module except
+Estate Ops blocked, and the estate's own workspaces are limited to staff roles, so the Audit workspace is the only one listed.
+
+**Account rules** (`auditor/setup.py`, enforced on every User save): a named **System User**; this role only; a
+mandatory **expiry date** (`auditor_expires_on`, a custom field on User); refused if the site's two-factor switch is off.
+An hourly job disables an account past its date and signs it out; login and every request also refuse an expired account.
+The auditor cannot change their own expiry, roles, modules or enabled flag. **2FA is required** for the role
+(site switch on; only roles that ask for it are affected). **Access Log:** Frappe records prints, PDFs and list exports; a
+request hook adds one row for each document opened, list or report read, and report export by an auditor.
+No auditor user is created by the release. To add one: Users > New, role *Estate Auditor* only, an expiry date, then ask
+them to set up their authenticator at first login.
