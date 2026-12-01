@@ -81,10 +81,17 @@ class TestEstateAuditor(IntegrationTestCase):
 		with as_user(self.auditor):
 			own = frappe.get_doc("User", self.auditor)
 			self.assertTrue(frappe.has_permission("User", "read", doc=own))
-			self.assertFalse(frappe.has_permission("User", "write", doc=own))
+			# Frappe shares a user's own record with them, so "write" may be true; the guarded fields cannot change
 			own.auditor_expires_on = add_days(nowdate(), 400)
 			with self.assertRaises(frappe.PermissionError):
 				own.save()
+			own = frappe.get_doc("User", self.auditor)
+			own.append("roles", {"role": "System Manager"})
+			with self.assertRaises(frappe.PermissionError):
+				own.save()
+			own = frappe.get_doc("User", self.auditor)
+			own.language = "en"
+			own.save()  # an ordinary profile setting is allowed
 
 	def test_the_auditor_opens_the_accounts_reports_and_not_others(self):
 		with as_user(self.auditor):

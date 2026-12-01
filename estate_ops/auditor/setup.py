@@ -212,6 +212,7 @@ def validate_user(doc, method=None):
 	roles = {r.role for r in doc.get("roles") or []} - {"All", "Guest", "Desk User"}
 	if ROLE not in roles:
 		return
+	_guard_own_account(doc)
 	if roles != {ROLE}:
 		frappe.throw(_("An Estate Auditor holds no other role: remove {0}.").format(", ".join(sorted(roles - {ROLE}))))
 	if doc.user_type != "System User":
@@ -223,6 +224,26 @@ def validate_user(doc, method=None):
 		frappe.throw(_("The expiry date {0} has passed: choose a later date before enabling this auditor.").format(expiry))
 	if not frappe.get_system_settings("enable_two_factor_auth"):
 		frappe.throw(_("Two-factor authentication is switched off for the site; it is required for an Estate Auditor."))
+
+
+GUARDED_FIELDS = ("enabled", "user_type", EXPIRY_FIELD, "role_profile_name")
+
+
+def _guard_own_account(doc):
+	"""Frappe shares a user's own User record with them (so they can edit their profile). An auditor may not use that to
+	move their expiry date, re-enable themselves or change their roles or modules."""
+	if frappe.session.user != doc.name or doc.is_new():
+		return
+	before = doc.get_doc_before_save()
+	if not before:
+		return
+	changed = [f for f in GUARDED_FIELDS if str(doc.get(f) or "") != str(before.get(f) or "")]
+	if {r.role for r in doc.get("roles") or []} != {r.role for r in before.get("roles") or []}:
+		changed.append("roles")
+	if {r.module for r in doc.get("block_modules") or []} != {r.module for r in before.get("block_modules") or []}:
+		changed.append("block_modules")
+	if changed:
+		frappe.throw(_("An auditor cannot change {0} on their own account.").format(", ".join(changed)), frappe.PermissionError)
 
 
 def apply_to_user(doc, method=None):
