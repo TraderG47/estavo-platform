@@ -11,6 +11,7 @@ Contact access from System Manager and every other stock role.
 
 import json
 import os
+import re
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -130,14 +131,12 @@ class TestCustomDocPermKeepsStandardPermissions(IntegrationTestCase):
 							)
 
 	def test_system_manager_keeps_access_to_estate_doctypes(self):
-		# (stock Customer/Issue/Sales Invoice/Payment Entry never granted System Manager
-		# read in the first place; their standard rows are covered by the test above)
-		for doctype in ("Unit", "Block", "Building", "Estate Settings", "Contact"):
-			with self.subTest(doctype=doctype):
-				perms = frappe.get_all(
-					"Custom DocPerm", filters={"parent": doctype, "role": "System Manager", "read": 1}
-				)
-				self.assertTrue(perms, f"System Manager has no read on {doctype}")
+		# a real System Manager, not Administrator (Administrator passes every check)
+		with as_user(make_user("System Manager")):
+			for doctype in ("Unit", "Block", "Building", "Estate Settings", "Contact"):
+				with self.subTest(doctype=doctype):
+					self.assertTrue(frappe.has_permission(doctype, "read"), f"System Manager cannot read {doctype}")
+
 
 
 def fixture_rows():
@@ -233,3 +232,22 @@ class TestSystemManagerAndEstateManagerRights(IntegrationTestCase):
 				for doctype in ("GL Entry", "Journal Entry", "Payment Entry", "Estate Payment Gateway", "Gateway Transaction"):
 					with self.subTest(role=role, doctype=doctype):
 						self.assertFalse(frappe.has_permission(doctype, "read"))
+
+	def test_estate_settings_holds_no_secret_in_any_field_the_gateway_user_or_an_auditor_could_read(self):
+		import frappe.permissions
+
+		meta = frappe.get_meta("Estate Settings")
+		readable_by_gateway = {df.fieldname for df in meta.fields if (df.permlevel or 0) == 0}
+		for df in meta.fields:
+			if df.fieldname in readable_by_gateway:
+				with self.subTest(field=df.fieldname):
+					self.assertNotEqual(df.fieldtype, "Password")
+					self.assertIsNone(re.search(r"token|secret|api_?key|password|private_key", df.fieldname, re.I))
+		# and the data itself: no stored value looks like a credential
+		for row in frappe.get_all("Estate Settings", fields=["*"]):
+			for field in readable_by_gateway:
+				value = str(row.get(field) or "")
+				self.assertLess(len(value), 80, f"{field} holds a long value")
+		from estate_ops.payments import service_user
+
+		self.assertEqual(frappe.db.exists("Custom DocPerm", {"parent": "Estate Settings", "role": service_user.ROLE, "permlevel": ["!=", 0]}), None)

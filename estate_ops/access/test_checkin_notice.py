@@ -121,8 +121,13 @@ class TestGates(GateBase):
 			gate.gate_options()
 
 	def test_estate_manager_can_create_gates_and_seed_makes_main_and_back_only(self):
-		role_perm = frappe.get_all("DocPerm", filters={"parent": "Gate", "role": "Estate Manager"}, fields=["create", "write"])
-		self.assertTrue(role_perm and role_perm[0].create and role_perm[0].write)
+		from estate_ops.utils.role_users import as_user, make_user
+
+		with as_user(make_user("Estate Manager")):  # a real Estate Manager, not Administrator
+			self.assertTrue(frappe.has_permission("Gate", "create"))
+			self.assertTrue(frappe.has_permission("Gate", "write"))
+		with as_user(make_user("Security Gate")):
+			self.assertFalse(frappe.has_permission("Gate", "create"))
 		from estate_ops.patches import seed_gates
 
 		for name in ("Main Gate", "Back Gate"):

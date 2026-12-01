@@ -756,7 +756,7 @@ class TestOptions(Base):
 		other = make_customer(f"Other {frappe.generate_hash(length=6)}")
 		self.mode("Demo", [self.user()])
 		with self.assertRaises(frappe.PermissionError):
-			sessions.start_session(other.name, self.unit.name, "everything", user="Administrator")
+			sessions.start_session(other.name, self.unit.name, "everything", user=self.user("Estate Manager"))  # a real user, not Administrator
 
 
 # --- the webhook and posting the payment --------------------------------------------------------------
