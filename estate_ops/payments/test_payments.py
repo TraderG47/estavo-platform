@@ -2333,13 +2333,35 @@ class TestServiceUserAndRealEndpoint(Base):
 		self.assertEqual((user.enabled, user.user_type), (0, "System User"))  # login disabled
 		self.assertFalse(frappe.db.get_value("User", user.name, "api_key"))  # no API key
 		self.assertFalse(frappe.db.sql("select 1 from __Auth where doctype = 'User' and name = %s and fieldname = 'password'", user.name))  # no password
-		self.assertEqual({r.role for r in user.roles}, {service_user.ROLE, "Accounts User"})
+		self.assertEqual({r.role for r in user.roles}, {service_user.ROLE})  # exactly one role, no "Accounts User"
+		self.assertEqual(frappe.db.get_value("Role", service_user.ROLE, "desk_access"), 0)
 		from frappe.utils.password import check_password
 
 		with self.assertRaises(Exception):
 			check_password(user.name, "anything")
 		self.assertNotIn("System Manager", frappe.get_roles(service_user.USER))
 		self.assertNotEqual(service_user.USER, "Administrator")
+
+	def test_the_service_user_has_exactly_the_listed_rights_and_nothing_else(self):
+		service_user.ensure()
+		rows = frappe.get_all("Custom DocPerm", filters={"role": service_user.ROLE}, fields=["parent", "permlevel", "read", "write", "create", "submit", "cancel", "delete", "amend"])
+		got = {r.parent: tuple(f for f in ("read", "write", "create", "submit", "cancel", "delete", "amend") if r.get(f)) for r in rows if r.permlevel == 0}
+		for doctype, rights in service_user.RIGHTS.items():
+			if frappe.db.exists("DocType", doctype):
+				self.assertEqual(got.get(doctype), tuple(r for r in ("read", "write", "create", "submit") if r in rights), doctype)
+		own = {r.parent for r in frappe.get_all("DocPerm", filters={"role": service_user.ROLE}, fields=["parent"])}
+		self.assertTrue(own <= {"Gateway Transaction", "Gateway Event", "Gateway Status Change"}, own)
+		self.assertEqual([r for r in frappe.get_roles(service_user.USER) if r not in ("All", "Guest", service_user.ROLE)], [])
+
+	def test_the_service_user_cannot_do_more_than_post_a_payment(self):
+		pe = frappe.new_doc("Payment Entry")
+		with service_user.as_gateway():
+			self.assertTrue(frappe.has_permission("Payment Entry", "submit"))
+			for doctype, right in (("Payment Entry", "cancel"), ("Payment Entry", "delete"), ("Sales Invoice", "write"), ("Sales Invoice", "submit"),
+					("Journal Entry", "read"), ("Journal Entry", "create"), ("Customer", "write"), ("Account", "write"), ("User", "read"),
+					("Employee", "read"), ("Item", "read"), ("Stock Entry", "read")):
+				if frappe.db.exists("DocType", doctype):
+					self.assertFalse(frappe.has_permission(doctype, right), (doctype, right))
 
 	def test_it_is_not_refused_on_a_staff_household_but_its_action_is_logged(self):
 		from estate_ops.portal import self_dealing
