@@ -132,3 +132,28 @@ class TestCustomDocPermKeepsStandardPermissions(IntegrationTestCase):
 					"Custom DocPerm", filters={"parent": doctype, "role": "System Manager", "read": 1}
 				)
 				self.assertTrue(perms, f"System Manager has no read on {doctype}")
+
+	def test_every_field_permlevel_is_readable_by_system_manager_in_the_custom_docperms(self):
+		# Regression: Estate Settings' missed-payment-check fields are permlevel 2, but the Custom DocPerm rows had no
+		# level-2 row, so (Custom DocPerm replaces the standard rows) nobody could see the section, and the form's
+		# "checks are switched off" warning fired on the unreadable (null -> 0) switch.
+		for doctype in ("Unit", "Block", "Building", "Estate Settings", "Contact", "Access Code", "Unit Occupant"):
+			levels = {df.permlevel or 0 for df in frappe.get_meta(doctype).fields}
+			for level in sorted(levels):
+				with self.subTest(doctype=doctype, permlevel=level):
+					self.assertTrue(
+						frappe.db.exists(
+							"Custom DocPerm", {"parent": doctype, "role": "System Manager", "permlevel": level, "read": 1}
+						),
+						f"System Manager has no read on {doctype} fields at permlevel {level}",
+					)
+
+	def test_estate_manager_reads_but_does_not_write_the_missed_payment_checks(self):
+		rows = {
+			r.permlevel: r
+			for r in frappe.get_all(
+				"Custom DocPerm", filters={"parent": "Estate Settings", "role": "Estate Manager"}, fields=["permlevel", "read", "write"]
+			)
+		}
+		self.assertTrue(rows[2].read)
+		self.assertFalse(rows[2].write)
