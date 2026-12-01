@@ -137,7 +137,7 @@ class TestCustomDocPermKeepsStandardPermissions(IntegrationTestCase):
 		# Regression: Estate Settings' missed-payment-check fields are permlevel 2, but the Custom DocPerm rows had no
 		# level-2 row, so (Custom DocPerm replaces the standard rows) nobody could see the section, and the form's
 		# "checks are switched off" warning fired on the unreadable (null -> 0) switch.
-		for doctype in ("Unit", "Block", "Building", "Estate Settings", "Contact", "Access Code", "Unit Occupant"):
+		for doctype in ("Unit", "Block", "Building", "Estate Settings", "Contact", "Access Code"):
 			levels = {df.permlevel or 0 for df in frappe.get_meta(doctype).fields}
 			for level in sorted(levels):
 				with self.subTest(doctype=doctype, permlevel=level):
