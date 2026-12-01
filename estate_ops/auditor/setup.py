@@ -285,16 +285,17 @@ def user_permission_query(user=None):
 	return f"`tabUser`.`name` = {frappe.db.escape(user)}" if ROLE in frappe.get_roles(user) else ""
 
 
-def contact_has_permission(doc, ptype=None, user=None):
-	if ROLE in frappe.get_roles(user or frappe.session.user):
-		return False
+def contact_has_permission(doc, ptype=None, user=None, **kwargs):
+	"""A controller hook can only deny: it must return True for everybody it does not concern (None would deny)."""
+	return ROLE not in frappe.get_roles(user or frappe.session.user)
 
 
-def user_has_permission(doc, ptype=None, user=None):
+def user_has_permission(doc, ptype=None, user=None, **kwargs):
 	"""User: an auditor may read their own record, nothing else and no change (they cannot move their expiry date)."""
 	user = user or frappe.session.user
 	if ROLE in frappe.get_roles(user) and not (ptype == "read" and doc.name == user):
 		return False
+	return True
 
 
 def role_permission_query(user=None):
@@ -302,6 +303,5 @@ def role_permission_query(user=None):
 	return "1=0" if ROLE in frappe.get_roles(user or frappe.session.user) else ""
 
 
-def role_has_permission(doc, ptype=None, user=None):
-	if ROLE in frappe.get_roles(user or frappe.session.user):
-		return False
+def role_has_permission(doc, ptype=None, user=None, **kwargs):
+	return ROLE not in frappe.get_roles(user or frappe.session.user)

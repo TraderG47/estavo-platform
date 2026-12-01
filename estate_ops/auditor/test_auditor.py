@@ -219,3 +219,16 @@ class TestEstateAuditor(IntegrationTestCase):
 			with self.subTest(role=role):
 				self.assertEqual(bool(doc.get("mobile_no")), sees)
 				self.assertEqual(bool(doc.get("email_id")), sees)
+
+	def test_the_denial_hooks_leave_everyone_else_alone(self):
+		# A has_permission hook that returns None denies: these hooks must return True for everybody who is not an auditor.
+		contact = frappe.get_doc({"doctype": "Contact", "first_name": "Hook Check"}).insert(ignore_permissions=True)
+		for role in ("Estate Manager", "System Manager"):
+			with as_user(make_user(role)):
+				with self.subTest(role=role):
+					self.assertTrue(frappe.has_permission("Contact", "read", doc=contact))
+					self.assertIn(contact.name, frappe.get_list("Contact", pluck="name", filters={"name": contact.name}))
+		with as_user(make_user("System Manager")):
+			self.assertTrue(frappe.has_permission("User", "read", doc=frappe.get_doc("User", self.auditor)))
+			self.assertTrue(frappe.has_permission("Role", "read", doc=frappe.get_doc("Role", "Estate Manager")))
+			self.assertTrue(frappe.get_list("Role", pluck="name"))
