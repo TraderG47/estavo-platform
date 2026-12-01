@@ -23,7 +23,13 @@ env:
   IMAGE: ghcr.io/traderg47/estate-erp
   # frappe_docker pinned to the commit the production image was built with (Containerfile).
   FRAPPE_DOCKER_SHA: 61d35da827ebc04d01b64c9e78385597ccebc9d8
-  FRAPPE_BRANCH: version-16
+  # Frappe and ERPNext are pinned to exact release tags AND the commits those tags point to (the ones release
+  # 16-2026-11-28a runs; every .py file in that image matches these tags). Upgrading Frappe is a deliberate change:
+  # estate-erp/docs/dependency-pins.md.
+  FRAPPE_BRANCH: v16.61.0
+  FRAPPE_SHA: 8b19f8c8e334b48e14ecee7231a1a98774c2ebd5
+  ERPNEXT_BRANCH: v16.61.0
+  ERPNEXT_SHA: d770a3a62e21113b61c0c9fb932ad5ee236b74ef
 
 jobs:
   build:
@@ -43,6 +49,17 @@ jobs:
           else
             echo "Nothing to build: releases run from main with a tag, tests from ci-build."; exit 1
           fi
+
+      - name: Verify the pinned Frappe and ERPNext tags still point at the pinned commits
+        run: |
+          set -eu
+          check() {  # repo tag sha
+            got=$(git ls-remote --tags "https://github.com/$1" "refs/tags/$2" "refs/tags/$2^{}" | awk '{print $1}' | tail -1)
+            [ "$got" = "$3" ] || { echo "PIN FAILED: $1 $2 is $got, expected $3"; exit 1; }
+            echo "$1 $2 = $got"
+          }
+          check frappe/frappe  "$FRAPPE_BRANCH"  "$FRAPPE_SHA"
+          check frappe/erpnext "$ERPNEXT_BRANCH" "$ERPNEXT_SHA"
 
       - name: Free disk space
         run: |
@@ -88,7 +105,7 @@ jobs:
           import json, os
           tok = os.environ["GH_TOKEN"]
           apps = [
-              {"url": "https://github.com/frappe/erpnext", "branch": os.environ["FRAPPE_BRANCH"]},
+              {"url": "https://github.com/frappe/erpnext", "branch": os.environ["ERPNEXT_BRANCH"]},
               {"url": f"https://x-access-token:{tok}@github.com/{os.environ['REPO']}", "branch": os.environ["BRANCH"]},
           ]
           json.dump(apps, open(os.path.join(os.environ["RUNNER_TEMP"], "apps.json"), "w"))
