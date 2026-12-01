@@ -1864,15 +1864,17 @@ class TestJobs(Base):
 		squad.MOCK_DELETED_LOGS.clear()
 		self.logged(txn, ref="REFREV1")  # the same Squad payment shows up in the error log again
 		self.assertEqual(self.run_job(), [])  # quiet: no email to the accountant
-		self.run_job()  # and quiet the second time too
+		self.assertEqual(squad.MOCK_DELETED_LOGS, ["REFREV1"])  # and the entry is taken off Squad's list, so it cannot crowd out real ones
+		self.assertEqual(squad.MOCK_WEBHOOK_LOGS, [])
+		self.run_job()  # nothing left: quiet the second time too
 		txn.reload()
 		self.assertEqual(txn.status, "SUCCESS")
 		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_transaction": txn.name, "docstatus": 1}), 0)  # nothing re-posted
 		self.assertEqual(frappe.db.get_value("Payment Entry", pe, "docstatus"), 2)
-		self.assertEqual(squad.MOCK_DELETED_LOGS, [])  # Squad's entry is left as evidence
 		events = frappe.get_all("Gateway Event", filters={"squad_transaction_ref": "REFREV1", "process_result": ["like", "reversed%"]}, pluck="process_result")
 		self.assertEqual(len(events), 1, events)  # remembered once
 		self.assertIn("reversed, not re-posted", events[0])
+		self.assertIn("REFREV1", frappe.db.get_value("Gateway Event", {"squad_transaction_ref": "REFREV1", "process_result": ["like", "reversed%"]}, "raw_payload"))  # the full payload is kept
 
 	def test_a_different_squad_payment_for_a_closed_session_is_flagged_not_reversed(self):
 		txn = self.log_setup()
@@ -1887,6 +1889,62 @@ class TestJobs(Base):
 		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_transaction": txn.name, "docstatus": 1}), 0)
 		self.assertEqual(squad.MOCK_DELETED_LOGS, ["REFREV2"])  # only the first, genuine one was cleared earlier; the other stays
 		self.assertEqual([r["transaction_ref"] for r in squad.MOCK_WEBHOOK_LOGS], ["REFOTHER2"])
+
+	def test_a_flag_on_an_expired_session_from_the_log_emails_once_over_two_runs(self):
+		txn = self.log_setup()
+		self.expire(txn, minutes=60)
+		jobs.expire_and_query()  # nothing in Squad's log: the session expires
+		txn.reload()
+		self.assertEqual(txn.status, "EXPIRED")
+		self.logged(txn, ref="REFLATE1")  # a late payment for it appears in the error log
+		first = self.run_job()
+		second = self.run_job()
+		self.assertEqual((len(first), len(second)), (1, 0))  # one email per Squad entry, not one per run
+		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_transaction": txn.name, "docstatus": 1}), 0)
+		self.assertEqual([r["transaction_ref"] for r in squad.MOCK_WEBHOOK_LOGS], ["REFLATE1"])  # kept for a person to decide
+		self.assertEqual(frappe.db.count("Gateway Event", {"squad_transaction_ref": "REFLATE1", "process_result": ["like", "flagged%"]}), 1)
+
+	def test_a_requery_flag_emails_once_even_if_the_session_is_checked_again(self):
+		txn = self.log_setup()
+		self.expire(txn)
+		squad.MOCK_QUERY_RESULTS[txn.our_ref] = [{"status": "SUCCESS", "amount": Decimal(str(txn.gross_amount))}]
+		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
+		first = self.run_job()
+		frappe.db.set_value("Gateway Transaction", txn.name, "status", "PENDING")  # whatever put it back in the queue: the check runs again
+		second = self.run_job()
+		self.assertEqual((len(first), len(second)), (1, 0))
+		self.assertEqual(frappe.db.count("Gateway Event", {"merchant_reference": txn.our_ref, "source": "query job", "process_result": ["like", "flagged%"]}), 2)
+
+	def test_the_adapter_reads_every_page_of_squads_log_not_just_the_first_100(self):
+		real = self.make_account(mock=0)
+		adapter = squad.SquadAdapter(real)
+		total, calls = 250, []
+
+		def fake(method, path, body=None):
+			calls.append(path)
+			page = int(path.split("page=")[1].split("&")[0])
+			rows = [{"id": f"i{n}", "transaction_ref": f"REF{n:04d}", "payload": {}} for n in range((page - 1) * 100, min(page * 100, total))]
+			return {"success": True, "data": {"count": total, "rows": rows}}
+
+		with patch.object(adapter, "_request", side_effect=fake):
+			entries = adapter.webhook_logs()
+		self.assertEqual((len(entries), len(calls)), (250, 3))
+		self.assertEqual((entries[0]["squad_ref"], entries[-1]["squad_ref"]), ("REF0000", "REF0249"))
+		self.assertFalse(adapter.log_truncated)
+
+	def test_a_log_longer_than_the_cap_is_reported_not_silently_cut(self):
+		real = self.make_account(mock=0)
+		adapter = squad.SquadAdapter(real)
+		adapter.LOG_MAX_PAGES = 2  # instance override, 200 entries
+
+		def fake(method, path, body=None):
+			rows = [{"id": "x", "transaction_ref": f"R{path[-12:]}{n}", "payload": {}} for n in range(100)]
+			return {"success": True, "data": {"count": 999, "rows": rows}}
+
+		with patch.object(adapter, "_request", side_effect=fake):
+			entries = adapter.webhook_logs()
+		self.assertEqual(len(entries), 200)
+		self.assertTrue(adapter.log_truncated)
 
 	def test_a_logged_payment_that_fails_the_rule_posts_nothing_keeps_the_entry_and_flags_once(self):
 		cases = {

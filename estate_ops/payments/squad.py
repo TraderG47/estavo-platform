@@ -155,7 +155,7 @@ class SquadAdapter(GatewayAdapter):
 		}
 
 	LOG_PAGE_SIZE = 100
-	LOG_MAX_PAGES = 20
+	LOG_MAX_PAGES = 100  # 10,000 entries; if the log is longer than that the adapter says so (log_truncated) instead of silently stopping
 
 	def webhook_logs(self) -> list:
 		"""Squad's webhook error log (webhooks it could not deliver, or that we did not answer 200): GET
@@ -163,6 +163,7 @@ class SquadAdapter(GatewayAdapter):
 		if self.mock:
 			return [{"squad_ref": r.get("transaction_ref"), "id": r.get("id"), "payload": dict(r.get("payload") or {})} for r in MOCK_WEBHOOK_LOGS]
 		entries = []
+		self.log_truncated = False
 		for page in range(1, self.LOG_MAX_PAGES + 1):
 			out = self._request("GET", f"/virtual-account/webhook/logs?page={page}&perPage={self.LOG_PAGE_SIZE}")
 			if out.get("success") is not True:
@@ -179,6 +180,8 @@ class SquadAdapter(GatewayAdapter):
 					entries.append({"squad_ref": str(r["transaction_ref"]), "id": r.get("id"), "payload": payload if isinstance(payload, dict) else {}})
 			if len(rows) < self.LOG_PAGE_SIZE:
 				break
+			if page == self.LOG_MAX_PAGES:
+				self.log_truncated = True  # the last page we are allowed to read was still full: there is more
 		return entries
 
 	def delete_webhook_log(self, squad_ref: str) -> bool:
