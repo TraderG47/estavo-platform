@@ -392,11 +392,10 @@ def purge_old_events():
 
 @frappe.whitelist()
 def update_reconcile_settings(company: str, reconcile_enabled, reconcile_interval_minutes, reconcile_on_startup_and_deploy, reconcile_before_suspension_run):
-	"""The four missed-payment check switches, changed by a System Manager or an Estate Manager (the latter cannot open the
-	rest of Estate Settings for writing, so the form's button comes here). Validated, saved and logged like any other change:
+	"""The four missed-payment check switches, changed by a System Manager only (an Estate Manager can see them but not change them). Validated, saved and logged like any other change:
 	the Gateway Change Log row carries who and when."""
-	if not ({"System Manager", "Estate Manager"} & set(frappe.get_roles())):
-		frappe.throw("Only a System Manager or an Estate Manager can change the missed-payment checks.", frappe.PermissionError)
+	if "System Manager" not in frappe.get_roles():
+		frappe.throw("Only a System Manager can change the missed-payment checks.", frappe.PermissionError)
 	frappe.has_permission("Estate Settings", "read", company, throw=True)
 	doc = frappe.get_doc("Estate Settings", company)
 	doc.reconcile_enabled = 1 if int(reconcile_enabled or 0) else 0

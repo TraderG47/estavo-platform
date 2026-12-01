@@ -9,8 +9,14 @@ shipping estate-role-only Custom DocPerm rows for Contact silently removed
 Contact access from System Manager and every other stock role.
 """
 
+import json
+import os
+
 import frappe
 from frappe.tests import IntegrationTestCase
+
+from estate_ops.auditor import setup as auditor_setup
+from estate_ops.utils.role_users import as_user, make_user
 
 ESTATE_ROLES = ("Estate Manager", "Estate Office", "Estate Accountant")
 # Doctypes the app ships Custom DocPerm rows for that are stock Frappe/ERPNext
@@ -133,27 +139,97 @@ class TestCustomDocPermKeepsStandardPermissions(IntegrationTestCase):
 				)
 				self.assertTrue(perms, f"System Manager has no read on {doctype}")
 
-	def test_every_field_permlevel_is_readable_by_system_manager_in_the_custom_docperms(self):
-		# Regression: Estate Settings' missed-payment-check fields are permlevel 2, but the Custom DocPerm rows had no
-		# level-2 row, so (Custom DocPerm replaces the standard rows) nobody could see the section, and the form's
-		# "checks are switched off" warning fired on the unreadable (null -> 0) switch.
-		for doctype in ("Unit", "Block", "Building", "Estate Settings", "Contact", "Access Code"):
-			levels = {df.permlevel or 0 for df in frappe.get_meta(doctype).fields}
-			for level in sorted(levels):
-				with self.subTest(doctype=doctype, permlevel=level):
-					self.assertTrue(
-						frappe.db.exists(
-							"Custom DocPerm", {"parent": doctype, "role": "System Manager", "permlevel": level, "read": 1}
-						),
-						f"System Manager has no read on {doctype} fields at permlevel {level}",
-					)
 
-	def test_estate_manager_reads_but_does_not_write_the_missed_payment_checks(self):
-		rows = {
-			r.permlevel: r
-			for r in frappe.get_all(
-				"Custom DocPerm", filters={"parent": "Estate Settings", "role": "Estate Manager"}, fields=["permlevel", "read", "write"]
-			)
-		}
-		self.assertTrue(rows[2].read)
-		self.assertFalse(rows[2].write)
+def fixture_rows():
+	path = os.path.join(frappe.get_app_path("estate_ops"), "fixtures", "custom_docperm.json")
+	with open(path) as f:
+		return json.load(f)
+
+
+def levels_missing_from(rows, doctypes, role="System Manager"):
+	"""[(doctype, permlevel)] where `rows` (Custom DocPerm fixture rows) give `role` no read+write at a level the
+	doctype's fields use. The fixture REPLACES a doctype's standard permissions, so a missing level hides its fields."""
+	have = {(r["parent"], r.get("permlevel", 0)) for r in rows if r["role"] == role and r.get("read") and r.get("write")}
+	parents = {r["parent"] for r in rows}
+	missing = []
+	for doctype in doctypes:
+		if doctype not in parents:
+			continue
+		for level in sorted({(df.permlevel or 0) for df in frappe.get_meta(doctype).fields} | {0}):
+			if (doctype, level) not in have:
+				missing.append((doctype, level))
+	return missing
+
+
+class TestSystemManagerAndEstateManagerRights(IntegrationTestCase):
+	"""Run as real users: the System Manager and Estate Manager the people actually log in as."""
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+
+	def test_the_fixture_gives_the_system_manager_read_and_write_at_every_level_the_fields_use(self):
+		doctypes = {r["parent"] for r in fixture_rows()}
+		self.assertIn("Estate Settings", doctypes)
+		self.assertEqual(levels_missing_from(fixture_rows(), doctypes), [])
+
+	def test_that_check_fails_without_the_permission_level_2_rows(self):
+		# The regression this guards: the fixture shipped no level-2 row for Estate Settings, so nobody could see the
+		# missed-payment checks. Take the rows out and the check must say exactly that.
+		without = [r for r in fixture_rows() if not (r["parent"] == "Estate Settings" and r.get("permlevel") == 2)]
+		self.assertEqual(levels_missing_from(without, {"Estate Settings"}), [("Estate Settings", 2)])
+		without_sm_level_1 = [r for r in fixture_rows() if not (r["parent"] == "Estate Settings" and r.get("permlevel") == 1 and r["role"] == "System Manager")]
+		self.assertEqual(levels_missing_from(without_sm_level_1, {"Estate Settings"}), [("Estate Settings", 1)])
+
+	def test_a_system_manager_reads_and_writes_every_permission_level_of_the_estate_doctypes(self):
+		user = make_user("System Manager")
+		doctypes = frappe.get_all("DocType", filters={"module": "Estate Ops", "istable": 0, "issingle": ["in", [0, 1]]}, pluck="name")
+		doctypes += [d for d in auditor_setup.SYSTEM_MANAGER_ERPNEXT if d not in doctypes]
+		with as_user(user):
+			for doctype in doctypes:
+				meta = frappe.get_meta(doctype)
+				levels = {(df.permlevel or 0) for df in meta.fields} | {0}
+				read, write = set(meta.get_permlevel_access("read")), set(meta.get_permlevel_access("write"))
+				with self.subTest(doctype=doctype):
+					self.assertLessEqual(levels, read, f"System Manager cannot read level(s) {sorted(levels - read)}")
+					if doctype in auditor_setup.READ_ONLY_FOR_EVERYONE:
+						self.assertFalse(write, "system-written audit record: nobody edits it by hand")
+					else:
+						self.assertLessEqual(levels, write, f"System Manager cannot write level(s) {sorted(levels - write)}")
+
+	def test_the_ledger_stays_read_only_for_a_system_manager(self):
+		with as_user(make_user("System Manager")):
+			self.assertTrue(frappe.has_permission("GL Entry", "read"))
+			for right in ("write", "create", "delete"):
+				self.assertFalse(frappe.has_permission("GL Entry", right), right)
+
+	def test_a_system_manager_sees_and_edits_the_missed_payment_checks(self):
+		with as_user(make_user("System Manager")):
+			meta = frappe.get_meta("Estate Settings")
+			self.assertIn(2, meta.get_permlevel_access("read"))
+			self.assertIn(2, meta.get_permlevel_access("write"))
+			self.assertTrue(frappe.has_permission("Estate Settings", "write"))
+
+	def test_an_estate_manager_is_read_only_on_estate_settings_including_the_checks(self):
+		with as_user(make_user("Estate Manager")):
+			meta = frappe.get_meta("Estate Settings")
+			self.assertTrue(frappe.has_permission("Estate Settings", "read"))
+			self.assertFalse(frappe.has_permission("Estate Settings", "write"))
+			self.assertFalse(frappe.has_permission("Estate Settings", "create"))
+			self.assertEqual(meta.get_permlevel_access("write"), [])
+			self.assertIn(2, meta.get_permlevel_access("read"))
+			self.assertNotIn(1, meta.get_permlevel_access("read"))  # the payments section is for the System Manager
+
+	def test_the_other_estate_roles_do_not_see_the_missed_payment_checks_or_edit_settings(self):
+		for role in ("Estate Office", "Estate Accountant", "Security Gate", "Customer"):
+			with as_user(make_user(role)):
+				meta = frappe.get_meta("Estate Settings")
+				with self.subTest(role=role):
+					self.assertNotIn(2, meta.get_permlevel_access("read"))
+					self.assertFalse(frappe.has_permission("Estate Settings", "write"))
+
+	def test_the_security_gate_and_a_resident_have_no_desk_rights_on_the_ledger(self):
+		for role in ("Security Gate", "Customer"):
+			with as_user(make_user(role)):
+				for doctype in ("GL Entry", "Journal Entry", "Payment Entry", "Estate Payment Gateway", "Gateway Transaction"):
+					with self.subTest(role=role, doctype=doctype):
+						self.assertFalse(frappe.has_permission(doctype, "read"))

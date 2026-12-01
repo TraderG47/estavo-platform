@@ -21,10 +21,11 @@ after_install = "estate_ops.install.after_install"
 doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.portal.workspaces.apply_to_all_staff"]
+after_migrate = ["estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff"]
 
 scheduler_events = {
 	"hourly": [
+		"estate_ops.auditor.setup.disable_expired",
 		"estate_ops.whatsapp.verification.check_verification_timeouts",
 	],
 	"daily": [
@@ -90,8 +91,8 @@ doc_events = {
 	},
 	"User": {
 		"after_insert": "estate_ops.portal.user_scoping.apply_company_user_permission",
-		"on_update": ["estate_ops.portal.user_scoping.apply_company_user_permission", "estate_ops.portal.workspaces.apply_to_user"],
-		"validate": "estate_ops.portal.accounts_policy.validate_user",
+		"on_update": ["estate_ops.portal.user_scoping.apply_company_user_permission", "estate_ops.portal.workspaces.apply_to_user", "estate_ops.auditor.setup.apply_to_user"],
+		"validate": ["estate_ops.portal.accounts_policy.validate_user", "estate_ops.auditor.setup.validate_user"],
 	},
 	"Payment Entry": {
 		"before_validate": ["estate_ops.payments.processing.payment_entry_reference_required", "estate_ops.billing.allocation.auto_allocate"],
@@ -137,6 +138,7 @@ fixtures = [
 				[
 					"Customer-estate_status_override",
 					"User-default_gate",
+					"User-auditor_expires_on",
 					"Customer-estate_status_reason",
 					"Customer-virtual_account_number",
 					"Customer-virtual_account_bank",
@@ -188,7 +190,7 @@ fixtures = [
 			[
 				"name",
 				"in",
-				["Estate Manager", "Estate Accountant", "Estate Office", "Security Gate"],
+				["Estate Manager", "Estate Accountant", "Estate Office", "Security Gate", "Estate Auditor"],
 			]
 		],
 	},
@@ -234,5 +236,7 @@ fixtures = [
 # ₦ amounts without kobo for whole naira, available in every portal/print template.
 jinja = {"methods": ["estate_ops.utils.money.naira", "estate_ops.portal.credit_view.credit_line"]}
 
-before_request = ["estate_ops.portal.resident_site.before_request"]
+before_request = ["estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request"]
+on_login = ["estate_ops.auditor.setup.on_login"]
+auth_hooks = ["estate_ops.auditor.setup.auth_hook"]
 update_website_context = ["estate_ops.portal.resident_site.update_website_context"]

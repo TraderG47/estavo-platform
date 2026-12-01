@@ -23,5 +23,12 @@
   "role_name": "Security Gate",
   "desk_access": 0,
   "home_page": ""
+ },
+ {
+  "doctype": "Role",
+  "name": "Estate Auditor",
+  "role_name": "Estate Auditor",
+  "desk_access": 1,
+  "two_factor_auth": 1
  }
 ]

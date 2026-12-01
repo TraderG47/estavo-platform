@@ -89,7 +89,8 @@
   {
    "read": 1,
    "report": 1,
-   "role": "System Manager"
+   "role": "System Manager",
+   "write": 1
   },
   {
    "read": 1,

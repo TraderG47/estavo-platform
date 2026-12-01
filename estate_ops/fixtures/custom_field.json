@@ -464,5 +464,15 @@
   "options": "Gate",
   "insert_after": "estate_company",
   "description": "Optional, for guards. Overrides the estate's default gate when a check-in names no valid gate."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "User-auditor_expires_on",
+  "dt": "User",
+  "fieldname": "auditor_expires_on",
+  "label": "Auditor access expires on",
+  "fieldtype": "Date",
+  "insert_after": "default_gate",
+  "description": "Required for an Estate Auditor: the last day the account works. It is disabled automatically after this date."
  }
 ]

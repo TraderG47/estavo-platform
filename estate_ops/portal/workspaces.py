@@ -51,6 +51,9 @@ def apply_to_all_staff():
 	for name in frappe.get_all("User", filters={"user_type": "System User", "enabled": 1}, pluck="name"):
 		doc = frappe.get_doc("User", name)
 		apply_to_user(doc)
+		from estate_ops.auditor import setup as auditor
+
+		auditor.apply_to_user(doc)
 
 
 def check_app_permission():

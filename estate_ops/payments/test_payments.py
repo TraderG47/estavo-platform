@@ -253,16 +253,19 @@ class TestReconcileSettings(Base):
 		self.assertEqual(sorted((r.what, r.old_value, r.new_value) for r in rows),
 			[("Missed-payment check interval (minutes) changed", "10", "45"), ("Missed-payment checks on changed", "1", "0")])
 
-	def test_an_estate_manager_can_change_the_switches_and_an_ordinary_user_cannot(self):
-		manager = self.user("Estate Manager")
-		frappe.set_user(manager)
+	def test_a_system_manager_can_change_the_switches_and_an_estate_manager_or_ordinary_user_cannot(self):
+		admin_user = self.user("System Manager")
+		frappe.set_user(admin_user)
 		self.addCleanup(frappe.set_user, "Administrator")
 		out = jobs.update_reconcile_settings(self.company, 1, 120, 0, 1)
 		self.assertEqual(out["interval"], 120)
 		self.assertEqual(frappe.db.get_value("Estate Settings", self.company, "reconcile_on_startup_and_deploy"), 0)
-		self.assertEqual(frappe.db.get_value("Gateway Change Log", {"what": "Missed-payment check interval (minutes) changed"}, "changed_by"), manager)
+		self.assertEqual(frappe.db.get_value("Gateway Change Log", {"what": "Missed-payment check interval (minutes) changed"}, "changed_by"), admin_user)
 		with self.assertRaises(frappe.ValidationError):
-			jobs.update_reconcile_settings(self.company, 1, 3, 1, 1)  # out of range, even for the manager
+			jobs.update_reconcile_settings(self.company, 1, 3, 1, 1)  # out of range, even for a System Manager
+		frappe.set_user(self.user("Estate Manager"))  # can read the checks, cannot change them
+		with self.assertRaises(frappe.PermissionError):
+			jobs.update_reconcile_settings(self.company, 0, 10, 1, 1)
 		frappe.set_user(self.user("Customer"))
 		with self.assertRaises(frappe.PermissionError):
 			jobs.update_reconcile_settings(self.company, 0, 10, 1, 1)
