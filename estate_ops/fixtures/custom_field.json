@@ -474,5 +474,16 @@
   "fieldtype": "Date",
   "insert_after": "default_gate",
   "description": "Required for an Estate Auditor: the last day the account works. It is disabled automatically after this date."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Activity Log-estate_user_agent",
+  "dt": "Activity Log",
+  "fieldname": "estate_user_agent",
+  "label": "User agent",
+  "fieldtype": "Small Text",
+  "insert_after": "ip_address",
+  "description": "Recorded for failed link attempts.",
+  "read_only": 1
  }
 ]

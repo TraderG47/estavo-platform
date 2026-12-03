@@ -169,6 +169,7 @@ built).
   whose placeholder email can't receive a real reset email. Both are
   rate-limited independently (`whatsapp/ratelimit.py`), since calling the
   core mechanism directly bypasses its own endpoint-level rate limit.
+- Failed password, login, pay and issue links are recorded in Activity Log: **docs/failed-links.md**.
 - `BALANCE`/`PAY` replies include a "Pay now" deep link (login link that
   redirects to `/my-estate/pay`) when the resident has portal access.
 - **My Estate** portal (`www/my-estate/`) — mobile-first, PWA manifest +

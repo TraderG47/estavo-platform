@@ -1,4 +1,12 @@
+from urllib.parse import parse_qs, urlparse
+
 import frappe
+
+from estate_ops.portal import link_log
+
+
+def _key_of(link: str) -> str:
+	return parse_qs(urlparse(link).query)["key"][0]
 
 
 def generate_login_link(email: str, redirect_to: str = None) -> str:
@@ -11,6 +19,7 @@ def generate_login_link(email: str, redirect_to: str = None) -> str:
 
 	expiry = frappe.get_system_settings("login_with_email_link_expiry") or 10
 	link = _generate_temporary_login_link(email, expiry)
+	link_log.remember(_key_of(link), link_log.WHATSAPP_LOGIN, email)
 	if redirect_to:
 		link += f"&redirect-to={redirect_to}"
 	return link, expiry
@@ -26,4 +35,6 @@ def generate_reset_link(user_email: str) -> str:
 	overriding core validation, which this does not do.
 	"""
 	user = frappe.get_doc("User", user_email)
-	return user._reset_password(send_email=False)
+	link = user._reset_password(send_email=False)
+	link_log.remember(_key_of(link), link_log.WHATSAPP_RESET, user_email)
+	return link

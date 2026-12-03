@@ -6,14 +6,16 @@ import frappe
 from frappe.utils import get_datetime, now_datetime
 
 from estate_ops.payments import fees, gateway, sessions
-from estate_ops.portal import accounts, paylink
+from estate_ops.portal import accounts, link_log, paylink
 
 
-def _resolve(customer, token):
+def _resolve(customer, token, log=True):
 	"""(customer, user-for-visibility). A token names one Customer; otherwise the logged-in user must own the account."""
 	if token:
 		who, state = paylink.read_token(token)
 		if state != "ok":
+			if log:
+				link_log.pay_link(token, link_log.SUBMITTED)
 			frappe.throw("This link has expired. Send PAY on WhatsApp for a new one.", frappe.PermissionError)
 		return who, "Guest"
 	if frappe.session.user == "Guest":
@@ -68,7 +70,7 @@ def confirm(unit, purpose, amount=None, customer=None, token=None):
 @frappe.whitelist(allow_guest=True)
 def status(ref, customer=None, token=None):
 	"""Polled every 5 seconds by the pay page: the status only."""
-	who, _user = _resolve(customer, token)
+	who, _user = _resolve(customer, token, log=False)  # polled by the page, not a visitor's attempt
 	row = frappe.db.get_value("Gateway Transaction", {"our_ref": ref, "customer": who}, ["status", "expires_at"], as_dict=True)
 	if not row:
 		return {"status": "unknown"}

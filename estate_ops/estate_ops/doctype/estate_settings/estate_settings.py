@@ -29,6 +29,7 @@ DEFAULTS = {
 	"surcharge_vat_enabled": 1,
 	"surcharge_vat_percent": 7.5,
 	"webhook_rejection_alert_threshold": 10,
+	"failed_link_alert_threshold": 10,
 	"reconcile_enabled": 1,
 	"reconcile_interval_minutes": 10,
 	"reconcile_on_startup_and_deploy": 1,
@@ -57,6 +58,8 @@ class EstateSettings(Document):
 			frappe.throw("VAT on the fee must be between 0 and 100 percent.")
 		if not 1 <= int(10 if self.webhook_rejection_alert_threshold in (None, "") else self.webhook_rejection_alert_threshold) <= 100000:
 			frappe.throw("The webhook rejection alert threshold must be at least 1.")
+		if not 1 <= int(10 if self.failed_link_alert_threshold in (None, "") else self.failed_link_alert_threshold) <= 100000:
+			frappe.throw("The failed link alert threshold must be at least 1.")
 		interval = 10 if self.reconcile_interval_minutes in (None, "") else int(self.reconcile_interval_minutes)
 		if not 5 <= interval <= 1440:
 			frappe.throw("Missed-payment checks: the interval must be from 5 to 1440 minutes.")

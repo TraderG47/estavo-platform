@@ -35,6 +35,7 @@ scheduler_events = {
 		"estate_ops.billing.reminders.run_daily",
 		"estate_ops.billing.suspension.run_daily_recovery",
 		"estate_ops.portal.issues.close_resolved_issues",
+		"estate_ops.portal.link_log.purge_old_traces",
 	],
 	"monthly": [
 		"estate_ops.whatsapp.notify.send_monthly_statements",
@@ -72,6 +73,9 @@ get_website_user_home_page = "estate_ops.portal.landing.get_home_page"
 
 override_whitelisted_methods = {
 	"frappe.email.get_contact_list": "estate_ops.email_filter.get_contact_list",
+	# Failed password and login links are recorded, then core answers as before (portal/link_log.py).
+	"frappe.core.doctype.user.user.update_password": "estate_ops.portal.link_log.update_password",
+	"frappe.www.login.login_via_key": "estate_ops.portal.link_log.login_via_key",
 }
 
 override_doctype_dashboards = {
@@ -178,6 +182,7 @@ fixtures = [
 					"Issue-estate_category",
 					"Issue-raised_via",
 					"Issue-resolved_on",
+					"Activity Log-estate_user_agent",
 				],
 			]
 		],
@@ -236,7 +241,7 @@ fixtures = [
 # ₦ amounts without kobo for whole naira, available in every portal/print template.
 jinja = {"methods": ["estate_ops.utils.money.naira", "estate_ops.portal.credit_view.credit_line"]}
 
-before_request = ["estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request"]
+before_request = ["estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request"]
 permission_query_conditions = {
 	"Contact": "estate_ops.auditor.setup.contact_permission_query",
 	"User": "estate_ops.auditor.setup.user_permission_query",

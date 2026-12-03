@@ -1,7 +1,7 @@
 import frappe
 
 from estate_ops.payments import portal as payments_portal
-from estate_ops.portal import pages, paylink
+from estate_ops.portal import link_log, pages, paylink
 
 no_cache = 1
 
@@ -12,6 +12,7 @@ def get_context(context):
 	customer, state = paylink.read_token(frappe.form_dict.get("token"))
 	context.state = state
 	if state != "ok":
+		link_log.pay_link(frappe.form_dict.get("token"))
 		frappe.local.response["http_status_code"] = 410 if state == "expired" else 404
 		return context
 	context.customer = customer

@@ -14,6 +14,7 @@ import frappe
 from frappe import _
 
 from estate_ops.portal import issues as issues_mod
+from estate_ops.portal import link_log
 from estate_ops.portal.paylink import VALID_DAYS
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
@@ -49,6 +50,17 @@ def read_token(token: str | None, now: float | None = None):
 	return issue, "ok"
 
 
+def signed_issue(token: str | None) -> str | None:
+	"""The Issue a token names, only if its signature is ours (it may have expired)."""
+	try:
+		payload, signature = (token or "").split(".")
+		if not hmac.compare_digest(signature, _sign(payload)):
+			return None
+		return base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)).decode().rsplit("|", 1)[0]
+	except Exception:
+		return None
+
+
 def url(issue: str) -> str:
 	return f"{frappe.utils.get_url()}/i/{make_token(issue)}"
 
@@ -56,6 +68,7 @@ def url(issue: str) -> str:
 def _issue(token):
 	name, state = read_token(token)
 	if state != "ok":
+		link_log.issue_link(token, link_log.SUBMITTED)
 		frappe.throw(_("This link has expired, send LOGIN on WhatsApp to open your account."), frappe.PermissionError)
 	if not check_rate_limit(f"issuelink:{name}", limit=60, window_seconds=3600):
 		frappe.throw(_("Too many requests. Please try again later."))

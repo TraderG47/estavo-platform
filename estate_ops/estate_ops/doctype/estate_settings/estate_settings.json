@@ -75,6 +75,7 @@
   "surcharge_vat_enabled",
   "surcharge_vat_percent",
   "webhook_rejection_alert_threshold",
+  "failed_link_alert_threshold",
   "reconcile_section",
   "reconcile_enabled",
   "reconcile_interval_minutes",
@@ -504,6 +505,14 @@
    "description": "Rejected webhooks (bad or missing signature) are recorded as Gateway Events. When more than this many arrive within an hour, the System Managers get one alert (at most one an hour, sent even when notifications are off). Smoke tests from this server are never counted."
   },
   {
+   "fieldname": "failed_link_alert_threshold",
+   "fieldtype": "Int",
+   "default": "10",
+   "permlevel": 1,
+   "label": "Failed link attempts that raise an alert (per hour)",
+   "description": "Failed password, login, pay and issue links are recorded in Activity Log. When one address or one user has more than this many within an hour, the System Managers get one alert (sent even when notifications are off)."
+  },
+  {
    "fieldname": "default_gate",
    "fieldtype": "Link",
    "options": "Gate",
@@ -582,7 +591,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-11 12:00:00.000000",
+ "modified": "2026-12-03 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",
