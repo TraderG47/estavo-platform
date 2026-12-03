@@ -287,7 +287,7 @@ Read and write at **every permission level** of every estate_ops doctype and of 
 Bank Transaction, Fiscal Year, Company). Create/submit/cancel/delete are not widened. Two groups stay **read-only for
 everybody, System Manager included**, because they are the audit trail: **GL Entry** (the ledger is written only by posting
 a voucher) and the system-written records **Staff Action Log, Gateway Event, Gateway Change Log, Gateway Transaction,
-Resident Archive Log**. The own-household guards (`portal/self_dealing.py`) still apply to a System Manager; only
+Resident Archive Log, Link Trace**. The own-household guards (`portal/self_dealing.py`) still apply to a System Manager; only
 Administrator is exempt, and its actions are logged ("Done by Administrator"). The test
 `test_a_system_manager_reads_and_writes_every_permission_level_of_the_estate_doctypes` enforces this as a real System Manager.
 

@@ -48,7 +48,7 @@ SYSTEM_MANAGER_ERPNEXT = (
 	"Mode of Payment", "Item", "Bank Account", "Bank Transaction", "Fiscal Year", "Company",
 )
 # Records the system writes and nobody edits by hand, so even a System Manager is read-only on them (audit trail).
-READ_ONLY_FOR_EVERYONE = ("Staff Action Log", "Gateway Event", "Gateway Change Log", "Gateway Transaction", "Resident Archive Log")
+READ_ONLY_FOR_EVERYONE = ("Staff Action Log", "Gateway Event", "Gateway Change Log", "Gateway Transaction", "Resident Archive Log", "Link Trace")
 
 CUSTOMER_PRIVATE_FIELDS = ("mobile_no", "email_id")  # mirrored from the primary Contact; moved to permission level 1
 NOT_GIVEN_PRIVATE_FIELDS = {ROLE, "Customer", "Payment Gateway Service", "Guest", "All"}
