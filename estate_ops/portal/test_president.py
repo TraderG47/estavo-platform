@@ -79,17 +79,20 @@ class TestPresidentIsASupersetOfTheManager(Base):
 			return {n for n in frappe.get_all("Page", pluck="name") if frappe.get_doc("Page", n).is_permitted()}
 
 		def desks():
-			from frappe.desk.desktop import get_workspace_sidebar_items
+			from frappe.desk.desktop import get_workspaces
 
-			return {p["name"] for p in get_workspace_sidebar_items()["pages"]}
+			return {p["name"] for p in get_workspaces()["pages"]}
 
 		for kind in (reports, pages, desks):
+			frappe.local.request_cache.clear()  # Frappe keeps the workspace list for the length of a request
 			with as_user(self.manager):
 				theirs = kind()
+			frappe.local.request_cache.clear()
 			with as_user(self.president):
 				ours = kind()
 			with self.subTest(kind=kind.__name__):
 				self.assertEqual(theirs - ours, set())
+		frappe.local.request_cache.clear()
 		with as_user(self.president):
 			self.assertTrue(frappe.get_doc("Report", "Population Report").is_permitted())
 			self.assertTrue({"Estate Office", "Kingsbay Estate"} <= desks())

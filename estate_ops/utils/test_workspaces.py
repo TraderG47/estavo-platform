@@ -35,9 +35,9 @@ class TestWorkspaces(IntegrationTestCase):
 
 	def test_three_public_workspaces_with_their_role_restrictions(self):
 		expected = {
-			"Kingsbay Estate": {"Estate Manager", "System Manager", "Estate Office"},
+			"Kingsbay Estate": {"Estate President", "Estate Manager", "System Manager", "Estate Office"},
 			"Estate Accountant": {"Estate Accountant", "System Manager"},
-			"Estate Office": {"Estate Office", "Estate Manager", "System Manager"},
+			"Estate Office": {"Estate Office", "Estate President", "Estate Manager", "System Manager"},
 		}
 		for name, roles in expected.items():
 			doc = frappe.get_doc("Workspace", name)
