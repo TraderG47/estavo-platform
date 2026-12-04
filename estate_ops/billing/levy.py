@@ -9,7 +9,7 @@ from estate_ops.billing.monthly import make_invoice
 from estate_ops.utils import billing
 from estate_ops.utils.address import unit_address
 
-ROLES = {"Estate Manager", "System Manager"}
+ROLES = {"Estate Manager", "Estate President", "System Manager"}
 
 
 def target_units(run):

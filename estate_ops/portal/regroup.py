@@ -12,7 +12,7 @@ from frappe.utils import add_days, today
 
 from estate_ops.portal.archive import _stop_unit_subscriptions
 
-REGROUP_ROLES = {"Estate Manager", "System Manager"}
+REGROUP_ROLES = {"Estate Manager", "Estate President", "System Manager"}
 
 
 @frappe.whitelist()

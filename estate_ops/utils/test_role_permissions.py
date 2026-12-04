@@ -168,6 +168,7 @@ class TestSystemManagerAndEstateManagerRights(IntegrationTestCase):
 
 	def test_the_fixture_gives_the_system_manager_read_and_write_at_every_level_the_fields_use(self):
 		doctypes = {r["parent"] for r in fixture_rows() if frappe.get_meta(r["parent"]).module == "Estate Ops" and not frappe.get_meta(r["parent"]).istable}  # the stock ones are granted in code
+		doctypes -= set(auditor_setup.READ_ONLY_FOR_EVERYONE)  # system-written records: nobody writes them
 		self.assertIn("Estate Settings", doctypes)
 		self.assertEqual(levels_missing_from(fixture_rows(), doctypes), [])
 

@@ -115,7 +115,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-08 00:00:00.000000",
+ "modified": "2026-12-04 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Levy Run",
@@ -126,6 +126,13 @@
    "read": 1,
    "report": 1,
    "role": "Estate Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Estate President",
    "write": 1
   },
   {

@@ -13,7 +13,7 @@ from estate_ops.billing.monthly import make_invoice
 from estate_ops.portal import self_dealing
 from estate_ops.utils import billing
 
-APPROVERS = {"Estate Manager", "System Manager"}
+APPROVERS = {"Estate Manager", "Estate President", "System Manager"}
 OFFICE = APPROVERS | {"Estate Office"}
 FINE_ITEM = "Fine"
 

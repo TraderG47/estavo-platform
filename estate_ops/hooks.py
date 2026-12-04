@@ -21,7 +21,7 @@ after_install = "estate_ops.install.after_install"
 doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff"]
+after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff"]
 
 scheduler_events = {
 	"hourly": [
@@ -189,13 +189,15 @@ fixtures = [
 	},
 	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance", "Missed-payment checks switched off"]]]},
 	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Estate Accountant", "Estate Office"]]]},
+	# A report built in the desk that the President and the Managers use; edit it here, not in the desk.
+	{"doctype": "Report", "filters": [["name", "in", ["Population Report"]]]},
 	{
 		"doctype": "Role",
 		"filters": [
 			[
 				"name",
 				"in",
-				["Estate Manager", "Estate Accountant", "Estate Office", "Security Gate", "Estate Auditor"],
+				["Estate President", "Estate Manager", "Estate Accountant", "Estate Office", "Security Gate", "Estate Auditor"],
 			]
 		],
 	},
@@ -205,7 +207,7 @@ fixtures = [
 			[
 				"name",
 				"in",
-				["Estate Manager", "Estate Accountant", "Estate Office", "Security Gate"],
+				["Estate President", "Estate Manager", "Estate Accountant", "Estate Office", "Security Gate"],
 			]
 		],
 	},
@@ -222,16 +224,39 @@ fixtures = [
 				"in",
 				[
 					"Access Code",
+					"Account",
+					"Bank Account",
+					"Bank Transaction",
+					"Billing Run",
 					"Block",
 					"Building",
+					"Company",
 					"Contact",
+					"Cost Center",
 					"Customer",
+					"Data Import",
+					"Estate Notice",
 					"Estate Settings",
+					"Fiscal Year",
+					"GL Entry",
+					"Gate",
+					"Gateway Transaction",
+					"Infraction",
+					"Infraction Type",
 					"Issue",
+					"Journal Entry",
+					"LAWMA Defaulter",
+					"Levy Run",
+					"Mode of Payment",
 					"Payment Entry",
+					"Payment Ledger Entry",
+					"Purchase Invoice",
 					"Sales Invoice",
+					"Staff Action Log",
 					"Unit",
 					"Unit Occupant",
+					"Unit Suspension",
+					"WhatsApp Template Status",
 				],
 			]
 		],

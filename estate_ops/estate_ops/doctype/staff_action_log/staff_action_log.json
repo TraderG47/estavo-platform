@@ -18,14 +18,15 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-11-08 00:00:00.000000",
+ "modified": "2026-12-04 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Staff Action Log",
  "owner": "Administrator",
  "permissions": [
   {"read": 1, "report": 1, "role": "System Manager"},
-  {"read": 1, "report": 1, "role": "Estate Manager"}
+  {"read": 1, "report": 1, "role": "Estate Manager"},
+  {"read": 1, "report": 1, "role": "Estate President"}
  ],
  "sort_field": "creation",
  "sort_order": "DESC"

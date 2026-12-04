@@ -115,7 +115,7 @@ class Unit(Document):
 			)
 
 	def validate_special_code_rights(self):
-		is_manager = "Estate Manager" in frappe.get_roles() or frappe.session.user == "Administrator"
+		is_manager = bool({"Estate Manager", "Estate President"} & set(frappe.get_roles())) or frappe.session.user == "Administrator"
 		before = self.get_doc_before_save()
 		previous = (
 			{row.name: row.can_generate_special_codes for row in before.occupants}

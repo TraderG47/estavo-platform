@@ -2,7 +2,7 @@ frappe.ui.form.on("Infraction", {
 	refresh(frm) {
 		if (frm.is_new()) return;
 		const call = (method, args) => frappe.call({ method: `estate_ops.billing.infraction.${method}`, args: { name: frm.doc.name, ...args }, freeze: true }).then(() => frm.reload_doc());
-		const manager = frappe.user.has_role("Estate Manager") || frappe.user.has_role("System Manager");
+		const manager = frappe.user.has_role("Estate Manager") || frappe.user.has_role("Estate President") || frappe.user.has_role("System Manager");
 		if (frm.doc.status === "Proposed") {
 			if (manager) {
 				frm.add_custom_button(__("Declare and invoice"), () =>

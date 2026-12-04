@@ -3,7 +3,7 @@
 import frappe
 from frappe import _
 
-DESK_ROLES = {"Estate Manager", "Estate Office", "Estate Accountant", "System Manager"}
+DESK_ROLES = {"Estate Manager", "Estate President", "Estate Office", "Estate Accountant", "System Manager"}
 AUTOMATIC_ROLES = {"All", "Guest", "Desk User"}
 
 

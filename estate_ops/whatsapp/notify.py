@@ -510,7 +510,7 @@ def enqueue_role_change(company, contact, address, role, explanation, reference=
 
 
 def _require_manager():
-	if not {"Estate Manager", "System Manager"} & set(frappe.get_roles()):
+	if not {"Estate Manager", "Estate President", "System Manager"} & set(frappe.get_roles()):
 		frappe.throw("This is an Estate Manager action.", frappe.PermissionError)
 
 

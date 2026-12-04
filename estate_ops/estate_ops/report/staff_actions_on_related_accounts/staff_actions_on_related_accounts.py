@@ -1,7 +1,7 @@
 import frappe
 from frappe import _
 
-ALLOWED = {"Estate Manager", "System Manager"}
+ALLOWED = {"Estate Manager", "Estate President", "System Manager"}
 
 
 def execute(filters=None):

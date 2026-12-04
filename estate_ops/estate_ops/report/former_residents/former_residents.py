@@ -3,7 +3,7 @@ from frappe import _
 
 from estate_ops.retention.jobs import retention_until
 
-ALLOWED = {"Estate Manager", "System Manager"}
+ALLOWED = {"Estate Manager", "Estate President", "System Manager"}
 
 
 def execute(filters=None):

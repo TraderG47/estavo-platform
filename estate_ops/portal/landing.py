@@ -12,7 +12,7 @@ home_page; this hook decides from the whole role set instead.
 
 import frappe
 
-STAFF_ROLES = {"System Manager", "Estate Manager", "Estate Office", "Estate Accountant"}
+STAFF_ROLES = {"System Manager", "Estate Manager", "Estate President", "Estate Office", "Estate Accountant"}
 # Roles every user gets automatically or by user type; they don't make anyone "more than a guard".
 AUTOMATIC_ROLES = {"All", "Guest", "Desk User"}
 

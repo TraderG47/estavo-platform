@@ -90,7 +90,7 @@ def is_staff_user(user: str) -> bool:
 		return False
 	if frappe.db.get_value("User", user, "user_type") == "System User":
 		return True
-	staff = ("Estate Manager", "Estate Office", "Estate Accountant", "System Manager")
+	staff = ("Estate Manager", "Estate President", "Estate Office", "Estate Accountant", "System Manager")
 	return bool(frappe.db.exists("Has Role", {"parent": user, "parenttype": "User", "role": ["in", staff]}))
 
 

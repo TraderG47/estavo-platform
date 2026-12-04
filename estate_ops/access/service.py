@@ -22,7 +22,7 @@ from frappe.utils import add_to_date, format_datetime, get_datetime, now_datetim
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.utils.account_status import get_customer_account_status
 
-STAFF_ROLES = {"Estate Manager", "Estate Office", "System Manager"}
+STAFF_ROLES = {"Estate Manager", "Estate President", "Estate Office", "System Manager"}
 KEY_ROLES = ("Primary Resident", "Deputy")  # the two who run a household: portal login, billing, Issues, ADD/REMOVE
 _DURATION = re.compile(r"^(\d+)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)$", re.I)
 _UNIT_MINUTES = {"m": 1, "h": 60, "d": 1440}

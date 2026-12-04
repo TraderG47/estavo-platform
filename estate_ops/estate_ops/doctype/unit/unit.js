@@ -1,7 +1,7 @@
 frappe.ui.form.on("Unit", {
 	refresh(frm) {
 		if (frm.is_new()) return;
-		if (!["Estate Office", "Estate Manager", "System Manager"].some((r) => frappe.user.has_role(r))) return;
+		if (!["Estate Office", "Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r))) return;
 
 		frm.add_custom_button(__("Onboard Resident"), () => {
 			const dialog = new frappe.ui.Dialog({
@@ -71,7 +71,7 @@ frappe.ui.form.on("Unit", {
 			), __("Deputy"));
 		}
 
-		if (!["Estate Manager", "System Manager"].some((r) => frappe.user.has_role(r))) return;
+		if (!["Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r))) return;
 
 		frm.add_custom_button(__("Change Primary Resident"), () => {
 			const members = active_rows().filter((r) => r.role !== "Primary Resident" && r.whatsapp_verified);

@@ -30,5 +30,11 @@
   "role_name": "Estate Auditor",
   "desk_access": 1,
   "two_factor_auth": 1
+ },
+ {
+  "doctype": "Role",
+  "name": "Estate President",
+  "role_name": "Estate President",
+  "desk_access": 1
  }
 ]

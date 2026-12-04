@@ -17,7 +17,7 @@ from estate_ops.whatsapp.prompts import NUMBER_CONFIRMATION_BODY, NUMBER_CONFIRM
 PORTAL = "https://portal.kingsbayestate.com.ng"
 FOOTER = "Kingsbay Estate"
 SUPPORT_EMAIL = "support@kingsbayestate.com.ng"
-ROLES = ("Estate Manager", "System Manager")
+ROLES = ("Estate Manager", "Estate President", "System Manager")
 DOCTYPE = "WhatsApp Template Status"
 
 # Submission order: billing first (#3, #4, #5), then the rest. Must match

@@ -591,7 +591,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 00:00:00.000000",
+ "modified": "2026-12-04 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",
@@ -627,7 +627,17 @@
    "read": 1
   },
   {
+   "role": "Estate President",
+   "permlevel": 0,
+   "read": 1
+  },
+  {
    "role": "Estate Manager",
+   "permlevel": 2,
+   "read": 1
+  },
+  {
+   "role": "Estate President",
    "permlevel": 2,
    "read": 1
   }

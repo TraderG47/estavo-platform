@@ -57,7 +57,7 @@ def related_staff(customer: str, contacts: dict = None) -> set:
 def refusal_message() -> str:
 	managers = frappe.db.sql(
 		"""select count(distinct hr.parent) from `tabHas Role` hr join tabUser u on u.name = hr.parent
-		where hr.role = 'Estate Manager' and hr.parenttype = 'User' and u.enabled = 1 and u.user_type = 'System User'"""
+		where hr.role in ('Estate Manager', 'Estate President') and hr.parenttype = 'User' and u.enabled = 1 and u.user_type = 'System User'"""
 	)[0][0]
 	other = "Another Estate Manager" if managers > 1 else "A System Manager"
 	return _("This action affects your own household. {0} must do it.").format(other)

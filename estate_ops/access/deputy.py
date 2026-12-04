@@ -17,8 +17,8 @@ from frappe.utils import now_datetime
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.estate_ops.doctype.unit.unit import is_active_row
 
-STAFF = {"Estate Office", "Estate Manager", "System Manager"}
-MANAGER = {"Estate Manager", "System Manager"}
+STAFF = {"Estate Office", "Estate Manager", "Estate President", "System Manager"}
+MANAGER = {"Estate Manager", "Estate President", "System Manager"}
 MEMBER_ROLES = ("Household", "Staff")
 
 NOT_VERIFIED = "{0} must first confirm their WhatsApp number before they can be made Deputy."

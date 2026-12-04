@@ -249,7 +249,7 @@
    "no_copy": 1
   }
  ],
- "modified": "2026-11-12 12:00:00.000000",
+ "modified": "2026-12-04 22:00:00.000000",
  "module": "Estate Ops",
  "name": "Gateway Transaction",
  "owner": "Administrator",
@@ -266,6 +266,11 @@
   },
   {
    "role": "Estate Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate President",
    "read": 1,
    "report": 1
   },

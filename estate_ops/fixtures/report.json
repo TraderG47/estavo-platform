@@ -1,0 +1,60 @@
+[
+ {
+  "name": "Population Report",
+  "modified": "2026-12-04 22:00:00.000000",
+  "report_name": "Population Report",
+  "ref_doctype": "Unit",
+  "reference_report": null,
+  "is_standard": "No",
+  "module": "Estate Ops",
+  "documentation_url": null,
+  "report_type": "Report Builder",
+  "letter_head": "Company Letterhead - Grey",
+  "add_total_row": 0,
+  "disabled": 0,
+  "prepared_report": 0,
+  "snapshot_report": 0,
+  "disable_prepared_report_automation": 0,
+  "add_translate_data": 0,
+  "timeout": 0,
+  "query": null,
+  "report_script": null,
+  "javascript": null,
+  "json": "{\"filters\":[],\"fields\":[[\"name\",\"Unit\"],[\"docstatus\",\"Unit\"],[\"owner_customer\",\"Unit\"],[\"occupant\",\"Unit\"],[\"unit_type\",\"Unit\"],[\"building\",\"Unit\"],[\"unit_name\",\"Unit\"],[\"status\",\"Unit\"],[\"owner_contact\",\"Unit\"],[\"owner_occupied\",\"Unit\"],[\"active\",\"Unit Charge Setting\"]],\"order_by\":\"`tabUnit`.`modified` desc\",\"add_totals_row\":0,\"page_length\":20,\"column_widths\":{\"name\":209,\"owner_customer\":198,\"occupant\":120,\"unit_type\":120,\"building\":120,\"unit_name\":120,\"status\":120,\"owner_contact\":170,\"owner_occupied\":120,\"Unit Charge Setting:active\":235},\"group_by\":null}",
+  "doctype": "Report",
+  "doctype_to_sync": [],
+  "filters": [],
+  "columns": [],
+  "roles": [
+   {
+    "modified": "2026-12-03 08:08:05.443303",
+    "role": "Estate Accountant",
+    "doctype": "Has Role"
+   },
+   {
+    "modified": "2026-12-03 08:08:05.443303",
+    "role": "Estate Manager",
+    "doctype": "Has Role"
+   },
+   {
+    "modified": "2026-12-03 08:08:05.443303",
+    "role": "Estate Office",
+    "doctype": "Has Role"
+   },
+   {
+    "modified": "2026-12-03 08:08:05.443303",
+    "role": "System Manager",
+    "doctype": "Has Role"
+   },
+   {
+    "modified": "2026-12-03 08:08:05.443303",
+    "role": "Estate Auditor",
+    "doctype": "Has Role"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ }
+]

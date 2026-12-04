@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import add_days, today
 
-MOVE_OUT_ROLES = {"Estate Manager", "System Manager"}
+MOVE_OUT_ROLES = {"Estate Manager", "Estate President", "System Manager"}
 
 
 @frappe.whitelist()

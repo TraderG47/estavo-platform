@@ -17,7 +17,7 @@ ACCOUNTANT_HIDDEN_MODULES = (
 
 def workspace_for(roles) -> str | None:
 	roles = set(roles)
-	if {"System Manager", "Estate Manager"} & roles:
+	if {"System Manager", "Estate Manager", "Estate President"} & roles:
 		return "Kingsbay Estate"
 	if "Estate Office" in roles:
 		return "Estate Office"
@@ -39,7 +39,7 @@ def apply_to_user(doc, method=None):
 	if not current or current in OURS:
 		if current != target:
 			frappe.db.set_value("User", doc.name, "default_workspace", target, update_modified=False)
-	if target == "Estate Accountant" and not ({"System Manager", "Estate Manager", "Estate Office"} & set(roles)):
+	if target == "Estate Accountant" and not ({"System Manager", "Estate Manager", "Estate President", "Estate Office"} & set(roles)):
 		have = {r.module for r in frappe.get_all("Block Module", filters={"parent": doc.name, "parenttype": "User"}, fields=["module"])}
 		for module in ACCOUNTANT_HIDDEN_MODULES:
 			if module not in have and frappe.db.exists("Module Def", module):
@@ -60,4 +60,4 @@ def check_app_permission():
 	"""Estate Ops is on the apps screen only for estate staff (and Administrator)."""
 	if frappe.session.user == "Administrator":
 		return True
-	return bool({"Estate Manager", "Estate Office", "Estate Accountant", "System Manager"} & set(frappe.get_roles()))
+	return bool({"Estate Manager", "Estate President", "Estate Office", "Estate Accountant", "System Manager"} & set(frappe.get_roles()))

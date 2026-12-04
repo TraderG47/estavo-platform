@@ -38,7 +38,7 @@ def estate_managers(company):
 	else (single-estate sites) the unscoped ones."""
 	users = frappe.db.sql(
 		"""select distinct u.name, u.email, u.estate_company from tabUser u join `tabHas Role` hr on hr.parent = u.name
-		where hr.role = 'Estate Manager' and u.enabled = 1 and u.user_type = 'System User'""",
+		where hr.role in ('Estate Manager', 'Estate President') and u.enabled = 1 and u.user_type = 'System User'""",
 		as_dict=True,
 	)
 	scoped = [u for u in users if u.estate_company == company or frappe.db.exists("User Permission", {"user": u.name, "allow": "Company", "for_value": company})]

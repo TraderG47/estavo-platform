@@ -89,7 +89,7 @@ def _block(row: dict, reason: str):
 	frappe.db.set_value("Unit Occupant", row.name, "verification_prompt_sent_on", None)
 
 
-OFFICE_ROLES = {"Estate Office", "Estate Manager", "System Manager"}
+OFFICE_ROLES = {"Estate Office", "Estate Manager", "Estate President", "System Manager"}
 
 
 @frappe.whitelist()

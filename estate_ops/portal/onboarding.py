@@ -1,6 +1,6 @@
 import frappe
 
-ONBOARD_ROLES = {"Estate Office", "Estate Manager", "System Manager"}
+ONBOARD_ROLES = {"Estate Office", "Estate Manager", "Estate President", "System Manager"}
 OCCUPANT_ROLES = ("Primary Resident", "Household", "Staff")
 
 

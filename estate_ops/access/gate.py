@@ -21,7 +21,7 @@ from estate_ops.access import checkin_notice, gates
 from estate_ops.access.service import time_left_text
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
-GATE_ROLES = {"Security Gate", "Estate Manager", "Estate Office", "System Manager"}
+GATE_ROLES = {"Security Gate", "Estate Manager", "Estate President", "Estate Office", "System Manager"}
 MAX_BAD_CODES = 10  # invalid-code attempts per guard per 5 minutes
 
 
