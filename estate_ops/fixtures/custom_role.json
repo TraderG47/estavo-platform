@@ -1,0 +1,243 @@
+[
+ {
+  "name": "7c2kc21oh5",
+  "page": null,
+  "report": "Accounts Receivable Summary",
+  "ref_doctype": "Sales Invoice",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Accounts Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Accounts User"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "7hbpja0iei",
+  "page": null,
+  "report": "Customer Ledger Summary",
+  "ref_doctype": "Sales Invoice",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Accounts Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Accounts User"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "7mjnalnh21",
+  "page": null,
+  "report": "Sales Register",
+  "ref_doctype": "Sales Invoice",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Accounts Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Accounts User"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "818bdliebv",
+  "page": null,
+  "report": "Income Excluding LAWMA",
+  "ref_doctype": "Sales Invoice",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "System Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "86eo6922he",
+  "page": null,
+  "report": "Subscriber Payment Log",
+  "ref_doctype": "Gateway Transaction",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "System Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "8hj45qd1ad",
+  "page": null,
+  "report": "LAWMA Defaulters",
+  "ref_doctype": "LAWMA Defaulter",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "bn3mco09gv",
+  "page": null,
+  "report": "General Ledger",
+  "ref_doctype": "GL Entry",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Auditor"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "bn44rnr61b",
+  "page": null,
+  "report": "Profit and Loss Statement",
+  "ref_doctype": "GL Entry",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Auditor"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "bn47gtb4p5",
+  "page": null,
+  "report": "Balance Sheet",
+  "ref_doctype": "GL Entry",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Auditor"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "bn47u0h7j1",
+  "page": null,
+  "report": "Accounts Receivable",
+  "ref_doctype": "Sales Invoice",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Auditor"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "bn4bttobiq",
+  "page": null,
+  "report": "Trial Balance",
+  "ref_doctype": "GL Entry",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Auditor"
+   }
+  ]
+ },
+ {
+  "name": "bn51jh09sm",
+  "page": null,
+  "report": "Collections vs Billed",
+  "ref_doctype": "Sales Invoice",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Auditor"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "name": "bn59p044f2",
+  "page": null,
+  "report": "Bank Reconciliation Statement",
+  "ref_doctype": "Journal Entry",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Auditor"
+   }
+  ]
+ }
+]

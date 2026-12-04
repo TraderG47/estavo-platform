@@ -19,3 +19,15 @@ def remove_duplicate_rows():
 			touched.add(row.parent)
 	for parent in touched:
 		frappe.clear_cache(doctype=parent)
+	remove_duplicate_report_roles()
+
+
+def remove_duplicate_report_roles():
+	"""One Custom Role per report or page (Frappe reads only one): the fixture's row wins."""
+	with open(frappe.get_app_path("estate_ops", "fixtures", "custom_role.json")) as f:
+		rows = json.load(f)
+	for row in rows:
+		for field in ("report", "page"):
+			if row.get(field):
+				for name in frappe.get_all("Custom Role", filters={field: row[field], "name": ["!=", row["name"]]}, pluck="name"):
+					frappe.delete_doc("Custom Role", name, ignore_permissions=True, force=True)

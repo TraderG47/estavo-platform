@@ -189,6 +189,10 @@ fixtures = [
 	},
 	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance", "Missed-payment checks switched off"]]]},
 	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Estate Accountant", "Estate Office"]]]},
+	# Set in the desk (list-view columns; which roles open which report). Before every deploy, production's changes are
+	# folded back into the fixtures (estate-erp gitops/scripts/config_diff.py), new records' names included here.
+	{"doctype": "Property Setter", "filters": [["name", "in", ["Activity Log-communication_date-in_list_view", "Activity Log-full_name-in_list_view", "Activity Log-ip_address-in_list_view", "Activity Log-status-in_list_view", "Activity Log-subject-in_list_view", "Estate Payment Gateway-account_name-in_list_view", "Estate Payment Gateway-enabled-in_list_view", "Estate Payment Gateway-environment-in_list_view", "Estate Payment Gateway-gateway_id-in_list_view", "Estate Payment Gateway-mock_mode-in_list_view", "Unit-building-in_list_view", "Unit-company-in_list_view", "Unit-occupant-in_list_view", "Unit-owner_customer-in_list_view", "Unit-status-in_list_view", "Unit-unit_name-in_list_view", "WhatsApp Template Status-category-in_list_view", "WhatsApp Template Status-last_checked-in_list_view", "WhatsApp Template Status-status-in_list_view", "WhatsApp Template Status-template_key-in_list_view", "WhatsApp Template Status-template_name-in_list_view"]]]},
+	{"doctype": "Custom Role", "filters": [["name", "in", ["7c2kc21oh5", "7hbpja0iei", "7mjnalnh21", "818bdliebv", "86eo6922he", "8hj45qd1ad", "bn3mco09gv", "bn44rnr61b", "bn47gtb4p5", "bn47u0h7j1", "bn4bttobiq", "bn51jh09sm", "bn59p044f2"]]]},
 	# A report built in the desk that the President and the Managers use; edit it here, not in the desk.
 	{"doctype": "Report", "filters": [["name", "in", ["Population Report"]]]},
 	{
