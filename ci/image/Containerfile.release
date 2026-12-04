@@ -1,0 +1,10 @@
+# syntax=docker/dockerfile:1.7
+# The RELEASE image: the pinned base plus ONE layer holding estate_ops. Build with:
+#   --build-arg BASE=<base image@digest> --build-arg COMMIT=<estate_ops sha>
+#   --build-context estate_ops=<estate_ops source>        (no token: the source is a local directory)
+ARG BASE
+FROM ${BASE}
+ARG COMMIT
+USER frappe
+WORKDIR /home/frappe/frappe-bench
+RUN --mount=type=bind,from=estate_ops,target=/src bash /src/ci/image/install_app.sh "${COMMIT}"
