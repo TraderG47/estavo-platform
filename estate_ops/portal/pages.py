@@ -116,11 +116,12 @@ def code_forms(contact, customer):
 		return {"can_standard": False}
 	presets = service.standard_validity_presets(occ.company)
 	default = service.standard_default_validity(occ.company)
+	refusal = service.refusal_for_creating(occ)
 	out = {
-		"can_standard": service.refusal_for_standard(occ) is None,
-		"standard_refusal": service.refusal_for_standard(occ),
+		"can_standard": refusal is None,
+		"standard_refusal": refusal,
 		"validities": [{"minutes": m, "label": service.format_minutes(m), "default": m == default} for m in presets],
-		"can_special": bool(occ.can_generate_special_codes) and service.refusal_for_special(occ) is None,
+		"can_special": bool(occ.can_generate_special_codes) and service.refusal_for_creating(occ, special=True) is None,
 	}
 	if out["can_special"]:
 		from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting

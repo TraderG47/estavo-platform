@@ -61,6 +61,30 @@
   "owner_escalation_template",
   "retention_section",
   "former_resident_retention_years",
+  "lifecycle_section",
+  "lifecycle_change_reason",
+  "enable_two_step_moveout",
+  "enable_landlord_clearance",
+  "landlord_reminder_max",
+  "enable_clearance_override",
+  "enable_tenant_debt_transfer",
+  "enable_credit_refund",
+  "refund_due_working_days",
+  "enable_exit_form",
+  "exit_form_email_all_staff",
+  "exit_form_email_roles",
+  "enable_gate_exit_check",
+  "lifecycle_col",
+  "enable_access_hold",
+  "stop_access_billing_on_hold",
+  "enable_short_let",
+  "enable_arrival_grace",
+  "enable_landlord_portal",
+  "enable_ownership_change",
+  "ownership_change_window_days",
+  "wa_template_access_hold",
+  "wa_template_access_hold_payment",
+  "wa_template_access_hold_lifted",
   "payments_section",
   "active_gateway_account",
   "payment_mode",
@@ -588,10 +612,157 @@
    "label": "Last result",
    "read_only": 1,
    "permlevel": 2
+  },
+  {
+   "fieldname": "lifecycle_section",
+   "fieldtype": "Section Break",
+   "label": "Resident lifecycle"
+  },
+  {
+   "fieldname": "lifecycle_change_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason for change",
+   "description": "Required when anything in this section is changed. Cleared after saving; kept in the version log."
+  },
+  {
+   "fieldname": "enable_two_step_moveout",
+   "fieldtype": "Check",
+   "label": "Two-step move-out (Initiate, then Complete)",
+   "default": "1"
+  },
+  {
+   "fieldname": "enable_landlord_clearance",
+   "fieldtype": "Check",
+   "label": "Landlord clearance",
+   "default": "0",
+   "description": "Not built yet: stays off."
+  },
+  {
+   "fieldname": "landlord_reminder_max",
+   "fieldtype": "Int",
+   "label": "Landlord reminders (most)",
+   "default": "5"
+  },
+  {
+   "fieldname": "enable_clearance_override",
+   "fieldtype": "Check",
+   "label": "Estate President may override clearance",
+   "default": "0",
+   "description": "Not built yet: stays off."
+  },
+  {
+   "fieldname": "enable_tenant_debt_transfer",
+   "fieldtype": "Check",
+   "label": "Transfer a tenant's debt to the landlord",
+   "default": "0",
+   "description": "Not built yet: stays off."
+  },
+  {
+   "fieldname": "enable_credit_refund",
+   "fieldtype": "Check",
+   "label": "Refund a former resident's credit",
+   "default": "0",
+   "description": "Not built yet: stays off."
+  },
+  {
+   "fieldname": "refund_due_working_days",
+   "fieldtype": "Int",
+   "label": "Working days to pay a refund",
+   "default": "10"
+  },
+  {
+   "fieldname": "enable_exit_form",
+   "fieldtype": "Check",
+   "label": "Exit form on every move-out",
+   "default": "1"
+  },
+  {
+   "fieldname": "exit_form_email_all_staff",
+   "fieldtype": "Check",
+   "label": "Email the exit form to staff",
+   "default": "1",
+   "description": "Off: only the Estate Manager and Estate President are emailed."
+  },
+  {
+   "fieldname": "exit_form_email_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roles emailed the exit form",
+   "options": "Estate Exit Form Role"
+  },
+  {
+   "fieldname": "enable_gate_exit_check",
+   "fieldtype": "Check",
+   "label": "\"Cleared exits\" search on /gate",
+   "default": "1"
+  },
+  {
+   "fieldname": "lifecycle_col",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "enable_access_hold",
+   "fieldtype": "Check",
+   "label": "Access hold on a unit",
+   "default": "1"
+  },
+  {
+   "fieldname": "stop_access_billing_on_hold",
+   "fieldtype": "Check",
+   "label": "Do not bill the access-code charge while on hold",
+   "default": "1"
+  },
+  {
+   "fieldname": "enable_short_let",
+   "fieldtype": "Check",
+   "label": "Short-let units",
+   "default": "0",
+   "description": "Not built yet: stays off."
+  },
+  {
+   "fieldname": "enable_arrival_grace",
+   "fieldtype": "Check",
+   "label": "Arrival grace (arrival month not billed)",
+   "default": "1"
+  },
+  {
+   "fieldname": "enable_landlord_portal",
+   "fieldtype": "Check",
+   "label": "Landlord portal",
+   "default": "0",
+   "description": "Not built yet: stays off."
+  },
+  {
+   "fieldname": "enable_ownership_change",
+   "fieldtype": "Check",
+   "label": "Change of ownership by the owner",
+   "default": "0",
+   "description": "Not built yet: stays off."
+  },
+  {
+   "fieldname": "ownership_change_window_days",
+   "fieldtype": "Int",
+   "label": "Days a change-of-ownership permission stays open",
+   "default": "90"
+  },
+  {
+   "fieldname": "wa_template_access_hold",
+   "fieldtype": "Data",
+   "label": "Template: access hold placed"
+  },
+  {
+   "fieldname": "wa_template_access_hold_payment",
+   "fieldtype": "Data",
+   "label": "Template: access hold lifted, awaiting payment"
+  },
+  {
+   "fieldname": "wa_template_access_hold_lifted",
+   "fieldtype": "Data",
+   "label": "Template: access-code service restored"
   }
  ],
  "links": [],
- "modified": "2026-12-04 22:00:00.000000",
+ "modified": "2026-12-05 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

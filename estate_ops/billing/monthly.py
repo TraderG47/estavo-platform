@@ -7,11 +7,13 @@ Monthly estate dues and the access-code charge share one invoice; LAWMA has its 
 
 import frappe
 
+from estate_ops.access import hold
+from estate_ops.billing import arrival
 from estate_ops.billing import credit as credit_mod
 from frappe.utils import add_months, get_first_day, getdate, now_datetime, today
 
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
-from estate_ops.utils import billing
+from estate_ops.utils import billing, lifecycle
 from estate_ops.utils.address import unit_address
 
 OCCUPANT, OWNER = billing.OCCUPANT, billing.OWNER
@@ -53,6 +55,25 @@ def fee_lines(unit: dict, settings) -> list:
 	return lines
 
 
+def billable_this_month(unit, lines: list, month_start) -> tuple:
+	"""(lines to bill, notes for the run's exceptions): arrival grace and access hold (move-in/out addendum §1, §4)."""
+	notes = []
+	if unit.occupant and arrival.is_arrival_month(unit.company, unit.occupant, month_start):
+		kept = [line for line in lines if line["billed_party"] != OCCUPANT]
+		if len(kept) != len(lines):
+			notes.append("Arrival grace")
+		lines = kept
+	access = hold.access_items()
+	if any(line["item"] in access for line in lines):
+		held = lifecycle.is_enabled(unit.company, "stop_access_billing_on_hold") and hold.on_hold_on(unit.name, month_start)
+		if held:
+			notes.append("On access hold")
+			hold.note_month_not_billed(held, month_start)
+		if held or hold.lift_invoice_exists(unit.name, month_start):
+			lines = [line for line in lines if line["item"] not in access]
+	return lines, notes
+
+
 def generate_monthly_invoices(company: str, month=None) -> dict:
 	"""Raise the invoices for the calendar month containing `month` (default: this month)."""
 	month_start = get_first_day(month or today())
@@ -65,7 +86,9 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 		unit = frappe.get_doc("Unit", name)
 		try:
 			groups = {}
-			for line in fee_lines(unit, settings):
+			lines, notes = billable_this_month(unit, fee_lines(unit, settings), month_start)
+			exceptions += [f"{unit_address(unit.name)}: {note}" for note in notes]
+			for line in lines:
 				customer = billing.billed_customer(unit.name, line["billed_party"])
 				if not customer:
 					exceptions.append(f"{unit_address(unit.name)}: no {line['billed_party'].lower()} to bill for {line['item']}")
@@ -74,7 +97,8 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 			for (customer, kind), lines in groups.items():
 				if frappe.db.exists(
 					"Sales Invoice",
-					{"unit": unit.name, "customer": customer, "charge_kind": kind, "billing_month": month_start, "docstatus": ["<", 2]},
+					{"unit": unit.name, "customer": customer, "charge_kind": kind, "billing_month": month_start, "docstatus": ["<", 2],
+					 "estate_access_hold": ["is", "not set"]},  # a hold's lift invoice carries the access charge only
 				):
 					existing += 1
 					continue
@@ -102,12 +126,12 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 	return {"created": created, "existing": existing, "exceptions": sorted(set(exceptions))}
 
 
-def make_invoice(company, unit, customer, kind, lines, month_start, due, label=None):
+def make_invoice(company, unit, customer, kind, lines, month_start, due, label=None, posting_date=None, access_hold=None):
 	label = label or getdate(month_start).strftime("%B %Y")
 	invoice = frappe.get_doc(
 		{
 			"doctype": "Sales Invoice", "company": company, "customer": customer, "set_posting_time": 1,
-			"posting_date": month_start, "due_date": due, "unit": unit.name, "building": unit.building,
+			"posting_date": posting_date or month_start, "due_date": due, "estate_access_hold": access_hold, "unit": unit.name, "building": unit.building,
 			"billing_month": month_start, "charge_kind": kind, "update_stock": 0, "ignore_pricing_rule": 1,
 		}
 	)

@@ -19,3 +19,4 @@ estate_ops.patches.rename_dues_item
 estate_ops.patches.seed_gates
 estate_ops.patches.retire_code_checkin_template
 estate_ops.patches.failed_link_threshold
+estate_ops.patches.resident_lifecycle_defaults

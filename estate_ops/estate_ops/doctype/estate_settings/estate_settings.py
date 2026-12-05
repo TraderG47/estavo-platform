@@ -1,6 +1,8 @@
 import frappe
 from frappe.model.document import Document
 
+from estate_ops.utils import lifecycle
+
 DEFAULTS = {
 	"late_after_months": 3,
 	"reactivation_min_percent": 50,
@@ -40,6 +42,10 @@ DEFAULTS = {
 class EstateSettings(Document):
 	def validate(self):
 		self.validate_payments()
+		lifecycle.validate_settings(self)
+
+	def on_change(self):
+		lifecycle.after_save(self)
 
 	def validate_payments(self):
 		"""Payment mode must match the active account's environment (live money never runs on the

@@ -456,6 +456,7 @@ class TestMoveOutAndRegroup(OccupancyBase):
 
 		unit = frappe.get_doc("Unit", self.unit.name)
 		row = next(r for r in unit.occupants if r.contact == contact.name)
+		set_estate_setting(self, unit.company, enable_two_step_moveout=0)
 		frappe.set_user(self._user(*as_roles))
 		try:
 			return archive_occupant(self.unit.name, row.name)
@@ -659,6 +660,7 @@ class TestArchiveThenAnonymise(OccupancyBase):
 		from estate_ops.portal.archive import archive_occupant
 
 		row = next(r for r in frappe.get_doc("Unit", self.unit.name).occupants if r.contact == self.ada.name)
+		set_estate_setting(self, self.company, enable_two_step_moveout=0)
 		archive_occupant(self.unit.name, row.name)
 
 	def tearDown(self):
@@ -760,6 +762,7 @@ class TestArchiveThenAnonymise(OccupancyBase):
 		gl_before = frappe.db.sql("select count(*), sum(debit), sum(credit) from `tabGL Entry` where voucher_no = %s", invoice.name)[0]
 		self.assertGreater(gl_before[0], 0)
 		# Rita (primary, alone with her account once Ada and Sam have gone) moves out, then is purged
+		set_estate_setting(self, self.company, enable_two_step_moveout=0)
 		for who in (self.sam, self.rita):
 			row = next(r for r in frappe.get_doc("Unit", self.unit.name).occupants if r.contact == who.name)
 			archive_occupant(self.unit.name, row.name)

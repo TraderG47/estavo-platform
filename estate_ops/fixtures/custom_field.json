@@ -485,5 +485,27 @@
   "insert_after": "ip_address",
   "description": "Recorded for failed link attempts.",
   "read_only": 1
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Item-estate_access_code_charge",
+  "dt": "Item",
+  "fieldname": "estate_access_code_charge",
+  "label": "This is an access-code charge",
+  "fieldtype": "Check",
+  "insert_after": "vat_pricing",
+  "description": "Not billed while a unit is on access hold."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-estate_access_hold",
+  "dt": "Sales Invoice",
+  "fieldname": "estate_access_hold",
+  "label": "Access hold",
+  "fieldtype": "Link",
+  "options": "Access Hold",
+  "insert_after": "infraction",
+  "read_only": 1,
+  "no_copy": 1
  }
 ]

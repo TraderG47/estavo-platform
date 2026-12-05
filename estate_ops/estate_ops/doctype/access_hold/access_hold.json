@@ -1,0 +1,226 @@
+{
+ "actions": [],
+ "creation": "2026-12-05 15:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "unit",
+  "block",
+  "customer",
+  "status",
+  "hold_reason",
+  "requested_by",
+  "request_date",
+  "note",
+  "placed_by",
+  "placed_on",
+  "codes_cancelled",
+  "column_break",
+  "lifted_by",
+  "lifted_on",
+  "lift_reason",
+  "lift_invoice",
+  "restored_on",
+  "closing_note",
+  "months_not_billed"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Estate (Company)",
+   "options": "Company",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "options": "Unit",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "block",
+   "fieldtype": "Link",
+   "label": "Block",
+   "options": "Block",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Household account",
+   "options": "Customer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Active\nLifted – awaiting payment\nClosed",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "hold_reason",
+   "fieldtype": "Select",
+   "label": "Reason",
+   "options": "Community request\nEstate request\nOther",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Data",
+   "label": "Requested by",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "request_date",
+   "fieldtype": "Date",
+   "label": "Request date",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "placed_by",
+   "fieldtype": "Link",
+   "label": "Placed by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "placed_on",
+   "fieldtype": "Datetime",
+   "label": "Placed on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "codes_cancelled",
+   "fieldtype": "Int",
+   "label": "Codes cancelled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "lifted_by",
+   "fieldtype": "Link",
+   "label": "Lifted by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lifted_on",
+   "fieldtype": "Datetime",
+   "label": "Lifted on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lift_reason",
+   "fieldtype": "Small Text",
+   "label": "Lift reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lift_invoice",
+   "fieldtype": "Link",
+   "label": "Invoice to be paid",
+   "options": "Sales Invoice",
+   "read_only": 1
+  },
+  {
+   "fieldname": "restored_on",
+   "fieldtype": "Datetime",
+   "label": "Codes restored on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "closing_note",
+   "fieldtype": "Small Text",
+   "label": "Closing note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "months_not_billed",
+   "fieldtype": "Small Text",
+   "label": "Months not billed",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-05 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Access Hold",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Estate Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Estate Accountant",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Estate Auditor",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "autoname": "format:HOLD-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "in_create": 1,
+ "track_changes": 1
+}

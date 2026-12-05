@@ -11,6 +11,7 @@ from estate_ops.utils.estate_test_fixtures import (
 	make_contact,
 	make_customer,
 	make_unit,
+	set_estate_setting,
 	unique_phone,
 )
 from estate_ops.whatsapp import commands
@@ -290,6 +291,7 @@ class TestHouseholdAuthorisation(AccessTestBase):
 		second = self._second_occupant()
 		send(second, self.customer, "CODE Friend")
 		row = [r for r in frappe.get_doc("Unit", self.unit.name).occupants if r.contact == second.name][0]
+		set_estate_setting(self, self.unit.company, enable_two_step_moveout=0)
 		archive_occupant(self.unit.name, row.name)
 		self.assertEqual(self._codes()[0].status, "Cancelled")
 

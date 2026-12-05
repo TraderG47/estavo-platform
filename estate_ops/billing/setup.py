@@ -58,6 +58,8 @@ def ensure_items(company, lawma) -> None:
 				{"doctype": "Item", "item_code": name, "item_name": name, "item_group": group, "stock_uom": "Nos", "is_stock_item": 0, "include_item_in_manufacturing": 0}
 			)
 			item.append("item_defaults", {"company": company, "income_account": account})
+			if name == ACCESS_CODE_ITEM:
+				item.estate_access_code_charge = 1
 			item.insert(ignore_permissions=True)
 		elif not frappe.db.exists("Item Default", {"parent": name, "company": company}):
 			item = frappe.get_doc("Item", name)

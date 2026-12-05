@@ -8,7 +8,8 @@
  "engine": "InnoDB",
  "field_order": [
   "block_name",
-  "company"
+  "company",
+  "requires_landlord_clearance"
  ],
  "fields": [
   {
@@ -26,10 +27,17 @@
    "label": "Estate (Company)",
    "options": "Company",
    "reqd": 1
+  },
+  {
+   "fieldname": "requires_landlord_clearance",
+   "fieldtype": "Check",
+   "label": "Move-out needs landlord clearance",
+   "default": "1",
+   "description": "Only a System Manager can change this. Off: no landlord clearance and no debt transfer for units in this block."
   }
  ],
  "links": [],
- "modified": "2026-12-04 22:00:00.000000",
+ "modified": "2026-12-05 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Block",

@@ -101,6 +101,17 @@ verification time.
 * Switch: Estate Settings > *Notify the code issuer on check-in* (default on). Not held by the notifications master switch.
 * Logged in the **Estate Notification Log** (links to the Access Code and the use row). The row's *Notice* status follows Meta's delivery statuses (Sent, Delivered, Read, Failed; never backwards). A send that failed on our side is retried at 1, 5 and 15 minutes, then stays Failed. Shown as the *Notice* column in **Access Code History**.
 
+## Access hold and move-out
+
+* **Access hold** (`access/hold.py`): Unit > Actions > Place / Lift access hold. While held, no code can be created
+  (WhatsApp, portal or desk) and the gate refuses the unit's codes. The access-code charge (Items ticked *This is an
+  access-code charge*) is not billed for a month in which the unit is held on the 1st. Lifting raises the full month if it
+  has no invoice; codes return when it is paid. With billing switched off, no charge for the unit, or in the arrival
+  month, there is nothing to pay and the service returns at once.
+* **Move-out** (`portal/moveout.py`): Initiate on the Unit, then Complete on the Move Out Request. The exit form
+  (EXIT-YYYY-#####) is checked at `/gate` under "Cleared exits", valid from 3 days before to 7 days after the date.
+* **Switches:** Estate Settings > Resident lifecycle, read through `utils/lifecycle.py` only.
+
 ## Time zone
 
 Frappe stores naive datetimes in the **system** time zone, which is

@@ -18,4 +18,7 @@ def get_context(context):
 
 	context.notices = recent_notices(context.company.name if context.company else None)
 	context.active_codes = context.active_codes[:5]
+	from estate_ops.portal import moveout
+
+	context.move_out = moveout.household_notice(context.customer)
 	return context

@@ -1,3 +1,53 @@
+// Move-out, access hold and arrival grace: which actions appear follows the Resident lifecycle switches (the server
+// enforces them too).
+function lifecycle_actions(frm, active_rows) {
+	frappe.call({ method: "estate_ops.portal.moveout.unit_state", args: { unit_name: frm.doc.name } }).then(({ message: state }) => {
+		if (!state) return;
+		if (state.arrival_grace) frm.dashboard.add_indicator(__("Arrival grace: nothing is billed to the household for this month"), "blue");
+		if (state.hold) frm.dashboard.add_indicator(__("Access hold: {0} ({1})", [state.hold.status, state.hold.name]), "orange");
+		state.requests.forEach((r) => {
+			frm.dashboard.add_indicator(__("Move-out {0}: {1}, {2}", [r.name, r.person, r.status]), "red");
+			frm.add_custom_button(r.name, () => frappe.set_route("Form", "Move Out Request", r.name), __("Move-outs"));
+		});
+		const rows = active_rows();
+		const options = rows.map((r) => ({ label: `${r.contact} (${r.role})`, value: r.name }));
+		const ask = (title, fields, label, method, args, done) => {
+			const dialog = new frappe.ui.Dialog({
+				title, fields, primary_action_label: label,
+				primary_action: (values) => frappe.call({ method, args: { ...args, ...values }, freeze: true,
+					callback: ({ message }) => { dialog.hide(); done ? done(message) : frm.reload_doc(); } }),
+			});
+			dialog.show();
+		};
+		if (state.two_step && rows.length) {
+			frm.add_custom_button(__("Initiate Move Out"), () => ask(__("Initiate Move Out"), [
+				{ fieldname: "row_name", fieldtype: "Select", label: __("Who is moving out (the Primary Resident means the whole household)"), reqd: 1, options },
+				{ fieldname: "expected_date", fieldtype: "Date", label: __("Expected move-out date (last day in the estate)"), reqd: 1 },
+			], __("Initiate"), "estate_ops.portal.moveout.initiate", { unit_name: frm.doc.name },
+				(message) => frappe.set_route("Form", "Move Out Request", message.name)), __("Actions"));
+		} else if (!state.two_step && rows.length) {
+			frm.add_custom_button(__("Archive / Move Out"), () => ask(__("Archive / Move Out"),
+				[{ fieldname: "row_name", fieldtype: "Select", label: __("Occupant"), reqd: 1, options }],
+				__("Archive"), "estate_ops.portal.archive.archive_occupant", { unit_name: frm.doc.name }), __("Actions"));
+		}
+		if (!state.access_hold) return;
+		if (!state.hold || state.hold.status !== "Active") {
+			frm.add_custom_button(__("Place access hold"), () => ask(__("Place access hold"), [
+				{ fieldname: "hold_reason", fieldtype: "Select", label: __("Reason"), reqd: 1, options: "Community request\nEstate request\nOther" },
+				{ fieldname: "requested_by", fieldtype: "Data", label: __("Requested by"), reqd: 1 },
+				{ fieldname: "request_date", fieldtype: "Date", label: __("Request date"), reqd: 1, default: frappe.datetime.get_today() },
+				{ fieldname: "note", fieldtype: "Small Text", label: __("Note") },
+			], __("Place hold"), "estate_ops.access.hold.place", { unit: frm.doc.name }), __("Actions"));
+		} else {
+			frm.add_custom_button(__("Lift access hold"), () => ask(__("Lift access hold"),
+				[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 }],
+				__("Lift"), "estate_ops.access.hold.lift", { unit: frm.doc.name },
+				(message) => { if (message.message) frappe.msgprint(message.message); frm.reload_doc(); }), __("Actions"));
+		}
+	});
+}
+
+
 frappe.ui.form.on("Unit", {
 	refresh(frm) {
 		if (frm.is_new()) return;
@@ -118,34 +168,7 @@ frappe.ui.form.on("Unit", {
 			dialog.show();
 		});
 
-		frm.add_custom_button(__("Archive / Move Out"), () => {
-			const active = frm.doc.occupants.filter((r) => !r.active_to);
-			const dialog = new frappe.ui.Dialog({
-				title: __("Archive / Move Out"),
-				fields: [
-					{
-						fieldname: "row_name",
-						fieldtype: "Select",
-						label: __("Occupant"),
-						options: active.map((r) => ({ label: `${r.contact} (${r.role})`, value: r.name })),
-						reqd: 1,
-					},
-				],
-				primary_action_label: __("Archive"),
-				primary_action: (values) => {
-					frappe.call({
-						method: "estate_ops.portal.archive.archive_occupant",
-						args: { unit_name: frm.doc.name, row_name: values.row_name },
-						freeze: true,
-						callback: () => {
-							dialog.hide();
-							frm.reload_doc();
-						},
-					});
-				},
-			});
-			dialog.show();
-		});
+		lifecycle_actions(frm, active_rows);
 	},
 });
 

@@ -355,6 +355,26 @@ Both go to the issuer of the code (the Contact who requested it) when the guard 
 **Retired, left rejected (never used):** `kingsbay_code_checkin` (one template for both cases), `kingsbay_code_used` and `kingsbay_code_checkin_special`. Meta rejected all three as INCORRECT_CATEGORY (the last two: ids 961730110152598 and 1449012114073146, 24 Nov 2026; `kingsbay_code_used` reviewed as Authentication). Their tracking rows, if present and not approved, are removed by a patch. **Status:** the two replacements are listed in the history below with the result of their submission.
 
 
+### 19. Access hold placed: `kingsbay_access_hold` (field *access hold placed*)
+
+Utility, English, footer "Kingsbay Estate", no buttons. To the Primary Resident and the Deputy; email if the template is not yet approved. Set off by a person, so not held by the master switch.
+
+```
+Notice from Kingsbay Estate: the access-code service for {{1}} has been placed on hold at the request of {{2}}. Please contact them to restore it.
+```
+
+### 20. Hold lifted, awaiting payment: `kingsbay_access_hold_payment`
+
+```
+Update from Kingsbay Estate: the hold on the access-code service for {{1}} has been lifted. The service will be restored once this month's access-code invoice of {{2}} is paid. Send PAY to pay now.
+```
+
+### 21. Service restored: `kingsbay_access_hold_lifted`
+
+```
+Update from Kingsbay Estate: the access-code service for {{1}} has been restored. You can create new access codes now; codes cancelled earlier are not restored.
+```
+
 ## Wording that still says "(excluding LAWMA)" (LAWMA switched off)
 Approved template bodies cannot be reworded without a resubmission, so with LAWMA switched off these two still carry the phrase
 (the free-text/email copies drop it automatically). They are **listed, not resubmitted**:

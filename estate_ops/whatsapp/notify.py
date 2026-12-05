@@ -48,6 +48,9 @@ SETTING_FIELDS = {
 	"role_change": "wa_template_role_change",
 	"visitor_pass_used": "wa_template_visitor_pass_used",
 	"visitor_pass_checkin": "wa_template_visitor_pass_checkin",
+	"access_hold": "wa_template_access_hold",
+	"access_hold_payment": "wa_template_access_hold_payment",
+	"access_hold_lifted": "wa_template_access_hold_lifted",
 }
 
 SUPPRESSED = "Suppressed (notifications disabled)"
@@ -503,6 +506,13 @@ def send_role_change(company, contact, address, role, explanation, reference=Non
 		subject="Your role at Kingsbay Estate has changed", email_body=_html(text), reference=reference,
 	)
 	return "whatsapp" if result["whatsapp"] == "sent" else "email" if result["email"] == "sent" else "none"
+
+
+def send_person_notice(key, company, contact, params, subject, text, reference=None):
+	"""A notice about something a person did (e.g. an access hold): template, else email. Not held by the master switch."""
+	if not contact or is_former(contact):
+		return {"whatsapp": "none", "email": "none"}
+	return send(key, company, contact, params, auto=False, subject=subject, email_body=_html(text), reference=reference)
 
 
 def enqueue_role_change(company, contact, address, role, explanation, reference=None):

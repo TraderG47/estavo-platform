@@ -66,6 +66,12 @@ def scope(contact: str) -> dict:
 		"invoices": frappe.get_all("Sales Invoice", filters={"customer": customer}, pluck="name") if customer else [],
 		"payments": frappe.get_all("Payment Entry", filters={"party_type": "Customer", "party": customer}, pluck="name") if customer else [],
 		"gl_entries": frappe.get_all("GL Entry", filters={"party_type": "Customer", "party": customer}, pluck="name") if customer else [],
+		# move-outs of this person, or listing them as a household member (and any billed to their own account)
+		"move_out_requests": sorted(set(
+			frappe.get_all("Move Out Request", filters={"contact": contact}, pluck="name")
+			+ frappe.get_all("Move Out Person", filters={"contact": contact, "parenttype": "Move Out Request"}, pluck="parent")
+			+ (frappe.get_all("Move Out Request", filters={"customer": customer}, pluck="name") if customer else [])
+		)),
 		"phone_numbers": phone_numbers,
 	}
 
@@ -101,7 +107,7 @@ def preview(contact: str) -> dict:
 		"contact": contact,
 		"will_export_and_anonymise": counts(sc),
 		"will_delete": {k: len(sc[k]) for k in ("access_codes", "message_logs")} | {"portal_user": 1 if sc["user"] else 0},
-		"will_anonymise_but_keep": {k: len(sc[k]) for k in ("invoices", "payments", "gl_entries", "issues")},
+		"will_anonymise_but_keep": {k: len(sc[k]) for k in ("invoices", "payments", "gl_entries", "issues", "move_out_requests")},
 		"customer_shared_with_current_residents": sc["customer"] is None,
 		"confirm_with": f"PURGE {contact}",
 		"token": _token(contact, sc),
@@ -129,6 +135,7 @@ def export_records(sc: dict) -> bytes:
 		"access_codes": docs("Access Code", sc["access_codes"]),
 		"whatsapp_message_logs": docs("WhatsApp Message Log", sc["message_logs"]),
 		"issues": docs("Issue", sc["issues"]),
+		"move_out_requests": docs("Move Out Request", sc["move_out_requests"]),
 		"sales_invoices": docs("Sales Invoice", sc["invoices"]),
 		"payment_entries": docs("Payment Entry", sc["payments"]),
 		"gl_entries": [frappe.db.get_value("GL Entry", n, "*", as_dict=True) for n in sc["gl_entries"]],
@@ -232,6 +239,8 @@ def flush(sc: dict, label: str):
 	for name in sc["message_logs"]:
 		frappe.delete_doc("WhatsApp Message Log", name, force=1, ignore_permissions=True)
 
+	_anonymise_move_outs(sc["move_out_requests"], contact, label)  # before the Contact is renamed
+
 	# Contact: personal data cleared, then renamed so the old name is gone from every link.
 	frappe.db.delete("Contact Phone", {"parent": contact})
 	frappe.db.delete("Contact Email", {"parent": contact})
@@ -276,6 +285,23 @@ def _anonymise_customer(customer: str, label: str):
 	_set_if_columns("tabPayment Entry", "party", customer, {"party_name": label, "title": label, "remarks": None, "reference_no": None})
 	_set_if_columns("tabGL Entry", "party", customer, {"remarks": None})
 	frappe.rename_doc("Customer", customer, label, force=True)
+
+
+def _anonymise_move_outs(names, contact, label):
+	"""The person's name and phone on the request and its household list; the exit form PDF (names and phones) and the
+	request's version history are deleted."""
+	for name in names:
+		if frappe.db.get_value("Move Out Request", name, "contact") == contact:
+			frappe.db.set_value("Move Out Request", name, "person_name", label, update_modified=False)
+		frappe.db.sql(
+			"""update `tabMove Out Person` set person_name = %s, phone = null
+			where parenttype = 'Move Out Request' and parent = %s and contact = %s""",
+			(label, name, contact),
+		)
+		for file in frappe.get_all("File", filters={"attached_to_doctype": "Move Out Request", "attached_to_name": name}, pluck="name"):
+			frappe.delete_doc("File", file, force=1, ignore_permissions=True)
+		frappe.db.set_value("Move Out Request", name, "exit_form", None, update_modified=False)
+		frappe.db.delete("Version", {"ref_doctype": "Move Out Request", "docname": name})
 
 
 def _anonymise_issues(names, label):

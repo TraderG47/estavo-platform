@@ -15,10 +15,11 @@ type, time left, uses remaining. Nothing about the resident.
 
 import frappe
 from frappe import _
-from frappe.utils import cint, format_datetime, get_datetime, now_datetime
+from frappe.utils import add_days, cint, format_date, format_datetime, get_datetime, getdate, now_datetime, today
 
 from estate_ops.access import checkin_notice, gates
 from estate_ops.access.service import time_left_text
+from estate_ops.utils import lifecycle
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
 GATE_ROLES = {"Security Gate", "Estate Manager", "Estate President", "Estate Office", "System Manager"}
@@ -55,12 +56,16 @@ def _cancel_if_on_hold(doc) -> bool:
 	not reached it yet (spec §2)."""
 	if doc.status != "Active":
 		return False
+	from estate_ops.access import hold
 	from estate_ops.utils.account_status import get_customer_account_status
 
 	occupant = frappe.db.get_value("Unit", doc.unit, "occupant")
-	if occupant and get_customer_account_status(occupant, doc.unit)["status"] == "Suspended":
+	reason = hold.CANCEL_REASON if hold.current(doc.unit) else None
+	if not reason and occupant and get_customer_account_status(occupant, doc.unit)["status"] == "Suspended":
+		reason = "Account on hold"
+	if reason:
 		doc.status = "Cancelled"
-		doc.cancel_reason = "Account on hold"
+		doc.cancel_reason = reason
 		doc.save(ignore_permissions=True)
 		return True
 	return False
@@ -180,3 +185,35 @@ def gate_options() -> dict:
 	_require_gate_role()
 	company = gates.guard_company(frappe.session.user)
 	return gates.options_for(frappe.session.user, company)
+
+
+EXIT_VALID_BEFORE, EXIT_VALID_AFTER = 3, 7  # days around the expected move-out date
+
+
+@frappe.whitelist()
+def exit_check(reference: str) -> dict:
+	"""/gate "Cleared exits": is this printed exit form genuine and current? Name, unit and date only: never a
+	balance, a refund or a phone number."""
+	_require_gate_role()
+	company = gates.guard_company(frappe.session.user)
+	if company:
+		lifecycle.require(company, "enable_gate_exit_check")
+	reference = (reference or "").strip().upper()
+	row = frappe.db.get_value(
+		"Move Out Request", reference, ["company", "person_name", "unit_address", "expected_date", "status"], as_dict=True
+	) if reference else None
+	if row:
+		lifecycle.require(row.company, "enable_gate_exit_check")
+	if not row or row.status not in ("Completed", "Cancelled") or (company and row.company != company):
+		if not check_rate_limit(f"gate_bad_exit:{frappe.session.user}", limit=MAX_BAD_CODES, window_seconds=300):
+			frappe.throw(_("Too many unknown references. Wait a few minutes or call the estate office."))
+		return {"found": False, "valid": False, "result": "Not found"}
+	day = getdate(row.expected_date)
+	if row.status == "Cancelled":
+		result = "Cancelled"
+	elif not add_days(day, -EXIT_VALID_BEFORE) <= getdate(today()) <= add_days(day, EXIT_VALID_AFTER):
+		result = "Not valid today"
+	else:
+		result = "Valid"
+	return {"found": True, "valid": result == "Valid", "result": result, "reference": reference, "name": row.person_name,
+		"unit": row.unit_address, "date": format_date(day, "d MMM yyyy")}

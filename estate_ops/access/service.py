@@ -98,6 +98,17 @@ def refusal_for_special(occ) -> str | None:
 	return refusal_for_standard(occ)
 
 
+def refusal_for_creating(occ, special: bool = False) -> str | None:
+	"""May this person create a code now? Their own right first, then an access hold on the unit, then suspension."""
+	if occ and occ.whatsapp_verified and occ.can_generate_codes and (not special or occ.can_generate_special_codes):
+		from estate_ops.access import hold
+
+		held = hold.refusal(occ.unit)
+		if held:
+			return held
+	return refusal_for_special(occ) if special else refusal_for_standard(occ)
+
+
 def is_standard_eligible(contact, customer) -> bool:
 	return refusal_for_standard(get_occupancy(contact, customer)) is None
 
@@ -145,6 +156,11 @@ def create_code(
 	"""Creates and returns an Access Code. Eligibility of the *requester* is the
 	caller's job (see refusal_for_*); bounds on uses/validity are enforced here
 	and again in AccessCode.validate, so staff-created desk records obey them too."""
+	from estate_ops.access import hold
+
+	held = hold.current(unit)
+	if held:  # desk-issued codes too: the gate refuses any code from a unit on hold
+		frappe.throw(_("{0} is on access hold: no codes can be created for it.").format(unit))
 	company = frappe.db.get_value("Unit", unit, "company")
 	if code_type == "Standard":
 		max_uses = 1

@@ -41,8 +41,6 @@ scheduler_events = {
 		"estate_ops.whatsapp.notify.send_monthly_statements",
 	],
 	"cron": {
-		# Access Codes past valid_to -> Expired (verification also checks).
-		"*/5 * * * *": ["estate_ops.access.service.expire_codes"],
 		# Check-in notices that failed to send: retry with backoff (1, 5, 15 minutes), at most 3 retries.
 		"* * * * *": ["estate_ops.access.checkin_notice.retry_failed"],
 		# Template review status from Meta (fills Estate Settings on approval).
@@ -52,8 +50,11 @@ scheduler_events = {
 		"30 0 1 * *": ["estate_ops.billing.suspension.run_monthly_check"],
 		# 08:00 daily: LAWMA defaulter list / reminders / manager updates (day-of-month logic inside).
 		"0 8 * * *": ["estate_ops.billing.lawma.run_daily"],
+		# Every 5 minutes: Access Codes past valid_to -> Expired; held units whose lift invoice is paid are restored.
+		# 01:00 daily (after the billing run on the 1st): move-outs completed ahead of their date take effect.
+		"0 1 * * *": ["estate_ops.portal.moveout.apply_due"],
 		# Phase 5: ask Squad about sessions past their expiry (missed webhooks), retry unposted payments.
-		"*/5 * * * *": ["estate_ops.payments.jobs.scheduled_reconcile", "estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway.expire_outage_switches"],
+		"*/5 * * * *": ["estate_ops.access.service.expire_codes", "estate_ops.access.hold.restore_paid", "estate_ops.payments.jobs.scheduled_reconcile", "estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway.expire_outage_switches"],
 		"*/10 * * * *": ["estate_ops.payments.jobs.retry_unposted"],
 		# 07:30 daily: the Estate Accountant's list of unpaid/mismatched sessions; trim old webhook events.
 		"30 7 * * *": ["estate_ops.payments.jobs.daily_report", "estate_ops.payments.jobs.purge_old_events"],
@@ -107,6 +108,7 @@ doc_events = {
 			"estate_ops.portal.archive.on_payment_entry_submit",
 			"estate_ops.whatsapp.notify.on_payment_submit",
 			"estate_ops.billing.suspension.on_payment",
+			"estate_ops.access.hold.on_payment",
 		],
 	},
 	"Sales Invoice": {
@@ -116,6 +118,7 @@ doc_events = {
 		"validate": "estate_ops.portal.self_dealing.sales_invoice_amend",
 	},
 	"Journal Entry": {
+		"on_submit": "estate_ops.access.hold.on_journal_entry",
 		"before_submit": "estate_ops.portal.self_dealing.journal_entry",
 		"before_cancel": "estate_ops.portal.self_dealing.journal_entry",
 	},
@@ -183,6 +186,8 @@ fixtures = [
 					"Issue-raised_via",
 					"Issue-resolved_on",
 					"Activity Log-estate_user_agent",
+					"Item-estate_access_code_charge",
+					"Sales Invoice-estate_access_hold",
 				],
 			]
 		],

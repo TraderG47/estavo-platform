@@ -16,6 +16,7 @@
 </section>
 {% endif %}
 
+{% if move_out %}<section class="card"><p>{{ move_out }}</p></section>{% endif %}
 <section class="card status-card status-{{ status | lower }}">
 	<div class="status-label">{{ status }}</div>
 	<div class="balance">{{ outstanding }}</div>

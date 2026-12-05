@@ -227,6 +227,7 @@ class TestMoveOut(DeputyBase):
 	def move_out(self, contact):
 		from estate_ops.portal.archive import archive_occupant
 
+		set_estate_setting(self, self.company, enable_two_step_moveout=0)
 		frappe.set_user(self._user("Estate Manager"))
 		try:
 			return archive_occupant(self.unit.name, self.row(contact).name)

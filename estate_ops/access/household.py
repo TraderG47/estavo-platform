@@ -23,7 +23,7 @@ LIMIT_REPLY = "This household already has {0} authorised users. Remove one first
 def make_standard_code(contact, customer, visitor, minutes=None):
 	"""(code, None) or (None, refusal). The one rule set behind WhatsApp CODE and the portal."""
 	occ = service.get_occupancy(contact, customer)
-	refusal = service.refusal_for_standard(occ)
+	refusal = service.refusal_for_creating(occ)
 	if refusal:
 		return None, refusal
 	visitor = (visitor or "").strip()
@@ -43,7 +43,7 @@ def make_standard_code(contact, customer, visitor, minutes=None):
 
 def make_special_code(contact, customer, visitor, uses, minutes):
 	occ = service.get_occupancy(contact, customer)
-	refusal = service.refusal_for_special(occ)
+	refusal = service.refusal_for_creating(occ, special=True)
 	if refusal:
 		return None, refusal
 	max_uses = int(get_setting(occ.company, "special_code_max_uses"))
@@ -61,7 +61,7 @@ def make_special_code(contact, customer, visitor, uses, minutes):
 
 def request_standard_code(contact, customer, args) -> str:
 	occ = service.get_occupancy(contact, customer)
-	refusal = service.refusal_for_standard(occ)
+	refusal = service.refusal_for_creating(occ)
 	if refusal:
 		return refusal
 	tokens = (args or "").split()
@@ -75,7 +75,7 @@ def request_standard_code(contact, customer, args) -> str:
 
 def request_special_code(contact, customer, args) -> str:
 	occ = service.get_occupancy(contact, customer)
-	refusal = service.refusal_for_special(occ)
+	refusal = service.refusal_for_creating(occ, special=True)
 	if refusal:
 		return refusal
 	usage = "Usage: SPECIAL <visitor> <uses> <validity>, e.g. SPECIAL Plumbers 4 3d"

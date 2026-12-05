@@ -823,6 +823,8 @@ class TestLawmaSwitchAndZeroAccessCharge(Base):
 
 	def test_turning_it_back_on_bills_from_the_next_run_and_back_bills_nothing(self):
 		last_month = add_months(get_first_day(today()), -1)
+		# resident since before last month: the arrival month is not billed
+		frappe.db.set_value("Unit Occupant", {"parent": self.unit.name}, "active_from", add_months(last_month, -2))
 		self.lawma_off()
 		monthly.generate_monthly_invoices(self.company, month=last_month)
 		self.assertEqual(self.kinds(), ["Estate"])

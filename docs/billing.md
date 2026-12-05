@@ -75,3 +75,11 @@ A zero-amount charge is never put on an invoice (`fee_lines` skips it), VAT sett
 ## Owners with no number
 A Contact can carry **Details incomplete** (Contact.estate_details_incomplete) while the office still has to add a phone or email. With no
 number or email a notice is logged "Skipped" and nothing fails.
+
+## Arrival month and access hold (5 Dec 2026)
+
+* **Arrival grace** (`billing/arrival.py`, switch `enable_arrival_grace`): a household is not billed its recurring occupant
+  charges for the calendar month it arrived in (the Primary Resident's "active from"). Listed in the run's exceptions as
+  "Arrival grace".
+* **Access hold:** a unit held on the 1st has no access-code line ("On access hold"). Lifting raises one full-month
+  invoice dated that day if the month has none; the monthly run does not raise it again. See `access-codes.md`.

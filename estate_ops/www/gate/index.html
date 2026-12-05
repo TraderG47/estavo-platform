@@ -42,6 +42,14 @@
 	<button id="check">Check code</button>
 
 	<div id="out"></div>
+
+	{% if show_exits %}
+	<h1 style="margin-top:32px">Cleared exits</h1>
+	<label for="exit-ref" class="muted">Reference on the exit form (EXIT-&hellip;)</label>
+	<input id="exit-ref" autocomplete="off" autocapitalize="characters" placeholder="EXIT-2026-00001">
+	<button id="exit-check" class="secondary">Check exit form</button>
+	<div id="exit-out"></div>
+	{% endif %}
 </div>
 
 <script>
@@ -173,6 +181,27 @@
 				render(r, '<div class="result invalid"><p>' + esc(r.error) + "</p></div>");
 			}
 		} catch (e) { $("out").innerHTML = '<div class="result invalid"><h2>Error</h2><p>' + esc(e.message) + "</p></div>"; }
+	}
+
+	async function exitCheck() {
+		const ref = $("exit-ref").value.trim();
+		if (!ref) return;
+		$("exit-check").disabled = true;
+		try {
+			const r = await call("exit_check", { reference: ref });
+			let html = '<div class="result ' + (r.valid ? "valid" : "invalid") + '"><h2>' + esc(r.result) + "</h2>";
+			if (r.found) {
+				html += "<dl><dt>Name</dt><dd>" + esc(r.name) + "</dd><dt>Unit</dt><dd>" + esc(r.unit) + "</dd><dt>Date</dt><dd>" + esc(r.date) + "</dd></dl>";
+			}
+			$("exit-out").innerHTML = html + "</div>";
+		} catch (e) { $("exit-out").innerHTML = '<div class="result invalid"><h2>Error</h2><p>' + esc(e.message) + "</p></div>"; }
+		$("exit-check").disabled = false;
+	}
+	if ($("exit-check")) {
+		$("exit-check").onclick = exitCheck;
+		$("exit-ref").addEventListener("keydown", (e) => { if (e.key === "Enter") exitCheck(); });
+		const scanned = new URLSearchParams(window.location.search).get("exit");  // the form's QR code
+		if (scanned) { $("exit-ref").value = scanned; exitCheck(); }
 	}
 
 	$("check").onclick = lookup;

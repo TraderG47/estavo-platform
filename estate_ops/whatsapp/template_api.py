@@ -149,6 +149,24 @@ TEMPLATES = [
 		"samples": ["Tunde", "2 people", "Main Gate", "24 Nov, 8:15 AM", "Musa A.", "2 entries"],
 		"buttons": [],
 	},
+	{
+		"key": "access_hold", "name": "kingsbay_access_hold", "field": "wa_template_access_hold",
+		"body": "Notice from Kingsbay Estate: the access-code service for {{1}} has been placed on hold at the request of {{2}}. Please contact them to restore it.",
+		"samples": ["Willcrown Block 3, Flat 4", "Willcrown management"],
+		"buttons": [],
+	},
+	{
+		"key": "access_hold_payment", "name": "kingsbay_access_hold_payment", "field": "wa_template_access_hold_payment",
+		"body": "Update from Kingsbay Estate: the hold on the access-code service for {{1}} has been lifted. The service will be restored once this month's access-code invoice of {{2}} is paid. Send PAY to pay now.",
+		"samples": ["Willcrown Block 3, Flat 4", "₦400"],
+		"buttons": [],
+	},
+	{
+		"key": "access_hold_lifted", "name": "kingsbay_access_hold_lifted", "field": "wa_template_access_hold_lifted",
+		"body": "Update from Kingsbay Estate: the access-code service for {{1}} has been restored. You can create new access codes now; codes cancelled earlier are not restored.",
+		"samples": ["Willcrown Block 3, Flat 4"],
+		"buttons": [],
+	},
 ]
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 

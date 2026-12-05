@@ -1,0 +1,260 @@
+{
+ "actions": [],
+ "creation": "2026-12-05 15:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "unit",
+  "unit_address",
+  "contact",
+  "person_name",
+  "person_role",
+  "occupant_row",
+  "customer",
+  "move_type",
+  "expected_date",
+  "column_break",
+  "status",
+  "clearance_line",
+  "initiated_by",
+  "initiated_on",
+  "completed_by",
+  "completed_on",
+  "applied_on",
+  "cancelled_by",
+  "cancelled_on",
+  "cancel_reason",
+  "people_section",
+  "people",
+  "exit_section",
+  "residence_length",
+  "balance_line",
+  "exit_form"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Estate (Company)",
+   "options": "Company",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "options": "Unit",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "unit_address",
+   "fieldtype": "Data",
+   "label": "Address",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "contact",
+   "fieldtype": "Link",
+   "label": "Person moving out",
+   "options": "Contact",
+   "read_only": 1
+  },
+  {
+   "fieldname": "person_name",
+   "fieldtype": "Data",
+   "label": "Name",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "person_role",
+   "fieldtype": "Data",
+   "label": "Role",
+   "read_only": 1
+  },
+  {
+   "fieldname": "occupant_row",
+   "fieldtype": "Data",
+   "label": "Occupant row",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Household account",
+   "options": "Customer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "move_type",
+   "fieldtype": "Select",
+   "label": "Move-out of",
+   "options": "Household\nSingle member",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expected_date",
+   "fieldtype": "Date",
+   "label": "Expected move-out date (last day)",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Awaiting landlord clearance\nCleared\nCleared by override\nCompleted\nCancelled",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "clearance_line",
+   "fieldtype": "Data",
+   "label": "Landlord clearance",
+   "read_only": 1
+  },
+  {
+   "fieldname": "initiated_by",
+   "fieldtype": "Link",
+   "label": "Initiated by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "initiated_on",
+   "fieldtype": "Datetime",
+   "label": "Initiated on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_by",
+   "fieldtype": "Link",
+   "label": "Authorised by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_on",
+   "fieldtype": "Datetime",
+   "label": "Authorised on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "applied_on",
+   "fieldtype": "Datetime",
+   "label": "Took effect on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancelled_by",
+   "fieldtype": "Link",
+   "label": "Cancelled by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancelled_on",
+   "fieldtype": "Datetime",
+   "label": "Cancelled on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancel_reason",
+   "fieldtype": "Small Text",
+   "label": "Cancel reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "people_section",
+   "fieldtype": "Section Break",
+   "label": "Household"
+  },
+  {
+   "fieldname": "people",
+   "fieldtype": "Table",
+   "label": "People",
+   "options": "Move Out Person",
+   "read_only": 1
+  },
+  {
+   "fieldname": "exit_section",
+   "fieldtype": "Section Break",
+   "label": "Exit form"
+  },
+  {
+   "fieldname": "residence_length",
+   "fieldtype": "Data",
+   "label": "Length of residence",
+   "read_only": 1
+  },
+  {
+   "fieldname": "balance_line",
+   "fieldtype": "Small Text",
+   "label": "Balance on departure",
+   "read_only": 1
+  },
+  {
+   "fieldname": "exit_form",
+   "fieldtype": "Attach",
+   "label": "Exit form (PDF)",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-05 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Move Out Request",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Estate Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "autoname": "format:EXIT-{YYYY}-{#####}",
+ "in_create": 1,
+ "track_changes": 1,
+ "title_field": "person_name",
+ "naming_rule": "Expression"
+}
