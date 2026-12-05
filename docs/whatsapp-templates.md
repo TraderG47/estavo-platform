@@ -369,11 +369,17 @@ Notice from Kingsbay Estate: the access-code service for {{1}} has been placed o
 Update from Kingsbay Estate: the hold on the access-code service for {{1}} has been lifted. The service will be restored once this month's access-code invoice of {{2}} is paid. Send PAY to pay now.
 ```
 
-### 21. Service restored: `kingsbay_access_hold_lifted`
+### 21. Service restored: `kingsbay_access_hold_lifted` (new wording for the next release)
+
+Utility, English. **Do not submit to Meta until the release that carries this wording is live.**
 
 ```
-Update from Kingsbay Estate: the access-code service for {{1}} has been restored. You can create new access codes now; codes cancelled earlier are not restored.
+Kingsbay Estate account update: the access hold on {{1}} was lifted on {{2}}. The gate entry service for this unit is active again. Passes cancelled during the hold remain cancelled.
 ```
+
+{{1}} = unit address. {{2}} = the date the hold was lifted (Lagos), e.g. "5 Dec 2026".
+
+Release `16-2026-12-05b` still carries the first wording ("... the access-code service for {{1}} has been restored. You can create new access codes now ..."), which Meta rejected (INCORRECT_CATEGORY); until then the notice goes by email.
 
 ## Wording that still says "(excluding LAWMA)" (LAWMA switched off)
 Approved template bodies cannot be reworded without a resubmission, so with LAWMA switched off these two still carry the phrase
