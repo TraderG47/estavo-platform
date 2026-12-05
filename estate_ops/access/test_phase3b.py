@@ -219,7 +219,7 @@ class TestAccessCodeHistoryDeskReport(AccessTestBase):
 
 	def test_report_is_registered_for_the_right_roles(self):
 		roles = {r.role for r in frappe.get_doc("Report", "Access Code History").roles}
-		self.assertEqual(roles, {"Estate Manager", "Estate Office", "System Manager"})
+		self.assertEqual(roles, {"Estate Manager", "Estate President", "Estate Office", "System Manager"})
 		self.assertEqual(frappe.db.get_value("Report", "Access Code History", "ref_doctype"), "Access Code")
 
 

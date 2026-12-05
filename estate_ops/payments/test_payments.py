@@ -2587,7 +2587,7 @@ class TestTransactionIds(Base):
 				report.execute({})
 		finally:
 			frappe.set_user("Administrator")
-		self.assertEqual({r.role for r in frappe.get_doc("Report", "Subscriber Payment Log").roles}, {"Estate Accountant", "Estate Manager", "System Manager"})
+		self.assertEqual({r.role for r in frappe.get_doc("Report", "Subscriber Payment Log").roles}, {"Estate Accountant", "Estate Manager", "Estate President", "System Manager"})
 
 	def test_customer_and_unit_have_a_payments_section(self):
 		hooks = frappe.get_hooks("override_doctype_dashboards")
