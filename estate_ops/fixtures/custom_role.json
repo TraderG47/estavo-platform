@@ -143,6 +143,14 @@
    {
     "doctype": "Has Role",
     "role": "Estate President"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
    }
   ]
  },
@@ -160,6 +168,14 @@
    {
     "doctype": "Has Role",
     "role": "Estate President"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
    }
   ]
  },
@@ -177,6 +193,14 @@
    {
     "doctype": "Has Role",
     "role": "Estate President"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
    }
   ]
  },
@@ -194,6 +218,14 @@
    {
     "doctype": "Has Role",
     "role": "Estate President"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
    }
   ]
  },
@@ -207,6 +239,18 @@
    {
     "doctype": "Has Role",
     "role": "Estate Auditor"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
    }
   ]
  },
@@ -237,6 +281,39 @@
    {
     "doctype": "Has Role",
     "role": "Estate Auditor"
+   }
+  ]
+ },
+ {
+  "name": "jg93jopg2i",
+  "page": null,
+  "report": "Cash Flow",
+  "ref_doctype": "GL Entry",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Accounts User"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Accounts Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Auditor"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
    }
   ]
  }
