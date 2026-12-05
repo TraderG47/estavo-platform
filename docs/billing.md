@@ -23,13 +23,13 @@ Not ERPNext Subscription.
 
 ## Status, suspension, reactivation
 `utils/account_status.py`: per Unit, calendar months, LAWMA excluded. Unpaid and due
-(`due_date <= today`) charges count by distinct due month; **3 months = Suspended** (January's
-bill unpaid on 1 April). Only the Customer that owes counts: a landlord's owner-billed arrears
+(`due_date <= today`) charges count by distinct due month; `late_after_months` (Kingsbay: 1)
+months = **Suspended** (January's bill unpaid on 1 February). Only the Customer that owes counts: a landlord's owner-billed arrears
 never suspend a tenant; an owner-occupier's single account counts everything.
 The job at 00:30 on the 1st opens a **Unit Suspension**: all the unit's active access codes are
 cancelled ("Account on hold", never restored), new codes refused, Primary Resident told.
 Billing continues. Services return when payments since the suspension reach
-`reactivation_min_percent` (50%) of the balance owed then; no late fee; the rule is not
+`reactivation_min_percent` (Kingsbay: 100%) of the balance owed then; no late fee; the rule is not
 re-applied until the next 1st. Unallocated payments are applied oldest-first to estate charges,
 then LAWMA; a payment for a specific invoice settles that invoice.
 
@@ -37,6 +37,8 @@ then LAWMA; a payment for a specific invoice settles that invoice.
 Pre-due (first day of the last week and the last day of the month, if credit won't cover what
 falls due), overdue (days in `overdue_reminder_days`, default 1 and 15, plus the first day of the
 last week: months owed, what will be withdrawn, the date), suspended and restored notices.
+Overdue reminders go to units in Grace only, so at a threshold of 1 the pre-due reminder is the
+warning before suspension.
 
 ## LAWMA (daily 08:00)
 Defaulter = unpaid LAWMA invoice on its due date. The 1st: list to the Estate Manager(s) only;
