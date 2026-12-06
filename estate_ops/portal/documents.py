@@ -5,6 +5,7 @@ from estate_ops.utils.money import naira
 from frappe.utils import add_months, formatdate, getdate, today
 from frappe.utils.pdf import get_pdf
 
+from estate_ops.billing import transfers
 from estate_ops.portal import accounts
 
 STYLE = "<style>table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:4px;text-align:left}</style>"
@@ -120,6 +121,10 @@ def statement_data(customer: str, from_date, to_date) -> dict:
 	)
 	for row in payments:
 		row["refs"] = payment_references(row)
+	for debt in transfers.open_debts(customer):  # a former tenant's balance, shown as an item on the owner's statement
+		if getdate(from_date) <= getdate(debt.posting_date) <= getdate(to_date):
+			invoices.append(frappe._dict(name=f"{debt.name} (former tenant balance, {debt.unit})", posting_date=debt.posting_date,
+				grand_total=debt.grand_total, outstanding_amount=debt.outstanding_amount))
 	return {
 		"customer": customer,
 		"customer_name": frappe.db.get_value("Customer", customer, "customer_name"),

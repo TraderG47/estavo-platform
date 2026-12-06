@@ -51,6 +51,14 @@ SETTING_FIELDS = {
 	"access_hold": "wa_template_access_hold",
 	"access_hold_payment": "wa_template_access_hold_payment",
 	"access_hold_lifted": "wa_template_access_hold_lifted",
+	"moveout_clearance_request": "wa_template_moveout_clearance_request",
+	"moveout_cleared": "wa_template_moveout_cleared",
+	"moveout_override_notice": "wa_template_moveout_override_notice",
+	"moveout_debt_transfer": "wa_template_moveout_debt_transfer",
+	"ownership_change_submitted": "wa_template_ownership_change_submitted",
+	"ownership_change_approved": "wa_template_ownership_change_approved",
+	"new_owner_welcome": "wa_template_new_owner_welcome",
+	"owner_changed_tenant_notice": "wa_template_owner_changed_tenant",
 }
 
 SUPPRESSED = "Suppressed (notifications disabled)"
@@ -402,6 +410,12 @@ def send_payment_reminders():
 		filters={"docstatus": 1, "outstanding_amount": [">", 0], "is_return": 0, "due_date": ["<=", add_days(today(), DUE_SOON_DAYS)]},
 		fields=["name", "customer", "due_date", "outstanding_amount", "currency", "unit"],
 	)
+	from estate_ops.billing import transfers
+
+	for owner in frappe.get_all("Move Out Request", filters={"debt_journal_entry": ["is", "set"]}, pluck="debt_owner", distinct=True):
+		invoices += [frappe._dict(name=d.name, customer=owner, due_date=d.due_date, outstanding_amount=d.outstanding_amount,
+			currency="NGN", unit=d.unit, doctype="Journal Entry") for d in transfers.open_debts(owner)
+			if d.due_date <= getdate(add_days(today(), DUE_SOON_DAYS))]
 	from estate_ops.portal import documents
 
 	for inv in invoices:
@@ -419,8 +433,8 @@ def send_payment_reminders():
 				"payment_reminder", company, contact, [inv.name, amount, due], dual=True,
 				subject=f"Payment reminder: invoice {inv.name}",
 				email_body=_html(f"Invoice {inv.name} has a due date of {due} and {amount} is still unpaid.", f"Pay online: {PORTAL}/my-estate/pay", "The invoice is attached."),
-				attachments=lambda name=inv.name: [{"fname": f"{name}.pdf", "fcontent": documents.invoice_pdf_bytes(name)}],
-				reference=("Sales Invoice", f"{inv.name}:{'overdue' if overdue else 'soon'}"),
+				attachments=None if inv.get("doctype") == "Journal Entry" else lambda name=inv.name: [{"fname": f"{name}.pdf", "fcontent": documents.invoice_pdf_bytes(name)}],
+				reference=(inv.get("doctype") or "Sales Invoice", f"{inv.name}:{'overdue' if overdue else 'soon'}"),
 				dedupe_days=OVERDUE_REPEAT_DAYS if overdue else ONCE,
 			)
 		except Exception:
@@ -431,6 +445,8 @@ def send_payment_reminders():
 def _statement_recipients(month_start, month_end):
 	"""(contact, customer, company): every Primary Resident, plus each landlord with
 	owner-billed activity in the month or an outstanding owner-billed balance."""
+	from estate_ops.billing import transfers
+
 	rows = frappe.db.sql(
 		"""
 		select uo.contact, uo.customer, u.company
@@ -448,7 +464,8 @@ def _statement_recipients(month_start, month_end):
 			continue
 		active = frappe.db.exists("Sales Invoice", {"customer": b.owner_customer, "docstatus": 1, "posting_date": ["between", [month_start, month_end]]}) or frappe.db.exists(
 			"Payment Entry", {"party_type": "Customer", "party": b.owner_customer, "docstatus": 1, "posting_date": ["between", [month_start, month_end]]}
-		) or frappe.db.exists("Sales Invoice", {"customer": b.owner_customer, "docstatus": 1, "outstanding_amount": [">", 0]})
+		) or frappe.db.exists("Sales Invoice", {"customer": b.owner_customer, "docstatus": 1, "outstanding_amount": [">", 0]}
+		) or transfers.open_debts(b.owner_customer)
 		if active:
 			seen.add(b.owner_customer)
 			out.append((b.owner_contact, b.owner_customer, b.company))

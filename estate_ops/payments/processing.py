@@ -13,6 +13,7 @@ from decimal import Decimal
 import frappe
 from frappe.utils import add_to_date, flt, getdate, now_datetime, today
 
+from estate_ops.billing import transfers
 from estate_ops.estate_ops.doctype.gateway_transaction.gateway_transaction import add_history
 from estate_ops.payments import accounting, fees, gateway
 from estate_ops.payments.service_user import as_gateway
@@ -301,6 +302,10 @@ def post_payment_entry(txn, account, gateway_ref: str | None, norm: dict | None 
 			"Sales Invoice", {"name": item["invoice"], "customer": txn.customer, "docstatus": 1, "is_return": 0},
 			["name", "due_date", "grand_total", "outstanding_amount"], as_dict=True,
 		)
+		doctype = "Sales Invoice"
+		if not inv:
+			inv = next((d for d in transfers.open_debts(txn.customer) if d.name == item["invoice"]), None)
+			doctype = "Journal Entry"
 		if not inv:
 			continue
 		take = min(fees.to_kobo(item["amount"]), fees.to_kobo(inv.outstanding_amount), net - allocated)  # it may have been paid meanwhile
@@ -308,7 +313,7 @@ def post_payment_entry(txn, account, gateway_ref: str | None, norm: dict | None 
 			continue
 		allocated += take
 		references.append(
-			{"reference_doctype": "Sales Invoice", "reference_name": inv.name, "due_date": inv.due_date, "total_amount": inv.grand_total,
+			{"reference_doctype": doctype, "reference_name": inv.name, "due_date": inv.due_date, "total_amount": inv.grand_total,
 			 "outstanding_amount": inv.outstanding_amount, "allocated_amount": fees.to_naira(take)}
 		)
 	cost_center = frappe.get_cached_value("Company", company, "cost_center")

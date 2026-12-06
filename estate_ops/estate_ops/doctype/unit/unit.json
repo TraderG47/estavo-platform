@@ -15,6 +15,14 @@
   "owner_occupied",
   "owner_customer",
   "owner_contact",
+  "is_short_let",
+  "short_let_set_by",
+  "short_let_set_on",
+  "short_let_contact",
+  "short_let_granted",
+  "ownership_change_allowed_until",
+  "ownership_change_allowed_by",
+  "ownership_change_allowed_on",
   "occupant",
   "suspension_notified_on",
   "status",
@@ -52,7 +60,7 @@
    "fieldname": "unit_type",
    "fieldtype": "Select",
    "label": "Unit Type",
-   "options": "Standalone\nTerrace unit\nFlat"
+   "options": "Standalone\nTerrace unit\nFlat\nPlot"
   },
   {
    "default": "0",
@@ -124,10 +132,65 @@
    "fieldtype": "Table",
    "options": "Unit Charge Setting",
    "label": "Charge settings"
+  },
+  {
+   "fieldname": "is_short_let",
+   "fieldtype": "Check",
+   "label": "Short-let",
+   "read_only": 1,
+   "default": "0",
+   "in_standard_filter": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "short_let_set_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Short-let set by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "short_let_set_on",
+   "fieldtype": "Datetime",
+   "label": "Short-let set on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "short_let_contact",
+   "fieldtype": "Data",
+   "label": "Short-let contact",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "short_let_granted",
+   "fieldtype": "Check",
+   "label": "Special codes granted by short-let",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ownership_change_allowed_until",
+   "fieldtype": "Date",
+   "label": "Change of ownership allowed until",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ownership_change_allowed_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Allowed by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ownership_change_allowed_on",
+   "fieldtype": "Datetime",
+   "label": "Allowed on",
+   "read_only": 1
   }
  ],
  "links": [],
- "modified": "2026-12-04 22:00:00.000000",
+ "modified": "2026-12-06 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Unit",

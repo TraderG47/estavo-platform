@@ -21,6 +21,7 @@ access codes, the portal, escalation and the suspension jobs all use it.
 import frappe
 from frappe.utils import add_months, date_diff, flt, get_first_day, getdate, today
 
+from estate_ops.billing import transfers
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 
 
@@ -36,11 +37,14 @@ def owed_invoices(customer, unit=None, as_of=None):
 	if unit:
 		conditions.append("unit = %(u)s")
 		values["u"] = unit
-	return frappe.db.sql(
+	rows = frappe.db.sql(
 		f"select name, company, due_date, outstanding_amount as outstanding from `tabSales Invoice` where {' and '.join(conditions)} order by due_date, name",
 		values,
 		as_dict=True,
 	)
+	debts = [frappe._dict(name=d.name, company=d.company, due_date=d.due_date, outstanding=d.outstanding_amount)
+		for d in transfers.open_debts(customer, unit=unit) if d.due_date <= getdate(as_of or today())]
+	return sorted(list(rows) + debts, key=lambda r: (getdate(r.due_date), r.name)) if debts else rows
 
 
 def open_suspension(unit):
@@ -53,7 +57,15 @@ def open_suspension(unit):
 
 def paid_since(customer, unit, since) -> float:
 	"""Payments applied to the unit's estate invoices since `since` (posting date >= since)."""
-	return flt(
+	by_journal = frappe.db.sql(
+		"""select sum(per.allocated_amount) from `tabPayment Entry Reference` per
+		join `tabPayment Entry` pe on pe.name = per.parent
+		join `tabMove Out Request` m on m.debt_journal_entry = per.reference_name
+		where per.reference_doctype = 'Journal Entry' and pe.docstatus = 1 and pe.posting_date >= %s
+			and pe.party = %s and m.unit = %s""",
+		(since, customer, unit),
+	)[0][0]
+	return flt(by_journal) + flt(
 		frappe.db.sql(
 			"""
 			select sum(per.allocated_amount)

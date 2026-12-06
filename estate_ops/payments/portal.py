@@ -7,6 +7,7 @@ from frappe.utils import get_datetime, now_datetime
 
 from estate_ops.payments import fees, gateway, sessions
 from estate_ops.portal import accounts, link_log, paylink
+from estate_ops.utils import system_user
 
 
 def _resolve(customer, token, log=True):
@@ -64,7 +65,10 @@ def quote(unit, purpose, amount=None, customer=None, token=None):
 def confirm(unit, purpose, amount=None, customer=None, token=None):
 	"""Issue (or reuse) one transfer account for what the payer chose."""
 	who, user = _resolve(customer, token)
-	return _session_view(sessions.start_session(who, unit, purpose, amount, user=user))
+	if user != "Guest":  # a logged-in resident or landlord is already named
+		return _session_view(sessions.start_session(who, unit, purpose, amount, user=user))
+	with system_user.acting_as(system_user.LINK):
+		return _session_view(sessions.start_session(who, unit, purpose, amount, user=user))
 
 
 @frappe.whitelist(allow_guest=True)

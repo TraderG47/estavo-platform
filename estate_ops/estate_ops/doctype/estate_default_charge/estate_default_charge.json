@@ -9,7 +9,8 @@
   "charge_kind",
   "unit_type",
   "amount",
-  "billed_party"
+  "billed_party",
+  "if_unit_vacant"
  ],
  "fields": [
   {
@@ -32,7 +33,7 @@
   {
    "fieldname": "unit_type",
    "fieldtype": "Select",
-   "options": "Standalone\nTerrace unit\nFlat",
+   "options": "Standalone\nTerrace unit\nFlat\nPlot",
    "label": "Unit type",
    "reqd": 1,
    "in_list_view": 1
@@ -51,11 +52,19 @@
    "default": "Occupant",
    "label": "Billed to",
    "in_list_view": 1
+  },
+  {
+   "fieldname": "if_unit_vacant",
+   "fieldtype": "Select",
+   "label": "When the unit is vacant",
+   "options": "Skip\nBill the owner",
+   "default": "Skip",
+   "in_list_view": 1
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-11-08 00:00:00.000000",
+ "modified": "2026-12-06 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Default Charge",

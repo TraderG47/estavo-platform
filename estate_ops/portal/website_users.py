@@ -24,6 +24,10 @@ def sync_verified_occupants(unit_doc):
 def revoke_portal_login(contact_name: str):
 	"""Disables the resident Website User of a Contact who is no longer Primary Resident or
 	Deputy (never a staff login)."""
+	from estate_ops.portal import landlord
+
+	if landlord.is_portal_landlord(contact_name):  # their login is also their landlord login
+		return
 	user = frappe.db.get_value("Contact", contact_name, "user")
 	if user and not is_staff_user(user) and frappe.db.get_value("User", user, "enabled"):
 		frappe.db.set_value("User", user, "enabled", 0)

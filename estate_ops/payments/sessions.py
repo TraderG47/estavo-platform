@@ -18,6 +18,7 @@ from dateutil import tz
 from frappe.utils import flt, get_system_timezone, now_datetime
 
 from estate_ops.billing import credit as credit_mod
+from estate_ops.billing import transfers
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
 from estate_ops.payments import fees, gateway, pool
 from estate_ops.payments.providers import GatewayError, get_adapter
@@ -51,6 +52,7 @@ def open_invoices(customer: str, unit: str) -> list:
 		filters={"customer": customer, "unit": unit, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]},
 		fields=["name", "due_date", "posting_date", "outstanding_amount", "charge_kind", "company"],
 	)
+	rows += transfers.open_debts(customer, unit=unit)  # a former tenant's balance now on this owner's account
 	rows.sort(key=lambda r: (r.charge_kind == "LAWMA", r.due_date, r.posting_date, r.name))
 	return rows
 

@@ -163,8 +163,56 @@ TEMPLATES = [
 	},
 	{
 		"key": "access_hold_lifted", "name": "kingsbay_access_hold_lifted", "field": "wa_template_access_hold_lifted",
-		"body": "Update from Kingsbay Estate: the access-code service for {{1}} has been restored. You can create new access codes now; codes cancelled earlier are not restored.",
-		"samples": ["Willcrown Block 3, Flat 4"],
+		"body": "Kingsbay Estate account update: the access hold on {{1}} was lifted on {{2}}. The gate entry service for this unit is active again. Passes cancelled during the hold remain cancelled.",
+		"samples": ["Willcrown Banana (Block 3), Flat 4", "5 Dec 2026"],
+		"buttons": [],
+	},
+	{
+		"key": "moveout_clearance_request", "name": "kingsbay_moveout_clearance_request", "field": "wa_template_moveout_clearance_request",
+		"body": "Notice from Kingsbay Estate: {{1}} is due to move out of {{2}} on {{3}}. The household's outstanding balance is {{4}}. Any balance still unpaid on that date may be moved to your account as the owner. Send LOGIN to this number and confirm the move-out under My properties.",
+		"samples": ["Ada Okafor", "House 17, Unit 2", "31 Dec 2026", "₦16,000"],
+		"buttons": [],
+	},
+	{
+		"key": "moveout_cleared", "name": "kingsbay_moveout_cleared", "field": "wa_template_moveout_cleared",
+		"body": "Update from Kingsbay Estate: the move-out from {{1}} expected on {{2}} has been cleared. The estate office will complete it.",
+		"samples": ["House 17, Unit 2", "31 Dec 2026"],
+		"buttons": [],
+	},
+	{
+		"key": "moveout_override_notice", "name": "kingsbay_moveout_override_notice", "field": "wa_template_moveout_override_notice",
+		"body": "Notice from Kingsbay Estate: the move-out from {{1}} expected on {{2}} was cleared by the Estate President. The household's outstanding balance is {{3}}. Please contact the estate office with any question.",
+		"samples": ["House 17, Unit 2", "31 Dec 2026", "₦16,000"],
+		"buttons": [],
+	},
+	{
+		"key": "moveout_debt_transfer", "name": "kingsbay_moveout_debt_transfer", "field": "wa_template_moveout_debt_transfer",
+		"body": "Notice from Kingsbay Estate: an unpaid balance for {{1}} of {{2}} has been moved to your account following the tenant's move-out. Send BALANCE to see your account.",
+		"samples": ["House 17, Unit 2", "₦16,000"],
+		"buttons": [],
+	},
+	{
+		"key": "ownership_change_submitted", "name": "kingsbay_ownership_change_submitted", "field": "wa_template_ownership_change_submitted",
+		"body": "Update from Kingsbay Estate: your change of ownership request for {{1}} was received on {{2}}. The estate office will review it and tell you the outcome.",
+		"samples": ["House 17, Unit 2", "5 Dec 2026"],
+		"buttons": [],
+	},
+	{
+		"key": "ownership_change_approved", "name": "kingsbay_ownership_change_approved", "field": "wa_template_ownership_change_approved",
+		"body": "Update from Kingsbay Estate: the change of ownership for {{1}} was approved on {{2}}. The new owner is now on record for this unit.",
+		"samples": ["House 17, Unit 2", "5 Dec 2026"],
+		"buttons": [],
+	},
+	{
+		"key": "new_owner_welcome", "name": "kingsbay_new_owner_welcome", "field": "wa_template_new_owner_welcome",
+		"body": "Welcome to Kingsbay Estate. You are now on record as an owner of {{1}} from {{2}}. Send LOGIN to this number to see your account.",
+		"samples": ["House 17, Unit 2", "5 Dec 2026"],
+		"buttons": [],
+	},
+	{
+		"key": "owner_changed_tenant_notice", "name": "kingsbay_owner_changed_tenant_notice", "field": "wa_template_owner_changed_tenant",
+		"body": "Update from Kingsbay Estate: the owner of {{1}} has changed. Your household and your account with the estate stay as they are.",
+		"samples": ["House 17, Unit 2"],
 		"buttons": [],
 	},
 ]

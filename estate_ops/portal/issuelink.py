@@ -15,6 +15,7 @@ from frappe import _
 
 from estate_ops.portal import issues as issues_mod
 from estate_ops.portal import link_log
+from estate_ops.utils import system_user
 from estate_ops.portal.paylink import VALID_DAYS
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
@@ -79,6 +80,11 @@ def _issue(token):
 @frappe.whitelist(allow_guest=True)
 def act(token, action=None, comment=None):
 	"""The forms on /i/<token>: comment (with photos), confirm, reopen. Then back to the page."""
+	with system_user.acting_as(system_user.LINK):
+		_act(token, action, comment)
+
+
+def _act(token, action, comment):
 	issue, row = _issue(token)
 	by = (frappe.db.get_value("Contact", row.contact, "full_name") if row.contact else None) or "resident"
 	try:

@@ -30,6 +30,20 @@ function lifecycle_actions(frm, active_rows) {
 				[{ fieldname: "row_name", fieldtype: "Select", label: __("Occupant"), reqd: 1, options }],
 				__("Archive"), "estate_ops.portal.archive.archive_occupant", { unit_name: frm.doc.name }), __("Actions"));
 		}
+		const managers = ["Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r));
+		if (managers && (state.short_let || frm.doc.is_short_let)) {
+			const on = !frm.doc.is_short_let;
+			frm.add_custom_button(on ? __("Declare short-let") : __("End short-let"), () => frappe.confirm(
+				on ? __("Declare this unit a short-let? Its Primary Resident gets special-code rights.") : __("End the short-let?"),
+				() => frappe.call({ method: "estate_ops.portal.shortlet.set_short_let", args: { unit_name: frm.doc.name, value: on ? 1 : 0 },
+					freeze: true, callback: () => frm.reload_doc() })), __("Actions"));
+		}
+		if (managers && state.ownership) {
+			frm.add_custom_button(__("Allow change of ownership"), () => frappe.confirm(
+				__("Let the owner submit a change of ownership for this unit?"),
+				() => frappe.call({ method: "estate_ops.portal.ownership.allow", args: { unit_name: frm.doc.name },
+					freeze: true, callback: () => frm.reload_doc() })), __("Actions"));
+		}
 		if (!state.access_hold) return;
 		if (!state.hold || state.hold.status !== "Active") {
 			frm.add_custom_button(__("Place access hold"), () => ask(__("Place access hold"), [
@@ -91,7 +105,10 @@ frappe.ui.form.on("Unit", {
 			dialog.show();
 		});
 
-		if (!frm.doc.occupants || !frm.doc.occupants.length) return;
+		if (!frm.doc.occupants || !frm.doc.occupants.length) {
+			if (["Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r))) lifecycle_actions(frm, () => []);
+			return;
+		}
 
 		const active_rows = () => frm.doc.occupants.filter((r) => !r.active_to || r.active_to >= frappe.datetime.get_today());
 		const label = (r) => `${r.contact} (${r.role})`;

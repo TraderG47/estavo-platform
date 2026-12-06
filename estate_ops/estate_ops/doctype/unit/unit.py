@@ -15,13 +15,30 @@ class Unit(Document):
 	def validate(self):
 		self.apply_owner_defaults()
 		self.sync_primary_resident()
+		self.apply_short_let()
 		self.apply_occupancy_derived_fields()
+		self.validate_plot()
 		self.validate_deputy()
 		self.validate_access_code_requester_limit()
 		self.validate_special_code_rights()
 		self.stamp_whatsapp_verification()
 		self.stamp_charge_settings()
 		self.guard_self_dealing()
+
+	def apply_short_let(self):
+		from estate_ops.portal import shortlet
+
+		shortlet.apply_rules(self)
+
+	def validate_plot(self):
+		"""A Plot is undeveloped land: never occupied. Plots sit only in "Undeveloped plot" buildings."""
+		building_type = self.building and frappe.db.get_value("Building", self.building, "building_type")
+		if (self.unit_type == "Plot") != (building_type == "Undeveloped plot"):
+			frappe.throw(_("Unit type Plot goes with building type Undeveloped plot, and only with it."))
+		if self.unit_type == "Plot" and any(is_active_row(r) for r in self.occupants):
+			frappe.throw(_("A plot cannot be occupied."))
+		if building_type == "Compound (mixed)" and not self.unit_type:
+			frappe.throw(_("Choose the unit type: this building is a mixed compound."))
 
 	def stamp_charge_settings(self):
 		"""Every change to a charge setting records who made it and when."""
@@ -116,6 +133,7 @@ class Unit(Document):
 
 	def validate_special_code_rights(self):
 		is_manager = bool({"Estate Manager", "Estate President"} & set(frappe.get_roles())) or frappe.session.user == "Administrator"
+		is_manager = is_manager or bool(self.flags.short_let_action)  # the action has its own role check
 		before = self.get_doc_before_save()
 		previous = (
 			{row.name: row.can_generate_special_codes for row in before.occupants}
@@ -159,6 +177,9 @@ class Unit(Document):
 	def on_update(self):
 		from estate_ops.portal.website_users import sync_verified_occupants
 
+		from estate_ops.portal import ownership
+
+		ownership.record_direct_change(self)
 		sync_verified_occupants(self)
 		self.cancel_codes_for_changed_rows()
 		from estate_ops.access.deputy import notify_role_changes

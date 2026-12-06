@@ -1,6 +1,6 @@
 """Two-step move-out (move-in/out addendum §3): Initiate, then Complete, recorded on a Move Out Request, with the exit
-form. Landlord clearance, debt transfer and refunds are later phases and switched off; a request that would need a
-landlord's clearance waits for it, and Complete is refused until the request is cleared."""
+form. A request that needs the landlord's clearance waits for it (or for the Estate President's override), and Complete
+is refused until the request is cleared. The money that moves on the date is billing/transfers.py."""
 
 import base64
 import io
@@ -11,7 +11,8 @@ from frappe import _
 from frappe.utils import format_date, format_datetime, getdate, now_datetime, today
 from frappe.utils.pdf import get_pdf
 
-from estate_ops.portal import archive, self_dealing
+from estate_ops.billing import transfers
+from estate_ops.portal import archive, landlord, self_dealing
 from estate_ops.utils import lifecycle
 from estate_ops.utils.address import unit_address
 from estate_ops.utils.money import naira
@@ -19,6 +20,8 @@ from estate_ops.utils.money import naira
 SWITCH = "enable_two_step_moveout"
 AWAITING, CLEARED, OVERRIDDEN = "Awaiting landlord clearance", "Cleared", "Cleared by override"
 COMPLETED, CANCELLED = "Completed", "Cancelled"
+CLEARANCE, OVERRIDE = "enable_landlord_clearance", "enable_clearance_override"
+SHORT_LET_LINE = "Not required (short-let)"
 
 
 def _require_manager():
@@ -54,6 +57,8 @@ def clearance_for(unit, household: bool) -> tuple:
 	"""(status, the exit form's clearance line) for a new request."""
 	if not household:
 		return CLEARED, "Not required (single member)"
+	if unit.is_short_let:
+		return CLEARED, SHORT_LET_LINE
 	block, exempt = _block(unit)
 	if exempt:
 		return CLEARED, f"Not required ({block})"
@@ -61,7 +66,7 @@ def clearance_for(unit, household: bool) -> tuple:
 		return CLEARED, "Owner-occupier"
 	if not lifecycle.is_enabled(unit.company, "enable_landlord_clearance"):
 		return CLEARED, "Not required (landlord clearance switched off)"
-	if not unit.owner_customer:
+	if not landlord.effective_owner(unit.name)[0]:
 		frappe.throw(_("Record the unit's owner before starting a move-out."))
 	return AWAITING, "Awaiting the landlord"
 
@@ -88,11 +93,13 @@ def initiate(unit_name: str, row_name: str, expected_date: str):
 			"contact": row.contact, "person_name": _name(row.contact), "person_role": row.role, "occupant_row": row.name,
 			"customer": row.customer, "move_type": "Household" if household else "Single member",
 			"expected_date": getdate(expected_date), "status": status, "clearance_line": line,
-			"initiated_by": frappe.session.user, "initiated_on": now_datetime(),
+			"initiated_by": frappe.session.user, "initiated_on": now_datetime(), "short_let": int(unit.is_short_let or 0),
 		}
 	)
 	_set_people(doc, unit, row)
 	doc.insert(ignore_permissions=True)
+	if status == AWAITING:
+		_ask_landlord(doc, "moveout_clearance_request")
 	frappe.db.commit()
 	return {"name": doc.name, "status": doc.status}
 
@@ -144,7 +151,10 @@ def _finish(doc, unit):
 	doc.status = COMPLETED
 	doc.completed_by, doc.completed_on = frappe.session.user, now_datetime()
 	doc.residence_length = residence_length(unit.company, doc.contact, doc.expected_date)
-	doc.balance_line = balance_line(doc.customer) if doc.move_type == "Household" else "Not applicable (single member)"
+	if doc.move_type != "Household":
+		doc.balance_line = "Not applicable (single member)"
+	else:
+		doc.balance_line = transfers.balance_line(doc) or balance_line(doc.customer)
 
 
 def record_single_step(unit, row):
@@ -156,11 +166,14 @@ def record_single_step(unit, row):
 			"contact": row.contact, "person_name": _name(row.contact), "person_role": row.role, "occupant_row": row.name,
 			"customer": row.customer, "move_type": "Household" if household else "Single member", "expected_date": today(),
 			"clearance_line": _single_step_clearance(unit, household),
-			"initiated_by": frappe.session.user, "initiated_on": now_datetime(),
+			"initiated_by": frappe.session.user, "initiated_on": now_datetime(), "short_let": int(unit.is_short_let or 0),
 		}
 	)
 	_set_people(doc, unit, row)
-	_finish(doc, unit)
+	doc.status, doc.completed_by, doc.completed_on = COMPLETED, frappe.session.user, now_datetime()
+	doc.residence_length = residence_length(unit.company, doc.contact, doc.expected_date)
+	# the one-step move-out moves no money, so it keeps the plain balance wording
+	doc.balance_line = balance_line(doc.customer) if household else "Not applicable (single member)"
 	doc.applied_on = now_datetime()
 	return doc
 
@@ -186,6 +199,7 @@ def apply(name: str) -> bool:
 		frappe.log_error(title="Move-out not applied: household changed", message=name)
 		return False
 	archive.move_out(unit, row, doc.expected_date)
+	transfers.settle_on_departure(doc)
 	doc.db_set("applied_on", now_datetime())
 	return True
 
@@ -218,6 +232,140 @@ def cancel(name: str, reason: str):
 	return doc.status
 
 
+# -- landlord clearance and the Estate President's override ----------------------------------------
+
+
+def _date(value) -> str:
+	return format_date(value, "d MMM yyyy")
+
+
+def tell_owner(doc, key, params, subject, text):
+	"""A notice to the unit's owner. Set off by a person, so not held by the notifications master switch."""
+	from estate_ops.whatsapp import notify
+
+	_customer, contact = landlord.effective_owner(doc.unit)
+	if not contact:
+		doc.add_comment("Info", f"The owner has no contact on record, so they were not told ({subject}).")
+		return
+	notify._enqueue("send_person_notice", key=key, company=doc.company, contact=contact, params=params, subject=subject,
+		text=text, reference=(doc.doctype, f"{doc.name}:{key}:{today()}"))
+
+
+def _ask_landlord(doc, key):
+	owed = naira(max(transfers.net_balance(doc.customer, doc.company), 0))
+	date = _date(doc.expected_date)
+	transfer = (" If this balance is not settled before departure, it will be transferred to your account for settlement."
+		if transfers.transfer_target(doc) else "")
+	text = (f"Notice from Kingsbay Estate: {doc.person_name} is due to move out of {doc.unit_address} on {date}. The household's "
+		f"outstanding balance is {owed}.{transfer} Send LOGIN to this number and clear the exit under My properties.")
+	tell_owner(doc, key, [doc.person_name, doc.unit_address, date, owed], "A move-out needs your clearance", text)
+
+
+def _tell_household(doc, key, params, subject, text):
+	from estate_ops.whatsapp import notify
+
+	for contact in frappe.get_all("Unit Occupant", filters={"parenttype": "Unit", "parent": doc.unit, "customer": doc.customer,
+			"role": ["in", ["Primary Resident", "Deputy"]], "active_to": ["is", "not set"]}, pluck="contact"):
+		if contact and not notify.is_former(contact):
+			notify._enqueue("send_person_notice", key=key, company=doc.company, contact=contact, params=params, subject=subject,
+				text=text, reference=(doc.doctype, f"{doc.name}:{key}"))
+
+
+def _cleared(doc, status, line, **values):
+	doc.db_set({"status": status, "clearance_line": line, **values})
+	_tell_household(doc, "moveout_cleared", [doc.unit_address, _date(doc.expected_date)], "Your exit has been cleared",
+		f"Update from Kingsbay Estate: the move-out from {doc.unit_address} expected on {_date(doc.expected_date)} has been "
+		"cleared. The estate office will complete it.")
+
+
+def landlord_clear(name: str):
+	"""Portal only: the unit's owner ticks "Cleared for exit"."""
+	if not name or not frappe.db.exists("Move Out Request", name):
+		frappe.throw(_("You don't have access to this record."), frappe.PermissionError)
+	doc = frappe.get_doc("Move Out Request", name, for_update=True)
+	contact, _customer = landlord.require_owner_of(doc.unit)
+	lifecycle.require(doc.company, CLEARANCE)
+	if doc.status != AWAITING:
+		frappe.throw(_("This request is not waiting for clearance."))
+	who = _name(contact)
+	_cleared(doc, CLEARED, f"Cleared by {who}, {format_datetime(now_datetime(), 'd MMM yyyy, h:mm a')}"[:140],
+		cleared_by=frappe.session.user, cleared_on=now_datetime())
+	doc.add_comment("Info", f"Cleared for exit by the landlord, {who}.")
+	frappe.db.commit()
+
+
+@frappe.whitelist()
+def override(name: str, reason: str):
+	"""Only the Estate President (not the Estate Manager, not a System Manager as such)."""
+	if frappe.session.user == "Administrator" or "Estate President" not in frappe.get_roles():
+		frappe.throw(_("Only the Estate President can override a landlord's clearance."), frappe.PermissionError)
+	doc = frappe.get_doc("Move Out Request", name, for_update=True)
+	lifecycle.require(doc.company, OVERRIDE)
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("A reason is required."))
+	if doc.status != AWAITING:
+		frappe.throw(_("This request is not waiting for clearance."))
+	_guard("Override landlord clearance", doc.unit, doc.customer)
+	who, now = frappe.utils.get_fullname(frappe.session.user), now_datetime()
+	_cleared(doc, OVERRIDDEN, f"Cleared by Estate President override: {who}, {format_datetime(now, 'd MMM yyyy, h:mm a')}, {reason}"[:140],
+		override_by=frappe.session.user, override_on=now, override_reason=reason)
+	frappe.get_doc("Unit", doc.unit).add_comment("Info", f"{doc.name}: landlord clearance overridden by {who}. Reason: {reason}")
+	frappe.get_doc({"doctype": "Staff Action Log", "acted_by": frappe.session.user, "outcome": "Clearance override",
+		"company": doc.company, "action": "Override landlord clearance", "customer": doc.customer,
+		"reference_doctype": doc.doctype, "reference_name": doc.name, "detail": reason[:500]}).insert(ignore_permissions=True)
+	owed = naira(max(transfers.net_balance(doc.customer, doc.company), 0))
+	transfer = " Any balance still unpaid on the move-out date will be transferred to your account." if transfers.transfer_target(doc) else ""
+	tell_owner(doc, "moveout_override_notice", [doc.unit_address, _date(doc.expected_date), owed], "A move-out was cleared by the Estate President",
+		f"Notice from Kingsbay Estate: the move-out from {doc.unit_address} expected on {_date(doc.expected_date)} was cleared by the "
+		f"Estate President. The household's outstanding balance is {owed}.{transfer}")
+	frappe.db.commit()
+	return doc.status
+
+
+def remind_landlords():
+	"""Daily: remind the landlord of each request still waiting, up to `landlord_reminder_max` times."""
+	for name in frappe.get_all("Move Out Request", filters={"status": AWAITING}, pluck="name"):
+		doc = frappe.get_doc("Move Out Request", name)
+		if not lifecycle.is_enabled(doc.company, CLEARANCE) or str(doc.last_reminder_on or "") == today():
+			continue
+		if getdate(doc.initiated_on) == getdate(today()) or (doc.reminders_sent or 0) >= lifecycle.value(doc.company, "landlord_reminder_max"):
+			continue
+		_ask_landlord(doc, "moveout_clearance_request")
+		doc.db_set({"reminders_sent": (doc.reminders_sent or 0) + 1, "last_reminder_on": today()}, update_modified=False)
+		frappe.db.commit()
+
+
+def clearance_switched_off(company: str):
+	"""Requests already waiting move to Cleared; the landlord is not told."""
+	for name in frappe.get_all("Move Out Request", filters={"company": company, "status": AWAITING}, pluck="name"):
+		note = "Clearance switched off in Estate Settings"
+		doc = frappe.get_doc("Move Out Request", name)
+		doc.db_set({"status": CLEARED, "clearance_line": note})
+		doc.add_comment("Info", note)
+
+
+def awaiting_for_unit(unit: str) -> list:
+	out = []
+	for name in frappe.get_all("Move Out Request", filters={"unit": unit, "status": AWAITING}, pluck="name"):
+		doc = frappe.get_doc("Move Out Request", name)
+		if not lifecycle.is_enabled(doc.company, CLEARANCE):
+			continue
+		out.append(frappe._dict(name=name, person_name=doc.person_name, date=_date(doc.expected_date),
+			balance=max(transfers.net_balance(doc.customer, doc.company), 0), transfer=bool(transfers.transfer_target(doc))))
+	return out
+
+
+@frappe.whitelist()
+def awaiting_landlord_count():
+	"""Number card "Move-outs awaiting landlord" (Estate Manager and Estate President)."""
+	count = 0
+	if {"Estate Manager", "Estate President", "System Manager"} & set(frappe.get_roles()):
+		companies = [c for c in frappe.get_all("Company", pluck="name") if lifecycle.is_enabled(c, CLEARANCE)]
+		count = frappe.db.count("Move Out Request", {"status": AWAITING, "company": ["in", companies or [""]]})
+	return {"value": count, "fieldtype": "Int", "route": ["List", "Move Out Request"]}
+
+
 def household_notice(customer: str):
 	"""What the household's portal says about its own move-out, or None."""
 	row = frappe.db.get_value("Move Out Request", {"customer": customer, "move_type": "Household", "status": ["!=", CANCELLED], "applied_on": ["is", "not set"]},
@@ -238,6 +386,8 @@ def unit_state(unit_name: str) -> dict:
 		"two_step": lifecycle.is_enabled(company, SWITCH),
 		"access_hold": lifecycle.is_enabled(company, "enable_access_hold"),
 		"hold": current and {"name": current.name, "status": current.status},
+		"short_let": lifecycle.is_enabled(company, "enable_short_let"),
+		"ownership": lifecycle.is_enabled(company, "enable_ownership_change"),
 		"requests": [{"name": r.name, "status": r.status, "person": r.person_name} for r in open_requests(unit_name)],
 		"arrival_grace": bool(occupant) and arrival.is_arrival_month(company, occupant, today()),
 	}
@@ -262,7 +412,7 @@ def residence_length(company: str, contact: str, until) -> str:
 
 
 def balance_line(customer: str) -> str:
-	"""Debt owed on departure, net of any advance the household holds. (Refunds are a later phase: no refund line.)"""
+	"""Debt owed on departure, net of any advance the household holds, when no money moves."""
 	from estate_ops.billing.credit import credit
 
 	if not customer:
@@ -363,7 +513,7 @@ def exit_form_recipients(company: str) -> list:
 def _issue_exit_form(name: str):
 	"""Generate, attach and email the exit form. A failure never undoes the move-out: it is logged and can be retried."""
 	doc = frappe.get_doc("Move Out Request", name)
-	if not lifecycle.is_enabled(doc.company, "enable_exit_form"):
+	if not lifecycle.is_enabled(doc.company, "enable_exit_form") or doc.short_let:
 		return None
 	try:
 		pdf = get_pdf(exit_form_html(doc), options={"page-size": "A4"})
@@ -383,10 +533,11 @@ def _issue_exit_form(name: str):
 def _email_exit_form(doc, pdf: bytes):
 	from estate_ops.whatsapp import notify
 
+	refund = doc.credit_amount or (-transfers.net_balance(doc.customer, doc.company) if (doc.balance_line or "").startswith("Refund due") else 0)
 	for user in exit_form_recipients(doc.company):
 		try:
 			frappe.sendmail(
-				recipients=[user], subject=f"Move-out authorised: {doc.unit_address}",
+				recipients=[user], subject=f"Move-out authorised: {doc.unit_address}" + (f" – refund due {naira(refund)}" if refund else ""),
 				message=f"<p>The attached exit form {doc.name} was authorised for {frappe.utils.escape_html(doc.person_name)}.</p>",
 				attachments=[{"fname": f"{doc.name}.pdf", "fcontent": pdf}], reference_doctype=doc.doctype, reference_name=doc.name,
 			)
@@ -402,7 +553,7 @@ def generate_exit_form(name: str):
 	_require_manager()
 	doc = frappe.get_doc("Move Out Request", name)
 	lifecycle.require(doc.company, "enable_exit_form")
-	if doc.status != COMPLETED or doc.exit_form:
+	if doc.status != COMPLETED or doc.exit_form or doc.short_let:
 		frappe.throw(_("An exit form is generated once, for a completed move-out."))
 	if not _issue_exit_form(name):
 		frappe.throw(_("The exit form could not be generated. See the Error Log."))

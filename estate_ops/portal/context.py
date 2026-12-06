@@ -1,6 +1,7 @@
 import frappe
 from estate_ops.utils.money import naira
 
+from estate_ops.billing import transfers
 from estate_ops.utils.account_status import get_customer_account_status
 from estate_ops.whatsapp.contacts import active_customer_for_contact
 
@@ -69,7 +70,7 @@ def get_dashboard_data(customer):
 			customer,
 		)[0][0]
 		or 0
-	)
+	) + transfers.owed_by_journal(customer)
 	invoices = frappe.get_all(
 		"Sales Invoice",
 		filters={"customer": customer, "docstatus": 1},

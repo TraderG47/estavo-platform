@@ -27,10 +27,7 @@ SWITCHES = {
 }
 VALUES = {"landlord_reminder_max": 5, "refund_due_working_days": 10, "ownership_change_window_days": 90}
 # Not built yet: they cannot be switched on.
-NOT_BUILT = (
-	"enable_landlord_clearance", "enable_clearance_override", "enable_tenant_debt_transfer", "enable_credit_refund",
-	"enable_short_let", "enable_landlord_portal", "enable_ownership_change",
-)
+NOT_BUILT = ()
 # switch -> the switches it needs on
 NEEDS = {
 	"enable_landlord_clearance": ("enable_two_step_moveout", "enable_landlord_portal"),
@@ -120,7 +117,27 @@ def validate_settings(doc):
 	doc.flags.lifecycle_changes = changes
 
 
+def _apply_changes(company, changed: dict):
+	"""What a switch does to work already in progress (addendum §9 rule 4)."""
+	if changed.get("enable_landlord_clearance") == 0:
+		from estate_ops.portal import moveout
+
+		moveout.clearance_switched_off(company)
+	if changed.get("enable_ownership_change") == 0:
+		from estate_ops.portal import ownership
+
+		ownership.switched_off(company)
+	if changed.get("enable_credit_refund") == 1:
+		from estate_ops.billing import transfers
+
+		transfers.ensure_refunds_account(company)
+
+
 def _refuse_with_work_open(company, switched_off):
+	if "enable_short_let" in switched_off:
+		flagged = frappe.get_all("Unit", filters={"company": company, "is_short_let": 1}, pluck="name")
+		if flagged:
+			frappe.throw(_("These units are flagged short-let: clear the flag first: {0}").format(", ".join(flagged)))
 	if "enable_two_step_moveout" in switched_off:
 		open_requests = frappe.get_all("Move Out Request", filters={"company": company, "status": ["not in", ["Completed", "Cancelled"]]}, pluck="name")
 		if open_requests:
@@ -136,6 +153,7 @@ def after_save(doc):
 	changes = doc.flags.pop("lifecycle_changes", None)
 	if not changes:
 		return
+	_apply_changes(doc.company, {f: new for f, old, new in changes})
 	reason = doc.lifecycle_change_reason.strip()
 	detail = "; ".join(f"{_label(f)}: {old} -> {new}" for f, old, new in changes)
 	frappe.get_doc(

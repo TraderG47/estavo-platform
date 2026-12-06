@@ -102,7 +102,8 @@ class TestSwitches(LifecycleBase):
 
 	def test_starting_values(self):
 		on = {k for k, v in lifecycle.SWITCHES.items() if v}
-		self.assertEqual(set(lifecycle.SWITCHES) - on, set(lifecycle.NOT_BUILT))
+		self.assertEqual(set(lifecycle.SWITCHES) - on, {"enable_landlord_clearance", "enable_clearance_override",
+			"enable_tenant_debt_transfer", "enable_credit_refund", "enable_short_let", "enable_landlord_portal", "enable_ownership_change"})
 		for switch, value in lifecycle.SWITCHES.items():
 			self.assertEqual(lifecycle.is_enabled("No Such Estate", switch), bool(value), switch)
 
@@ -117,10 +118,12 @@ class TestSwitches(LifecycleBase):
 		log = frappe.get_all("Staff Action Log", filters={"reference_name": self.company, "outcome": "Settings change"}, pluck="detail", order_by="creation desc", limit=1)
 		self.assertIn("Committee decision", log[0])
 
-	def test_later_phase_switches_cannot_be_turned_on(self):
+	def test_later_phase_switches_start_off_and_can_be_turned_on(self):
+		self.assertEqual(lifecycle.NOT_BUILT, ())
 		for switch in ("enable_landlord_portal", "enable_short_let", "enable_credit_refund", "enable_tenant_debt_transfer"):
-			with self.assertRaisesRegex(frappe.ValidationError, "not built yet", msg=switch):
-				self.save(**{switch: 1})
+			self.assertEqual(lifecycle.SWITCHES[switch], 0)
+			self.save(**{switch: 1})
+			self.assertTrue(lifecycle.is_enabled(self.company, switch))
 
 	def test_dependencies(self):
 		for values in (

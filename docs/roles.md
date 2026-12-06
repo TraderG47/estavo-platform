@@ -11,7 +11,7 @@ controlled, not something to click together by hand in Desk.
 |---|---|---|
 | Estate Manager | Yes | Full estate oversight |
 | Estate Accountant | Yes | Billing/financial, read-only on the household structure |
-| Estate Office | Yes | Unit/Building/Occupant/Issue admin — no financial-ledger access |
+| Estate Office | Yes | Occupant/Issue admin; reads Blocks, Buildings and Units (edited by Estate Manager, Estate President, System Manager) — no financial-ledger access |
 | Security Gate | **No** | Gate staff — no back-office access at all |
 | Estate Auditor | Yes (Audit workspace only) | External auditors — read, print and export only (see *Estate Auditor* below) |
 | Payment Gateway Service | **No** | The login-disabled user that posts gateway payments (see *Payments*) |
@@ -29,9 +29,9 @@ controlled, not something to click together by hand in Desk.
 
 | DocType | Estate Office | Estate Manager | Estate Accountant | Security Gate |
 |---|---|---|---|---|
-| Unit | read/write/create | read/write/create | **read only** | none |
-| Block | read/write/create | read/write/create | read only | none |
-| Building | read/write/create | read/write/create | read only | none |
+| Unit | **read only** | read/write/create | **read only** | none |
+| Block | **read only** | read/write/create | read only | none |
+| Building | **read only** | read/write/create | read only | none |
 | Unit Occupant | read/write/create | read/write/create | read only | none |
 | Issue | read/write/create | *(via Support Team)* | none | none |
 | Customer | **none directly** † | read/write/create | read/write/create | none |
@@ -46,7 +46,7 @@ controlled, not something to click together by hand in Desk.
 Resident** action (`estate_ops.portal.onboarding.onboard_resident`), which
 runs with `ignore_permissions=True` — so this works without granting
 direct Desk-level Customer access, keeping Estate Office's footprint to
-Unit/Building/Occupant/Issue (+ Contact, below) as scoped.
+Unit (read)/Occupant/Issue (+ Contact, below) as scoped.
 
 ‡ Estate Office has **read + write on Contact** (no create/delete): Frappe's
 email "To"-field autocomplete (`frappe.email.get_contact_list`) runs a
@@ -66,6 +66,22 @@ only restricts the *new* custom roles, not the standard ones, since editing
 standard roles would be a site-wide policy change beyond estate-specific
 scope. The second safeguard — ERPNext refusing to delete documents with
 linked transactions — still applies regardless.
+
+### Move-in / move-out, phase 2
+
+| Action | Who |
+|---|---|
+| Cleared for exit (portal) | the unit's owner, with the landlord portal on |
+| Override landlord clearance | **Estate President only** (not Administrator), with a reason; not for their own household |
+| Record refund paid | Estate Accountant, System Manager; not for their own household |
+| Declare / end short-let; Allow, approve, reject change of ownership | Estate Manager, Estate President, System Manager; not for their own household |
+| Submit change of ownership (portal) | the unit's current owner, while it is allowed |
+
+Estate Accountant can read Move Out Requests (for refunds). Ownership Change Request: read for System Manager, Estate
+Manager, Estate President, Estate Office and Estate Auditor; nobody edits it by hand.
+
+**Named system users** (disabled, no roles): `WhatsApp Service` (incoming WhatsApp messages) and `Resident Link
+Service` (pay links and issue links). Records they change show them as "Last Edited By" instead of Guest.
 
 ### Access Code (built, Phase 3)
 

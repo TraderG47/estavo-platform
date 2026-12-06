@@ -32,7 +32,7 @@ AUDITOR_DOCTYPES = (
 IN_DOCTYPE_JSON = ("Gateway Transaction", "Gateway Event", "Levy Run", "Infraction", "Access Hold")
 REPORTS = (
 	"General Ledger", "Trial Balance", "Profit and Loss Statement", "Balance Sheet", "Accounts Receivable",
-	"Collections vs Billed", "Bank Reconciliation Statement",
+	"Collections vs Billed", "Bank Reconciliation Statement", "Refunds Due",
 )  # "LAWMA Fees Payable" is a General Ledger shortcut (account filter), not a report of its own
 
 # What the auditor must never reach (checked by the tests): no row at all on these.
@@ -49,7 +49,7 @@ SYSTEM_MANAGER_ERPNEXT = (
 )
 # Records the system writes and nobody edits by hand, so even a System Manager is read-only on them (audit trail).
 READ_ONLY_FOR_EVERYONE = ("Staff Action Log", "Gateway Event", "Gateway Change Log", "Gateway Transaction", "Resident Archive Log", "Link Trace", "Staff Access Log",
-	"Access Hold", "Move Out Request")  # these two change only through their actions
+	"Access Hold", "Move Out Request", "Ownership Change Request")  # these two change only through their actions
 
 CUSTOMER_PRIVATE_FIELDS = ("mobile_no", "email_id")  # mirrored from the primary Contact; moved to permission level 1
 NOT_GIVEN_PRIVATE_FIELDS = {ROLE, "Customer", "Payment Gateway Service", "Guest", "All"}

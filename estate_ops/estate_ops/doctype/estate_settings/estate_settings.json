@@ -85,6 +85,14 @@
   "wa_template_access_hold",
   "wa_template_access_hold_payment",
   "wa_template_access_hold_lifted",
+  "wa_template_moveout_clearance_request",
+  "wa_template_moveout_cleared",
+  "wa_template_moveout_override_notice",
+  "wa_template_moveout_debt_transfer",
+  "wa_template_ownership_change_submitted",
+  "wa_template_ownership_change_approved",
+  "wa_template_new_owner_welcome",
+  "wa_template_owner_changed_tenant",
   "payments_section",
   "active_gateway_account",
   "payment_mode",
@@ -759,10 +767,50 @@
    "fieldname": "wa_template_access_hold_lifted",
    "fieldtype": "Data",
    "label": "Template: access-code service restored"
+  },
+  {
+   "fieldname": "wa_template_moveout_clearance_request",
+   "fieldtype": "Data",
+   "label": "Move-out clearance request"
+  },
+  {
+   "fieldname": "wa_template_moveout_cleared",
+   "fieldtype": "Data",
+   "label": "Move-out cleared"
+  },
+  {
+   "fieldname": "wa_template_moveout_override_notice",
+   "fieldtype": "Data",
+   "label": "Move-out override notice"
+  },
+  {
+   "fieldname": "wa_template_moveout_debt_transfer",
+   "fieldtype": "Data",
+   "label": "Move-out debt transfer"
+  },
+  {
+   "fieldname": "wa_template_ownership_change_submitted",
+   "fieldtype": "Data",
+   "label": "Ownership change received"
+  },
+  {
+   "fieldname": "wa_template_ownership_change_approved",
+   "fieldtype": "Data",
+   "label": "Ownership change approved"
+  },
+  {
+   "fieldname": "wa_template_new_owner_welcome",
+   "fieldtype": "Data",
+   "label": "New owner welcome"
+  },
+  {
+   "fieldname": "wa_template_owner_changed_tenant",
+   "fieldtype": "Data",
+   "label": "Owner changed (tenant notice)"
   }
  ],
  "links": [],
- "modified": "2026-12-05 15:00:00.000000",
+ "modified": "2026-12-06 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

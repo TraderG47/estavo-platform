@@ -13,6 +13,7 @@ from frappe import _
 from frappe.utils import today
 
 from estate_ops.payments.service_user import USER as GATEWAY_USER
+from estate_ops.utils import system_user
 
 LOG = "Staff Action Log"
 EXEMPT = "Administrator"
@@ -66,7 +67,7 @@ def refusal_message() -> str:
 def check(action: str, customers, reference_doctype: str = "", reference_name: str = "", detail: str = ""):
 	"""Refuse (related staff), or log (anyone else acting on a staff member's household)."""
 	user = frappe.session.user
-	if user == "Guest" or frappe.flags.in_install or frappe.flags.in_migrate:
+	if user in system_user.NOT_STAFF or frappe.flags.in_install or frappe.flags.in_migrate:
 		return
 	customers = {c for c in (customers or []) if c}
 	if not customers:

@@ -13,6 +13,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, escape_html, get_datetime, now_datetime
 
+from estate_ops.utils import system_user
+
 CATEGORIES = ("Security", "Maintenance", "Waste/LAWMA", "Billing", "Noise/Neighbour", "Other")
 
 
@@ -200,6 +202,8 @@ def stamp_resolved(doc, method=None):
 
 
 def default_raised_via(doc, method=None):
+	if frappe.session.user in system_user.NOT_STAFF:
+		doc.raised_by = "Guest"  # never a service address: a staff reply must not be mailed to it
 	if not doc.get("raised_via"):
 		doc.raised_via = "Desk"
 

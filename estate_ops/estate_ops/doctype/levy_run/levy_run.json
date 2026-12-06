@@ -83,7 +83,7 @@
   {
    "fieldname": "unit_type",
    "fieldtype": "Select",
-   "options": "\nStandalone\nTerrace unit\nFlat",
+   "options": "\nStandalone\nTerrace unit\nFlat\nPlot",
    "label": "Unit type",
    "depends_on": "eval:doc.target=='Unit type'"
   },
@@ -115,7 +115,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-04 22:00:00.000000",
+ "modified": "2026-12-06 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Levy Run",

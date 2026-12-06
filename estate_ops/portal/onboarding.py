@@ -24,6 +24,8 @@ def onboard_resident(
 		frappe.throw(f"Role must be one of: {', '.join(OCCUPANT_ROLES)}")
 
 	unit_doc = frappe.get_doc("Unit", unit_name)
+	if unit_doc.unit_type == "Plot":
+		frappe.throw("A plot cannot have residents.")
 	if role == "Primary Resident":
 		if any(r.is_primary and not r.active_to for r in unit_doc.occupants):
 			frappe.throw("This unit already has a Primary Resident. Move them out or regroup them first.")

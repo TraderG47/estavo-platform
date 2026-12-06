@@ -4,6 +4,7 @@ import frappe
 from frappe.utils import today
 
 from estate_ops.billing import credit as credit_mod
+from estate_ops.billing import transfers
 from estate_ops.portal.context import get_portal_customer, is_primary_occupant
 from estate_ops.utils.account_status import unit_of_customer
 from estate_ops.utils.address import unit_address
@@ -36,7 +37,15 @@ def company_and_settings(customer):
 
 
 def resident_context(context):
-	contact, customer = get_portal_customer()
+	from estate_ops.portal import landlord
+
+	owns = bool(landlord.units_for_user()) if frappe.session.user != "Guest" else False
+	try:
+		contact, customer = get_portal_customer()
+	except frappe.PermissionError:
+		if owns:  # a landlord with no home here has only their properties
+			redirect("/my-estate/properties")
+		raise
 	context.no_cache = 1
 	context.contact, context.customer = contact, customer
 	context.customer_name = frappe.db.get_value("Customer", customer, "customer_name")
@@ -177,6 +186,8 @@ def pay_screen(customer):
 		fields=["name", "posting_date", "due_date", "outstanding_amount"],
 		order_by="due_date asc",
 	)
+	invoices += [frappe._dict(name=d.name, posting_date=d.posting_date, due_date=d.due_date, outstanding_amount=d.outstanding_amount)
+		for d in transfers.open_debts(customer)]
 	owed = sum(i.outstanding_amount for i in invoices)
 	monthly = credit_mod.monthly_total(customer)
 	choices = [{"label": f"{n} month" + ("s" if n > 1 else ""), "amount": round(monthly * n)} for n in (1, 3, 6, 12)] if monthly > 0 else []

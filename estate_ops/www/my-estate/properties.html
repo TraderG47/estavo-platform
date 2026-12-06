@@ -1,0 +1,47 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<h1>My properties</h1>
+{% if flash %}<div class="flash {{ flash.kind }}">{{ flash.text }}</div>{% endif %}
+{% for p in properties %}
+<section class="card">
+	<h2>{{ p.address }}</h2>
+	<p class="muted">{{ p.status }}</p>
+	<p>Your balance for this unit: <strong>{{ naira(p.balance) }}</strong></p>
+	{% if p.invoices or p.debts %}<table class="simple-table">
+		{% for i in p.invoices %}<tr><td>{{ i.name }}</td><td>Due {{ i.due_date }}</td><td>{{ naira(i.outstanding_amount) }}</td></tr>{% endfor %}
+		{% for d in p.debts %}<tr><td>Former tenant balance {{ d.name }}</td><td>Due {{ d.due_date }}</td><td>{{ naira(d.outstanding_amount) }}</td></tr>{% endfor %}
+	</table>
+	<p><a class="btn btn-primary" href="/my-estate/pay?customer={{ p.customer | urlencode }}">Pay now</a></p>{% endif %}
+	<p class="muted"><a href="/my-estate/statement?customer={{ p.customer | urlencode }}">Statement</a></p>
+
+	{% for r in p.awaiting %}
+	<div>
+		<h3>Move-out awaiting your clearance</h3>
+		<p>{{ r.person_name }} expects to leave on {{ r.date }}. Household's outstanding balance: <strong>{{ naira(r.balance) }}</strong>.
+		{% if r.transfer %}If this balance is not settled before departure, it will be transferred to your account for settlement.{% endif %}</p>
+		<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="clear_exit"><input type="hidden" name="request" value="{{ r.name }}">
+			<label><input type="checkbox" name="cleared" value="1" required> Cleared for exit</label>
+			<button class="btn btn-primary" type="submit">Submit</button></form>
+	</div>
+	{% endfor %}
+
+	{% if p.change.pending %}<p>Change of ownership {{ p.change.pending }} is with the estate office.</p>
+	{% elif p.change.allowed %}
+	<details><summary class="btn btn-outline">Change of ownership</summary>
+		<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="change_owner"><input type="hidden" name="unit" value="{{ p.unit }}">
+			<p><label>Effective date of change<br><input class="form-control" type="date" name="effective_date" required></label></p>
+			{% for n in range(1, 4) %}
+			<fieldset><legend>New owner {{ n }}{% if n > 1 %} (optional){% endif %}</legend>
+				<input class="form-control" name="first_name_{{ n }}" placeholder="First name" {% if n == 1 %}required{% endif %}>
+				<input class="form-control" name="last_name_{{ n }}" placeholder="Last name" {% if n == 1 %}required{% endif %}>
+				<input class="form-control" name="whatsapp_{{ n }}" placeholder="WhatsApp number" {% if n == 1 %}required{% endif %}>
+				<input class="form-control" type="email" name="email_{{ n }}" placeholder="Email (optional)">
+			</fieldset>
+			{% endfor %}
+			<button class="btn btn-primary" type="submit">Submit</button>
+		</form>
+	</details>
+	{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

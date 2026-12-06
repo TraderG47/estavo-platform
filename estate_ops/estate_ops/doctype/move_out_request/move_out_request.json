@@ -30,7 +30,29 @@
   "exit_section",
   "residence_length",
   "balance_line",
-  "exit_form"
+  "exit_form",
+  "clearance_section",
+  "cleared_by",
+  "cleared_on",
+  "override_by",
+  "override_on",
+  "override_reason",
+  "reminders_sent",
+  "last_reminder_on",
+  "short_let",
+  "money_section",
+  "debt_amount",
+  "debt_owner",
+  "debt_journal_entry",
+  "credit_amount",
+  "refund_due_date",
+  "refund_status",
+  "refund_journal_entry",
+  "refund_reminded_on",
+  "refund_paid_on",
+  "refund_reference",
+  "refund_payment_entry",
+  "refund_recorded_by"
  ],
  "fields": [
   {
@@ -212,10 +234,151 @@
    "fieldtype": "Attach",
    "label": "Exit form (PDF)",
    "read_only": 1
+  },
+  {
+   "fieldname": "clearance_section",
+   "label": "Clearance",
+   "fieldtype": "Section Break",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cleared_by",
+   "label": "Cleared by",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "cleared_on",
+   "label": "Cleared on",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "override_by",
+   "label": "Overridden by",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "override_on",
+   "label": "Overridden on",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "override_reason",
+   "label": "Override reason",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reminders_sent",
+   "label": "Landlord reminders sent",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_reminder_on",
+   "label": "Last reminder on",
+   "fieldtype": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "short_let",
+   "label": "Short-let",
+   "fieldtype": "Check",
+   "read_only": 1
+  },
+  {
+   "fieldname": "money_section",
+   "label": "Money on departure",
+   "fieldtype": "Section Break",
+   "read_only": 1
+  },
+  {
+   "fieldname": "debt_amount",
+   "label": "Balance transferred",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "debt_owner",
+   "label": "Transferred to",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "Customer"
+  },
+  {
+   "fieldname": "debt_journal_entry",
+   "label": "Transfer entry",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "Journal Entry"
+  },
+  {
+   "fieldname": "credit_amount",
+   "label": "Refund amount",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "refund_due_date",
+   "label": "Refund due by",
+   "fieldtype": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "refund_status",
+   "label": "Refund",
+   "fieldtype": "Select",
+   "read_only": 1,
+   "options": "\nDue\nPaid",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "refund_journal_entry",
+   "label": "Refund owed entry",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "Journal Entry"
+  },
+  {
+   "fieldname": "refund_reminded_on",
+   "label": "Last refund reminder",
+   "fieldtype": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "refund_paid_on",
+   "label": "Refund paid on",
+   "fieldtype": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "refund_reference",
+   "label": "Bank reference",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "refund_payment_entry",
+   "label": "Refund payment entry",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "Journal Entry"
+  },
+  {
+   "fieldname": "refund_recorded_by",
+   "label": "Recorded by",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "User"
   }
  ],
  "links": [],
- "modified": "2026-12-05 15:00:00.000000",
+ "modified": "2026-12-06 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Move Out Request",
@@ -248,6 +411,12 @@
    "report": 1,
    "print": 1,
    "export": 1
+  },
+  {
+   "role": "Estate Accountant",
+   "read": 1,
+   "report": 1,
+   "print": 1
   }
  ],
  "sort_field": "creation",

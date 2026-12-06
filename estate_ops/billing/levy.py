@@ -32,6 +32,9 @@ def run_levy(name: str) -> dict:
 	created, exceptions = 0, []
 	for unit_name in target_units(run):
 		unit = frappe.get_doc("Unit", unit_name)
+		if not unit.occupant and unit.unit_type != "Plot":  # a plot is never occupied and can be levied
+			exceptions.append(f"{unit_address(unit_name)}: vacant, not billed")
+			continue
 		customer = billing.billed_customer(unit_name, run.billed_party)
 		if not customer:
 			exceptions.append(f"{unit_address(unit_name)}: no {run.billed_party.lower()} to bill")

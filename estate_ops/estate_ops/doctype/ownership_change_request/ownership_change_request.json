@@ -1,0 +1,174 @@
+{
+ "actions": [],
+ "creation": "2026-12-06 03:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-06 03:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "Ownership Change Request",
+ "field_order": [
+  "company",
+  "unit",
+  "unit_address",
+  "former_owner",
+  "former_owner_contact",
+  "effective_date",
+  "status",
+  "submitted_by",
+  "submitted_on",
+  "owners_section",
+  "owners",
+  "decision_section",
+  "decided_by",
+  "decided_on",
+  "reject_reason",
+  "new_owner"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "Company"
+  },
+  {
+   "fieldname": "unit",
+   "label": "Unit",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "Unit",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "unit_address",
+   "label": "Address",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "former_owner",
+   "label": "Former owner",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "Customer",
+   "reqd": 1
+  },
+  {
+   "fieldname": "former_owner_contact",
+   "label": "Former owner contact",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "Contact"
+  },
+  {
+   "fieldname": "effective_date",
+   "label": "Effective date of change",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "read_only": 1,
+   "options": "Submitted\nApproved\nRejected",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "submitted_by",
+   "label": "Submitted by",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "submitted_on",
+   "label": "Submitted on",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "owners_section",
+   "fieldtype": "Section Break",
+   "label": "New owner(s)"
+  },
+  {
+   "fieldname": "owners",
+   "label": "New owners",
+   "fieldtype": "Table",
+   "read_only": 1,
+   "options": "Ownership Change Owner"
+  },
+  {
+   "fieldname": "decision_section",
+   "fieldtype": "Section Break",
+   "label": "Decision"
+  },
+  {
+   "fieldname": "decided_by",
+   "label": "Decided by",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "decided_on",
+   "label": "Decided on",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reject_reason",
+   "label": "Reason for rejection",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  },
+  {
+   "fieldname": "new_owner",
+   "label": "New owner",
+   "fieldtype": "Link",
+   "read_only": 1,
+   "options": "Customer"
+  }
+ ],
+ "autoname": "format:OWN-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "track_changes": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Estate Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  }
+ ]
+}

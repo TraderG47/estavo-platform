@@ -8,6 +8,7 @@
  "engine": "InnoDB",
  "field_order": [
   "building_name",
+  "display_name",
   "company",
   "block",
   "plot_number",
@@ -60,7 +61,7 @@
    "fieldname": "building_type",
    "fieldtype": "Select",
    "label": "Building Type",
-   "options": "Standalone\nTerrace\nFlats"
+   "options": "Standalone\nTerrace\nFlats\nUndeveloped plot\nCompound (mixed)"
   },
   {
    "fieldname": "owner_contact",
@@ -89,10 +90,18 @@
    "fieldname": "owner_whatsapp",
    "fieldtype": "Data",
    "label": "Owner WhatsApp number"
+  },
+  {
+   "fieldname": "display_name",
+   "fieldtype": "Data",
+   "label": "Name",
+   "description": "Shown to residents instead of the building code, when filled in. The code (the ID) does not change.",
+   "in_list_view": 1,
+   "in_standard_filter": 1
   }
  ],
  "links": [],
- "modified": "2026-12-04 22:00:00.000000",
+ "modified": "2026-12-06 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Building",
@@ -113,5 +122,7 @@
  ],
  "sort_field": "modified",
  "sort_order": "DESC",
- "track_changes": 1
+ "track_changes": 1,
+ "search_fields": "display_name",
+ "show_title_field_in_link": 0
 }

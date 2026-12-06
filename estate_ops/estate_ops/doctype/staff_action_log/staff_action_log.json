@@ -7,7 +7,7 @@
  "field_order": ["acted_by", "outcome", "action", "customer", "related_staff", "reference_doctype", "reference_name", "company", "detail"],
  "fields": [
   {"fieldname": "acted_by", "fieldtype": "Link", "in_list_view": 1, "in_standard_filter": 1, "label": "Acted By", "options": "User", "read_only": 1},
-  {"fieldname": "outcome", "fieldtype": "Select", "in_list_view": 1, "in_standard_filter": 1, "label": "Outcome", "options": "Refused (own household)\nDone by another user\nDone by Administrator\nDone by Payment Gateway\nSettings change", "read_only": 1},
+  {"fieldname": "outcome", "fieldtype": "Select", "in_list_view": 1, "in_standard_filter": 1, "label": "Outcome", "options": "Refused (own household)\nDone by another user\nDone by Administrator\nDone by Payment Gateway\nSettings change\nClearance override\nOwner changed", "read_only": 1},
   {"fieldname": "action", "fieldtype": "Data", "in_list_view": 1, "label": "Action", "read_only": 1},
   {"fieldname": "customer", "fieldtype": "Link", "in_list_view": 1, "in_standard_filter": 1, "label": "Customer", "options": "Customer", "read_only": 1},
   {"fieldname": "related_staff", "fieldtype": "Small Text", "label": "Related Staff", "read_only": 1},
@@ -18,7 +18,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-05 15:00:00.000000",
+ "modified": "2026-12-06 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Staff Action Log",

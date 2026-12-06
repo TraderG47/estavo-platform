@@ -1,0 +1,55 @@
+{
+ "actions": [],
+ "creation": "2026-12-06 03:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-06 03:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "Ownership Change Owner",
+ "field_order": [
+  "first_name",
+  "last_name",
+  "whatsapp",
+  "email"
+ ],
+ "fields": [
+  {
+   "fieldname": "first_name",
+   "label": "First name",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "last_name",
+   "label": "Last name",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "whatsapp",
+   "label": "WhatsApp number",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "email",
+   "label": "Email",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  }
+ ],
+ "istable": 1,
+ "permissions": []
+}

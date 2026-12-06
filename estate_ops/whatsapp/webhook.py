@@ -3,6 +3,7 @@ import json
 import frappe
 
 from estate_ops.access import checkin_notice
+from estate_ops.utils import system_user
 from estate_ops.whatsapp import commands, verification
 from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_landlord
 from estate_ops.whatsapp.security import verify_webhook_signature
@@ -113,6 +114,11 @@ def _record_inbound(message: dict):
 
 
 def process_message(log_name: str):
+	with system_user.acting_as(system_user.WHATSAPP):
+		_process_message(log_name)
+
+
+def _process_message(log_name: str):
 	log = frappe.get_doc("WhatsApp Message Log", log_name)
 	row = resolve_active_occupant_row(log.phone_number)
 	landlord_contact, landlord_customer = (None, None) if row else resolve_landlord(log.phone_number)

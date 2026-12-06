@@ -10,6 +10,7 @@ anyone else's record is refused in one place.
 
 import frappe
 
+from estate_ops.portal import landlord
 from estate_ops.whatsapp.contacts import active_customer_for_contact
 
 RESIDENT, LANDLORD = "Resident", "Landlord"
@@ -39,6 +40,10 @@ def accounts_for_user(user: str | None = None) -> list[dict]:
 			if owner_customer not in seen:
 				seen.add(owner_customer)
 				out.append({"contact": contact, "customer": owner_customer, "kind": LANDLORD})
+		for row in landlord.owned_units(contact):
+			if row.customer not in seen:
+				seen.add(row.customer)
+				out.append({"contact": contact, "customer": row.customer, "kind": LANDLORD})
 	return out
 
 

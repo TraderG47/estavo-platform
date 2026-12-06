@@ -9,7 +9,7 @@ import frappe
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import redirect
 
-from estate_ops.portal import pages
+from estate_ops.portal import landlord, pages
 from estate_ops.portal.landing import AUTOMATIC_ROLES, STAFF_ROLES
 
 BRAND = "Kingsbay Estate"
@@ -83,7 +83,10 @@ def update_website_context(context):
 		return
 	context.brand_html = BRAND
 	context.home_page = "/my-estate"
-	context.top_bar_items = [{"label": label, "url": url} for label, url in pages.MENU if label not in ("Log out",)]
+	menu = [(label, url) for label, url in pages.MENU if label not in ("Log out",)]
+	if landlord.units_for_user():
+		menu.insert(1, ("My properties", "/my-estate/properties"))
+	context.top_bar_items = [{"label": label, "url": url} for label, url in menu]
 	context.post_login = [{"label": "Profile", "url": "/my-estate/profile"}, {"label": "Log out", "url": "/logout"}]
 	context.show_sidebar = 0
 	context.sidebar_items = []

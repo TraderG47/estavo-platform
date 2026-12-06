@@ -2,8 +2,9 @@ import frappe
 from estate_ops.utils.money import naira
 
 from estate_ops.access import household, service as access_service
+from estate_ops.billing import transfers
 from estate_ops.utils.account_status import get_customer_account_status
-from estate_ops.portal import paylink
+from estate_ops.portal import landlord, paylink
 from estate_ops.portal.credit_view import credit_line
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import client
@@ -30,7 +31,7 @@ def visible_commands(contact, customer):
 	audience = aud.audience_for(contact, customer) or aud.PRIMARY
 	out = []
 	for cmd in COMMANDS:
-		if audience not in cmd.get("audiences", PRIMARY_ONLY):
+		if audience not in cmd.get("audiences", PRIMARY_ONLY) and not _landlord_may(cmd, contact):
 			continue
 		eligible = cmd.get("eligible")
 		if eligible and not eligible(contact, customer):
@@ -41,6 +42,17 @@ def visible_commands(contact, customer):
 
 def _menu_key(contact, customer):
 	return f"estate_ops:menu:{contact}:{customer}"
+
+
+def _landlord_may(cmd, contact) -> bool:
+	"""LOGIN and RESET for a landlord, resident or not, while the landlord portal is on."""
+	return cmd["id"] in ("LOGIN", "RESET") and landlord.is_portal_landlord(contact)
+
+
+def _portal_user(contact):
+	if landlord.is_portal_landlord(contact):
+		return landlord.ensure_login(contact)
+	return frappe.db.get_value("Contact", contact, "user")
 
 
 def numbered_menu(contact, customer):
@@ -90,7 +102,7 @@ def handle_balance(contact, customer, args):
 			customer,
 		)[0][0]
 		or 0
-	)
+	) + transfers.owed_by_journal(customer)
 	lines = [f"Your outstanding balance is {naira(outstanding)}."]
 	held = credit_line(customer)
 	if held:
@@ -143,7 +155,7 @@ def handle_pay(contact, customer, args):
 			customer,
 		)[0][0]
 		or 0
-	)
+	) + transfers.owed_by_journal(customer)
 	amount_line = f"Amount due: {naira(outstanding)}."
 	pay_link_line = f"Pay online: {_pay_now_link(contact, customer)}"
 	held = credit_line(customer)
@@ -219,7 +231,7 @@ def handle_report(contact, customer, args):
 
 	subject = description[:60]
 	if aud.audience_for(contact, customer) == aud.LANDLORD:
-		building = frappe.db.get_value("Building", {"owner_contact": contact}, "name")
+		building = frappe.db.get_value("Building", {"owner_contact": contact}, "name") or ", ".join(u.unit for u in landlord.owned_units(contact))
 		subject = f"Property issue ({building}): {description}"[:140]
 		description = f"Reported by the property owner for building {building}.\n\n{description}"
 	issue = create_issue(customer, contact, subject, description, via="WhatsApp")
@@ -227,7 +239,7 @@ def handle_report(contact, customer, args):
 
 
 def handle_login(contact, customer, args):
-	user = frappe.db.get_value("Contact", contact, "user")
+	user = _portal_user(contact)
 	if not user:
 		return [NOT_PORTAL_ENABLED_REPLY]
 	if not check_rate_limit(f"login:{contact}"):
@@ -237,7 +249,7 @@ def handle_login(contact, customer, args):
 
 
 def handle_reset(contact, customer, args):
-	user = frappe.db.get_value("Contact", contact, "user")
+	user = _portal_user(contact)
 	if not user:
 		return [NOT_PORTAL_ENABLED_REPLY]
 	if not check_rate_limit(f"reset:{contact}"):
@@ -394,7 +406,7 @@ def dispatch(contact: str, customer: str, message_body: str):
 		return None, ["Unknown command. Reply HELP to see what I can do."]
 
 	label = command["id"]
-	if audience not in command.get("audiences", PRIMARY_ONLY):
+	if audience not in command.get("audiences", PRIMARY_ONLY) and not _landlord_may(command, contact):
 		return label, [aud.decline_message(audience, command.get("area", "household"), contact, customer)]
 
 	reply_parts = command["handler"](contact, customer, rest)

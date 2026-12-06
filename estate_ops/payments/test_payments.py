@@ -2467,13 +2467,15 @@ class TestServiceUserAndRealEndpoint(Base):
 		with service_user.as_gateway():
 			self.assertTrue(frappe.has_permission("Payment Entry", "submit"))
 			for doctype, right in (("Payment Entry", "cancel"), ("Payment Entry", "delete"), ("Sales Invoice", "write"), ("Sales Invoice", "submit"),
-					("Journal Entry", "read"), ("Journal Entry", "create"), ("Customer", "write"), ("Account", "write"), ("User", "write"), ("User", "create"),
+					("Journal Entry", "create"), ("Customer", "write"), ("Account", "write"), ("User", "write"), ("User", "create"),
 					("Role", "write"), ("GL Entry", "write"), ("Bank Account", "read"), ("Estate Payment Gateway", "read"), ("Estate Payment Gateway", "write"),
 					("Estate Settings", "write"), ("Unit", "write"), ("Employee", "read"), ("Item", "read"), ("Stock Entry", "read")):
 				if frappe.db.exists("DocType", doctype):
 					# User: Frappe lets every user read/write only their OWN User record (automatic All role), so ask about someone else's
 					doc = "Administrator" if doctype == "User" else None
 					self.assertFalse(frappe.has_permission(doctype, right, doc=doc), (doctype, right))
+			# Journal Entries are readable only one by one, where a transferred debt shares that entry with this user
+			self.assertFalse(frappe.has_permission("Journal Entry", "read", doc=frappe.new_doc("Journal Entry")))
 
 	def test_it_is_not_refused_on_a_staff_household_but_its_action_is_logged(self):
 		from estate_ops.portal import self_dealing

@@ -21,7 +21,7 @@ after_install = "estate_ops.install.after_install"
 doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff"]
+after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff"]
 
 scheduler_events = {
 	"hourly": [
@@ -36,6 +36,8 @@ scheduler_events = {
 		"estate_ops.billing.suspension.run_daily_recovery",
 		"estate_ops.portal.issues.close_resolved_issues",
 		"estate_ops.portal.link_log.purge_old_traces",
+		"estate_ops.portal.moveout.remind_landlords",
+		"estate_ops.billing.transfers.remind_refunds",
 	],
 	"monthly": [
 		"estate_ops.whatsapp.notify.send_monthly_statements",
@@ -188,11 +190,13 @@ fixtures = [
 					"Activity Log-estate_user_agent",
 					"Item-estate_access_code_charge",
 					"Sales Invoice-estate_access_hold",
+					"Journal Entry Account-unit",
+					"Journal Entry Account-building",
 				],
 			]
 		],
 	},
-	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance", "Missed-payment checks switched off"]]]},
+	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance", "Missed-payment checks switched off", "Move-outs awaiting landlord"]]]},
 	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Estate Accountant", "Estate Office"]]]},
 	# Set in the desk (list-view columns; which roles open which report). Before every deploy, production's changes are
 	# folded back into the fixtures (estate-erp gitops/scripts/config_diff.py), new records' names included here.

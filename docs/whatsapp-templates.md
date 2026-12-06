@@ -369,7 +369,7 @@ Notice from Kingsbay Estate: the access-code service for {{1}} has been placed o
 Update from Kingsbay Estate: the hold on the access-code service for {{1}} has been lifted. The service will be restored once this month's access-code invoice of {{2}} is paid. Send PAY to pay now.
 ```
 
-### 21. Service restored: `kingsbay_access_hold_lifted` (new wording for the next release)
+### 21. Service restored: `kingsbay_access_hold_lifted` (second wording, release 16-2026-12-06a)
 
 Utility, English. **Do not submit to Meta until the release that carries this wording is live.**
 
@@ -379,7 +379,91 @@ Kingsbay Estate account update: the access hold on {{1}} was lifted on {{2}}. Th
 
 {{1}} = unit address. {{2}} = the date the hold was lifted (Lagos), e.g. "5 Dec 2026".
 
-Release `16-2026-12-05b` still carries the first wording ("... the access-code service for {{1}} has been restored. You can create new access codes now ..."), which Meta rejected (INCORRECT_CATEGORY); until then the notice goes by email.
+Release `16-2026-12-05b` carried the first wording ("... the access-code service for {{1}} has been restored. You can create new access codes now ..."), which Meta rejected (INCORRECT_CATEGORY); until then the notice goes by email.
+
+## Phase 2 templates (move-out clearance and change of ownership)
+
+All Utility, English, footer "Kingsbay Estate", no buttons. Submitted through the API (`submit_pending`) after the release that carries them is live; until approved, the notice goes by free text or email.
+
+### 22. `kingsbay_moveout_clearance_request`
+
+The landlord, when a household move-out is started, and as the daily reminder.
+
+```
+Notice from Kingsbay Estate: {{1}} is due to move out of {{2}} on {{3}}. The household's outstanding balance is {{4}}. Any balance still unpaid on that date may be moved to your account as the owner. Send LOGIN to this number and confirm the move-out under My properties.
+```
+
+Samples: {{1}} = Ada Okafor; {{2}} = House 17, Unit 2; {{3}} = 31 Dec 2026; {{4}} = ₦16,000.
+
+### 23. `kingsbay_moveout_cleared`
+
+The Primary Resident, when the move-out is cleared.
+
+```
+Update from Kingsbay Estate: the move-out from {{1}} expected on {{2}} has been cleared. The estate office will complete it.
+```
+
+Samples: {{1}} = House 17, Unit 2; {{2}} = 31 Dec 2026.
+
+### 24. `kingsbay_moveout_override_notice`
+
+The landlord, when the Estate President overrides the clearance.
+
+```
+Notice from Kingsbay Estate: the move-out from {{1}} expected on {{2}} was cleared by the Estate President. The household's outstanding balance is {{3}}. Please contact the estate office with any question.
+```
+
+Samples: {{1}} = House 17, Unit 2; {{2}} = 31 Dec 2026; {{3}} = ₦16,000.
+
+### 25. `kingsbay_moveout_debt_transfer`
+
+The landlord, when an unpaid balance moves to their account.
+
+```
+Notice from Kingsbay Estate: an unpaid balance for {{1}} of {{2}} has been moved to your account following the tenant's move-out. Send BALANCE to see your account.
+```
+
+Samples: {{1}} = House 17, Unit 2; {{2}} = ₦16,000.
+
+### 26. `kingsbay_ownership_change_submitted`
+
+The former owner, on submitting a change of ownership.
+
+```
+Update from Kingsbay Estate: your change of ownership request for {{1}} was received on {{2}}. The estate office will review it and tell you the outcome.
+```
+
+Samples: {{1}} = House 17, Unit 2; {{2}} = 5 Dec 2026.
+
+### 27. `kingsbay_ownership_change_approved`
+
+The former owner, on approval.
+
+```
+Update from Kingsbay Estate: the change of ownership for {{1}} was approved on {{2}}. The new owner is now on record for this unit.
+```
+
+Samples: {{1}} = House 17, Unit 2; {{2}} = 5 Dec 2026.
+
+### 28. `kingsbay_new_owner_welcome`
+
+Each new owner, on approval.
+
+```
+Welcome to Kingsbay Estate. You are now on record as an owner of {{1}} from {{2}}. Send LOGIN to this number to see your account.
+```
+
+Samples: {{1}} = House 17, Unit 2; {{2}} = 5 Dec 2026.
+
+### 29. `kingsbay_owner_changed_tenant_notice`
+
+The tenant (Primary Resident), on approval.
+
+```
+Update from Kingsbay Estate: the owner of {{1}} has changed. Your household and your account with the estate stay as they are.
+```
+
+Samples: {{1}} = House 17, Unit 2.
 
 ## Wording that still says "(excluding LAWMA)" (LAWMA switched off)
 Approved template bodies cannot be reworded without a resubmission, so with LAWMA switched off these two still carry the phrase

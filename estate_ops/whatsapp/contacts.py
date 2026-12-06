@@ -54,6 +54,11 @@ def resolve_landlord(wa_id: str):
 	candidates = frappe.get_all("Contact", filters=[["mobile_no", "like", f"%{target}"]], pluck="name")
 	for name in _matching_current_contacts(candidates, target):
 		customer = frappe.db.get_value("Building", {"owner_contact": name}, "owner_customer")
+		if not customer:
+			from estate_ops.portal import landlord
+
+			units = landlord.owned_units(name)  # a unit's own owner, with the landlord portal on
+			customer = units[0].customer if units else None
 		if customer:
 			return name, customer
 	return None, None

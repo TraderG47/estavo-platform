@@ -36,6 +36,8 @@ def fee_lines(unit: dict, settings) -> list:
 	overrides = {r.fee: r for r in unit.get("charge_settings") or [] if r.active}
 	lines = []
 	lawma_on = lawma_enabled(unit.company)
+	never_vacant = hold.access_items()
+	vacant = not unit.get("occupant")
 	for row in settings.default_charges:
 		if row.unit_type != unit.unit_type:
 			continue
@@ -50,6 +52,12 @@ def fee_lines(unit: dict, settings) -> list:
 				line["amount"] = own.amount_override
 			if own.billed_party:
 				line["billed_party"] = own.billed_party
+		if vacant:
+			# Occupant charges (access code, LAWMA) are never billed on a vacant unit. Any other recurring charge
+			# follows "When the unit is vacant": Skip (default), or bill the owner.
+			if line["charge_kind"] == "LAWMA" or line["item"] in never_vacant or row.get("if_unit_vacant") != "Bill the owner":
+				continue
+			line["billed_party"] = OWNER
 		if line["amount"] and line["amount"] > 0:
 			lines.append(line)
 	return lines
@@ -88,6 +96,8 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 			groups = {}
 			lines, notes = billable_this_month(unit, fee_lines(unit, settings), month_start)
 			exceptions += [f"{unit_address(unit.name)}: {note}" for note in notes]
+			if not lines and not notes and not unit.get("occupant"):
+				exceptions.append(f"{unit_address(unit.name)}: vacant, not billed")
 			for line in lines:
 				customer = billing.billed_customer(unit.name, line["billed_party"])
 				if not customer:

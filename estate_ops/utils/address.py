@@ -9,9 +9,10 @@ def unit_address(unit: str) -> str:
 	data = frappe.db.get_value("Unit", unit, ["building", "unit_label"], as_dict=True)
 	if not data:
 		return unit
-	building = frappe.db.get_value("Building", data.building, ["building_name", "building_type"], as_dict=True) if data.building else None
+	building = frappe.db.get_value("Building", data.building, ["building_name", "building_type", "display_name"], as_dict=True) if data.building else None
 	if not building:
 		return unit
+	building.building_name = building.display_name or building.building_name
 	if building.building_type == "Standalone":
 		return building.building_name
 	if data.unit_label:

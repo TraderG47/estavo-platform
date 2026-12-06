@@ -3,6 +3,8 @@ the fee Items and the seeded default charges. Safe to re-run. Does not switch bi
 
 import frappe
 
+from estate_ops.billing import transfers
+
 LAWMA_ACCOUNT = "LAWMA Fees Payable"
 ACCESS_CODE_ACCOUNT = "Access-code Fees Payable to Flexsource"
 ACCESS_CODE_ITEM = "Access Code Service"
@@ -29,6 +31,7 @@ def setup_billing(company: str):
 		frappe.throw("Not permitted", frappe.PermissionError)
 	abbr = frappe.db.get_value("Company", company, "abbr")
 	lawma = ensure_lawma_account(company, abbr)
+	transfers.ensure_refunds_account(company)
 	for group in ("Recurring Dues", "Levies", "Fines"):
 		if not frappe.db.exists("Item Group", group):
 			frappe.get_doc({"doctype": "Item Group", "item_group_name": group, "parent_item_group": "All Item Groups"}).insert(ignore_permissions=True)

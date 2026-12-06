@@ -7,7 +7,7 @@ raised for the full month, and codes come back only when it is paid ("Lifted –
 
 import frappe
 from frappe import _
-from frappe.utils import add_months, flt, get_first_day, getdate, now_datetime, today
+from frappe.utils import add_months, flt, format_date, get_first_day, getdate, now_datetime, today
 
 from estate_ops.portal import self_dealing
 from estate_ops.utils import billing, lifecycle
@@ -267,9 +267,10 @@ def _messages(key, address, record) -> tuple:
 		return ([address, owed], "Access-code hold lifted: payment needed",
 			f"Update from Kingsbay Estate: the hold on the access-code service for {address} has been lifted. The service will "
 			f"be restored once this month's access-code invoice of {owed} is paid. Send PAY to pay now.")
-	return ([address], "Your access-code service has been restored",
-		f"Update from Kingsbay Estate: the access-code service for {address} has been restored. You can create new access "
-		"codes now; codes cancelled earlier are not restored.")
+	lifted = format_date(record.lifted_on or now_datetime(), "d MMM yyyy")
+	return ([address, lifted], "The access hold on your unit was lifted",
+		f"Kingsbay Estate account update: the access hold on {address} was lifted on {lifted}. The gate entry service for this "
+		"unit is active again. Passes cancelled during the hold remain cancelled.")
 
 
 def _tell(name: str, key: str):
