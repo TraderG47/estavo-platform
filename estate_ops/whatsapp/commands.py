@@ -19,7 +19,7 @@ RATE_LIMITED_REPLY = "Too many login requests — please try again in a bit."
 STATUS_MESSAGES = {
 	"Active": "Your account is in good standing.",
 	"Grace": "Your account has an overdue balance. Your estate services continue for now.",
-	"Suspended": "Your account is on hold because bills are overdue: access codes are withdrawn and new ones can't be created. Paying at least half of what you owe restores your services. Reply PAY for how to pay.",
+	"Suspended": "Your account is on hold because bills are overdue: access codes are withdrawn and new ones can't be created. Paying what you owe in full restores your services. Reply PAY for how to pay.",
 }
 
 

@@ -178,7 +178,7 @@ def approve(name: str):
 	customer, contacts = _new_owner(doc.owners)
 	if customer == doc.former_owner:
 		frappe.throw(_("The new owner is the same account as the former owner."))
-	_swap(unit, doc.former_owner, customer, contacts[0])
+	_swap(unit, doc.former_owner, customer, contacts[0], doc)
 	doc.db_set({"status": APPROVED, "decided_by": frappe.session.user, "decided_on": now_datetime(), "new_owner": customer})
 	unit.add_comment("Info", f"{doc.name}: owner changed from {doc.former_owner} (Former Owner) to {customer}, effective "
 		f"{doc.effective_date}.")
@@ -219,7 +219,7 @@ def _new_owner(rows) -> tuple:
 	return customer, contacts
 
 
-def _swap(unit, former: str, customer: str, contact: str):
+def _swap(unit, former: str, customer: str, contact: str, request=None):
 	building = frappe.get_doc("Building", unit.building)
 	others = frappe.get_all("Unit", filters={"building": building.name, "name": ["!=", unit.name]}, pluck="name")
 	if building.owner_customer == former:
@@ -238,6 +238,9 @@ def _swap(unit, former: str, customer: str, contact: str):
 			building.owner_first_name = building.owner_last_name = building.owner_whatsapp = None
 			building.save(ignore_permissions=True)
 	unit.owner_customer, unit.owner_contact = customer, contact
+	if request:
+		unit.flags.ownership_change = {"former": former, "date": request.effective_date, "source": "Ownership Change Request",
+			"request": request.name}
 	if unit.is_short_let:
 		from estate_ops.portal import shortlet
 

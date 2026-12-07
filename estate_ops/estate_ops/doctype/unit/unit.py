@@ -13,6 +13,9 @@ def is_active_row(row) -> bool:
 
 class Unit(Document):
 	def validate(self):
+		from estate_ops.portal import ownership_history
+
+		ownership_history.protect(self)
 		self.apply_owner_defaults()
 		self.sync_primary_resident()
 		self.apply_short_let()
@@ -25,6 +28,7 @@ class Unit(Document):
 		self.stamp_whatsapp_verification()
 		self.stamp_charge_settings()
 		self.guard_self_dealing()
+		ownership_history.record(self)
 
 	def apply_short_let(self):
 		from estate_ops.portal import shortlet

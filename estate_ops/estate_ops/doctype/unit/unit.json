@@ -28,7 +28,9 @@
   "status",
   "occupants",
   "charges_section",
-  "charge_settings"
+  "charge_settings",
+  "ownership_history_section",
+  "ownership_history"
  ],
  "fields": [
   {
@@ -187,6 +189,21 @@
    "fieldtype": "Datetime",
    "label": "Allowed on",
    "read_only": 1
+  },
+  {
+   "fieldname": "ownership_history_section",
+   "fieldtype": "Section Break",
+   "label": "Ownership history"
+  },
+  {
+   "fieldname": "ownership_history",
+   "fieldtype": "Table",
+   "label": "Ownership history",
+   "options": "Unit Ownership History",
+   "read_only": 1,
+   "cannot_add_rows": 1,
+   "cannot_delete_rows": 1,
+   "description": "Written by the system when the owner changes. It cannot be edited here."
   }
  ],
  "links": [],

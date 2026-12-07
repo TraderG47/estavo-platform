@@ -316,5 +316,18 @@
     "role": "Estate President"
    }
   ]
+ },
+ {
+  "name": "ggr5v5e04j",
+  "page": null,
+  "report": "Refunds Due",
+  "ref_doctype": "Journal Entry",
+  "doctype": "Custom Role",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Auditor"
+   }
+  ]
  }
 ]

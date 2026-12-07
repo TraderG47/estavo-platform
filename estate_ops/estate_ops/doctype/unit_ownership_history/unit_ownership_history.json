@@ -1,0 +1,38 @@
+{
+ "actions": [],
+ "creation": "2026-12-07 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "owner_customer",
+  "owner_contact",
+  "from_date",
+  "start_unknown",
+  "to_date",
+  "changed_by",
+  "source",
+  "source_request"
+ ],
+ "fields": [
+  {"fieldname": "owner_customer", "fieldtype": "Link", "in_list_view": 1, "label": "Owner", "options": "Customer", "read_only": 1},
+  {"fieldname": "owner_contact", "fieldtype": "Link", "label": "Owner contact", "options": "Contact", "read_only": 1},
+  {"fieldname": "from_date", "fieldtype": "Date", "in_list_view": 1, "label": "From", "read_only": 1},
+  {"default": "0", "fieldname": "start_unknown", "fieldtype": "Check", "in_list_view": 1, "label": "Start unknown", "read_only": 1,
+   "description": "No record shows when this owner's time began."},
+  {"fieldname": "to_date", "fieldtype": "Date", "in_list_view": 1, "label": "To", "read_only": 1, "description": "Empty for the current owner."},
+  {"fieldname": "changed_by", "fieldtype": "Link", "label": "Changed by", "options": "User", "read_only": 1},
+  {"fieldname": "source", "fieldtype": "Select", "in_list_view": 1, "label": "Source", "read_only": 1,
+   "options": "\nDirect edit\nOwnership Change Request\nUnit created\nBackfill"},
+  {"fieldname": "source_request", "fieldtype": "Link", "label": "Source request", "options": "Ownership Change Request", "read_only": 1}
+ ],
+ "istable": 1,
+ "modified": "2026-12-07 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Unit Ownership History",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}
