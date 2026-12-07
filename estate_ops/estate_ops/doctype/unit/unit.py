@@ -18,6 +18,7 @@ class Unit(Document):
 		self.apply_short_let()
 		self.apply_occupancy_derived_fields()
 		self.validate_plot()
+		self.validate_willcrown_numbering()
 		self.validate_deputy()
 		self.validate_access_code_requester_limit()
 		self.validate_special_code_rights()
@@ -40,11 +41,21 @@ class Unit(Document):
 		if building_type == "Compound (mixed)" and not self.unit_type:
 			frappe.throw(_("Choose the unit type: this building is a mixed compound."))
 
+	def validate_willcrown_numbering(self):
+		"""Willcrown numbers its flats without a 13: refuse "Flat 13" in a Willcrown building."""
+		from estate_ops.utils.address import WILLCROWN_BLOCK
+
+		if not self.building or frappe.db.get_value("Building", self.building, "block") != WILLCROWN_BLOCK:
+			return
+		label = " ".join((self.unit_label or "").lower().split())
+		if label == "flat 13" or (self.name or self.unit_name or "").upper().endswith("-FLAT-13"):
+			frappe.throw(_("Willcrown has no Flat 13: the numbering skips it."))
+
 	def stamp_charge_settings(self):
 		"""Every change to a charge setting records who made it and when."""
 		before = self.get_doc_before_save()
 		previous = {r.name: r for r in before.charge_settings} if before else {}
-		fields = ("fee", "billed_party", "amount_override", "active")
+		fields = ("fee", "billed_party", "amount_override", "waive", "active")
 		for row in self.charge_settings:
 			old = previous.get(row.name)
 			if old is None or any((old.get(f) or None) != (row.get(f) or None) for f in fields):

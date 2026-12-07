@@ -643,7 +643,7 @@
    "fieldtype": "Check",
    "label": "Landlord clearance",
    "default": "0",
-   "description": "Not built yet: stays off."
+   "description": "On: a tenant's move-out waits for the landlord to clear it in the portal (owner-occupied units, short-lets and exempt blocks are not held). Needs Two-step move-out and Landlord portal. Turning it off clears every waiting request."
   },
   {
    "fieldname": "landlord_reminder_max",
@@ -656,21 +656,21 @@
    "fieldtype": "Check",
    "label": "Estate President may override clearance",
    "default": "0",
-   "description": "Not built yet: stays off."
+   "description": "On: the Estate President can clear a waiting move-out without the landlord, with a written reason (logged). Needs Landlord clearance."
   },
   {
    "fieldname": "enable_tenant_debt_transfer",
    "fieldtype": "Check",
    "label": "Transfer a tenant's debt to the landlord",
    "default": "0",
-   "description": "Not built yet: stays off."
+   "description": "On: when a tenant moves out owing money, the debt moves to the unit's owner by one Journal Entry. Off: the debt stays with the former tenant."
   },
   {
    "fieldname": "enable_credit_refund",
    "fieldtype": "Check",
    "label": "Refund a former resident's credit",
    "default": "0",
-   "description": "Not built yet: stays off."
+   "description": "On: credit left at move-out becomes a refund due (see Working days to pay a refund), paid by the Estate Accountant. Off: no money moves."
   },
   {
    "fieldname": "refund_due_working_days",
@@ -725,7 +725,7 @@
    "fieldtype": "Check",
    "label": "Short-let units",
    "default": "0",
-   "description": "Not built yet: stays off."
+   "description": "On: the Estate Manager can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies. Cannot be switched off while a unit is a short-let."
   },
   {
    "fieldname": "enable_arrival_grace",
@@ -738,14 +738,14 @@
    "fieldtype": "Check",
    "label": "Landlord portal",
    "default": "0",
-   "description": "Not built yet: stays off."
+   "description": "On: owners can text LOGIN and see their units, bills and payments under My properties, even if they do not live there. Needed by Landlord clearance and Change of ownership."
   },
   {
    "fieldname": "enable_ownership_change",
    "fieldtype": "Check",
    "label": "Change of ownership by the owner",
    "default": "0",
-   "description": "Not built yet: stays off."
+   "description": "On: after the Estate Manager allows it on a unit, the owner can submit a change of ownership, approved on or after its effective date. Needs Landlord portal."
   },
   {
    "fieldname": "ownership_change_window_days",
