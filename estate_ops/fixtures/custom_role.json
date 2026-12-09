@@ -263,11 +263,23 @@
   "roles": [
    {
     "doctype": "Has Role",
-    "role": "Estate Auditor"
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
    },
    {
     "doctype": "Has Role",
     "role": "Estate President"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Auditor"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "System Manager"
    }
   ]
  },
@@ -278,6 +290,18 @@
   "ref_doctype": "Journal Entry",
   "doctype": "Custom Role",
   "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Accounts User"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Accounts Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
    {
     "doctype": "Has Role",
     "role": "Estate Auditor"
@@ -326,7 +350,23 @@
   "roles": [
    {
     "doctype": "Has Role",
+    "role": "Estate Accountant"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate Manager"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Estate President"
+   },
+   {
+    "doctype": "Has Role",
     "role": "Estate Auditor"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "System Manager"
    }
   ]
  }
