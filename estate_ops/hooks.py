@@ -259,6 +259,7 @@ fixtures = [
 					"Issue",
 					"Item",
 					"Journal Entry",
+					"Journal Entry Template",
 					"LAWMA Defaulter",
 					"Levy Run",
 					"Mode of Payment",
