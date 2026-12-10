@@ -85,14 +85,17 @@ class TestWorkspaces(IntegrationTestCase):
 		workspaces.apply_to_user(frappe.get_doc("User", user))
 		self.assertEqual(frappe.db.get_value("User", user, "default_workspace"), "Home")
 
-	def test_the_accountant_has_stock_manufacturing_hr_and_the_rest_hidden(self):
+	def test_the_accountant_has_stock_manufacturing_hr_and_the_rest_hidden_but_keeps_buying(self):
 		accountant, manager = make_user("Estate Accountant"), make_user("Estate Manager")
 		blocked = set(frappe.get_all("Block Module", filters={"parent": accountant}, pluck="module"))
-		for module in ("Stock", "Manufacturing", "Buying", "CRM", "Projects", "Assets", "Support"):
+		for module in ("Stock", "Manufacturing", "CRM", "Projects", "Assets", "Support"):
 			if frappe.db.exists("Module Def", module):
 				self.assertIn(module, blocked, module)
+		self.assertNotIn("Buying", blocked)  # kept for expenses; neither a save nor a migrate may re-block it
+		workspaces.apply_to_user(frappe.get_doc("User", accountant))
+		self.assertNotIn("Buying", set(frappe.get_all("Block Module", filters={"parent": accountant}, pluck="module")))
 		self.assertEqual(frappe.get_all("Block Module", filters={"parent": manager}), [])  # nobody else loses modules
-		self.assertFalse({"Stock", "Manufacturing", "Buying"} & visible_workspaces(accountant))
+		self.assertFalse({"Stock", "Manufacturing"} & visible_workspaces(accountant))
 
 	def test_estate_ops_is_on_the_apps_screen_and_dock_for_staff_only(self):
 		hook = frappe.get_hooks("add_to_apps_screen", app_name="estate_ops")[0]
@@ -140,6 +143,25 @@ class TestWorkspaces(IntegrationTestCase):
 		for name in ACCOUNTANT_CARDS:
 			method = frappe.db.get_value("Number Card", name, "method")
 			self.assertTrue(frappe.get_attr(method), name)
+
+	def test_squad_clearing_balance_counts_the_live_account_as_well_as_the_sandbox_one(self):
+		from estate_ops.payments import accounting
+
+		company = "Kingsbay Estate"
+		live = accounting._ensure_account(company, "Squad Clearing", ["Bank Accounts"], "Asset", "Bank")
+		sandbox = accounting._ensure_account(company, "Squad Clearing (Sandbox)", ["Bank Accounts"], "Asset", "Bank")
+		cash = frappe.db.get_value("Account", {"company": company, "account_type": "Cash", "is_group": 0}, "name")
+		cost_center = frappe.get_cached_value("Company", company, "cost_center")
+		before = workspace_cards.squad_clearing_balance()["value"]
+		for account, amount in ((live, 700), (sandbox, 50)):
+			je = frappe.get_doc(
+				{"doctype": "Journal Entry", "voucher_type": "Journal Entry", "company": company, "posting_date": frappe.utils.today(),
+				"accounts": [{"account": account, "debit_in_account_currency": amount, "cost_center": cost_center}, {"account": cash, "credit_in_account_currency": amount, "cost_center": cost_center}]}
+			)
+			je.insert(ignore_permissions=True)
+			je.submit()
+		self.assertEqual(workspace_cards.squad_clearing_balance()["value"] - before, 750)  # the live 700 is no longer missed
+		self.assertEqual(workspace_cards.squad_clearing_balance()["fieldtype"], "Currency")
 
 	def test_month_end_reports_run(self):
 		from estate_ops.estate_ops.report.collections_vs_billed import collections_vs_billed

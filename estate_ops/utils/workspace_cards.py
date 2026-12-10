@@ -120,10 +120,11 @@ def gateway_transactions_today():
 
 @frappe.whitelist()
 def squad_clearing_balance():
-	"""Money Squad holds for the estate that has not yet been settled to the bank: the Squad Clearing accounts."""
+	"""Money Squad holds for the estate that has not yet been settled to the bank: every Squad Clearing account, live
+	("Squad Clearing"), sandbox ("Squad Clearing (Sandbox)") and any named after a label ("Squad Clearing (<label>)")."""
 	return _money(
 		_scalar(
 			"""select sum(debit - credit) from `tabGL Entry` where is_cancelled = 0
-			and account in (select name from tabAccount where account_name like 'Squad Clearing (%%)')"""
+			and account in (select name from tabAccount where account_name = 'Squad Clearing' or account_name like 'Squad Clearing (%%)')"""
 		)
 	)

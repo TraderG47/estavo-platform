@@ -9,8 +9,9 @@ import frappe
 
 OURS = ("Kingsbay Estate", "Estate Accountant", "Estate Office")
 # The Estate Accountant has no use for these; hidden from their desk only (Block Module).
+# Buying is not in the list: the accountant records expenses through Purchase Invoice and Supplier (9 Dec 2026).
 ACCOUNTANT_HIDDEN_MODULES = (
-	"Stock", "Manufacturing", "HR", "Buying", "CRM", "Projects", "Assets", "Support", "Selling",
+	"Stock", "Manufacturing", "HR", "CRM", "Projects", "Assets", "Support", "Selling",
 	"Quality Management", "Maintenance", "Subcontracting", "Payroll", "Education", "Healthcare", "Agriculture", "Website", "Social", "Integrations", "Automation",
 )
 
