@@ -10,7 +10,9 @@
   "registered",
   "message_body",
   "matched_command",
-  "reply_body"
+  "reply_body",
+  "reply_message_ids",
+  "reply_delivery"
  ],
  "fields": [
   {
@@ -57,6 +59,18 @@
    "fieldname": "reply_body",
    "fieldtype": "Text",
    "label": "Reply Sent"
+  },
+  {
+   "fieldname": "reply_message_ids",
+   "fieldtype": "Small Text",
+   "label": "Reply message ids (wamid)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reply_delivery",
+   "fieldtype": "Small Text",
+   "label": "Reply delivery status",
+   "read_only": 1
   }
  ],
  "links": [],

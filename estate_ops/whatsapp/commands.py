@@ -413,12 +413,18 @@ def dispatch(contact: str, customer: str, message_body: str):
 	return label, reply_parts
 
 
-def send_reply(to: str, reply_parts):
+def send_reply(to: str, reply_parts) -> list:
+	"""Send each part; returns the message id (wamid) Meta gave each one, so its delivery status can be matched later."""
+	from estate_ops.whatsapp.delivery import message_id_of
+
+	ids = []
 	for part in reply_parts:
 		if isinstance(part, tuple) and part[0] == "pdf":
 			_, pdf_bytes, filename, caption = part
-			client.send_pdf(to, pdf_bytes, filename, caption=caption)
+			response = client.send_pdf(to, pdf_bytes, filename, caption=caption)
 		elif getattr(part, "buttons", None):  # a ButtonPrompt: interactive message with YES / NO buttons
-			client.send_interactive_buttons(to, str(part), list(part.buttons), footer=getattr(part, "footer", None))
+			response = client.send_interactive_buttons(to, str(part), list(part.buttons), footer=getattr(part, "footer", None))
 		else:
-			client.send_text_message(to, part)
+			response = client.send_text_message(to, part)
+		ids.append(message_id_of(response if isinstance(response, dict) else None))
+	return ids

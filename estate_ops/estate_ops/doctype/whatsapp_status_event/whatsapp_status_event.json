@@ -1,0 +1,144 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-10 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "message_id",
+  "status",
+  "event_time",
+  "received_on",
+  "recipient_id",
+  "error_code",
+  "error_title",
+  "error_message",
+  "error_details",
+  "matched",
+  "notification_log",
+  "message_log",
+  "failure_reported_on",
+  "raw_event"
+ ],
+ "fields": [
+  {
+   "fieldname": "message_id",
+   "fieldtype": "Data",
+   "label": "Message id (wamid)",
+   "read_only": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "label": "Status",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "event_time",
+   "fieldtype": "Datetime",
+   "label": "Time Meta gives",
+   "read_only": 1
+  },
+  {
+   "fieldname": "received_on",
+   "fieldtype": "Datetime",
+   "label": "Received on",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "recipient_id",
+   "fieldtype": "Data",
+   "label": "Recipient",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error_code",
+   "fieldtype": "Data",
+   "label": "Error code",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "error_title",
+   "fieldtype": "Data",
+   "label": "Error title",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "error_message",
+   "fieldtype": "Small Text",
+   "label": "Error message",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error_details",
+   "fieldtype": "Small Text",
+   "label": "Error details",
+   "read_only": 1
+  },
+  {
+   "fieldname": "matched",
+   "fieldtype": "Check",
+   "label": "Matched one of our messages",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "notification_log",
+   "fieldtype": "Data",
+   "label": "Estate Notification Log row",
+   "read_only": 1
+  },
+  {
+   "fieldname": "message_log",
+   "fieldtype": "Data",
+   "label": "WhatsApp Message Log row (reply)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "failure_reported_on",
+   "fieldtype": "Datetime",
+   "label": "Included in a failure digest on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "raw_event",
+   "fieldtype": "Long Text",
+   "label": "Raw event, exactly as received",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-10 00:00:00.000000",
+ "module": "Estate Ops",
+ "name": "WhatsApp Status Event",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Estate Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Auditor",
+   "read": 1,
+   "print": 1,
+   "export": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "title_field": "message_id"
+}

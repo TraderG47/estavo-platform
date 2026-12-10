@@ -14,7 +14,12 @@
   "access_code",
   "access_code_use",
   "message_id",
-  "delivery_status"
+  "delivery_status",
+  "delivery_error_code",
+  "delivery_error_title",
+  "delivery_error_detail",
+  "delivery_updated_on",
+  "failure_reported_on"
  ],
  "fields": [
   {
@@ -88,6 +93,36 @@
    "fieldtype": "Select",
    "label": "Delivery status",
    "options": "\nSent\nDelivered\nRead\nFailed"
+  },
+  {
+   "fieldname": "delivery_error_code",
+   "fieldtype": "Data",
+   "label": "Delivery error code",
+   "read_only": 1
+  },
+  {
+   "fieldname": "delivery_error_title",
+   "fieldtype": "Data",
+   "label": "Delivery error title",
+   "read_only": 1
+  },
+  {
+   "fieldname": "delivery_error_detail",
+   "fieldtype": "Small Text",
+   "label": "Delivery error message and details",
+   "read_only": 1
+  },
+  {
+   "fieldname": "delivery_updated_on",
+   "fieldtype": "Datetime",
+   "label": "Delivery status updated on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "failure_reported_on",
+   "fieldtype": "Datetime",
+   "label": "Included in a failure digest on",
+   "read_only": 1
   }
  ],
  "links": [],

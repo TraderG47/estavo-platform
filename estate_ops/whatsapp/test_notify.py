@@ -56,8 +56,8 @@ class TestNotify(NotifyBase):
 	def test_switch_covers_every_automatic_message_type(self):
 		set_estate_setting(self, self.company, notifications_enabled=0)
 		for key in notify.SETTING_FIELDS:
-			if key == "household_invite":
-				continue
+			if key in ("household_invite", "verification_prompt"):
+				continue  # the invitation is a person's action; the number-confirmation prompt is exempt from the switch (see test_delivery)
 			with patch.object(frappe, "sendmail") as mail, patch(TMPL) as tmpl:
 				result = notify.send(key, self.company, self.contact.name, ["a", "b", "c"], subject="s", email_body="b", reference=("Contact", self.ref))
 			self.assertEqual(result["whatsapp"], "suppressed", key)

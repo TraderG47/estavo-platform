@@ -326,10 +326,13 @@ def _send_verification_prompt(digits: str, first_name: str, unit: str, contact=N
 	if contact and notify.send_household_invite(company, contact, adder or "A resident", unit):
 		return True  # approved invitation template (works outside the 24h window)
 	try:
-		client.send_text_message(
+		response = client.send_text_message(
 			_wa_id(digits),
 			f"Hi {first_name}, you've been added to {unit} on the estate WhatsApp line. Reply HI to confirm this is your number.",
 		)
+		from estate_ops.whatsapp.delivery import message_id_of
+
+		notify._log("household_invite_text", "Sent", "WhatsApp", ("Contact", contact) if contact else None, contact, "free text", message_id=message_id_of(response))
 		return True
 	except Exception:
 		frappe.log_error(title="ADD: verification prompt not delivered", message=f"{digits} / {unit}")

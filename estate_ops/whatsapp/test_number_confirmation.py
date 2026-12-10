@@ -117,14 +117,15 @@ class TestSending(IntegrationTestCase):
 			self.assertEqual(notify.send_verification_prompt(self.row)["whatsapp"], "sent")
 		template.assert_called_once()
 
-	def test_the_master_switch_still_holds_back_an_estate_started_prompt_but_not_an_office_one(self):
+	def test_the_master_switch_never_holds_the_prompt(self):
+		"""User, 10 Dec 2026: the number-confirmation prompt is exempt from the notifications master switch."""
 		self.in_window()
 		set_estate_setting(self, COMPANY, notifications_enabled=0)
 		with patch.object(client, "send_interactive_buttons") as interactive:
-			self.assertEqual(notify.send_verification_prompt(self.row, auto=True)["whatsapp"], "suppressed")
-			interactive.assert_not_called()
-			self.assertEqual(notify.send_verification_prompt(self.row, auto=False)["whatsapp"], "sent")  # a person pressed the button
-		interactive.assert_called_once()
+			self.assertEqual(notify.send_verification_prompt(self.row, auto=True)["whatsapp"], "sent")
+			self.assertEqual(notify.send_verification_prompt(self.row, auto=False)["whatsapp"], "sent")
+		self.assertEqual(interactive.call_count, 2)
+		self.assertEqual(frappe.db.get_value("Estate Settings", COMPANY, "notifications_enabled"), 0)  # the switch itself is untouched
 
 	def test_the_prompt_is_not_repeated_within_a_day(self):
 		self.in_window()

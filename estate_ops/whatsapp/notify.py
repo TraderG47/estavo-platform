@@ -24,7 +24,7 @@ from estate_ops.utils.money import naira
 from frappe.utils import add_days, add_months, escape_html, formatdate, getdate, now_datetime, today
 
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
-from estate_ops.whatsapp import client
+from estate_ops.whatsapp import client, delivery
 
 PORTAL = "https://portal.kingsbayestate.com.ng"
 
@@ -115,7 +115,9 @@ def _already_sent(key, reference_name, channel, within_days):
 	)
 
 
-def _log(key, status, channel, reference, contact, detail=None):
+def _log(key, status, channel, reference, contact, detail=None, message_id=None):
+	"""One Estate Notification Log row. `message_id` is the wamid Meta gave a WhatsApp send, so its delivery status (sent, delivered,
+	read, failed, with the error code and title) can be matched to this row later (whatsapp/delivery.py)."""
 	try:
 		frappe.get_doc(
 			{
@@ -127,6 +129,7 @@ def _log(key, status, channel, reference, contact, detail=None):
 				"reference_name": reference[1] if reference else None,
 				"contact": contact,
 				"detail": detail,
+				"message_id": message_id,
 			}
 		).insert(ignore_permissions=True)
 	except Exception:
@@ -143,7 +146,7 @@ def _real_email(email):
 
 def send(
 	key, company, contact, params, *, dual=False, auto=True, button_params=None, quick_replies=None,
-	subject=None, email_body=None, attachments=None, reference=None, dedupe_days=None,
+	subject=None, email_body=None, attachments=None, reference=None, dedupe_days=None, switch_exempt=False,
 ):
 	"""Send one notification. Returns {"whatsapp": status, "email": status} where status
 	is "sent", "failed", "duplicate", "none" (channel unavailable) or "suppressed".
@@ -156,8 +159,8 @@ def send(
 	result = {"whatsapp": "none", "email": "none"}
 
 	if auto:
-		if not enabled(company):
-			_log(key, SUPPRESSED, None, reference, contact)
+		if not switch_exempt and not enabled(company):
+			_log(key, SUPPRESSED, None, reference, contact)  # dropped, not queued: nothing is sent later when the switch goes on
 			return {"whatsapp": "suppressed", "email": "suppressed"}
 		if is_former(contact):
 			_log(key, "Skipped", None, reference, contact, "former resident")
@@ -177,8 +180,8 @@ def send(
 					extra["button_params"] = button_params
 				if quick_replies:
 					extra["quick_replies"] = quick_replies
-				client.send_template_message(wa_id(mobile), template, [clean(p) for p in params], **extra)
-				_log(key, "Sent", "WhatsApp", reference, contact, template)
+				response = client.send_template_message(wa_id(mobile), template, [clean(p) for p in params], **extra)
+				_log(key, "Sent", "WhatsApp", reference, contact, template, message_id=delivery.message_id_of(response))
 				result["whatsapp"] = "sent"
 			except Exception:
 				frappe.log_error(title=f"WhatsApp template {key} not delivered", message=f"{reference} / {template}")
@@ -512,8 +515,8 @@ def send_role_change(company, contact, address, role, explanation, reference=Non
 	mobile = frappe.db.get_value("Contact", contact, "mobile_no")
 	if mobile and in_session_window(contact):
 		try:
-			client.send_text_message(wa_id(mobile), text)
-			_log("role_change", "Sent", "WhatsApp", reference, contact, "free text (24h window)")
+			response = client.send_text_message(wa_id(mobile), text)
+			_log("role_change", "Sent", "WhatsApp", reference, contact, "free text (24h window)", message_id=delivery.message_id_of(response))
 			return "whatsapp"
 		except Exception:
 			frappe.log_error(title="role_change free text not delivered", message=f"{reference}")
@@ -607,21 +610,19 @@ def send_verification_prompt(row, auto=True):
 	params = prompts.confirmation_params(row)
 	mobile = frappe.db.get_value("Contact", row.contact, "mobile_no")
 	if mobile and in_session_window(row.contact):
-		if auto and not enabled(company):
-			_log("verification_prompt", SUPPRESSED, None, ("Unit Occupant", row.name), row.contact)
-			return {"whatsapp": "suppressed", "email": "suppressed"}
+		# The number-confirmation prompt is NEVER held by the notifications master switch (user, 10 Dec 2026).
 		if auto and _already_sent("verification_prompt", row.name, "WhatsApp", 1):
 			return {"whatsapp": "duplicate", "email": "none"}
 		try:
-			client.send_interactive_buttons(wa_id(mobile), prompts.render(*params), list(prompts.BUTTONS), footer=prompts.NUMBER_CONFIRMATION_FOOTER)
-			_log("verification_prompt", "Sent", "WhatsApp", ("Unit Occupant", row.name), row.contact, "interactive (24h window)")
+			response = client.send_interactive_buttons(wa_id(mobile), prompts.render(*params), list(prompts.BUTTONS), footer=prompts.NUMBER_CONFIRMATION_FOOTER)
+			_log("verification_prompt", "Sent", "WhatsApp", ("Unit Occupant", row.name), row.contact, "interactive (24h window)", message_id=delivery.message_id_of(response))
 			return {"whatsapp": "sent", "email": "none"}
 		except Exception:
 			frappe.log_error(title="verification prompt (interactive) not delivered; trying the template", message=f"{row.name}")
 			_log("verification_prompt", "Failed", "WhatsApp", ("Unit Occupant", row.name), row.contact, "interactive")
 	return send(
 		"verification_prompt", company, row.contact, params, quick_replies=list(prompts.BUTTONS),
-		reference=("Unit Occupant", row.name), dedupe_days=1 if auto else None, auto=auto,
+		reference=("Unit Occupant", row.name), dedupe_days=1 if auto else None, auto=auto, switch_exempt=True,
 	)
 
 

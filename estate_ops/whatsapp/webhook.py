@@ -4,7 +4,7 @@ import frappe
 
 from estate_ops.access import checkin_notice
 from estate_ops.utils import system_user
-from estate_ops.whatsapp import commands, verification
+from estate_ops.whatsapp import commands, delivery, verification
 from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_landlord
 from estate_ops.whatsapp.security import verify_webhook_signature
 
@@ -45,7 +45,7 @@ def _handle_incoming():
 			statuses = value.get("statuses", []) or []
 			for event in statuses:
 				try:
-					checkin_notice.handle_status_event(event)
+					delivery.handle_status_event(event)  # stored raw (matched or not), then applied to its row and, for a check-in notice, to its status
 				except Exception:
 					frappe.db.rollback()
 					frappe.log_error(title="Delivery status not recorded", message=str(event.get("id")))
@@ -143,11 +143,12 @@ def _process_message(log_name: str):
 		contact, registered = row.contact, 1
 		matched_command, reply_parts = commands.dispatch(row.contact, row.customer, log.message_body)
 
-	commands.send_reply(log.phone_number, reply_parts)
+	reply_ids = commands.send_reply(log.phone_number, reply_parts)
 
 	log.contact = contact
 	log.registered = registered
 	log.matched_command = matched_command
+	log.reply_message_ids = ", ".join(i for i in (reply_ids or []) if i) or None  # the wamids Meta gave our reply, to match its delivery status
 	log.reply_body = "\n---\n".join(
 		part if isinstance(part, str) else f"[PDF: {part[2]}]" for part in reply_parts
 	)
