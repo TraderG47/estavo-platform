@@ -34,6 +34,7 @@
   "mismatch_amount",
   "retry_count",
   "last_error",
+  "gateway_reason",
   "resolved_on",
   "section_history",
   "status_history"
@@ -189,7 +190,7 @@
   {
    "fieldname": "squad_transaction_ref",
    "fieldtype": "Data",
-   "label": "Squad transaction reference",
+   "label": "Gateway reference (Squad's or Paystack's own id)",
    "read_only": 1
   },
   {
@@ -247,6 +248,12 @@
    "options": "Gateway Status Change",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "gateway_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason the gateway gave (rejected payment)",
+   "read_only": 1
   }
  ],
  "modified": "2026-12-04 22:00:00.000000",

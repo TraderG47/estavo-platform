@@ -196,7 +196,7 @@ fixtures = [
 			]
 		],
 	},
-	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance", "Missed-payment checks switched off", "Move-outs awaiting landlord"]]]},
+	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance", "Paystack Clearing balance", "Missed-payment checks switched off", "Move-outs awaiting landlord"]]]},
 	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Estate Accountant", "Estate Office"]]]},
 	# Set in the desk (list-view columns; which roles open which report). Before every deploy, production's changes are
 	# folded back into the fixtures (estate-erp gitops/scripts/config_diff.py), new records' names included here.

@@ -17,9 +17,19 @@
   "key_status",
   "key_changed_on",
   "key_changed_by",
+  "webhook_signing_secret",
+  "enforce_source_ip",
   "section_webhook",
   "webhook_url",
   "settlement_account",
+  "section_fees",
+  "own_fee_schedule",
+  "fee_percent",
+  "fee_flat",
+  "fee_flat_waived_below",
+  "fee_cap",
+  "fee_vat_enabled",
+  "fee_vat_percent",
   "section_pool",
   "target_pool_size",
   "pool_accounts_created",
@@ -52,10 +62,11 @@
   {
    "fieldname": "provider",
    "fieldtype": "Select",
-   "options": "Squad",
+   "options": "Squad\nPaystack",
    "default": "Squad",
    "label": "Provider",
-   "reqd": 1
+   "reqd": 1,
+   "description": "Squad Payment Gateway or Paystack Payment Gateway. One gateway takes new payments at a time: Estate Settings, Active payment gateway account."
   },
   {
    "fieldname": "merchant_note",
@@ -97,7 +108,7 @@
    "fieldname": "secret_key",
    "fieldtype": "Password",
    "label": "Secret key",
-   "description": "Paste a new key to change it. It is stored encrypted and never shown again. Or load it from a file with: bench --site <site> load-gateway-secret"
+   "description": "Squad: sandbox_sk_... or sk_.... Paystack: sk_test_/sk_live_ (secret key) or rk_... (restricted key)."
   },
   {
    "fieldname": "key_status",
@@ -142,7 +153,8 @@
    "fieldname": "section_pool",
    "fieldtype": "Section Break",
    "label": "Transfer account pool",
-   "collapsible": 0
+   "collapsible": 0,
+   "depends_on": "eval:doc.provider=='Squad'"
   },
   {
    "fieldname": "target_pool_size",
@@ -150,7 +162,8 @@
    "label": "Target pool size",
    "default": "0",
    "non_negative": 1,
-   "description": "How many Squad transfer accounts this gateway keeps ready. Each payment in progress uses one for its transfer window, so this limits how many residents can pay at the same moment. Top the pool up to this number with the button below, or with the squad-create-pool command."
+   "description": "How many Squad transfer accounts this gateway keeps ready. Each payment in progress uses one for its transfer window, so this limits how many residents can pay at the same moment. Top the pool up to this number with the button below, or with the squad-create-pool command.",
+   "depends_on": "eval:doc.provider=='Squad'"
   },
   {
    "fieldname": "pool_accounts_created",
@@ -158,13 +171,15 @@
    "label": "Pool accounts created",
    "read_only": 1,
    "default": "0",
-   "description": "Running count of accounts provisioned through this system. Squad has no endpoint that lists them, so this is our own record."
+   "description": "Running count of accounts provisioned through this system. Squad has no endpoint that lists them, so this is our own record.",
+   "depends_on": "eval:doc.provider=='Squad'"
   },
   {
    "fieldname": "last_pool_top_up",
    "fieldtype": "Datetime",
    "label": "Last pool top-up",
-   "read_only": 1
+   "read_only": 1,
+   "depends_on": "eval:doc.provider=='Squad'"
   },
   {
    "fieldname": "companies",
@@ -176,21 +191,91 @@
    "fieldname": "section_outage",
    "fieldtype": "Section Break",
    "label": "Test: simulate a webhook outage (sandbox only)",
-   "permlevel": 1
+   "permlevel": 1,
+   "depends_on": "eval:doc.provider=='Squad'"
   },
   {
    "fieldname": "simulate_webhook_outage",
    "fieldtype": "Check",
    "label": "Simulate webhook outage",
    "permlevel": 1,
-   "description": "Sandbox accounts only, System Manager only. While on, the webhook endpoint answers 503 for this account's sessions without processing anything, so Squad keeps the payment in its error log. Switches itself off after 30 minutes. Every on/off is logged."
+   "description": "Sandbox accounts only, System Manager only. While on, the webhook endpoint answers 503 for this account's sessions without processing anything, so Squad keeps the payment in its error log. Switches itself off after 30 minutes. Every on/off is logged.",
+   "depends_on": "eval:doc.provider=='Squad'"
   },
   {
    "fieldname": "outage_until",
    "fieldtype": "Datetime",
    "label": "Outage ends (automatic)",
    "read_only": 1,
-   "permlevel": 1
+   "permlevel": 1,
+   "depends_on": "eval:doc.provider=='Squad'"
+  },
+  {
+   "fieldname": "webhook_signing_secret",
+   "fieldtype": "Password",
+   "label": "Webhook signing secret",
+   "depends_on": "eval:doc.provider=='Paystack'",
+   "description": "Paystack whsec_.... Required for a restricted (rk_) key, which cannot sign webhooks; with it only the Paystack-Signature header is accepted."
+  },
+  {
+   "fieldname": "enforce_source_ip",
+   "fieldtype": "Check",
+   "label": "Refuse webhooks from addresses not on Paystack's list",
+   "default": "0",
+   "depends_on": "eval:doc.provider=='Paystack'",
+   "description": "Off: a webhook from another address is accepted if its signature is good, and the address is noted on the event."
+  },
+  {
+   "fieldname": "section_fees",
+   "fieldtype": "Section Break",
+   "label": "Processing fee the payer adds on top (this gateway's own schedule)"
+  },
+  {
+   "fieldname": "fee_percent",
+   "fieldtype": "Percent",
+   "label": "Fee %",
+   "precision": "2",
+   "description": "Squad: blank uses Estate Settings (the old place). Paystack: 1.5."
+  },
+  {
+   "fieldname": "fee_flat",
+   "fieldtype": "Currency",
+   "label": "Flat fee",
+   "depends_on": "eval:doc.provider=='Paystack'",
+   "description": "Paystack: 100"
+  },
+  {
+   "fieldname": "fee_flat_waived_below",
+   "fieldtype": "Currency",
+   "label": "Flat fee waived below",
+   "depends_on": "eval:doc.provider=='Paystack'",
+   "description": "Paystack: 2,500 (transfers under this pay no flat fee)"
+  },
+  {
+   "fieldname": "fee_cap",
+   "fieldtype": "Currency",
+   "label": "Fee cap",
+   "description": "Squad: 1,000. Paystack: 2,000."
+  },
+  {
+   "fieldname": "fee_vat_enabled",
+   "fieldtype": "Check",
+   "label": "VAT on the fee",
+   "default": "0"
+  },
+  {
+   "fieldname": "fee_vat_percent",
+   "fieldtype": "Percent",
+   "label": "VAT %",
+   "default": "7.5",
+   "precision": "2"
+  },
+  {
+   "fieldname": "own_fee_schedule",
+   "fieldtype": "Check",
+   "label": "Use this gateway's own fee schedule",
+   "default": "0",
+   "description": "Always on for Paystack. A Squad account that has it off follows the old fee settings in Estate Settings."
   }
  ],
  "modified": "2026-11-11 15:00:00.000000",

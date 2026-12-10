@@ -9,6 +9,9 @@
   "merchant_reference",
   "squad_transaction_ref",
   "event_status",
+  "event_type",
+  "signature_header",
+  "signature_note",
   "verified",
   "client_ip",
   "is_test",
@@ -110,6 +113,24 @@
    "fieldtype": "Code",
    "options": "JSON",
    "label": "Raw payload (as received)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "event_type",
+   "fieldtype": "Data",
+   "label": "Event type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "signature_header",
+   "fieldtype": "Data",
+   "label": "Signature header that verified",
+   "read_only": 1
+  },
+  {
+   "fieldname": "signature_note",
+   "fieldtype": "Small Text",
+   "label": "Signature headers received and source address",
    "read_only": 1
   }
  ],

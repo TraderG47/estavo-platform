@@ -119,6 +119,18 @@ def gateway_transactions_today():
 
 
 @frappe.whitelist()
+def paystack_clearing_balance():
+	"""Money Paystack holds for the estate that has not yet been settled to the bank: the Paystack Clearing accounts, live
+	("Paystack Clearing"), test ("Paystack Clearing (Test)") and any named after a label."""
+	return _money(
+		_scalar(
+			"""select sum(debit - credit) from `tabGL Entry` where is_cancelled = 0
+			and account in (select name from tabAccount where account_name = 'Paystack Clearing' or account_name like 'Paystack Clearing (%%)')"""
+		)
+	)
+
+
+@frappe.whitelist()
 def squad_clearing_balance():
 	"""Money Squad holds for the estate that has not yet been settled to the bank: every Squad Clearing account, live
 	("Squad Clearing"), sandbox ("Squad Clearing (Sandbox)") and any named after a label ("Squad Clearing (<label>)")."""

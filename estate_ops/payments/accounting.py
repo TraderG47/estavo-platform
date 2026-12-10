@@ -6,7 +6,7 @@
 * "Payment Gateway Charges" (expense): Squad's own fee, booked when the settlement is reconciled.
 * "Payment Processing Fees Recovered" (income): the surcharge the payer adds on top.
 * "VAT on Processing Fees" (liability): the VAT on that surcharge.
-* Modes of Payment "Squad" and "Squad (Sandbox)".
+* Modes of Payment "Squad" and "Squad (Sandbox)"; "Paystack" and "Paystack (Test)", with "Paystack Clearing" / "Paystack Clearing (Test)" the same way.
 Neither fee account ever reduces what a unit owes, and none touches LAWMA Fees Payable. Safe to re-run."""
 
 import frappe
@@ -15,16 +15,21 @@ CHARGES = "Payment Gateway Charges"
 RECOVERED = "Payment Processing Fees Recovered"
 VAT = "VAT on Processing Fees"
 MODE_LIVE, MODE_SANDBOX = "Squad", "Squad (Sandbox)"
+PAYSTACK_LIVE, PAYSTACK_TEST = "Paystack", "Paystack (Test)"
 
 
-def clearing_account_name(gateway_account: str, label: str | None = None, environment: str | None = None, company: str | None = None) -> str:
-	"""Squad Clearing (Sandbox) for a sandbox account, Squad Clearing for a live one. Sandbox and live
-	money never share a ledger. If another gateway account of the same environment already owns that
-	ledger in this Company, this one is named after its label instead."""
-	row = frappe.db.get_value("Estate Payment Gateway", gateway_account, ["account_name", "environment"], as_dict=True) if frappe.db.exists("Estate Payment Gateway", gateway_account) else None
+def clearing_account_name(gateway_account: str, label: str | None = None, environment: str | None = None, company: str | None = None, provider: str | None = None) -> str:
+	"""Squad Clearing (Sandbox) for a sandbox account, Squad Clearing for a live one; Paystack Clearing (Test) and Paystack Clearing for
+	a Paystack account. Sandbox and live money never share a ledger, and neither do the two gateways. If another gateway account of
+	the same provider and environment already owns that ledger in this Company, this one is named after its label instead."""
+	row = frappe.db.get_value("Estate Payment Gateway", gateway_account, ["account_name", "environment", "provider"], as_dict=True) if frappe.db.exists("Estate Payment Gateway", gateway_account) else None
 	environment = environment or (row and row.environment) or "sandbox"
 	label = label or (row and row.account_name) or gateway_account
-	base = "Squad Clearing" if environment == "live" else "Squad Clearing (Sandbox)"
+	provider = provider or (row and row.provider) or "Squad"
+	if provider == "Paystack":
+		base = "Paystack Clearing" if environment == "live" else "Paystack Clearing (Test)"
+	else:
+		base = "Squad Clearing" if environment == "live" else "Squad Clearing (Sandbox)"
 	if company:
 		abbr = frappe.db.get_value("Company", company, "abbr")
 		owner = frappe.db.get_value("Estate Payment Gateway Company", {"clearing_account": f"{base} - {abbr}", "parenttype": "Estate Payment Gateway"}, "parent")
@@ -74,13 +79,14 @@ def ensure_mode_of_payment(name: str, company: str, account: str):
 		mode.save()
 
 
-def ensure_for(company: str, gateway_account: str, environment: str | None = None, label: str | None = None) -> dict:
+def ensure_for(company: str, gateway_account: str, environment: str | None = None, label: str | None = None, provider: str | None = None) -> dict:
 	"""Create (or find) every account this gateway account needs in `company`; returns them.
 	Does not touch the gateway account's own Companies table (its controller does that)."""
-	clearing = _ensure_account(company, clearing_account_name(gateway_account, label, environment, company), ["Bank Accounts"], "Asset", "Bank")
+	provider = provider or frappe.db.get_value("Estate Payment Gateway", gateway_account, "provider") or "Squad"
+	clearing = _ensure_account(company, clearing_account_name(gateway_account, label, environment, company, provider), ["Bank Accounts"], "Asset", "Bank")
 	accounts = {"clearing": clearing, **fee_accounts(company)}
 	environment = environment or frappe.db.get_value("Estate Payment Gateway", gateway_account, "environment") or "sandbox"
-	ensure_mode_of_payment(MODE_SANDBOX if environment == "sandbox" else MODE_LIVE, company, clearing)
+	ensure_mode_of_payment(mode_of_payment(environment, provider), company, clearing)
 	return accounts
 
 
@@ -99,5 +105,7 @@ def clearing_account(gateway_account: str, company: str) -> str:
 	return found or ensure_for(company, gateway_account)["clearing"]
 
 
-def mode_of_payment(environment: str) -> str:
+def mode_of_payment(environment: str, provider: str = "Squad") -> str:
+	if provider == "Paystack":
+		return PAYSTACK_TEST if environment == "sandbox" else PAYSTACK_LIVE
 	return MODE_SANDBOX if environment == "sandbox" else MODE_LIVE

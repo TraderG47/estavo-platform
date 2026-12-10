@@ -1,5 +1,9 @@
-"""The gateway interface. Squad is the only provider today; adding another means writing an
-adapter with these four methods and registering it here."""
+"""The gateway interface. Two providers: Squad (a pool of dynamic virtual accounts) and Paystack (Pay with Transfer, one
+temporary account per payment). Adding another means writing an adapter with these methods and registering it here.
+
+Signatures differ by provider. Squad signs three fields of the parsed JSON, so its `verify_webhook(payload, signature)` takes the
+payload and one header value. Paystack signs the RAW body, so its `verify_webhook(raw_bytes, headers)` takes the raw bytes and a dict
+of the two signature headers. Each provider's webhook endpoint calls its own adapter; nothing calls them generically."""
 
 from abc import ABC, abstractmethod
 
@@ -10,8 +14,9 @@ class GatewayError(Exception):
 
 class GatewayAdapter(ABC):
 	@abstractmethod
-	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str) -> dict:
-		"""{account_number, account_name, bank, expected_amount (naira str), expires_at (datetime str)}"""
+	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str, metadata: dict | None = None) -> dict:
+		"""{account_number, account_name, bank, expected_amount (naira str), expires_at (datetime str)}. `metadata` ({unit, purpose,
+		gateway_account, environment}) is passed to gateways that carry it (Paystack); Squad ignores it."""
 
 	@abstractmethod
 	def verify_webhook(self, payload: dict, signature: str) -> bool:
@@ -46,4 +51,16 @@ def get_adapter(account) -> GatewayAdapter:
 		from estate_ops.payments.squad import SquadAdapter
 
 		return SquadAdapter(account)
+	if account.provider == "Paystack":
+		from estate_ops.payments.paystack import PaystackAdapter
+
+		return PaystackAdapter(account)
 	raise GatewayError(f"Unknown payment provider {account.provider!r}")
+
+
+PROVIDER_NAMES = {"Squad": "Squad Payment Gateway", "Paystack": "Paystack Payment Gateway"}
+
+
+def provider_label(provider: str) -> str:
+	"""How a provider is named on screen and in messages: "Squad Payment Gateway", "Paystack Payment Gateway"."""
+	return PROVIDER_NAMES.get(provider, f"{provider} Payment Gateway")

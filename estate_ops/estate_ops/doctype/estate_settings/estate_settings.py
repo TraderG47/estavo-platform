@@ -56,6 +56,15 @@ class EstateSettings(Document):
 			frappe.throw("Pay ahead: the most months must be between 1 and 12.")
 		if not 15 <= minutes <= 1440:
 			frappe.throw("The transfer window must be between 15 and 1440 minutes (Squad's minimum is 15).")
+		if self.active_gateway_account and frappe.db.exists("Estate Payment Gateway", self.active_gateway_account):
+			from estate_ops.payments import gateway as gateway_mod
+			from estate_ops.payments.providers import provider_label
+
+			provider = frappe.db.get_value("Estate Payment Gateway", self.active_gateway_account, "provider")
+			low, high = gateway_mod.window_limits(provider)
+			if not low <= minutes <= high:
+				frappe.throw(f"The {provider_label(provider)} can only hold a transfer account open for {low} to {high} minutes. "
+					f"Set the transfer window to a value in that range ({minutes} was entered), then select this gateway.")
 		if not 0 <= float(self.gateway_surcharge_percent if self.gateway_surcharge_percent is not None else 1) < 100:
 			frappe.throw("The processing fee percentage must be from 0 up to (not including) 100.")
 		if float(self.gateway_surcharge_cap or 0) < 0 or float(self.min_custom_payment or 0) < 0:

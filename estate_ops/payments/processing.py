@@ -90,7 +90,7 @@ def handle_webhook(raw: bytes, signature: str, hint: str | None = None, client_i
 
 # -- rejected webhooks ------------------------------------------------------------------------------------------
 
-_KEY_LIKE = re.compile(r"(?:sandbox_)?sk_[A-Za-z0-9_]{6,}|[A-Za-z0-9+/=_]{40,}")  # key prefixes, and long unbroken tokens (hex signatures, base64, secrets)
+_KEY_LIKE = re.compile(r"(?:sandbox_)?(?:sk|rk)_[A-Za-z0-9_]{6,}|whsec_[A-Za-z0-9_]{6,}|[A-Za-z0-9+/=_]{40,}")  # key prefixes, and long unbroken tokens (hex signatures, base64, secrets)
 _OUR_REF = re.compile(r"KBE-[A-Z0-9]{1,16}-\d{14}-[a-z0-9]{5}")
 
 
@@ -164,7 +164,7 @@ def _amount(value):
 		return None
 
 
-def record_event(account: str | None, norm: dict, raw_text: str, source: str, verified: int = 1, client_ip: str | None = None) -> str:
+def record_event(account: str | None, norm: dict, raw_text: str, source: str, verified: int = 1, client_ip: str | None = None, event_type: str | None = None) -> str:
 	"""Store the event as received before anything else touches it, with the caller's address (webhooks; the
 	jobs that ask Squad themselves have none)."""
 	event = frappe.get_doc(
@@ -172,7 +172,7 @@ def record_event(account: str | None, norm: dict, raw_text: str, source: str, ve
 			"doctype": "Gateway Event", "gateway_account": account, "merchant_reference": norm["reference"], "verified": verified,
 			"squad_transaction_ref": norm.get("gateway_ref"), "event_status": norm["status"],
 			"amount_received": None if norm.get("amount") is None else str(norm["amount"]), "received_on": now_datetime(),
-			"source": source, "raw_payload": raw_text, "client_ip": ((client_ip or (client_ip_of_request() if source == "webhook" else "") or "")[:64]) or None,
+			"source": source, "raw_payload": raw_text, "event_type": event_type, "client_ip": ((client_ip or (client_ip_of_request() if source == "webhook" else "") or "")[:64]) or None,
 		}
 	).insert(ignore_permissions=True)
 	frappe.db.commit()
@@ -325,7 +325,7 @@ def post_payment_entry(txn, account, gateway_ref: str | None, norm: dict | None 
 	entry = frappe.get_doc(
 		{
 			"doctype": "Payment Entry", "payment_type": "Receive", "company": company, "posting_date": today(), "party_type": "Customer",
-			"party": txn.customer, "mode_of_payment": accounting.mode_of_payment(account.environment),
+			"party": txn.customer, "mode_of_payment": accounting.mode_of_payment(account.environment, account.provider),
 			"paid_from": get_party_account("Customer", txn.customer, company), "paid_to": accts["clearing"],
 			"paid_amount": flt(txn.gross_amount), "received_amount": flt(txn.gross_amount), "source_exchange_rate": 1, "target_exchange_rate": 1,
 			"reference_no": reference, "reference_date": paid_on, "references": references, "deductions": deductions,
@@ -341,7 +341,7 @@ def post_payment_entry(txn, account, gateway_ref: str | None, norm: dict | None 
 	return entry.name
 
 
-REFERENCE_REQUIRED_MODES = ("Bank Transfer", accounting.MODE_LIVE, accounting.MODE_SANDBOX)
+REFERENCE_REQUIRED_MODES = ("Bank Transfer", accounting.MODE_LIVE, accounting.MODE_SANDBOX, accounting.PAYSTACK_LIVE, accounting.PAYSTACK_TEST)
 
 
 def payment_entry_reference_required(doc, method=None):

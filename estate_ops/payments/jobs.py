@@ -95,7 +95,7 @@ def reconcile(company: str, everything: bool = False, trigger: str = "scheduled"
 			frappe.log_error(title="Gateway expiry check failed", message=f"{name}\n{frappe.get_traceback()}")
 	from estate_ops.payments.squad import SquadAdapter
 
-	result = f"{trigger}: {stats['posted']} posted, {stats['cleared']} already recorded, {stats['flagged']} flagged" + (f", {stats['reversed']} reversed, not re-posted" if stats["reversed"] else "") + (f", Squad's log has more than {SquadAdapter.LOG_MAX_PAGES * SquadAdapter.LOG_PAGE_SIZE} entries: only the first part was read" if stats.get("truncated") else "") + ("" if stats["squad"] else ", Squad could not be reached") + (f", {stats['errors']} errors" if stats["errors"] else "")
+	result = f"{trigger}: {stats['posted']} posted, {stats['cleared']} already recorded, {stats['flagged']} flagged" + (f", {stats['reversed']} reversed, not re-posted" if stats["reversed"] else "") + (f", Squad's log has more than {SquadAdapter.LOG_MAX_PAGES * SquadAdapter.LOG_PAGE_SIZE} entries: only the first part was read" if stats.get("truncated") else "") + ("" if stats["squad"] else ", the payment gateway could not be reached") + (f", {stats['errors']} errors" if stats["errors"] else "")
 	frappe.db.set_value("Estate Settings", company, {"last_reconcile_run": now_datetime(), "last_reconcile_result": result[:140]}, update_modified=False)
 	frappe.db.commit()
 	return stats
@@ -301,13 +301,22 @@ def _check(name: str):
 	if successes:
 		# Fallback for a session that is not in Squad's webhook log: flag it, post nothing.
 		recorded = _already_recorded(txn)
-		# the re-query NEVER posts (Gabriel, 29 Nov): its rows carry no amount. Only Squad's webhook log can post.
+		if account.provider == "Paystack" and not recorded and len(successes) == 1 and not _judge(txn, successes[0]):
+			# Paystack's verify answer carries the amount, so a missed webhook IS posted, under the same strict rules as Squad's webhook log:
+			# confirmed success (status success, NGN, our reference), the exact amount, nothing already recorded; the same posting path.
+			row = successes[0]
+			norm = {"reference": txn.our_ref, "gateway_ref": row.get("gateway_ref"), "status": "SUCCESS", "amount": row.get("amount"), "sender_name": row.get("sender_name"), "sender_bank": None, "paid_at": row.get("paid_at")}
+			event = processing.record_event(account.name, norm, json.dumps({"source": "query", "verify": {k: str(v) for k, v in row.items()}}), "query job")
+			processing.process_event(account, norm, event)
+			return
+		# the Squad re-query NEVER posts (Gabriel, 29 Nov): its rows carry no amount. Only Squad's webhook log can post.
 		reasons = []
 		if recorded:
 			reasons.append(f"a payment for this transaction is already recorded ({recorded})")
 		if len(successes) > 1:
-			reasons.append(f"Squad shows {len(successes)} separate successful payments for this reference (possible double payment)")
-		reasons.append("the re-query is not used to post automatically (no amount in its answer; waiting for the estate's decision)")
+			reasons.append(f"{gateway_name(account)} shows {len(successes)} separate successful payments for this reference (possible double payment)")
+		if account.provider != "Paystack":
+			reasons.append("the re-query is not used to post automatically (no amount in its answer; waiting for the estate's decision)")
 		for row in successes:
 			reasons += _judge(txn, row)
 		first = successes[0]
@@ -325,6 +334,12 @@ def _check(name: str):
 	frappe.db.sql("select status from `tabGateway Transaction` where name = %s for update", name)
 	if frappe.db.get_value("Gateway Transaction", name, "status") in processing.OPEN[:2]:
 		processing.set_status(name, "EXPIRED", "no payment found by the expiry check", resolved_on=now_datetime())
+
+
+def gateway_name(account) -> str:
+	from estate_ops.payments.providers import provider_label
+
+	return provider_label(account.provider)
 
 
 def accountant_emails() -> list:

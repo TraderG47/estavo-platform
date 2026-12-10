@@ -1,7 +1,9 @@
 """bench commands for payments.
 
   bench --site <site> load-gateway-secret "<account>" --file ~/gitops/secrets/squad-<name>.env
+      (a Paystack account: reads PAYSTACK_SECRET_KEY and, if present, PAYSTACK_WEBHOOK_SECRET from the file)
   bench --site <site> squad-test-webhook <reference> [--status SUCCESS] [--amount N]   (mock accounts only)
+  bench --site <site> paystack-test-webhook <reference> [--event charge.success] [--scheme current|legacy|both]   (mock accounts only)
 
 Neither ever prints a secret key."""
 
@@ -29,15 +31,23 @@ def read_env_value(path: str, var: str) -> str:
 	raise click.ClickException(f"{var} is not set in {path}")
 
 
-def load_secret_into(account: str, path: str, var: str = "SQUAD_SECRET_KEY") -> str:
-	"""Load the key from the file into the account (validated against its environment). Returns a message without the key."""
-	key = read_env_value(path, var)
+def load_secret_into(account: str, path: str, var: str | None = None) -> str:
+	"""Load the key from the file into the account (validated against its environment). Returns a message without the key.
+	A Paystack account also takes PAYSTACK_WEBHOOK_SECRET (whsec_...) from the same file, in the same save, when the file has it."""
 	frappe.set_user("Administrator")
 	doc = frappe.get_doc("Estate Payment Gateway", account)
-	doc.secret_key = key
+	paystack = doc.provider == "Paystack"
+	doc.secret_key = read_env_value(path, var or ("PAYSTACK_SECRET_KEY" if paystack else "SQUAD_SECRET_KEY"))
+	loaded = ["secret key"]
+	if paystack:
+		try:
+			doc.webhook_signing_secret = read_env_value(path, "PAYSTACK_WEBHOOK_SECRET")
+			loaded.append("webhook signing secret")
+		except click.ClickException:
+			pass  # optional unless the key is a restricted (rk_) one; the account's own check refuses that save
 	doc.save(ignore_permissions=True)
 	frappe.db.commit()
-	return f"Secret key loaded into {account!r} ({doc.environment}). {doc.key_status}. The key was not shown."
+	return f"Loaded the {' and '.join(loaded)} into {account!r} ({doc.environment}). {doc.key_status}. Nothing was shown."
 
 
 def fire_test_webhook(reference: str, status: str = "SUCCESS", amount: float | None = None) -> tuple:
@@ -66,7 +76,7 @@ def fire_test_webhook(reference: str, status: str = "SUCCESS", amount: float | N
 @click.command("load-gateway-secret")
 @click.argument("account")
 @click.option("--file", "path", required=True, type=click.Path(exists=True, dir_okay=False), help="An env file holding the key")
-@click.option("--var", default="SQUAD_SECRET_KEY", show_default=True)
+@click.option("--var", default=None, help="Name of the key's variable (default SQUAD_SECRET_KEY, or PAYSTACK_SECRET_KEY for a Paystack account)")
 @pass_context
 def load_gateway_secret(context, account, path, var):
 	"""Load a gateway account's secret key from a file. The key is checked against the account's
@@ -91,6 +101,59 @@ def squad_test_webhook(context, reference, status, amount):
 	frappe.connect()
 	try:
 		code, detail = fire_test_webhook(reference, status, amount)
+		click.echo(f"HTTP {code}: {detail}")
+	finally:
+		frappe.destroy()
+
+
+def fire_paystack_test_webhook(reference: str, event: str = "charge.success", scheme: str = "both", amount: float | None = None, verify_status: str | None = None) -> tuple:
+	"""A correctly signed Paystack webhook for one of our references through the real handler, in MOCK mode only. The verify answer
+	Paystack would give is set up to match (success for charge.success, failed for charge.failed) unless `verify_status` says otherwise.
+	scheme: current (Paystack-Signature, needs the whsec_ secret), legacy (x-paystack-signature) or both."""
+	from decimal import Decimal
+
+	from estate_ops.payments import paystack
+
+	txn = frappe.db.get_value("Gateway Transaction", {"our_ref": reference}, ["gateway_account", "gross_amount"], as_dict=True)
+	if not txn:
+		raise click.ClickException(f"No session with reference {reference}.")
+	account = frappe.get_doc("Estate Payment Gateway", txn.gateway_account)
+	if account.provider != "Paystack" or not account.mock_mode:
+		raise click.ClickException(f"{account.name} is not a Paystack account in mock mode; refusing to forge a webhook for a real account.")
+	kobo = int((Decimal(str(amount if amount is not None else txn.gross_amount)) * 100).to_integral_value())
+	data = {"id": int(frappe.generate_hash(length=8), 16) % 10**9, "reference": reference, "amount": kobo, "currency": "NGN", "channel": "bank_transfer",
+		"status": "success" if event == "charge.success" else "failed", "gateway_response": "Transfer rejected" if event != "charge.success" else "Successful",
+		"authorization": {"sender_name": "MOCK SENDER", "sender_bank": "Mock Bank"}}
+	if verify_status:
+		data["status"] = verify_status
+	if not event.startswith("refund."):
+		paystack.MOCK_VERIFY[reference] = dict(data)
+	raw = json.dumps({"event": event, "data": data}).encode()
+	headers = {"current": "", "legacy": ""}
+	if scheme in ("current", "both"):
+		whsec = account.get_password("webhook_signing_secret", raise_exception=False)
+		if not whsec:
+			raise click.ClickException("The account has no webhook signing secret to sign with.")
+		headers["current"] = paystack.sign_current(raw, whsec)
+	if scheme in ("legacy", "both"):
+		headers["legacy"] = paystack.sign_legacy(raw, account.get_password("secret_key", raise_exception=False))
+	result = paystack.handle_webhook(raw, headers)
+	frappe.db.commit()
+	return result
+
+
+@click.command("paystack-test-webhook")
+@click.argument("reference")
+@click.option("--event", default="charge.success", show_default=True, type=click.Choice(["charge.success", "charge.failed", "bank.transfer.rejected", "refund.processed"]))
+@click.option("--scheme", default="both", show_default=True, type=click.Choice(["current", "legacy", "both"]))
+@click.option("--amount", type=float, default=None, help="Naira (default: exactly what the session expects)")
+@pass_context
+def paystack_test_webhook(context, reference, event, scheme, amount):
+	"""Fire a correctly signed Paystack webhook for one of our references through the real handler. MOCK-mode accounts only."""
+	frappe.init(site=get_site(context))
+	frappe.connect()
+	try:
+		code, detail = fire_paystack_test_webhook(reference, event, scheme, amount)
 		click.echo(f"HTTP {code}: {detail}")
 	finally:
 		frappe.destroy()
@@ -140,4 +203,4 @@ def squad_pool_status(context, gateway):
 		frappe.destroy()
 
 
-commands = [load_gateway_secret, squad_test_webhook, squad_create_pool, squad_pool_status]
+commands = [load_gateway_secret, squad_test_webhook, paystack_test_webhook, squad_create_pool, squad_pool_status]

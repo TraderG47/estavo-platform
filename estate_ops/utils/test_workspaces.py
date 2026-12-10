@@ -117,7 +117,7 @@ class TestWorkspaces(IntegrationTestCase):
 		)
 		self.assertEqual(
 			[c.number_card_name for c in doc.number_cards],
-			["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Gateway transactions today", "Squad Clearing balance", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA", "Missed-payment checks switched off"],
+			["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Gateway transactions today", "Squad Clearing balance", "Paystack Clearing balance", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA", "Missed-payment checks switched off"],
 		)
 		self.assertEqual([l.label for l in doc.links if l.type == "Card Break"], ["Month-end", "Online payments"])
 		self.assertEqual(
@@ -162,6 +162,26 @@ class TestWorkspaces(IntegrationTestCase):
 			je.submit()
 		self.assertEqual(workspace_cards.squad_clearing_balance()["value"] - before, 750)  # the live 700 is no longer missed
 		self.assertEqual(workspace_cards.squad_clearing_balance()["fieldtype"], "Currency")
+
+	def test_paystack_clearing_balance_counts_the_test_and_live_ledgers_and_is_on_the_accountant_workspace(self):
+		from estate_ops.payments import accounting
+
+		company = "Kingsbay Estate"
+		live = accounting._ensure_account(company, "Paystack Clearing", ["Bank Accounts"], "Asset", "Bank")
+		test = accounting._ensure_account(company, "Paystack Clearing (Test)", ["Bank Accounts"], "Asset", "Bank")
+		cash = frappe.db.get_value("Account", {"company": company, "account_type": "Cash", "is_group": 0}, "name")
+		cost_center = frappe.get_cached_value("Company", company, "cost_center")
+		before = workspace_cards.paystack_clearing_balance()["value"]
+		for account, amount in ((live, 400), (test, 20)):
+			je = frappe.get_doc(
+				{"doctype": "Journal Entry", "voucher_type": "Journal Entry", "company": company, "posting_date": frappe.utils.today(),
+				"accounts": [{"account": account, "debit_in_account_currency": amount, "cost_center": cost_center}, {"account": cash, "credit_in_account_currency": amount, "cost_center": cost_center}]}
+			)
+			je.insert(ignore_permissions=True)
+			je.submit()
+		self.assertEqual(workspace_cards.paystack_clearing_balance()["value"] - before, 420)
+		self.assertIn("Paystack Clearing balance", [c.number_card_name for c in frappe.get_doc("Workspace", "Estate Accountant").number_cards])
+		self.assertEqual(frappe.db.get_value("Number Card", "Paystack Clearing balance", "method"), "estate_ops.utils.workspace_cards.paystack_clearing_balance")
 
 	def test_month_end_reports_run(self):
 		from estate_ops.estate_ops.report.collections_vs_billed import collections_vs_billed

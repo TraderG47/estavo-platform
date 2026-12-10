@@ -92,7 +92,7 @@ class SquadAdapter(GatewayAdapter):
 		return decoded
 
 	# -- the interface -------------------------------------------------------
-	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str) -> dict:
+	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str, metadata: dict | None = None) -> dict:
 		if self.mock:
 			return {
 				"account_number": "9000" + str(abs(zlib.crc32(reference.encode())))[:6].zfill(6),

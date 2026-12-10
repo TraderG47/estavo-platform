@@ -21,7 +21,7 @@ from estate_ops.billing import credit as credit_mod
 from estate_ops.billing import transfers
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
 from estate_ops.payments import fees, gateway, pool
-from estate_ops.payments.providers import GatewayError, get_adapter
+from estate_ops.payments.providers import GatewayError, get_adapter, provider_label
 from estate_ops.utils import account_status as status_mod
 from estate_ops.utils import billing
 from estate_ops.utils.address import unit_address
@@ -239,7 +239,7 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 
 	snapshot = fees.settings_for(company)
 	breakdown = fees.compute_with(fees.to_kobo(net), snapshot)
-	minutes = gateway.clamp(get_setting(company, "transfer_session_minutes") or 40, 15, 1440)
+	minutes = gateway.clamp(get_setting(company, "transfer_session_minutes") or 40, *gateway.window_limits(account.provider))
 	reference = new_reference(unit)
 	session_fields = {
 		"payment_mode": state["mode"], "company": company, "customer": customer, "unit": unit, "purpose": purpose, "allocation": json.dumps(plan_allocation(customer, unit, purpose, net)),
@@ -247,13 +247,16 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 		"gross_amount": fees.to_naira(breakdown["gross"]), "settings_snapshot": json.dumps(snapshot),
 	}
 	try:
-		dva = get_adapter(account).create_transfer_session(breakdown["gross"], minutes * 60, reference, payer_email(customer, company))
+		dva = get_adapter(account).create_transfer_session(
+			breakdown["gross"], minutes * 60, reference, payer_email(customer, company),
+			metadata={"unit": unit, "purpose": purpose, "gateway_account": account.name, "environment": account.environment},
+		)
 	except GatewayError as e:
 		pool.record_failed(account, session_fields, reference, str(e))
 		if pool.is_exhausted(str(e)):  # no pool account was free
 			pool.alert_exhausted(account, reference)
 			frappe.throw(pool.BUSY_MESSAGE)
-		frappe.log_error(title="Squad: could not issue a transfer account", message=f"{reference}: {e}")
+		frappe.log_error(title=f"{provider_label(account.provider)}: could not issue a transfer account", message=f"{reference}: {e}")
 		frappe.throw("We couldn't set up your transfer account just now. Please try again in a few minutes.")
 	txn = frappe.get_doc(
 		{

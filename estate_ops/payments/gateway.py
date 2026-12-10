@@ -8,8 +8,32 @@ OFF, DEMO, LIVE = "Off", "Demo", "Live"
 DEMO_BANNER = "DEMO - no real money"
 
 
+# The transfer window each provider can honour, in minutes. Squad's minimum is 15 (the code and Estate Settings have always used 15,
+# not the 5 first written in the design); Paystack allows 15 minutes to 8 hours.
+WINDOW_MINUTES = {"Squad": (15, 1440), "Paystack": (15, 480)}
+
+
 def clamp(value, low, high):
 	return max(low, min(high, int(value)))
+
+
+def window_limits(provider: str | None) -> tuple:
+	return WINDOW_MINUTES.get(provider or "Squad", WINDOW_MINUTES["Squad"])
+
+
+def config_for(account) -> dict:
+	"""Everything one gateway account is configured with, in one shape, for either provider (a document or its name). Secrets are
+	reported only as set / not set, never their value. Used to show, and to test, that switching the active gateway
+	changes which account is used and loses none of the other account's settings."""
+	doc = frappe.get_doc("Estate Payment Gateway", account) if isinstance(account, str) else account
+	schedule = {f: doc.get(f) for f in ("own_fee_schedule", "fee_percent", "fee_flat", "fee_flat_waived_below", "fee_cap", "fee_vat_enabled", "fee_vat_percent")}
+	return {
+		"name": doc.name, "label": doc.account_name, "provider": doc.provider, "environment": doc.environment, "enabled": int(doc.enabled or 0), "mock_mode": int(doc.mock_mode or 0),
+		"secret_key_set": bool(doc.get_password("secret_key", raise_exception=False)), "webhook_secret_set": bool(doc.get_password("webhook_signing_secret", raise_exception=False)),
+		"fee_schedule": schedule, "transfer_window_minutes": window_limits(doc.provider), "webhook_url": doc.webhook_url,
+		"pool": {"target": int(doc.target_pool_size or 0), "created": int(doc.pool_accounts_created or 0)} if doc.provider == "Squad" else None,
+		"companies": sorted(r.company for r in doc.companies), "clearing_accounts": sorted(r.clearing_account for r in doc.companies if r.clearing_account),
+	}
 
 
 def payment_mode(company: str) -> str:

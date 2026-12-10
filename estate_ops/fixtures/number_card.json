@@ -173,6 +173,19 @@
  },
  {
   "doctype": "Number Card",
+  "name": "Paystack Clearing balance",
+  "label": "Paystack Clearing balance",
+  "is_public": 1,
+  "is_standard": 0,
+  "show_percentage_stats": 0,
+  "color": "#1a7f37",
+  "function": "Count",
+  "modified": "2026-11-10 12:00:00.000000",
+  "type": "Custom",
+  "method": "estate_ops.utils.workspace_cards.paystack_clearing_balance"
+ },
+ {
+  "doctype": "Number Card",
   "name": "Missed-payment checks switched off",
   "label": "Estates with missed-payment checks switched off (0 is fine; above 0, payments missed by the webhook will not be recorded automatically)",
   "is_public": 1,

@@ -1,7 +1,7 @@
 frappe.ui.form.on("Estate Payment Gateway", {
 	refresh(frm) {
 		if (frm.is_new()) return;
-		if (frappe.user.has_role("System Manager")) {
+		if (frappe.user.has_role("System Manager") && frm.doc.provider === "Squad") {
 			frm.add_custom_button(__("Top up pool to target"), () => {
 				const target = frm.doc.target_pool_size || 0, made = frm.doc.pool_accounts_created || 0;
 				frappe.confirm(
