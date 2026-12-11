@@ -187,6 +187,11 @@ class TestPaystackAccount(PBase):
 		account.secret_key = "rk_test_" + "e" * 20
 		with self.assertRaises(frappe.ValidationError):
 			account.save(ignore_permissions=True)
+		# The refused save already stamped a new "modified" on the in-memory copy, so a second save of the same copy would
+		# be rejected as stale. The desk reloads the form after an error; do the same.
+		account = frappe.get_doc("Estate Payment Gateway", account.name)
+		self.assertNotEqual(account.get_password("secret_key"), "rk_test_" + "e" * 20)  # the refused change was not stored
+		account.secret_key = "rk_test_" + "e" * 20
 		account.webhook_signing_secret = self.whsec
 		account.save(ignore_permissions=True)
 		self.assertEqual(account.get_password("secret_key"), "rk_test_" + "e" * 20)
