@@ -94,6 +94,7 @@ doc_events = {
 	},
 	"Contact": {
 		"before_insert": "estate_ops.whatsapp.contacts.block_duplicate_contact",
+		"on_update": "estate_ops.whatsapp.verification.on_contact_update",
 	},
 	"Email Queue": {
 		"before_insert": "estate_ops.email_filter.strip_placeholder_recipients",

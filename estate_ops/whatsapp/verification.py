@@ -239,3 +239,55 @@ def _alert_office(row: dict, reason: str):
 def _company_name_for_unit(unit_name: str) -> str:
 	company = frappe.db.get_value("Unit", unit_name, "company")
 	return (company and frappe.db.get_value("Company", company, "company_name")) or "the estate"
+
+
+def _skip_number_events() -> bool:
+	"""Patches, migrate, install and imports must never message residents."""
+	flags = frappe.flags
+	return bool(flags.get("in_patch") or flags.get("in_migrate") or flags.get("in_install") or flags.get("in_import"))
+
+
+def on_contact_update(doc, method=None):
+	"""Contact on_update: when the mobile number really changes, the person at the NEW number is
+	unverified until they confirm. Marks the Contact's active occupancies unverified, ends any pending
+	prompt (and denial block) tied to the old number, and sends one confirmation prompt to the new one.
+	A plain insert, a same-number save, patches, migrate, install and imports send nothing."""
+	if _skip_number_events():
+		return
+	before = doc.get_doc_before_save()
+	if not before:  # an insert (loader, onboarding): onboarding sends its own prompt
+		return
+	new = normalize_phone(doc.get("mobile_no") or "")
+	if not new or new == normalize_phone(before.get("mobile_no") or ""):
+		return
+	today_ = frappe.utils.today()
+	rows = frappe.db.sql(
+		"""select name, parent as unit, contact, customer from `tabUnit Occupant`
+		where parenttype = 'Unit' and contact = %s
+			and (active_from is null or active_from <= %s) and (active_to is null or active_to >= %s)""",
+		(doc.name, today_, today_), as_dict=True,
+	)
+	if not rows:
+		return
+	for row in rows:
+		frappe.db.set_value("Unit Occupant", row.name, {
+			"whatsapp_verified": 0, "whatsapp_verified_on": None,
+			"verification_prompt_sent_on": None, "verification_prompt_count": 0, "verification_alert_sent": 0,
+		})
+	if is_blocked(doc.name):  # the new number is one that already denied: only the office can lift that
+		return
+	clear_block(doc.name)  # any other denial belonged to the old number
+	prompt_unverified_occupancy(rows[0])
+
+
+def prompt_unverified_occupancy(row):
+	"""Send the number-confirmation prompt for one occupancy and record it as prompt 1.
+	Not held by the notifications master switch; outside the 24 h window it goes as the template."""
+	from estate_ops.whatsapp.notify import send_verification_prompt
+
+	result = send_verification_prompt(row, auto=True)
+	if result.get("whatsapp") == "sent":
+		frappe.db.set_value("Unit Occupant", row.name, {
+			"verification_prompt_sent_on": frappe.utils.now_datetime(), "verification_prompt_count": 1, "verification_alert_sent": 0,
+		})
+	return result

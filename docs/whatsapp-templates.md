@@ -213,6 +213,12 @@ Account update from Kingsbay Estate: this WhatsApp number has been added to the 
 > button payload `YES` / `NO` and the interactive reply id). The wording lives once, in
 > `whatsapp/prompts.py`, and is checked against the template body by a test.
 > If Meta reclassifies this template too, do not resubmit variations: tell the estate manager.
+>
+> **When it is sent without the person messaging first (never held by the notifications master switch).**
+> 1. **Onboard Resident:** right after the occupant is saved, the prompt goes to the new number (the template, since a new number is outside the window).
+> 2. **A Contact's mobile number really changes** (`whatsapp/verification.py: on_contact_update`): that person's active occupancies are set to unverified, any pending prompt or denial for the old number is ended, and one prompt goes to the new number. The old number can no longer use commands.
+>
+> Nothing is sent by a plain Contact insert (the loaders), a same-number save, patches, migrate, install or imports, a blocked number, a Contact with no mobile number, or a Contact with no active occupancy. Deploying or migrating never sends to existing unverified residents: they get the prompt when they message in.
 
 ## 2. Household invite
 
@@ -369,9 +375,9 @@ Notice from Kingsbay Estate: the access-code service for {{1}} has been placed o
 Update from Kingsbay Estate: the hold on the access-code service for {{1}} has been lifted. The service will be restored once this month's access-code invoice of {{2}} is paid. Send PAY to pay now.
 ```
 
-### 21. Service restored: `kingsbay_access_hold_lifted` (second wording, release 16-2026-12-06a)
+### 21. Service restored: `kingsbay_access_hold_lifted_v2` (second wording, release 16-2026-12-06a)
 
-Utility, English. **Do not submit to Meta until the release that carries this wording is live.**
+**Status: `kingsbay_access_hold_lifted_v2` is Active (approved, Utility, English).** Production Estate Settings (`wa_template_access_hold_lifted`) already points at `_v2`; no code change is needed. The first name, `kingsbay_access_hold_lifted` (version 1), was rejected by Meta and is not used.
 
 ```
 Kingsbay Estate account update: the access hold on {{1}} was lifted on {{2}}. The gate entry service for this unit is active again. Passes cancelled during the hold remain cancelled.
