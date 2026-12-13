@@ -12,6 +12,8 @@ _KEY_PARAM = re.compile(r"((?:[?&]|&amp;)key=)([^\s\"'<>&#\\]+?)(?=[.,;:)\]]*(?:
 
 
 def _tail(secret: str) -> str:
+	if secret.startswith("…"):
+		return secret  # redacted already: a second pass changes nothing
 	return f"…{secret[-4:]}" if len(secret) > 8 else "…"
 
 
