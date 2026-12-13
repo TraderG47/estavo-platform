@@ -236,7 +236,7 @@ class TestHouseholdAuthorisation(AccessTestBase):
 	def test_primary_adds_requester(self):
 		phone = unique_phone()
 		reply = send(self.primary, self.customer, f"ADD {phone} Ada Okafor")
-		self.assertIn("Added Ada Okafor", reply)
+		self.assertIn("Done. Ask Ada Okafor to send HELP", reply)
 		unit = frappe.get_doc("Unit", self.unit.name)
 		row = [r for r in unit.occupants if r.contact != self.primary.name][0]
 		self.assertEqual((row.role, row.is_primary, row.can_generate_codes, row.whatsapp_verified), ("Household", 0, 1, 0))

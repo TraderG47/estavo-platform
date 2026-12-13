@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.utils import add_to_date, now_datetime
 
+from estate_ops.estate_ops.doctype.whatsapp_status_event.whatsapp_status_event import WhatsAppStatusEvent
 from estate_ops.utils.estate_test_fixtures import set_estate_setting
 from estate_ops.whatsapp import optin, client, commands, delivery, notify
 from estate_ops.whatsapp import test_notify as tn
@@ -134,7 +135,7 @@ class TestStatusEvents(DeliveryBase):
 		for ev in self.events():
 			frappe.db.set_value("WhatsApp Status Event", ev.name, "creation", old)
 		self.post([status("wamid.K", "delivered"), status("wamid.FRESH", "failed", {"code": 2, "title": "t"})])
-		frappe.get_doc("Log Settings").run_log_clean_up()
+		WhatsAppStatusEvent.clear_old_logs(60)  # what Log Settings runs each night
 		self.assertEqual({e.message_id for e in self.events()}, {"wamid.K", "wamid.FRESH"})
 		self.assertEqual(len(self.events(message_id="wamid.K")), 1)  # the old "sent" went; the effect on the row stays
 		self.assertEqual(frappe.db.get_value("Estate Notification Log", {"message_id": "wamid.K"}, "delivery_status"), "Delivered")

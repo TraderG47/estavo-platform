@@ -134,7 +134,7 @@ class TestDeputyPowers(DeputyBase):
 
 	def test_the_deputy_can_add_and_see_the_household(self):
 		self.assertIn("Household members", send(self.ada, self.customer, "USERS"))
-		self.assertIn("Added", send(self.ada, self.customer, f"ADD {unique_phone()} Tunde Bello"))
+		self.assertIn("Done. Ask Tunde Bello to send HELP", send(self.ada, self.customer, f"ADD {unique_phone()} Tunde Bello"))
 
 	def test_the_deputy_sees_every_household_code(self):
 		send(self.rita, self.customer, "CODE Plumber")
