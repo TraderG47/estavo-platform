@@ -321,4 +321,4 @@ has_permission = {
 }
 on_login = ["estate_ops.auditor.setup.on_login"]
 auth_hooks = ["estate_ops.auditor.setup.auth_hook"]
-update_website_context = ["estate_ops.portal.resident_site.update_website_context"]
+update_website_context = ["estate_ops.portal.resident_site.update_website_context", "estate_ops.portal.brand.website_icons"]
