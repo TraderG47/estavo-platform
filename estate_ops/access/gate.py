@@ -17,6 +17,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, format_date, format_datetime, get_datetime, getdate, now_datetime, today
 
+from estate_ops.utils.address import unit_address
 from estate_ops.access import checkin_notice, gates
 from estate_ops.access.service import time_left_text
 from estate_ops.utils import lifecycle
@@ -87,7 +88,7 @@ def _summary(doc) -> dict:
 		"reason": reason,
 		"code": doc.code,
 		"visitor": doc.visitor,
-		"unit": doc.unit,
+		"unit": unit_address(doc.unit),
 		"type": doc.code_type,
 		"status": doc.status,
 		"time_left": time_left_text(doc.valid_to) if doc.status == "Active" else None,

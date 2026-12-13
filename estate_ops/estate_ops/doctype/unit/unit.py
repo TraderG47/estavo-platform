@@ -1,3 +1,5 @@
+import re
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -20,6 +22,7 @@ class Unit(Document):
 		self.sync_primary_resident()
 		self.apply_short_let()
 		self.apply_occupancy_derived_fields()
+		self.validate_naming()
 		self.validate_plot()
 		self.validate_willcrown_numbering()
 		self.refuse_role_changes_by_import()
@@ -35,6 +38,15 @@ class Unit(Document):
 		from estate_ops.portal import shortlet
 
 		shortlet.apply_rules(self)
+
+	def validate_naming(self):
+		"""New units of a KBH or WCB building: the building code, then "-" and the label's code, with no zero-padding."""
+		building, name = self.building or "", self.unit_name or self.name or ""
+		if not self.is_new() or not building.startswith(("KBH", "WCB")):
+			return
+		rest = name[len(building):] if name.startswith(building) else None
+		if rest is None or (rest and (not rest.startswith("-") or re.search(r"-0\d", rest))):
+			frappe.throw(_("Name this unit {0} or {0}-UNT-2, -FLAT-4 and so on: no leading zeros.").format(building))
 
 	def validate_plot(self):
 		"""A Plot is undeveloped land: never occupied. Plots sit only in "Undeveloped plot" buildings."""

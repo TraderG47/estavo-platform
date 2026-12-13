@@ -14,6 +14,7 @@ from estate_ops.utils.estate_test_fixtures import (
 	set_estate_setting,
 	unique_phone,
 )
+from estate_ops.utils.address import unit_address
 from estate_ops.whatsapp import commands
 
 
@@ -349,7 +350,7 @@ class TestGate(AccessTestBase):
 		frappe.set_user(self._user("Security Gate"))
 		result = gate.lookup(code.code)
 		self.assertTrue(result["valid"])
-		self.assertEqual((result["visitor"], result["unit"], result["type"]), ("Delivery rider", self.unit.name, "Standard"))
+		self.assertEqual((result["visitor"], result["unit"], result["type"]), ("Delivery rider", unit_address(self.unit.name), "Standard"))
 		self.assertIn("time_left", result)
 		self.assertEqual(result["uses_remaining"], 1)
 		blob = repr(result)

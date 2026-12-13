@@ -116,7 +116,9 @@ def ensure_custom_roles():
 		if not frappe.db.exists("Report", report):
 			continue
 		name = frappe.db.get_value("Custom Role", {"report": report}, "name")
-		doc = frappe.get_doc("Custom Role", name) if name else frappe.get_doc({"doctype": "Custom Role", "report": report, "roles": []})
+		# A Custom Role REPLACES a report's own roles, so a new one starts with them.
+		own = [{"role": r} for r in frappe.get_all("Has Role", filters={"parenttype": "Report", "parent": report}, pluck="role")]
+		doc = frappe.get_doc("Custom Role", name) if name else frappe.get_doc({"doctype": "Custom Role", "report": report, "roles": own})
 		if ROLE not in {r.role for r in doc.roles}:
 			doc.append("roles", {"role": ROLE})
 			doc.flags.ignore_permissions = True

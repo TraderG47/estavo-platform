@@ -9,6 +9,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, add_to_date, add_months, get_first_day, now_datetime, today
 
+from estate_ops.estate_ops.doctype.gateway_event.gateway_event import GatewayEvent
 from estate_ops.billing import credit as credit_mod
 from estate_ops.billing import suspension
 from estate_ops.billing.setup import setup_billing
@@ -1305,7 +1306,7 @@ class TestRejectedWebhooks(Base):
 		self.reject(1, reference="KBE-OLD")
 		name = frappe.db.get_value("Gateway Event", {"merchant_reference": "KBE-OLD"}, "name")
 		frappe.db.set_value("Gateway Event", name, "creation", add_to_date(now_datetime(), days=-100), update_modified=False)
-		jobs.purge_old_events()
+		GatewayEvent.clear_old_logs(365)
 		self.assertFalse(frappe.db.exists("Gateway Event", name))
 
 	def test_the_threshold_field_is_in_the_payments_section_for_system_managers(self):
@@ -2070,10 +2071,10 @@ class TestJobs(Base):
 		txn = self.session("everything")
 		self.pay(txn, status="EXPIRED")
 		name = frappe.db.get_value("Gateway Event", {"merchant_reference": txn.our_ref}, "name")
-		jobs.purge_old_events()
+		GatewayEvent.clear_old_logs(365)
 		self.assertTrue(frappe.db.exists("Gateway Event", name))
 		frappe.db.set_value("Gateway Event", name, "creation", add_to_date(now_datetime(), days=-400), update_modified=False)
-		jobs.purge_old_events()
+		GatewayEvent.clear_old_logs(365)
 		self.assertFalse(frappe.db.exists("Gateway Event", name))
 
 

@@ -13,6 +13,7 @@ from frappe.utils import add_days, add_years, today
 from estate_ops.access import household, service
 from estate_ops.utils import billing
 from estate_ops.utils.estate_test_fixtures import add_occupant, make_company, make_contact, make_customer, set_estate_setting, unique_phone
+from estate_ops.utils.address import unit_address
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import commands
 from estate_ops.whatsapp import commands
@@ -278,7 +279,7 @@ class TestMenusByRole(OccupancyBase):
 		self.assertEqual(len(self._codes()), 1)
 		self.assertEqual(self._codes(self.other_unit), [])
 		text = send(self.rita, self.customer, "USERS")
-		self.assertIn(self.unit.name, text)
+		self.assertIn(unit_address(self.unit.name), text)
 		self.assertNotIn(self.other_unit.name, text)
 
 	def test_resident_landlord_is_primary_only_of_the_unit_they_live_in(self):

@@ -127,14 +127,14 @@ class TestStatusEvents(DeliveryBase):
 		self.post([{"status": "failed"}, {"id": "x"}, "junk"])  # no id / no status / not even a dict: nothing raises
 		self.assertGreaterEqual(len(self.events()), 1)
 
-	def test_retention_is_90_days_for_matched_and_unmatched_alike(self):
+	def test_retention_is_by_log_settings_for_matched_and_unmatched_alike(self):
 		self.send_one("wamid.K")
 		self.post([status("wamid.K", "sent"), status("wamid.STRAY", "failed", {"code": 1, "title": "t"})])
-		old = add_to_date(now_datetime(), days=-91)
+		old = add_to_date(now_datetime(), days=-61)
 		for ev in self.events():
 			frappe.db.set_value("WhatsApp Status Event", ev.name, "creation", old)
 		self.post([status("wamid.K", "delivered"), status("wamid.FRESH", "failed", {"code": 2, "title": "t"})])
-		delivery.purge_old_events()
+		frappe.get_doc("Log Settings").run_log_clean_up()
 		self.assertEqual({e.message_id for e in self.events()}, {"wamid.K", "wamid.FRESH"})
 		self.assertEqual(len(self.events(message_id="wamid.K")), 1)  # the old "sent" went; the effect on the row stays
 		self.assertEqual(frappe.db.get_value("Estate Notification Log", {"message_id": "wamid.K"}, "delivery_status"), "Delivered")
@@ -190,10 +190,10 @@ class TestFailureDigest(DeliveryBase):
 		self.post([status("wamid.G", "delivered")])
 		self.assertEqual(delivery.send_failure_digest(), 0)
 
-	def test_the_digest_is_scheduled_hourly_and_the_purge_daily(self):
+	def test_the_digest_is_scheduled_hourly_and_retention_is_registered(self):
 		cron = frappe.get_hooks("scheduler_events", app_name="estate_ops")["cron"]
 		self.assertIn("estate_ops.whatsapp.delivery.send_failure_digest", cron["0 * * * *"])
-		self.assertIn("estate_ops.whatsapp.delivery.purge_old_events", cron["30 7 * * *"])
+		self.assertEqual(frappe.get_hooks("default_log_clearing_doctypes", app_name="estate_ops")["WhatsApp Status Event"], [60])
 
 
 class TestVerificationPromptAndTheSwitch(DeliveryBase):

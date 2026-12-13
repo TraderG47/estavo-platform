@@ -66,8 +66,8 @@ scheduler_events = {
 		# Phase 5: ask Squad about sessions past their expiry (missed webhooks), retry unposted payments.
 		"*/5 * * * *": ["estate_ops.access.service.expire_codes", "estate_ops.access.hold.restore_paid", "estate_ops.payments.jobs.scheduled_reconcile", "estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway.expire_outage_switches"],
 		"*/10 * * * *": ["estate_ops.payments.jobs.retry_unposted", "estate_ops.utils.redact.scrub_sent_email"],
-		# 07:30 daily: the Estate Accountant's list of unpaid/mismatched sessions; trim old webhook events.
-		"30 7 * * *": ["estate_ops.payments.jobs.daily_report", "estate_ops.payments.jobs.purge_old_events", "estate_ops.whatsapp.delivery.purge_old_events"],
+		# 07:30 daily: the Estate Accountant's list of unpaid/mismatched sessions.
+		"30 7 * * *": ["estate_ops.payments.jobs.daily_report"],
 		# Hourly: failed WhatsApp sends not yet reported go to the System Managers in one email (nothing new, nothing sent).
 		"0 * * * *": ["estate_ops.whatsapp.delivery.send_failure_digest"],
 	},
@@ -148,7 +148,16 @@ doc_events = {
 	},
 }
 
+# How long our logs are kept: the defaults; the figures in force are in Log Settings (a fixture here).
+default_log_clearing_doctypes = {
+	"WhatsApp Status Event": 60,
+	"WhatsApp Message Log": 90,
+	"Estate Notification Log": 365,
+	"Gateway Event": 365,
+}
+
 fixtures = [
+	{"doctype": "Log Settings"},
 	{
 		"doctype": "Custom Field",
 		"filters": [

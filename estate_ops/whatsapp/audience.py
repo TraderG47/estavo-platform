@@ -70,11 +70,11 @@ def decline_message(audience: str, area: str, contact: str, customer: str | None
 	if area == "portal":
 		return PORTAL_DECLINE
 	occ = service.get_occupancy(contact, customer)
-	unit = occ.unit if occ else "your home"
-	if area == "issues":
-		from estate_ops.utils.address import unit_address
+	from estate_ops.utils.address import unit_address
 
-		return f"Issues for {unit_address(unit) if occ else unit} are raised by the primary resident or deputy."
+	unit = unit_address(occ.unit) if occ else "your home"
+	if area == "issues":
+		return f"Issues for {unit} are raised by the primary resident or deputy."
 	if area == "deputy":
 		return "Only the primary resident can appoint or remove a deputy."
 	first = occ and primary_first_name(occ.unit)

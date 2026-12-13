@@ -7,6 +7,7 @@ currently-active occupant and returns the reply text.
 import frappe
 from frappe.utils import add_days, add_to_date, format_date, get_datetime, getdate, now_datetime, today
 
+from estate_ops.utils.address import unit_address
 from estate_ops.access import history, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.whatsapp import audience as aud
@@ -225,7 +226,7 @@ def list_members(contact, customer) -> str:
 	_save_snapshot(contact, rows)  # REMOVE <n> refers to exactly this list
 	limit = int(get_setting(occ.company, "max_code_requesters_per_unit"))
 	authorised = sum(1 for r in rows if r.can_generate_codes)
-	lines = [f"Household members - {occ.unit}", f"{authorised} of {limit} authorised to request codes", ""]
+	lines = [f"Household members - {unit_address(occ.unit)}", f"{authorised} of {limit} authorised to request codes", ""]
 	lines.append("\n\n".join(_member_block(i, r) for i, r in enumerate(rows, 1)))
 	lines.append("")
 	if occ.is_primary:

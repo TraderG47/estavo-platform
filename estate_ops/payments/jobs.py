@@ -13,8 +13,6 @@ from estate_ops.payments.providers import GatewayError, get_adapter
 from estate_ops.payments.service_user import as_gateway
 
 GRACE_MINUTES = 5
-RETENTION_DAYS = 365
-REJECTED_RETENTION_DAYS = 90  # rejected (bad signature) events are noise after a quarter
 
 
 SLACK_SECONDS = 60  # the job ticks every 5 minutes; an interval of 5 must not skip a tick because the last run took a few seconds
@@ -397,12 +395,6 @@ def daily_report():
 		if recipients:
 			frappe.sendmail(recipients=recipients, subject=f"Online payments: {len(expired)} expired unpaid, {len(open_)} open",
 				message=f"<p>Expired unpaid (last 24 hours):</p><ul>{rows or '<li>none</li>'}</ul><p>Wrong amount or needing review:</p><ul>{rows2 or '<li>none</li>'}</ul>")
-
-
-def purge_old_events():
-	"""Raw webhook events are kept for 365 days (audit and disputes), then removed."""
-	frappe.db.delete("Gateway Event", {"creation": ["<", add_to_date(now_datetime(), days=-RETENTION_DAYS)]})
-	frappe.db.delete("Gateway Event", {"event_status": "REJECTED_SIGNATURE", "creation": ["<", add_to_date(now_datetime(), days=-REJECTED_RETENTION_DAYS)]})
 
 
 @frappe.whitelist()

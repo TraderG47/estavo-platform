@@ -1,0 +1,244 @@
+[
+ {
+  "doctype": "Log Settings",
+  "name": "Log Settings",
+  "docstatus": 0,
+  "modified": "2026-12-13 20:00:00.000000",
+  "logs_to_clear": [
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Error Log",
+    "days": 14,
+    "idx": 1,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Email Queue",
+    "days": 30,
+    "idx": 2,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Scheduled Job Log",
+    "days": 7,
+    "idx": 3,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Submission Queue",
+    "days": 7,
+    "idx": 4,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Automation Run",
+    "days": 30,
+    "idx": 5,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Prepared Report",
+    "days": 14,
+    "idx": 6,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Webhook Request Log",
+    "days": 30,
+    "idx": 7,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Unhandled Email",
+    "days": 30,
+    "idx": 8,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Reminder",
+    "days": 30,
+    "idx": 9,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Integration Request",
+    "days": 90,
+    "idx": 10,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Activity Log",
+    "days": 365,
+    "idx": 11,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Route History",
+    "days": 90,
+    "idx": 12,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "OAuth Bearer Token",
+    "days": 30,
+    "idx": 13,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "API Request Log",
+    "days": 90,
+    "idx": 14,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "DuckDB Sync",
+    "days": 45,
+    "idx": 15,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Repost Item Valuation",
+    "days": 60,
+    "idx": 16,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Flow Session",
+    "days": 90,
+    "idx": 17,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Attachment Queue",
+    "days": 30,
+    "idx": 18,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Deleted Document",
+    "days": 365,
+    "idx": 19,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Access Log",
+    "days": 365,
+    "idx": 20,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "View Log",
+    "days": 90,
+    "idx": 21,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Notification Log",
+    "days": 90,
+    "idx": 22,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "WhatsApp Status Event",
+    "days": 60,
+    "idx": 23,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "WhatsApp Message Log",
+    "days": 90,
+    "idx": 24,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Estate Notification Log",
+    "days": 365,
+    "idx": 25,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   },
+   {
+    "doctype": "Logs To Clear",
+    "ref_doctype": "Gateway Event",
+    "days": 365,
+    "idx": 26,
+    "parent": "Log Settings",
+    "parentfield": "logs_to_clear",
+    "parenttype": "Log Settings"
+   }
+  ]
+ }
+]

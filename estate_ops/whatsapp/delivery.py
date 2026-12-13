@@ -16,7 +16,6 @@ import json
 import frappe
 from frappe.utils import add_to_date, escape_html, now_datetime
 
-RETENTION_DAYS = 90
 # What the common Meta error codes mean, in plain words (Meta's own title is always shown too).
 MEANINGS = {
 	"131042": "business eligibility or payment problem: check the WhatsApp Business account's payment method in Meta Business Suite",
@@ -172,8 +171,3 @@ def send_failure_digest():
 		frappe.db.set_value("Estate Notification Log", name, "failure_reported_on", now, update_modified=False)
 	frappe.db.commit()
 	return len(items)
-
-
-def purge_old_events():
-	"""Raw status events (matched or not) are kept 90 days. What they did to their rows stays on the rows."""
-	frappe.db.delete("WhatsApp Status Event", {"creation": ["<", add_to_date(now_datetime(), days=-RETENTION_DAYS)]})

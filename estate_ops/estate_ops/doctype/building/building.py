@@ -1,10 +1,23 @@
+import re
+
 import frappe
+from frappe import _
 from frappe.model.document import Document
 
 
 class Building(Document):
 	def validate(self):
+		self.validate_naming()
 		self.ensure_owner_contact()
+
+	def validate_naming(self):
+		"""New buildings: KBH + the house number as written (KBH5c, KBH9-11), or WCB + the block number; no zero-padding."""
+		name = self.building_name or ""
+		if not self.is_new() or not name.upper().startswith(("KBH", "WCB")):
+			return
+		pattern = r"KBH[1-9]\d*[a-z]?(-[1-9]\d*[a-z]?)?" if name.upper().startswith("KBH") else r"WCB[1-9]\d*"
+		if not re.fullmatch(pattern, name):
+			frappe.throw(_("Name this building like KBH5c, KBH9-11 or WCB3: no leading zeros."))
 
 	def ensure_owner_contact(self):
 		"""Bulk-import convenience: owner name + WhatsApp number on the Building row

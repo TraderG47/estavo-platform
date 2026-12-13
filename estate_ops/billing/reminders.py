@@ -136,7 +136,7 @@ def send_suspended(unit, customer, state, required):
 			"account_suspended", co, contact, [address, str(state["months_owed"]), need], dual=True, button_params=[paylink.make_token(customer)],
 			subject=f"Estate services on hold for {address}",
 			email_body=notify._html(
-				f"Estate services for {address} have been withdrawn because the account has {state['months_owed']} months of unpaid estate charges{_excl(frappe.db.get_value('Unit', unit, 'company'))}.",
+				f"Estate services for {address} have been withdrawn because the account has {state['months_owed']} {'month' if state['months_owed'] == 1 else 'months'} of unpaid estate charges{_excl(frappe.db.get_value('Unit', unit, 'company'))}.",
 				"All access codes for your household are cancelled and new ones cannot be created.",
 				f"Paying at least {need} restores your services. Pay now: {paylink.pay_url(customer)}",
 			),
