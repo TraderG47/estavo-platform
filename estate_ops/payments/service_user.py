@@ -21,6 +21,8 @@ from contextlib import contextmanager
 
 import frappe
 
+from estate_ops.utils.system_user import create_once
+
 USER = "payment.gateway@kingsbayestate.com.ng"
 FULL_NAME = "Payment Gateway"
 ROLE = "Payment Gateway Service"
@@ -103,8 +105,7 @@ def _ensure_user():
 @contextmanager
 def as_gateway():
 	"""Run the block as the Payment Gateway user and put the previous user back, whatever happens."""
-	if not frappe.db.exists("User", USER):
-		ensure()
+	create_once(USER, ensure)
 	previous = frappe.session.user
 	frappe.set_user(USER)
 	try:

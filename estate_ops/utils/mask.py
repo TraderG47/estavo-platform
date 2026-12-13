@@ -14,9 +14,14 @@ import re
 
 import frappe
 
+from estate_ops.payments import service_user
+from estate_ops.utils import system_user
+
 PRODUCTION = "portal.kingsbayestate.com.ng"
 MARK = "estate_data_masked"
 KEEP_DOMAINS = ("masked.invalid", "residents.invalid", "example.com", "example.org", "example.net")
+# The system's own service accounts, which the code looks up by address. They are not people.
+KEEP_ADDRESSES = (service_user.USER, system_user.WHATSAPP, system_user.LINK)
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 _PHONE = re.compile(r"(?<![0-9A-Za-z])(\+?234[\s\-]?|0)([789][01]\d[\s\-]?\d{3}[\s\-]?\d{4})(?![0-9A-Za-z])")  # a Nigerian mobile, in running text
@@ -31,7 +36,7 @@ EMPTIED = ("__global_search",)
 class Masker:
 	def email(self, match) -> str:
 		address = match.group(0)
-		if address.rsplit("@", 1)[1].lower().endswith(KEEP_DOMAINS):
+		if address.lower() in KEEP_ADDRESSES or address.rsplit("@", 1)[1].lower().endswith(KEEP_DOMAINS):
 			return address
 		return f"u{hashlib.sha256(address.lower().encode()).hexdigest()[:14]}@masked.invalid"
 

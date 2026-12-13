@@ -2169,6 +2169,16 @@ class TestSquadAdapter(Base):
 # --- two webhooks at the same instant: committed data, two real database connections ----------------------------------
 class TestConcurrentWebhooks(IntegrationTestCase):
 	def test_two_concurrent_webhooks_post_once(self):
+		self.race()
+
+	def test_two_webhooks_together_when_the_service_user_is_missing(self):
+		"""Both used to create it at once and one answered with an error (found 13 Dec 2026)."""
+		from estate_ops.payments import service_user
+
+		with patch.object(service_user, "USER", f"race.{frappe.generate_hash(length=8)}@example.com"):
+			self.race()
+
+	def race(self):
 		site = frappe.local.site
 		make_company(COMPANY)
 		tag = frappe.generate_hash(length=6)

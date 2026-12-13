@@ -29,11 +29,25 @@ def ensure():
 			frappe.db.set_value("User", user, {"enabled": 0, "api_key": None})
 
 
+def create_once(user: str, create):
+	"""A service user that is missing is made by one request only: two webhooks arriving together used to create
+	it at the same moment, and one failed. The named database lock serialises them."""
+	if frappe.db.exists("User", user):
+		return
+	frappe.db.sql("select get_lock('estate_service_user', 60)")
+	try:
+		frappe.db.commit()  # a fresh read view: the other request may have made it while we waited
+		if not frappe.db.exists("User", user):
+			create()
+			frappe.db.commit()
+	finally:
+		frappe.db.sql("select release_lock('estate_service_user')")
+
+
 @contextmanager
 def acting_as(user: str):
 	"""Run the block as this service user and put the previous user back, whatever happens."""
-	if not frappe.db.exists("User", user):
-		ensure()
+	create_once(user, ensure)
 	previous, sid = frappe.session.user, frappe.local.session.sid
 	form_dict, session_data = frappe.local.form_dict, frappe.local.session.data
 	frappe.set_user(user)
