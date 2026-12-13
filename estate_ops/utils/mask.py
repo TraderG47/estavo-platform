@@ -24,10 +24,11 @@ _PHONE_COLUMN = re.compile(r"^(mobile|mobile_no|phone|phone_no|phone_number|cont
 _ONLY_NUMBER = re.compile(r"^\+?[\d\s()\-]{7,}$")
 
 
-class Masker:
-	def __init__(self):
-		self.phones = {}
+# Derived data, emptied instead of rewritten (it has no index to update by): `bench rebuild-global-search`.
+EMPTIED = ("__global_search",)
 
+
+class Masker:
 	def email(self, match) -> str:
 		address = match.group(0)
 		if address.rsplit("@", 1)[1].lower().endswith(KEEP_DOMAINS):
@@ -35,13 +36,12 @@ class Masker:
 		return f"u{hashlib.sha256(address.lower().encode()).hexdigest()[:14]}@masked.invalid"
 
 	def number(self, digits: str) -> str:
-		"""The dummy last-10-digits for this number: "000" and a running count, which cannot be dialled."""
+		"""The dummy last-10-digits for this number: "0" and nine digits from a hash of it. No Nigerian mobile
+		starts so, and the same number gets the same dummy in every run, so an interrupted run can be repeated."""
 		key = digits[-10:]
-		if key.startswith("000"):
+		if key.startswith("0"):
 			return key  # already masked
-		if key not in self.phones:
-			self.phones[key] = f"000{len(self.phones) + 1:07d}"
-		return self.phones[key]
+		return f"0{int(hashlib.sha256(key.encode()).hexdigest(), 16) % 10**9:09d}"
 
 	def in_text(self, match) -> str:
 		prefix = match.group(1).rstrip(" -")
@@ -80,7 +80,14 @@ def mask(tables=None, commit=True) -> dict:
 	"""Rewrite every text column (or those of `tables`). Returns {(table, column): values changed}."""
 	masker, changed = Masker(), {}
 	has_name = set(frappe.db.sql_list("select table_name from information_schema.columns where table_schema = database() and column_name = 'name'"))
+	for table in EMPTIED:
+		if not tables or table in tables:
+			frappe.db.sql(f"delete from `{table}`")
+			if commit:
+				frappe.db.commit()
 	for table, column in text_columns(tables):
+		if table in EMPTIED:
+			continue
 		if table == "__Auth" and column == "password":
 			continue  # hashes and encrypted secrets
 		key = "`name`" if table in has_name else f"`{column}`"

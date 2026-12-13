@@ -16,7 +16,7 @@ class TestMask(IntegrationTestCase):
 	def test_the_same_original_always_gets_the_same_dummy_in_every_format(self):
 		m = mod.Masker()
 		local = m.value("mobile_no", "08031234567")
-		self.assertRegex(local, r"^0000\d{7}$")
+		self.assertRegex(local, r"^00\d{9}$")
 		for column, value, expected in (
 			("mobile_no", "2348031234567", "234" + local[1:]),
 			("phone", "+234 803 123 4567", "+234" + local[1:]),
@@ -27,6 +27,7 @@ class TestMask(IntegrationTestCase):
 			self.assertEqual(m.value(column, value), expected, value)
 		self.assertNotEqual(m.value("phone", "08059999999"), local)
 		self.assertEqual(m.value("phone", local), local)  # running it again changes nothing
+		self.assertEqual(mod.Masker().value("mobile_no", "08031234567"), local)  # a second run gives the same dummy
 
 	def test_emails_and_what_is_left_alone(self):
 		m = mod.Masker()
@@ -41,7 +42,7 @@ class TestMask(IntegrationTestCase):
 		log = frappe.get_doc({"doctype": "WhatsApp Message Log", "message_id": frappe.generate_hash(length=12), "phone_number": "2348031112223", "message_body": "mail me at masky.person@gmail.com"}).insert(ignore_permissions=True)
 		mod.mask(tables=("tabContact", "tabContact Phone", "tabWhatsApp Message Log"), commit=False)
 		number = frappe.db.get_value("Contact", contact.name, "mobile_no")
-		self.assertRegex(number, r"^0000\d{7}$")
+		self.assertRegex(number, r"^00\d{9}$")
 		stored = frappe.db.get_value("WhatsApp Message Log", log.name, ["phone_number", "message_body"])
 		self.assertEqual(stored[0], "234" + number[1:])
 		self.assertNotIn("gmail", stored[1])
