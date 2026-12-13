@@ -106,6 +106,8 @@ def mask(tables=None, commit=True) -> dict:
 				frappe.db.commit()
 		if done:
 			changed[(table, column)] = done
+			if commit:
+				print(f"{table}.{column}: {done}", flush=True)  # progress on a big copy
 		if commit:
 			frappe.db.commit()
 	return changed
@@ -118,8 +120,6 @@ def run(confirm=None):
 	frappe.db.set_default(MARK, str(frappe.utils.now_datetime()))
 	frappe.db.commit()
 	frappe.clear_cache()
-	for (table, column), count in sorted(changed.items()):
-		print(f"{table}.{column}: {count}")
 	print(f"Masked {sum(changed.values())} values. The copy is marked: {frappe.db.get_default(MARK)}")
 	print("Attached files (public and private) are NOT rewritten: check or remove them.")
 
