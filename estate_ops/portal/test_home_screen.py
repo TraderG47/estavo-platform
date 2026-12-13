@@ -69,3 +69,15 @@ class TestHomeScreen(IntegrationTestCase):
 		self.assertIn(BASE + "favicon.ico", html)
 		self.assertIn(BASE + "favicon-32.png", html)
 
+	def test_the_desk_carries_it_too(self):
+		from frappe.utils import set_request
+		from frappe.website.serve import get_response_content
+
+		request = getattr(frappe.local, "request", None)
+		try:
+			set_request(method="GET", path="/desk")
+			html = get_response_content("desk")
+		finally:
+			frappe.local.request = request
+		self.assertIn(f'href="{BASE}favicon.ico" type="image/x-icon"', " ".join(html.split()))
+

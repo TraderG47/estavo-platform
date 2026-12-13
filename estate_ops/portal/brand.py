@@ -1,4 +1,4 @@
-"""The ESTAVO icon in the browser tab of every website page (portal, /gate, /login)."""
+"""The ESTAVO icon in the browser tab of every page: portal, /gate, /login and the staff desk."""
 
 FILES = "/assets/estate_ops/estate_ops"
 
