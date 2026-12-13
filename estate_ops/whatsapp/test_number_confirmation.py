@@ -1,5 +1,5 @@
-"""The number-confirmation prompt: free-form interactive buttons inside the 24-hour window, the
-approved template kingsbay_number_confirmation outside it. Meta reclassified the old
+"""The number-confirmation prompt: only ever the reply to the number's own message, as free-form
+interactive buttons. The approved template kingsbay_number_confirmation is still defined. Meta reclassified the old
 kingsbay_verification_prompt as MARKETING, so it is retired. No test calls Meta or WhatsApp."""
 
 from unittest.mock import MagicMock, patch
@@ -9,7 +9,7 @@ from frappe.tests import IntegrationTestCase
 
 from estate_ops.utils.address import unit_address
 from estate_ops.utils.estate_test_fixtures import add_occupant, make_company, make_contact, make_customer, make_unit, set_estate_setting, unique_phone
-from estate_ops.whatsapp import client, commands, notify, prompts, template_api, verification, webhook
+from estate_ops.whatsapp import client, commands, prompts, template_api, verification, webhook
 
 SPEC_BODY = (
 	"Account update from Kingsbay Estate: this WhatsApp number has been added to the resident record of {{1}}, {{2}}. "
@@ -85,54 +85,8 @@ class TestSending(IntegrationTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 
-	def in_window(self):
-		frappe.get_doc({"doctype": "WhatsApp Message Log", "message_id": f"wamid.{frappe.generate_hash(length=12)}", "phone_number": "234" + self.phone[1:], "contact": self.contact.name, "message_body": "hi"}).insert(ignore_permissions=True)
-
 	def text(self):
 		return prompts.render(frappe.db.get_value("Contact", self.contact.name, "full_name"), unit_address(self.unit.name))
-
-	def test_inside_the_window_it_goes_as_a_free_form_interactive_message(self):
-		self.in_window()
-		with patch.object(client, "send_interactive_buttons") as interactive, patch.object(client, "send_template_message") as template:
-			result = notify.send_verification_prompt(self.row)
-		self.assertEqual(result["whatsapp"], "sent")
-		template.assert_not_called()
-		args = interactive.call_args
-		self.assertEqual((args.args[1], args.args[2], args.kwargs["footer"]), (self.text(), ["YES", "NO"], "Kingsbay Estate Office"))
-		self.assertIn("resident record of Gabriel Adeyemo", args.args[1])
-		self.assertIn(unit_address(self.unit.name), args.args[1])
-
-	def test_outside_the_window_the_template_is_used_with_yes_no_buttons(self):
-		with patch.object(client, "send_interactive_buttons") as interactive, patch.object(client, "send_template_message") as template:
-			result = notify.send_verification_prompt(self.row, auto=False)
-		self.assertEqual(result["whatsapp"], "sent")
-		interactive.assert_not_called()
-		self.assertEqual(template.call_args.args[1], "kingsbay_number_confirmation")
-		self.assertEqual(template.call_args.args[2], ["Gabriel Adeyemo", unit_address(self.unit.name)])
-		self.assertEqual(template.call_args.kwargs["quick_replies"], ["YES", "NO"])
-
-	def test_an_interactive_failure_falls_back_to_the_template(self):
-		self.in_window()
-		with patch.object(client, "send_interactive_buttons", side_effect=RuntimeError("window closed")), patch.object(client, "send_template_message") as template:
-			self.assertEqual(notify.send_verification_prompt(self.row)["whatsapp"], "sent")
-		template.assert_called_once()
-
-	def test_the_master_switch_never_holds_the_prompt(self):
-		"""User, 10 Dec 2026: the number-confirmation prompt is exempt from the notifications master switch."""
-		self.in_window()
-		set_estate_setting(self, COMPANY, notifications_enabled=0)
-		with patch.object(client, "send_interactive_buttons") as interactive:
-			self.assertEqual(notify.send_verification_prompt(self.row, auto=True)["whatsapp"], "sent")
-			self.assertEqual(notify.send_verification_prompt(self.row, auto=False)["whatsapp"], "sent")
-		self.assertEqual(interactive.call_count, 2)
-		self.assertEqual(frappe.db.get_value("Estate Settings", COMPANY, "notifications_enabled"), 0)  # the switch itself is untouched
-
-	def test_the_prompt_is_not_repeated_within_a_day(self):
-		self.in_window()
-		with patch.object(client, "send_interactive_buttons") as interactive:
-			notify.send_verification_prompt(self.row)
-			self.assertEqual(notify.send_verification_prompt(self.row)["whatsapp"], "duplicate")
-		interactive.assert_called_once()
 
 	def test_a_resident_who_just_messaged_gets_the_same_wording_as_buttons(self):
 		reply = verification.handle_unverified_message(self.row, "hello")[0]
@@ -140,8 +94,8 @@ class TestSending(IntegrationTestCase):
 		self.assertEqual((str(reply), reply.buttons, reply.footer), (self.text(), ("YES", "NO"), "Kingsbay Estate Office"))
 		with patch.object(client, "send_interactive_buttons") as interactive, patch.object(client, "send_text_message") as plain:
 			commands.send_reply("234800", [reply, "next part"])
-		interactive.assert_called_once_with("234800", self.text(), ["YES", "NO"], footer="Kingsbay Estate Office")
-		plain.assert_called_once_with("234800", "next part")  # ordinary parts are still plain text
+		interactive.assert_called_once_with("234800", self.text(), ["YES", "NO"], footer="Kingsbay Estate Office", reply=True)
+		plain.assert_called_once_with("234800", "next part", reply=True)  # ordinary parts are still plain text
 
 	def test_typed_yes_no_and_both_kinds_of_button_reply_work(self):
 		for message, expected in (
@@ -165,7 +119,7 @@ class TestSending(IntegrationTestCase):
 
 	def test_the_interactive_message_has_the_right_shape(self):
 		with patch.object(client, "_config", return_value=("tok", "123")), patch("estate_ops.whatsapp.client.requests.post") as post:
-			client.send_interactive_buttons("234800", "Body text", ["YES", "NO"], footer="Kingsbay Estate Office")
+			client.send_interactive_buttons("234800", "Body text", ["YES", "NO"], footer="Kingsbay Estate Office", reply=True)
 		sent = post.call_args.kwargs["json"]
 		self.assertEqual((sent["type"], sent["to"]), ("interactive", "234800"))
 		self.assertEqual(sent["interactive"]["type"], "button")

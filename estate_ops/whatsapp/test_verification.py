@@ -135,9 +135,6 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		for text in ("hello", "YES", "HELP", "no"):
 			self.assertEqual(verification.handle_unverified_message(row, text), [commands.UNREGISTERED_REPLY])
 		self.assertEqual(self._occupant_state().whatsapp_verified, 0)
-		# the estate's own prompt skips a blocked number too
-		from estate_ops.whatsapp import notify
-		self.assertEqual(notify.send_verification_prompt(row)["whatsapp"], "skipped")
 
 	def test_office_editing_the_number_lifts_the_block(self):
 		from unittest.mock import patch

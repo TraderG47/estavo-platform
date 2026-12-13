@@ -18,7 +18,19 @@ def _config():
 	return access_token, phone_number_id
 
 
-def send_text_message(to: str, body: str):
+def _guard(to: str, reply: bool):
+	"""Every send passes here. Only a reply to the number's own message goes to a number that
+	has not opted in (whatsapp/optin.py)."""
+	if reply:
+		return
+	from estate_ops.whatsapp import optin
+
+	if not optin.may_send(to):
+		raise optin.NotOptedIn(optin.NOT_OPTED_IN)
+
+
+def send_text_message(to: str, body: str, *, reply: bool = False):
+	_guard(to, reply)
 	access_token, phone_number_id = _config()
 	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
 	response = requests.post(
@@ -36,9 +48,10 @@ def send_text_message(to: str, body: str):
 	return response.json()
 
 
-def send_interactive_buttons(to: str, body: str, buttons: list, footer: str = None):
+def send_interactive_buttons(to: str, body: str, buttons: list, footer: str = None, *, reply: bool = False):
 	"""A free-form message with reply buttons (only inside the 24-hour window). Each button is
 	`id` = `title` (e.g. YES, NO): a tap comes back to the webhook as an interactive button reply."""
+	_guard(to, reply)
 	access_token, phone_number_id = _config()
 	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
 	interactive = {
@@ -62,6 +75,7 @@ def send_template_message(to: str, template: str, body_params: list, language: s
 	button order; a static URL button needs none. `quick_replies` are the payloads
 	of quick-reply buttons, in button order (the tap comes back to the webhook
 	carrying that payload)."""
+	_guard(to, False)
 	access_token, phone_number_id = _config()
 	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
 	components = []
@@ -116,7 +130,8 @@ def upload_media(file_path: str, filename: str) -> str:
 	return response.json()["id"]
 
 
-def send_document_message(to: str, media_id: str, filename: str, caption: str = None):
+def send_document_message(to: str, media_id: str, filename: str, caption: str = None, *, reply: bool = False):
+	_guard(to, reply)
 	access_token, phone_number_id = _config()
 	url = f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages"
 	document = {"id": media_id, "filename": filename}
@@ -137,13 +152,14 @@ def send_document_message(to: str, media_id: str, filename: str, caption: str = 
 	return response.json()
 
 
-def send_pdf(to: str, pdf_bytes: bytes, filename: str, caption: str = None):
+def send_pdf(to: str, pdf_bytes: bytes, filename: str, caption: str = None, *, reply: bool = False):
 	"""Writes pdf_bytes to a temp file, uploads it, sends it as a document."""
+	_guard(to, reply)  # before the upload
 	with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
 		f.write(pdf_bytes)
 		tmp_path = f.name
 	try:
 		media_id = upload_media(tmp_path, filename)
-		return send_document_message(to, media_id, filename, caption=caption)
+		return send_document_message(to, media_id, filename, caption=caption, reply=reply)
 	finally:
 		os.unlink(tmp_path)

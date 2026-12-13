@@ -77,18 +77,4 @@ def onboard_resident(
 
 	frappe.db.commit()
 
-	# Ask the new number to confirm it belongs to this person: the template, even with notifications
-	# off (the number-confirmation prompt is exempt from the master switch).
-	row = frappe.db.sql(
-		"select name, parent as unit, contact, customer from `tabUnit Occupant` where parent = %s and contact = %s order by creation desc limit 1",
-		(unit.name, contact.name), as_dict=True,
-	)
-	if row:
-		try:
-			from estate_ops.whatsapp.verification import prompt_unverified_occupancy
-
-			prompt_unverified_occupancy(row[0])
-			frappe.db.commit()
-		except Exception:
-			frappe.log_error(title="Onboard Resident: number-confirmation prompt not sent", message=f"{unit.name} {contact.name}")
 	return {"customer": customer, "contact": contact.name}

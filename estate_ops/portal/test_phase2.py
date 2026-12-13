@@ -20,10 +20,15 @@ from estate_ops.utils.address import unit_address
 from estate_ops.utils.estate_test_fixtures import make_contact, make_customer, make_invoice, make_unit, pay_invoice, unique_phone
 from estate_ops.utils.role_users import as_user
 from estate_ops.whatsapp import commands, webhook
-from estate_ops.whatsapp.contacts import resolve_landlord
+from estate_ops.whatsapp.contacts import resolve_owner
 
 ALL_ON = {switch: 1 for switch in lifecycle.SWITCHES}
 ENQUEUE = patch("estate_ops.whatsapp.notify._enqueue")
+
+
+def resolve_landlord(phone):
+	record = resolve_owner(phone)
+	return (record.contact, record.customer) if record else (None, None)
 
 
 class Phase2Base(LifecycleBase):
@@ -154,7 +159,7 @@ class TestLandlordPortal(Phase2Base):
 		user = self.landlord_user()
 		self.settings(enable_landlord_portal=0, enable_landlord_clearance=0, enable_clearance_override=0, enable_ownership_change=0)
 		self.assertEqual(landlord.owned_units(self.owner.name), [])
-		self.assertIsNone(resolve_landlord(self.owner.phone_nos[0].phone)[0])
+		self.assertEqual(resolve_landlord(self.owner.phone_nos[0].phone)[0], self.owner.name)  # still recognised for WhatsApp
 		self.assertEqual(landlord.properties(user), [])
 
 	def test_a_household_member_linked_to_the_owner_account_is_not_the_landlord(self):

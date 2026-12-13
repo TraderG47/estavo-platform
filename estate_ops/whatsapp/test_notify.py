@@ -57,26 +57,25 @@ class TestNotify(NotifyBase):
 		set_estate_setting(self, self.company, notifications_enabled=0)
 		for key in notify.SETTING_FIELDS:
 			if key in ("household_invite", "verification_prompt"):
-				continue  # the invitation is a person's action; the number-confirmation prompt is exempt from the switch (see test_delivery)
+				continue  # neither is sent any more: the number owner messages first
 			with patch.object(frappe, "sendmail") as mail, patch(TMPL) as tmpl:
 				result = notify.send(key, self.company, self.contact.name, ["a", "b", "c"], subject="s", email_body="b", reference=("Contact", self.ref))
 			self.assertEqual(result["whatsapp"], "suppressed", key)
 			mail.assert_not_called()
 			tmpl.assert_not_called()
 
-	def test_command_replies_and_add_invitation_ignore_the_switch(self):
+	def test_command_replies_ignore_the_switch_and_add_invites_nobody(self):
 		from estate_ops.access import household
 		from estate_ops.whatsapp import commands
 
 		set_estate_setting(self, self.company, notifications_enabled=0, wa_template_household_invite="kingsbay_household_invite")
 		label, parts = commands.dispatch(self.contact.name, self.customer.name, "HELP")
 		self.assertTrue(parts)
-		with patch(TMPL) as tmpl:
+		with patch(TMPL) as tmpl, patch("estate_ops.whatsapp.client.requests.post") as post:
 			reply = household.add_requester(self.contact.name, self.customer.name, f"{unique_phone()} Bola Test")
-		self.assertIn("Added", reply)
-		tmpl.assert_called_once()
-		self.assertEqual(tmpl.call_args.args[1], "kingsbay_household_invite")
-		self.assertEqual(tmpl.call_args.kwargs["quick_replies"], ["HI"])
+		self.assertEqual(reply, "Done. Ask Bola Test to send HELP to this number to activate their access.")
+		tmpl.assert_not_called()
+		post.assert_not_called()
 
 	def test_enabled_sends_again(self):
 		with patch.object(frappe, "sendmail"):

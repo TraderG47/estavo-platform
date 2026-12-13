@@ -1,0 +1,31 @@
+{
+ "add_total_row": 0,
+ "creation": "2026-12-13 20:00:00.000000",
+ "disabled": 0,
+ "docstatus": 0,
+ "doctype": "Report",
+ "is_standard": "Yes",
+ "letterhead": null,
+ "modified": "2026-12-13 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Not Opted In",
+ "owner": "Administrator",
+ "ref_doctype": "Unit",
+ "report_name": "Not Opted In",
+ "report_type": "Script Report",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Estate Manager"
+  },
+  {
+   "role": "Estate President"
+  },
+  {
+   "role": "Estate Office"
+  }
+ ]
+}

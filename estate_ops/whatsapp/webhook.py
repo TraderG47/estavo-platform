@@ -4,8 +4,8 @@ import frappe
 
 from estate_ops.access import checkin_notice
 from estate_ops.utils import system_user
-from estate_ops.whatsapp import commands, delivery, verification
-from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_landlord
+from estate_ops.whatsapp import commands, delivery, optin, verification
+from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_owner
 from estate_ops.whatsapp.security import verify_webhook_signature
 
 
@@ -120,22 +120,26 @@ def process_message(log_name: str):
 
 def _process_message(log_name: str):
 	log = frappe.get_doc("WhatsApp Message Log", log_name)
+	optin.record_inbound(log.phone_number)
 	row = resolve_active_occupant_row(log.phone_number)
-	landlord_contact, landlord_customer = (None, None) if row else resolve_landlord(log.phone_number)
+	owner = None if row else resolve_owner(log.phone_number)
 
-	if landlord_contact:
-		# A non-resident landlord (Building owner): owner-billed account commands
-		# and REPORT only; the menu rules live in commands.dispatch.
-		contact, registered = landlord_contact, 1
-		matched_command, reply_parts = commands.dispatch(landlord_contact, landlord_customer, log.message_body)
+	if owner and not optin.is_opted_in(owner.contact):
+		# An owner on record who has not confirmed yet: the prompt, before anything else.
+		contact, registered, matched_command = owner.contact, 0, "VERIFY"
+		reply_parts = verification.handle_unconfirmed_owner(owner, log.message_body)
+	elif owner:
+		# A non-resident owner: owner-billed account commands and REPORT only (commands.dispatch).
+		contact, registered = owner.contact, 1
+		matched_command, reply_parts = commands.dispatch(owner.contact, owner.customer, log.message_body)
 	elif not row:
 		# No currently-active occupancy at all — unknown number, a Former
 		# Resident, or a former occupant whose phone got recycled. Flat
 		# refusal, nothing else revealed.
 		contact, registered, matched_command = None, 0, None
 		reply_parts = [commands.UNREGISTERED_REPLY]
-	elif not row.whatsapp_verified:
-		# Active, but hasn't confirmed who they are yet — self-verification
+	elif not row.whatsapp_verified or not optin.is_opted_in(row.contact):
+		# Active, but hasn't confirmed by YES from this number yet — self-verification
 		# flow (whatsapp/verification.py), never normal command dispatch.
 		contact, registered, matched_command = row.contact, 0, "VERIFY"
 		reply_parts = verification.handle_unverified_message(row, log.message_body)

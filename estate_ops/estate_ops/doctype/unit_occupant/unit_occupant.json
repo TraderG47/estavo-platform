@@ -15,12 +15,13 @@
   "active_from",
   "active_to",
   "can_generate_codes",
+  "whatsapp_status",
   "whatsapp_verified",
   "whatsapp_verified_on",
   "verification_prompt_sent_on",
   "verification_alert_sent",
   "verification_prompt_count",
-  "send_fresh_verification",
+  "unblock_number",
   "verification_resent_by",
   "verification_resent_on",
   "authorised_by",
@@ -45,7 +46,7 @@
    "label": "Customer",
    "options": "Customer",
    "reqd": 1,
-   "description": "Which Customer this occupancy is billed under — recorded explicitly rather than inferred, since one Contact can relate to more than one Customer."
+   "description": "Which Customer this occupancy is billed under \u2014 recorded explicitly rather than inferred, since one Contact can relate to more than one Customer."
   },
   {
    "default": "Household",
@@ -105,6 +106,14 @@
    "label": "Can Generate Access Codes"
   },
   {
+   "fieldname": "whatsapp_status",
+   "fieldtype": "Data",
+   "is_virtual": 1,
+   "label": "WhatsApp",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
    "default": "0",
    "description": "Set once this person has messaged the estate WhatsApp number and confirmed a one-time code, or an admin confirms it manually.",
    "fieldname": "whatsapp_verified",
@@ -144,23 +153,23 @@
    "description": "Internal bookkeeping: prompts sent without a reply. After 3 unanswered prompts the number is flagged to the estate office."
   },
   {
-   "fieldname": "send_fresh_verification",
+   "fieldname": "unblock_number",
    "fieldtype": "Button",
-   "label": "Send fresh verification",
+   "label": "Unblock number",
    "depends_on": "eval:!doc.__islocal && !doc.whatsapp_verified",
-   "description": "Estate Office / Estate Manager: after correcting the Contact's number, lifts any block and sends a new 'Are you ...?' to it."
+   "description": "Estate Office / Estate Manager: lifts the block after a NO or no reply. Sends nothing."
   },
   {
    "fieldname": "verification_resent_by",
    "fieldtype": "Link",
    "options": "User",
-   "label": "Fresh verification sent by",
+   "label": "Number unblocked by",
    "read_only": 1
   },
   {
    "fieldname": "verification_resent_on",
    "fieldtype": "Datetime",
-   "label": "Fresh verification sent on",
+   "label": "Number unblocked on",
    "read_only": 1
   },
   {
@@ -198,7 +207,7 @@
   }
  ],
  "istable": 1,
- "modified": "2026-11-02 00:00:00.000000",
+ "modified": "2026-12-13 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Unit Occupant",

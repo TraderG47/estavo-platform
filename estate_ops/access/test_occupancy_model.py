@@ -16,12 +16,17 @@ from estate_ops.utils.estate_test_fixtures import add_occupant, make_company, ma
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import commands
 from estate_ops.whatsapp import commands
-from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_landlord
+from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_owner
 
 
 def send(contact, customer, text):
 	_label, parts = commands.dispatch(contact.name, customer.name, text)
 	return parts[0]
+
+
+def resolve_landlord(phone):
+	record = resolve_owner(phone)
+	return (record.contact, record.customer) if record else (None, None)
 
 
 class OccupancyBase(IntegrationTestCase):

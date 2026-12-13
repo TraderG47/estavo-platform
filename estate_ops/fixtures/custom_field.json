@@ -56,7 +56,7 @@
   "fieldtype": "Check",
   "default": "0",
   "insert_after": "virtual_account_name",
-  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` — a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
+  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` \u2014 a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
  },
  {
   "doctype": "Custom Field",
@@ -78,7 +78,7 @@
   "fieldtype": "Link",
   "options": "Unit",
   "insert_after": "party",
-  "description": "Which Unit this recurring billing is for — used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
+  "description": "Which Unit this recurring billing is for \u2014 used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
  },
  {
   "doctype": "Custom Field",
@@ -537,5 +537,73 @@
   "in_list_view": 0,
   "in_standard_filter": 0,
   "reqd": 0
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "whatsapp_messaged_number",
+  "label": "WhatsApp Number That Messaged",
+  "fieldtype": "Data",
+  "insert_after": "verification_block_reason",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Contact-whatsapp_messaged_number"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "whatsapp_messaged_on",
+  "label": "First Messaged On",
+  "fieldtype": "Datetime",
+  "insert_after": "whatsapp_messaged_number",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Contact-whatsapp_messaged_on"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "whatsapp_optin_number",
+  "label": "WhatsApp Number Opted In",
+  "fieldtype": "Data",
+  "insert_after": "whatsapp_messaged_on",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Contact-whatsapp_optin_number"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "whatsapp_opted_in_on",
+  "label": "Opted In On",
+  "fieldtype": "Datetime",
+  "insert_after": "whatsapp_optin_number",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Contact-whatsapp_opted_in_on"
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "owner_prompt_sent_on",
+  "label": "Owner Prompt Sent On",
+  "fieldtype": "Datetime",
+  "insert_after": "whatsapp_opted_in_on",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Contact-owner_prompt_sent_on",
+  "hidden": 1
+ },
+ {
+  "dt": "Contact",
+  "fieldname": "owner_prompt_count",
+  "label": "Owner Prompts Sent",
+  "fieldtype": "Int",
+  "insert_after": "owner_prompt_sent_on",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Contact-owner_prompt_count",
+  "hidden": 1
  }
 ]

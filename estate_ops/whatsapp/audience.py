@@ -14,7 +14,7 @@ occupancy row there.
 import frappe
 
 from estate_ops.access import service
-from estate_ops.portal import landlord
+from estate_ops.whatsapp.contacts import owner_record
 
 PRIMARY, MEMBER, LANDLORD = "primary", "member", "landlord"
 
@@ -27,20 +27,13 @@ def is_former_resident(contact: str) -> bool:
 
 
 def landlord_customer(contact: str):
-	"""The owner-billed Customer of a non-resident landlord, or None."""
-	if is_former_resident(contact):
-		return None
-	customer = frappe.db.get_value("Building", {"owner_contact": contact}, "owner_customer")
-	if customer:
-		return customer
-	units = landlord.owned_units(contact)  # a unit's own owner, with the landlord portal on
-	return units[0].customer if units else None
+	"""The owner-billed Customer of a non-resident owner, or None."""
+	record = owner_record(contact)
+	return record.customer if record else None
 
 
 def is_landlord(contact: str) -> bool:
-	if is_former_resident(contact):
-		return False
-	return bool(frappe.db.exists("Building", {"owner_contact": contact})) or landlord.is_portal_landlord(contact)
+	return bool(owner_record(contact))
 
 
 def audience_for(contact: str, customer: str | None):

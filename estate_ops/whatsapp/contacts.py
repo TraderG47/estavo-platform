@@ -45,23 +45,39 @@ def _matching_current_contacts(candidates, target):
 	]
 
 
-def resolve_landlord(wa_id: str):
-	"""(contact, owner_customer) for a non-resident landlord's number (a Contact on
-	Building.owner_contact with no current occupancy), else (None, None)."""
+def owner_record(contact: str):
+	"""Every owner contact on record (of a building or of a unit), whatever the landlord-portal
+	switch: {contact, units, customers, customer} or None. `customer` can be None (nothing billed)."""
+	if not contact or frappe.db.get_value("Contact", contact, "estate_resident_status") == "Former Resident":
+		return None
+	from estate_ops.portal.landlord import effective_owner
+
+	units, customers = [], []
+	for row in frappe.db.sql(
+		"""select u.name, u.owner_contact from `tabUnit` u left join `tabBuilding` b on b.name = u.building
+		where u.owner_contact = %(c)s or (ifnull(u.owner_contact, '') = '' and b.owner_contact = %(c)s) order by u.name""",
+		{"c": contact}, as_dict=True,
+	):
+		units.append(row.name)
+		customers.append(effective_owner(row.name)[0])
+	buildings = frappe.get_all("Building", filters={"owner_contact": contact}, fields=["name", "owner_customer"])
+	customers = list(dict.fromkeys([b.owner_customer for b in buildings if b.owner_customer] + [c for c in customers if c]))
+	if not units and not buildings:
+		return None
+	return frappe._dict(contact=contact, units=units or [b.name for b in buildings], customers=customers, customer=customers[0] if customers else None)
+
+
+def resolve_owner(wa_id: str):
+	"""owner_record() for this number, else None. Used when the number is not a current occupant's."""
 	target = normalize_phone(wa_id)
 	if not target:
-		return None, None
+		return None
 	candidates = frappe.get_all("Contact", filters=[["mobile_no", "like", f"%{target}"]], pluck="name")
 	for name in _matching_current_contacts(candidates, target):
-		customer = frappe.db.get_value("Building", {"owner_contact": name}, "owner_customer")
-		if not customer:
-			from estate_ops.portal import landlord
-
-			units = landlord.owned_units(name)  # a unit's own owner, with the landlord portal on
-			customer = units[0].customer if units else None
-		if customer:
-			return name, customer
-	return None, None
+		record = owner_record(name)
+		if record:
+			return record
+	return None
 
 
 def resolve_active_occupant_row(wa_id: str):

@@ -10,7 +10,6 @@ from frappe.utils import add_days, add_to_date, format_date, get_datetime, getda
 from estate_ops.access import history, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.whatsapp import audience as aud
-from estate_ops.whatsapp import client, notify
 from estate_ops.whatsapp.contacts import active_contact_for_phone, normalize_phone, resolve_active_occupant_row
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
@@ -238,13 +237,6 @@ def list_members(contact, customer) -> str:
 # -- ADD / REMOVE ---------------------------------------------------------------
 
 
-def _wa_id(phone_digits: str) -> str:
-	"""A Nigerian local number (0803...) -> international digits (234803...)."""
-	if len(phone_digits) == 11 and phone_digits.startswith("0"):
-		return "234" + phone_digits[1:]
-	return phone_digits
-
-
 def not_primary_reply(contact, customer) -> str:
 	"""Household and Staff members are told that only the primary resident can do this."""
 	return aud.decline_message(aud.MEMBER, "household", contact, customer)
@@ -308,35 +300,7 @@ def add_requester(contact, customer, args) -> str:
 		return LIMIT_REPLY.format(int(get_setting(occ.company, "max_code_requesters_per_unit")))
 	frappe.db.commit()
 
-	adder = frappe.db.get_value("Contact", contact, "first_name") or "A resident"
-	reached = _send_verification_prompt(digits, first, occ.unit, new_contact.name, occ.company, adder)
-	tail = (
-		f"{first} has been sent a message to confirm their number."
-		if reached
-		else f"Ask {first} to send HI to this number to confirm their number."
-	)
-	return f"Added {name} ({digits}) to your household. {tail} They can request access codes once confirmed."
-
-
-def _send_verification_prompt(digits: str, first_name: str, unit: str, contact=None, company=None, adder=None) -> bool:
-	"""Best effort. WhatsApp only allows free-form messages to someone who
-	messaged us in the last 24h (anything else needs an approved template),
-	so a failure here is expected and not an error: the primary occupant is
-	told to have them send HI, which starts the normal YES/NO flow."""
-	if contact and notify.send_household_invite(company, contact, adder or "A resident", unit):
-		return True  # approved invitation template (works outside the 24h window)
-	try:
-		response = client.send_text_message(
-			_wa_id(digits),
-			f"Hi {first_name}, you've been added to {unit} on the estate WhatsApp line. Reply HI to confirm this is your number.",
-		)
-		from estate_ops.whatsapp.delivery import message_id_of
-
-		notify._log("household_invite_text", "Sent", "WhatsApp", ("Contact", contact) if contact else None, contact, "free text", message_id=message_id_of(response))
-		return True
-	except Exception:
-		frappe.log_error(title="ADD: verification prompt not delivered", message=f"{digits} / {unit}")
-		return False
+	return f"Done. Ask {name} to send HELP to this number to activate their access."
 
 
 CONFIRM_TTL_SECONDS = 600  # a REMOVE confirmation lasts 10 minutes

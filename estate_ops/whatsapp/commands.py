@@ -8,6 +8,7 @@ from estate_ops.portal import landlord, paylink
 from estate_ops.portal.credit_view import credit_line
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import client
+from estate_ops.whatsapp.contacts import owner_record
 from estate_ops.whatsapp.auth_links import generate_login_link, generate_reset_link
 from estate_ops.whatsapp.pdfs import get_receipt_pdf, get_statement_pdf
 from estate_ops.whatsapp.ratelimit import check_rate_limit
@@ -231,7 +232,7 @@ def handle_report(contact, customer, args):
 
 	subject = description[:60]
 	if aud.audience_for(contact, customer) == aud.LANDLORD:
-		building = frappe.db.get_value("Building", {"owner_contact": contact}, "name") or ", ".join(u.unit for u in landlord.owned_units(contact))
+		building = frappe.db.get_value("Building", {"owner_contact": contact}, "name") or ", ".join(getattr(owner_record(contact), "units", []))
 		subject = f"Property issue ({building}): {description}"[:140]
 		description = f"Reported by the property owner for building {building}.\n\n{description}"
 	issue = create_issue(customer, contact, subject, description, via="WhatsApp")
@@ -369,6 +370,9 @@ _KEY_TO_COMMAND = {key.upper(): cmd for cmd in COMMANDS for key in cmd["keys"]}
 _BY_ID = {cmd["id"]: cmd for cmd in COMMANDS}
 
 
+NO_OWNER_ACCOUNT = "Nothing is billed to you as an owner at the moment."
+
+
 def dispatch(contact: str, customer: str, message_body: str):
 	"""Returns (matched_command_label_or_None, reply_parts list).
 
@@ -406,6 +410,8 @@ def dispatch(contact: str, customer: str, message_body: str):
 		return None, ["Unknown command. Reply HELP to see what I can do."]
 
 	label = command["id"]
+	if audience == aud.LANDLORD and not customer and command.get("area") == "billing":
+		return label, [NO_OWNER_ACCOUNT]  # an owner on record with nothing billed to them yet
 	if audience not in command.get("audiences", PRIMARY_ONLY) and not _landlord_may(command, contact):
 		return label, [aud.decline_message(audience, command.get("area", "household"), contact, customer)]
 
@@ -421,10 +427,10 @@ def send_reply(to: str, reply_parts) -> list:
 	for part in reply_parts:
 		if isinstance(part, tuple) and part[0] == "pdf":
 			_, pdf_bytes, filename, caption = part
-			response = client.send_pdf(to, pdf_bytes, filename, caption=caption)
+			response = client.send_pdf(to, pdf_bytes, filename, caption=caption, reply=True)
 		elif getattr(part, "buttons", None):  # a ButtonPrompt: interactive message with YES / NO buttons
-			response = client.send_interactive_buttons(to, str(part), list(part.buttons), footer=getattr(part, "footer", None))
+			response = client.send_interactive_buttons(to, str(part), list(part.buttons), footer=getattr(part, "footer", None), reply=True)
 		else:
-			response = client.send_text_message(to, part)
+			response = client.send_text_message(to, part, reply=True)
 		ids.append(message_id_of(response if isinstance(response, dict) else None))
 	return ids

@@ -3,12 +3,13 @@
 * **Master switch** (Estate Settings > Automatic notifications enabled, default
   OFF): while off, no automatic notification is sent on any channel; each is
   logged as "Suppressed (notifications disabled)". Replies to resident commands
-  and the ADD invitation (triggered by the primary resident) are not "automatic".
+  are not "automatic".
+* **Opt-in** (optin.py): no WhatsApp to a number that has not messaged the estate
+  and confirmed with YES; the email is still sent; never sent later.
 * **Dual channel** (invoice, reminder, receipt, statement): the WhatsApp template
   (once its name is set) AND an email copy with the PDF whenever the recipient has
   a real email address; email only while no template name is set.
-* **WhatsApp first** (issue update, levy notice, landlord escalation, verification
-  and ADD prompts): email only as a fallback when WhatsApp isn't available or fails.
+* **WhatsApp first** (issue update, levy notice, landlord escalation): email only as a fallback when WhatsApp isn't available or fails.
 * Each channel is logged in its own Estate Notification Log row. One channel
   failing never blocks the other, and duplicate protection is per channel.
 * Recipients follow the occupancy model (`customer_recipient`): Primary Resident
@@ -24,13 +25,13 @@ from estate_ops.utils.money import naira
 from frappe.utils import add_days, add_months, escape_html, formatdate, getdate, now_datetime, today
 
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
-from estate_ops.whatsapp import client, delivery
+from estate_ops.whatsapp import client, delivery, optin
 
 PORTAL = "https://portal.kingsbayestate.com.ng"
 
 # key -> Estate Settings field holding the approved template name.
 SETTING_FIELDS = {
-	"verification_prompt": "wa_template_verification_prompt",
+	"verification_prompt": "wa_template_verification_prompt",  # no longer sent; the setting stays
 	"household_invite": "wa_template_household_invite",
 	"invoice_issued": "wa_template_invoice_issued",
 	"payment_receipt": "wa_template_payment_receipt",
@@ -101,17 +102,11 @@ def is_former(contact) -> bool:
 def _already_sent(key, reference_name, channel, within_days):
 	if within_days is None or not reference_name:
 		return False
+	row = {"template_key": key, "reference_name": reference_name, "channel": channel, "creation": [">=", add_days(now_datetime(), -within_days)]}
+	# A message not sent for want of opt-in counts as dealt with: it is never sent later.
 	return bool(
-		frappe.db.exists(
-			"Estate Notification Log",
-			{
-				"template_key": key,
-				"reference_name": reference_name,
-				"channel": channel,
-				"status": "Sent",
-				"creation": [">=", add_days(now_datetime(), -within_days)],
-			},
-		)
+		frappe.db.exists("Estate Notification Log", {**row, "status": "Sent"})
+		or frappe.db.exists("Estate Notification Log", {**row, "status": "Skipped", "detail": optin.NOT_OPTED_IN})
 	)
 
 
@@ -146,7 +141,7 @@ def _real_email(email):
 
 def send(
 	key, company, contact, params, *, dual=False, auto=True, button_params=None, quick_replies=None,
-	subject=None, email_body=None, attachments=None, reference=None, dedupe_days=None, switch_exempt=False,
+	subject=None, email_body=None, attachments=None, reference=None, dedupe_days=None,
 ):
 	"""Send one notification. Returns {"whatsapp": status, "email": status} where status
 	is "sent", "failed", "duplicate", "none" (channel unavailable) or "suppressed".
@@ -159,7 +154,7 @@ def send(
 	result = {"whatsapp": "none", "email": "none"}
 
 	if auto:
-		if not switch_exempt and not enabled(company):
+		if not enabled(company):
 			_log(key, SUPPRESSED, None, reference, contact)  # dropped, not queued: nothing is sent later when the switch goes on
 			return {"whatsapp": "suppressed", "email": "suppressed"}
 		if is_former(contact):
@@ -170,9 +165,13 @@ def send(
 	template = template_name(company, key)
 
 	# --- WhatsApp
+	held = False
 	if template and mobile:
 		if _already_sent(key, ref_name, "WhatsApp", dedupe_days):
 			result["whatsapp"] = "duplicate"
+		elif not optin.is_opted_in(contact):
+			_log(key, "Skipped", "WhatsApp", reference, contact, optin.NOT_OPTED_IN)
+			held = True  # "none": the email below is sent where there is one
 		else:
 			try:
 				extra = {}
@@ -210,7 +209,7 @@ def send(
 				_log(key, "Failed", "Email", reference, contact)
 				result["email"] = "failed"
 
-	if result["whatsapp"] == "none" and result["email"] == "none":
+	if result["whatsapp"] == "none" and result["email"] == "none" and not held:
 		_log(key, "Skipped", None, reference, contact, "no approved template / mobile and no usable email")
 	return result
 
@@ -513,7 +512,7 @@ def send_role_change(company, contact, address, role, explanation, reference=Non
 		return "none"
 	text = role_change_text(address, role, explanation)
 	mobile = frappe.db.get_value("Contact", contact, "mobile_no")
-	if mobile and in_session_window(contact):
+	if mobile and in_session_window(contact) and optin.is_opted_in(contact):
 		try:
 			response = client.send_text_message(wa_id(mobile), text)
 			_log("role_change", "Sent", "WhatsApp", reference, contact, "free text (24h window)", message_id=delivery.message_id_of(response))
@@ -594,42 +593,3 @@ def recent_notices(company, limit=5):
 	return frappe.get_all(
 		"Estate Notice", filters={"company": company}, fields=["subject", "detail", "posted_on"], order_by="posted_on desc", limit=limit
 	)
-
-
-def send_verification_prompt(row, auto=True):
-	"""Ask a number to confirm it belongs to this resident record. Inside the 24-hour window (the normal
-	case) it goes as a free-form interactive message with YES / NO buttons; only when the estate starts it
-	outside the window is the approved template `kingsbay_number_confirmation` used. The wording is the
-	same either way. Typed YES / NO work like the buttons. `row` is a Unit Occupant row dict."""
-	from estate_ops.whatsapp import prompts
-	from estate_ops.whatsapp.verification import is_blocked
-
-	if is_blocked(row.contact):
-		return {"whatsapp": "skipped", "email": "skipped"}  # denied/ignored: only the office can lift this
-	company = frappe.db.get_value("Unit", row.unit, "company")
-	params = prompts.confirmation_params(row)
-	mobile = frappe.db.get_value("Contact", row.contact, "mobile_no")
-	if mobile and in_session_window(row.contact):
-		# The number-confirmation prompt is NEVER held by the notifications master switch (user, 10 Dec 2026).
-		if auto and _already_sent("verification_prompt", row.name, "WhatsApp", 1):
-			return {"whatsapp": "duplicate", "email": "none"}
-		try:
-			response = client.send_interactive_buttons(wa_id(mobile), prompts.render(*params), list(prompts.BUTTONS), footer=prompts.NUMBER_CONFIRMATION_FOOTER)
-			_log("verification_prompt", "Sent", "WhatsApp", ("Unit Occupant", row.name), row.contact, "interactive (24h window)", message_id=delivery.message_id_of(response))
-			return {"whatsapp": "sent", "email": "none"}
-		except Exception:
-			frappe.log_error(title="verification prompt (interactive) not delivered; trying the template", message=f"{row.name}")
-			_log("verification_prompt", "Failed", "WhatsApp", ("Unit Occupant", row.name), row.contact, "interactive")
-	return send(
-		"verification_prompt", company, row.contact, params, quick_replies=list(prompts.BUTTONS),
-		reference=("Unit Occupant", row.name), dedupe_days=1 if auto else None, auto=auto, switch_exempt=True,
-	)
-
-
-def send_household_invite(company, contact, adder_name, unit):
-	"""ADD invitation to someone who hasn't messaged the estate yet. Triggered by the
-	primary resident, so not subject to the master switch. Returns True if sent."""
-	if not template_name(company, "household_invite"):
-		return False
-	result = send("household_invite", company, contact, [adder_name, unit], auto=False, quick_replies=["HI"], reference=("Contact", contact))
-	return result["whatsapp"] == "sent"

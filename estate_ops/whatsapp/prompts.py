@@ -24,6 +24,14 @@ class ButtonPrompt(str):
 	footer = NUMBER_CONFIRMATION_FOOTER
 
 
+def owner_confirmation(name: str, addresses: list) -> str:
+	return (
+		f"Kingsbay Estate: are you {name}, owner of {', '.join(addresses)}? "
+		"Reply YES to confirm it is your number, or NO if it is not. "
+		"This number will not receive estate notices until it is confirmed."
+	)
+
+
 def render(name: str, address: str) -> str:
 	return NUMBER_CONFIRMATION_BODY.replace("{{1}}", name).replace("{{2}}", address)
 

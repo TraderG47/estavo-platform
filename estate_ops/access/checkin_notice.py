@@ -23,7 +23,7 @@ from frappe.utils import add_to_date, now_datetime
 from estate_ops.access import gates, history
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.estate_ops.doctype.unit.unit import is_active_row
-from estate_ops.whatsapp import client
+from estate_ops.whatsapp import client, optin
 from estate_ops.whatsapp.notify import clean, in_session_window, is_former, template_name, wa_id
 
 KEY = "code_checkin"
@@ -121,6 +121,8 @@ def _skip_reason(code) -> str | None:
 		return "issuer not verified"
 	if not frappe.db.get_value("Contact", code.requested_by, "mobile_no"):
 		return "issuer has no mobile number"
+	if not optin.is_opted_in(code.requested_by):
+		return "number has not opted in"
 	return None
 
 

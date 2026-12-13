@@ -305,11 +305,11 @@ class TestResendVerification(RulesBase):
 		resident = self._user("Customer", user_type="Website User")
 		frappe.set_user(resident)
 		with self.assertRaises(frappe.PermissionError):
-			verification.office_resend_verification(row.name)
+			verification.office_unblock_number(row.name)
 		frappe.set_user(office)
-		with patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
-			set_estate_setting_template = frappe.db.set_value("Estate Settings", self.company, "wa_template_verification_prompt", "vp") if frappe.db.exists("Estate Settings", self.company) else None  # noqa
-			verification.office_resend_verification(row.name)
+		with patch("estate_ops.whatsapp.client.requests.post") as post:
+			verification.office_unblock_number(row.name)
+		post.assert_not_called()  # unblocking sends nothing
 		frappe.set_user("Administrator")
 		by, on = frappe.db.get_value("Unit Occupant", row.name, ["verification_resent_by", "verification_resent_on"])
 		self.assertEqual(by, office)

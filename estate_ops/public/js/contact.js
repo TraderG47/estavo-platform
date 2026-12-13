@@ -3,6 +3,16 @@
 // asks for a typed confirmation.
 frappe.ui.form.on("Contact", {
 	refresh(frm) {
+		const office = ["Estate Office", "Estate Manager", "Estate President", "System Manager"];
+		if (!frm.is_new() && frm.doc.verification_denied_on && office.some((r) => frappe.user.has_role(r))) {
+			frm.add_custom_button(__("Unblock WhatsApp number"), () => {
+				frappe.call({
+					method: "estate_ops.whatsapp.verification.office_unblock_number",
+					args: { contact: frm.doc.name },
+					callback: () => { frappe.show_alert({ message: __("Number unblocked. Nothing was sent."), indicator: "green" }); frm.reload_doc(); },
+				});
+			});
+		}
 		if (frm.is_new() || !frappe.user.has_role("System Manager")) return;
 		if (frm.doc.estate_resident_status !== "Former Resident" || frm.doc.estate_anonymised) return;
 

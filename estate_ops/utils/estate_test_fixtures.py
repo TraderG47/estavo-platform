@@ -135,6 +135,10 @@ def add_occupant(unit, contact, customer, **overrides):
 	row.update(overrides)
 	unit.append("occupants", row)
 	unit.save(ignore_permissions=True)
+	if row["whatsapp_verified"] and overrides.get("opted_in", True):  # a verified resident confirmed by WhatsApp
+		from estate_ops.whatsapp import optin
+
+		optin.record_opt_in(contact.name)
 	return unit
 
 

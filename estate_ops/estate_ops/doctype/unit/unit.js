@@ -191,17 +191,17 @@ frappe.ui.form.on("Unit", {
 
 
 frappe.ui.form.on("Unit Occupant", {
-	send_fresh_verification(frm, cdt, cdn) {
+	unblock_number(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
 		frappe.confirm(
-			__("Send a fresh verification message to this person's current number? Any earlier denial or block is cleared."),
+			__("Lift the block on this person's number? Nothing is sent: they get the confirmation prompt when they next message the estate."),
 			() => {
 				frappe.call({
-					method: "estate_ops.whatsapp.verification.office_resend_verification",
+					method: "estate_ops.whatsapp.verification.office_unblock_number",
 					args: { unit_occupant: row.name },
 					freeze: true,
 					callback: () => {
-						frappe.show_alert({ message: __("Verification sent"), indicator: "green" });
+						frappe.show_alert({ message: __("Number unblocked"), indicator: "green" });
 						frm.reload_doc();
 					},
 				});

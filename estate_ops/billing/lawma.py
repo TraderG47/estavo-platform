@@ -33,13 +33,13 @@ def run_daily(day=None):
 		frappe.db.commit()
 
 
-def estate_managers(company):
+def estate_managers(company, roles=("Estate Manager", "Estate President")):
 	"""Emails of the enabled Estate Managers of this estate: those scoped to the Company,
 	else (single-estate sites) the unscoped ones."""
 	users = frappe.db.sql(
 		"""select distinct u.name, u.email, u.estate_company from tabUser u join `tabHas Role` hr on hr.parent = u.name
-		where hr.role in ('Estate Manager', 'Estate President') and u.enabled = 1 and u.user_type = 'System User'""",
-		as_dict=True,
+		where hr.role in %(roles)s and u.enabled = 1 and u.user_type = 'System User'""",
+		{"roles": tuple(roles)}, as_dict=True,
 	)
 	scoped = [u for u in users if u.estate_company == company or frappe.db.exists("User Permission", {"user": u.name, "allow": "Company", "for_value": company})]
 	chosen = scoped or [u for u in users if not u.estate_company and not frappe.db.exists("User Permission", {"user": u.name, "allow": "Company"})]

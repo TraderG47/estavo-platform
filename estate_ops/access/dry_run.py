@@ -10,6 +10,7 @@ ADD/REMOVE) are real.
 
 import frappe
 
+from estate_ops.whatsapp import optin
 from estate_ops.whatsapp import commands, verification
 from estate_ops.whatsapp.contacts import resolve_active_occupant_row
 
@@ -18,7 +19,7 @@ def say(phone: str, text: str):
 	row = resolve_active_occupant_row(phone)
 	if not row:
 		replies = [commands.UNREGISTERED_REPLY]
-	elif not row.whatsapp_verified:
+	elif not row.whatsapp_verified or not optin.is_opted_in(row.contact):
 		replies = verification.handle_unverified_message(row, text)
 	else:
 		_label, replies = commands.dispatch(row.contact, row.customer, text)

@@ -10,7 +10,7 @@ import frappe
 from frappe.utils import add_to_date, now_datetime
 
 from estate_ops.utils.estate_test_fixtures import set_estate_setting
-from estate_ops.whatsapp import client, commands, delivery, notify
+from estate_ops.whatsapp import optin, client, commands, delivery, notify
 from estate_ops.whatsapp import test_notify as tn
 
 TMPL = "estate_ops.whatsapp.notify.client.send_template_message"
@@ -39,6 +39,7 @@ class DeliveryBase(tn.NotifyBase):
 		frappe.db.delete("WhatsApp Message Log", {"reply_message_ids": ["like", "wamid.%"]})
 		frappe.db.commit()
 		set_estate_setting(self, self.company, wa_template_invoice_issued="kingsbay_invoice_issued")
+		optin.record_opt_in(self.contact.name)
 
 	def send_one(self, mid="wamid.TEST1", **kw):
 		with patch(TMPL, return_value=sent(mid)):
@@ -208,20 +209,6 @@ class TestVerificationPromptAndTheSwitch(DeliveryBase):
 		template.assert_not_called()
 		mail.assert_not_called()
 		self.assertEqual(len(self.log()), 1)
-
-	def test_the_confirmation_prompt_is_sent_with_the_switch_off_but_not_to_a_former_resident(self):
-		set_estate_setting(self, self.company, notifications_enabled=0, wa_template_verification_prompt="kingsbay_number_confirmation")
-		row = frappe.db.get_value("Unit Occupant", {"parent": self.unit.name, "contact": self.contact.name}, ["name", "parent as unit", "contact", "customer"], as_dict=True)
-		with patch(TMPL, return_value=sent("wamid.V")) as template:
-			result = notify.send_verification_prompt(frappe._dict(row))
-		self.assertEqual(result["whatsapp"], "sent")
-		self.assertEqual(template.call_args.kwargs["quick_replies"], ["YES", "NO"])
-		self.assertEqual(frappe.db.get_value("Estate Notification Log", {"template_key": "verification_prompt", "reference_name": row.name}, "message_id"), "wamid.V")
-		self.assertEqual(frappe.db.get_value("Estate Settings", self.company, "notifications_enabled"), 0)
-		frappe.db.set_value("Contact", self.contact.name, "estate_resident_status", "Former Resident")
-		with patch(TMPL) as template:
-			self.assertEqual(notify.send_verification_prompt(frappe._dict(row), auto=True)["whatsapp"], "none")
-		template.assert_not_called()
 
 	def test_other_automatic_messages_are_still_held_by_the_switch(self):
 		set_estate_setting(self, self.company, notifications_enabled=0)
