@@ -275,7 +275,7 @@ class TestIssuesPage(PagesBase):
 		)
 		with patch.object(frappe, "enqueue") as queued:
 			reply.insert(ignore_permissions=True)
-		self.assertEqual(queued.call_args.args[0], "estate_ops.whatsapp.notify.send_issue_reply")
+		self.assertEqual(queued.call_args.kwargs["task"], "send_issue_reply")
 		from estate_ops.whatsapp import notify
 
 		with patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:

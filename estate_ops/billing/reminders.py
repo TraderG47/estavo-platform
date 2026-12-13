@@ -148,7 +148,7 @@ def send_restored(unit, customer, state):
 	address, left = unit_address(unit), notify.money(state["total_owed"])
 	for i, (contact, co) in enumerate(notify.billing_recipients(customer)):
 		notify.send(
-			"services_restored", co, contact, [address, left], dual=True,
+			"services_restored", co, contact, [address, left], dual=True, auto=False,  # follows a payment or a staff action
 			subject=f"Estate services restored for {address}",
 			email_body=notify._html(
 				f"Estate services for {address} have been restored following your payment. The balance still owed is {left}.",

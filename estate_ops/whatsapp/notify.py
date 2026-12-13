@@ -18,6 +18,7 @@
 """
 
 import re
+from contextlib import contextmanager
 
 import frappe
 from estate_ops.utils.address import unit_address
@@ -95,6 +96,37 @@ def enabled(company) -> bool:
 	return bool(company and int(get_setting(company, "notifications_enabled") or 0))
 
 
+# --- the messaging principle (spec 9a) -------------------------------------------------------
+# Bulk (one action, many accounts) and automated sends are held while the master switch is off; one staff
+# or resident action on one account is not. A Data Import never sends anything, switch on or off.
+
+
+def never_send() -> bool:
+	return bool(frappe.flags.in_import or frappe.flags.in_patch or frappe.flags.in_migrate)
+
+
+def is_bulk() -> bool:
+	"""Inside a bulk or scheduled run (marked with `bulk()`), or a desk bulk action on many records."""
+	if frappe.flags.estate_bulk:
+		return True
+	job = getattr(frappe.local, "job", None)
+	if job and str(job.get("method") or "").endswith("_bulk_action"):
+		return True
+	request = getattr(frappe.local, "request", None)
+	path = getattr(request, "path", "") or ""
+	return "bulk_update" in path or "bulk_update" in str((getattr(frappe.local, "form_dict", None) or {}).get("cmd") or "")
+
+
+@contextmanager
+def bulk(on=True):
+	before = frappe.flags.estate_bulk
+	frappe.flags.estate_bulk = bool(on) or before
+	try:
+		yield
+	finally:
+		frappe.flags.estate_bulk = before
+
+
 def is_former(contact) -> bool:
 	return bool(contact) and frappe.db.get_value("Contact", contact, "estate_resident_status") == "Former Resident"
 
@@ -147,19 +179,23 @@ def send(
 	is "sent", "failed", "duplicate", "none" (channel unavailable) or "suppressed".
 
 	`dual`: WhatsApp template AND email copy; otherwise WhatsApp first, email only as a
-	fallback. `auto=False` is for messages the resident triggers themselves (ADD).
+	fallback. `auto=False`: one person's action on one account, sent with the switch off unless it
+	is part of a bulk or scheduled run.
 	`attachments`: callable returning [{"fname", "fcontent"}], run only if an email is
 	really sent. `dedupe_days`: per channel, skip if already sent within that window."""
 	ref_name = reference[1] if reference else None
 	result = {"whatsapp": "none", "email": "none"}
 
-	if auto:
-		if not enabled(company):
-			_log(key, SUPPRESSED, None, reference, contact)  # dropped, not queued: nothing is sent later when the switch goes on
-			return {"whatsapp": "suppressed", "email": "suppressed"}
-		if is_former(contact):
-			_log(key, "Skipped", None, reference, contact, "former resident")
-			return result
+	if never_send():
+		_log(key, SUPPRESSED, None, reference, contact, "data import")
+		return {"whatsapp": "suppressed", "email": "suppressed"}
+	auto = auto or is_bulk()
+	if auto and not enabled(company):
+		_log(key, SUPPRESSED, None, reference, contact)  # dropped, not queued: nothing is sent later when the switch goes on
+		return {"whatsapp": "suppressed", "email": "suppressed"}
+	if is_former(contact):
+		_log(key, "Skipped", None, reference, contact, "former resident")
+		return result
 
 	email, mobile = (frappe.db.get_value("Contact", contact, ["email_id", "mobile_no"]) or (None, None)) if contact else (None, None)
 	template = template_name(company, key)
@@ -214,11 +250,11 @@ def send(
 	return result
 
 
-def send_staff_email(key, company, recipients, subject, body, reference=None):
+def send_staff_email(key, company, recipients, subject, body, reference=None, alert=False):
 	"""An email to Estate Manager(s). Held back by the master switch like every other
 	automatic message (spec decision); logged as Suppressed in that case."""
 	recipients = [r for r in (_real_email(x) for x in recipients or []) if r]
-	if not enabled(company):
+	if never_send() or (not alert and not enabled(company)):  # `alert`: a staff alert, sent with the switch off
 		_log(key, SUPPRESSED, "Email", reference, ", ".join(recipients) or None)
 		return "suppressed"
 	if not recipients:
@@ -311,7 +347,14 @@ def primary_residents(company):
 
 
 def _enqueue(method, **kwargs):
-	frappe.enqueue(f"estate_ops.whatsapp.notify.{method}", enqueue_after_commit=True, **kwargs)
+	if never_send():
+		return
+	frappe.enqueue("estate_ops.whatsapp.notify.run_queued", enqueue_after_commit=True, task=method, bulk_run=is_bulk(), payload=kwargs)
+
+
+def run_queued(task: str, bulk_run: bool, payload: dict):
+	with bulk(bulk_run):
+		globals()[task](**payload)
 
 
 def on_invoice_submit(doc, method=None):
@@ -342,7 +385,7 @@ def send_invoice_issued(invoice):
 		subject=f"New invoice {inv.name}",
 		email_body=_html(f"A new invoice {inv.name} for {amount} has been issued on your account. Payment is due on {due}.", f"View and pay it here: {PORTAL}/my-estate/pay", "The invoice is attached."),
 		attachments=lambda: [{"fname": f"{inv.name}.pdf", "fcontent": documents.invoice_pdf_bytes(inv.name)}],
-		reference=("Sales Invoice", inv.name), dedupe_days=ONCE,
+		reference=("Sales Invoice", inv.name), dedupe_days=ONCE, auto=False,
 	)
 
 
@@ -363,7 +406,7 @@ def send_payment_receipt(payment):
 		subject=f"Payment received: {ref}",
 		email_body=_html(f"We have recorded your payment of {amount} on {date}, reference {ref}. Thank you.", f"View your receipt: {PORTAL}/my-estate/receipt/{pe.name}", "The receipt is attached."),
 		attachments=lambda: [{"fname": f"Receipt-{pe.name}.pdf", "fcontent": documents.receipt_pdf_bytes(pe.name)}],
-		reference=("Payment Entry", pe.name), dedupe_days=ONCE,
+		reference=("Payment Entry", pe.name), dedupe_days=ONCE, auto=False,
 	)
 
 
@@ -385,7 +428,7 @@ def send_issue_update(issue):
 		"issue_update", company, doc.contact, [doc.name, status],
 		subject=f"Update on your report {doc.name}",
 		email_body=_html(f"Your report {doc.name} is now {doc.status}.", f"View it, confirm or reopen it: {issue_link(doc.name)}", "If anything is still wrong, reply to this message or contact the estate office."),
-		reference=("Issue", f"{doc.name}:{doc.status}"),
+		reference=("Issue", f"{doc.name}:{doc.status}"), auto=False,
 	)
 
 
@@ -400,7 +443,7 @@ def send_issue_reply(issue, communication):
 		"issue_update", company, doc.contact, [doc.name, f"Replied. Read the reply here: {issue_link(doc.name)}"],
 		subject=f"Reply to your report {doc.name}",
 		email_body=_html(f"The estate office has replied to your report {doc.name}.", f"Read it and answer here: {issue_link(doc.name)}"),
-		reference=("Issue", f"{doc.name}:reply:{communication}"),
+		reference=("Issue", f"{doc.name}:reply:{communication}"), auto=False,
 	)
 
 

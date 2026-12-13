@@ -68,7 +68,7 @@ def send_list(company, day=None) -> int:
 		KEY, company, lawma.estate_managers(company, ROLES), f"Due for suspension on {when}: residents not on WhatsApp",
 		f"<p>These units are due to be suspended on {when}, and the Primary Resident has not opted in. Please call or visit them first.</p>"
 		f"<table border='1' cellpadding='4' style='border-collapse:collapse'><tr><th>Name</th><th>Unit</th><th>Amount owed</th><th>Email on record</th></tr>{body}</table>",
-		reference=("Company", f"{company}:{rows[0].on}"),
+		reference=("Company", f"{company}:{rows[0].on}"), alert=True,
 	)
 	if result != "sent":
 		return 0

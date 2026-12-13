@@ -5,6 +5,8 @@ invoices: due on the 1st of the following month, whole calendar month, never
 pro-rated, and safe to re-run (one set per unit, billed party, kind and month).
 Monthly estate dues and the access-code charge share one invoice; LAWMA has its own."""
 
+import functools
+
 import frappe
 
 from estate_ops.access import hold
@@ -17,6 +19,19 @@ from estate_ops.utils import billing, lifecycle
 from estate_ops.utils.address import unit_address
 
 OCCUPANT, OWNER = billing.OCCUPANT, billing.OWNER
+
+
+def _bulk_run(fn):
+	"""Everything this produces is a bulk or automated send (spec 9a): held while the master switch is off."""
+
+	@functools.wraps(fn)
+	def inner(*args, **kwargs):
+		from estate_ops.whatsapp import notify
+
+		with notify.bulk():
+			return fn(*args, **kwargs)
+
+	return inner
 
 
 def run_for_enabled_estates():
@@ -82,6 +97,7 @@ def billable_this_month(unit, lines: list, month_start) -> tuple:
 	return lines, notes
 
 
+@_bulk_run
 def generate_monthly_invoices(company: str, month=None) -> dict:
 	"""Raise the invoices for the calendar month containing `month` (default: this month)."""
 	month_start = get_first_day(month or today())

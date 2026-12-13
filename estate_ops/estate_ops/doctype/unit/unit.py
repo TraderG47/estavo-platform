@@ -22,6 +22,7 @@ class Unit(Document):
 		self.apply_occupancy_derived_fields()
 		self.validate_plot()
 		self.validate_willcrown_numbering()
+		self.refuse_role_changes_by_import()
 		self.validate_deputy()
 		self.validate_access_code_requester_limit()
 		self.validate_special_code_rights()
@@ -98,6 +99,20 @@ class Unit(Document):
 			frappe.throw(
 				_("A unit has exactly one Primary Resident. End the current one's occupancy before adding another."),
 			)
+
+	def refuse_role_changes_by_import(self):
+		"""Appointing a Deputy and changing the Primary Resident happen only through their own flows."""
+		if not frappe.flags.in_import:
+			return
+		before = self.get_doc_before_save()
+		old_by_row = {r.name: r.role for r in before.occupants} if before else {}
+		roles_by_contact = {r.contact: r.role for r in before.occupants} if before else {}
+		for row in self.occupants:
+			old = old_by_row.get(row.name, roles_by_contact.get(row.contact))
+			if row.role == "Deputy" and old != "Deputy":
+				frappe.throw(_("Data Import cannot set the Deputy role ({0}). The Primary Resident or the estate office appoints a Deputy.").format(row.contact))
+			if row.role == "Primary Resident" and old not in (None, "Primary Resident"):
+				frappe.throw(_("Data Import cannot make {0} the Primary Resident. Use Change Primary Resident on the Unit.").format(row.contact))
 
 	def validate_deputy(self):
 		"""At most one active Deputy, who is a verified household member and always an

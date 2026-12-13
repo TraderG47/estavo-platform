@@ -2,6 +2,8 @@
 default. Capital and structural levies are per Unit: an owner of three units is billed
 three times, on their one Customer, each invoice showing its unit."""
 
+import functools
+
 import frappe
 from frappe.utils import getdate, today
 
@@ -10,6 +12,19 @@ from estate_ops.utils import billing
 from estate_ops.utils.address import unit_address
 
 ROLES = {"Estate Manager", "Estate President", "System Manager"}
+
+
+def _bulk_run(fn):
+	"""Everything this produces is a bulk or automated send (spec 9a): held while the master switch is off."""
+
+	@functools.wraps(fn)
+	def inner(*args, **kwargs):
+		from estate_ops.whatsapp import notify
+
+		with notify.bulk():
+			return fn(*args, **kwargs)
+
+	return inner
 
 
 def target_units(run):
@@ -23,6 +38,7 @@ def target_units(run):
 
 
 @frappe.whitelist()
+@_bulk_run
 def run_levy(name: str) -> dict:
 	if not ROLES & set(frappe.get_roles()):
 		frappe.throw("Only an Estate Manager can run a levy.", frappe.PermissionError)

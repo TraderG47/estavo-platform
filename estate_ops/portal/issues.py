@@ -224,7 +224,9 @@ def close_resolved_issues():
 def on_staff_reply(doc, method=None):
 	"""Communication after_insert: a staff reply on an Issue tells the resident on WhatsApp."""
 	if doc.reference_doctype == "Issue" and doc.communication_type == "Communication" and doc.sent_or_received == "Sent":
-		frappe.enqueue("estate_ops.whatsapp.notify.send_issue_reply", enqueue_after_commit=True, issue=doc.reference_name, communication=doc.name)
+		from estate_ops.whatsapp import notify
+
+		notify._enqueue("send_issue_reply", issue=doc.reference_name, communication=doc.name)
 
 
 def backfill_customers():

@@ -295,7 +295,12 @@ def remind_refunds():
 		soon = day < due and working_days_after(doc.company, day, 2) >= due and not doc.refund_reminded_on
 		if not (soon or day > due):
 			continue
-		_mail_staff(doc, accountants(doc.company), ("OVERDUE: " if day > due else "Due soon: ") + _todo_text(doc))
+		from estate_ops.whatsapp import notify
+
+		if notify.enabled(doc.company):  # an automated reminder: held while the master switch is off
+			_mail_staff(doc, accountants(doc.company), ("OVERDUE: " if day > due else "Due soon: ") + _todo_text(doc))
+		else:
+			notify._log("refund_reminder", notify.SUPPRESSED, "Email", (doc.doctype, doc.name), None)
 		doc.db_set("refund_reminded_on", day, update_modified=False)
 	frappe.db.commit()
 

@@ -5,6 +5,8 @@ is refused until the request is cleared. The money that moves on the date is bil
 import base64
 import io
 
+import functools
+
 import frappe
 from dateutil.relativedelta import relativedelta
 from frappe import _
@@ -22,6 +24,19 @@ AWAITING, CLEARED, OVERRIDDEN = "Awaiting landlord clearance", "Cleared", "Clear
 COMPLETED, CANCELLED = "Completed", "Cancelled"
 CLEARANCE, OVERRIDE = "enable_landlord_clearance", "enable_clearance_override"
 SHORT_LET_LINE = "Not required (short-let)"
+
+
+def _bulk_run(fn):
+	"""Everything this produces is a bulk or automated send (spec 9a): held while the master switch is off."""
+
+	@functools.wraps(fn)
+	def inner(*args, **kwargs):
+		from estate_ops.whatsapp import notify
+
+		with notify.bulk():
+			return fn(*args, **kwargs)
+
+	return inner
 
 
 def _require_manager():
@@ -323,6 +338,7 @@ def override(name: str, reason: str):
 	return doc.status
 
 
+@_bulk_run
 def remind_landlords():
 	"""Daily: remind the landlord of each request still waiting, up to `landlord_reminder_max` times."""
 	for name in frappe.get_all("Move Out Request", filters={"status": AWAITING}, pluck="name"):

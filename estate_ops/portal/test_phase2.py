@@ -347,6 +347,7 @@ class TestCreditRefund(Phase2Base):
 		self.assertEqual(frappe.db.get_value("Customer", self.customer.name, "disabled"), 0)
 
 	def test_overdue_reminder_once_a_day(self):
+		self.settings(notifications_enabled=1)
 		name = self.move_out_in_credit()
 		frappe.db.set_value("Move Out Request", name, "refund_due_date", add_days(today(), -1))
 		with patch("frappe.sendmail") as mail:

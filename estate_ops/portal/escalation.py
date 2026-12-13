@@ -25,14 +25,19 @@ def notify_owners_of_suspensions():
 			continue
 		if unit.suspension_notified_on or unit.owner_occupied or not get_setting(unit.company, "escalate_suspended_to_owner"):
 			continue
-		if notify_owner(unit.name):
+		if any(_tell(unit.name)):  # sent, or held for good: either way it is not sent later (spec 9a)
 			frappe.db.set_value("Unit", unit.name, "suspension_notified_on", frappe.utils.today())
 	frappe.db.commit()
 
 
 def notify_owner(unit_name: str) -> bool:
+	"""Tell the owner now. True if a message actually went out."""
+	return _tell(unit_name)[0]
+
+
+def _tell(unit_name: str) -> tuple:
 	"""WhatsApp template to the Building owner, falling back to email (real addresses
-	only). Obeys the master switch. Returns True if a message actually went out."""
+	only). Obeys the master switch. Returns (sent, held): held means it is not to be sent later."""
 	from estate_ops.whatsapp import notify
 
 	from estate_ops.utils.address import unit_address
@@ -40,7 +45,7 @@ def notify_owner(unit_name: str) -> bool:
 	unit = frappe.db.get_value("Unit", unit_name, ["company", "owner_contact"], as_dict=True)
 	owner_contact = unit.owner_contact
 	if not owner_contact:
-		return False
+		return False, False
 	address = unit_address(unit_name)
 	text = MESSAGE.format(unit=address)
 	result = notify.send(
@@ -48,4 +53,8 @@ def notify_owner(unit_name: str) -> bool:
 		subject="Overdue account notice", email_body=f"<p>{frappe.utils.escape_html(text)}.</p>",
 		reference=("Unit", f"{unit_name}:{frappe.utils.today()}"),
 	)
-	return "sent" in (result["whatsapp"], result["email"])
+	from estate_ops.whatsapp import optin
+
+	channels = (result["whatsapp"], result["email"])
+	sent = "sent" in channels
+	return sent, not sent and ("suppressed" in channels or not optin.is_opted_in(owner_contact))
