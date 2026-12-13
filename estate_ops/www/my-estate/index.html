@@ -1,6 +1,5 @@
 {% extends "templates/estate_page.html" %}
 {% block estate_body %}
-<link rel="manifest" href="/assets/estate_ops/manifest.json">
 <meta name="theme-color" content="{{ estate_settings.brand_color if estate_settings and estate_settings.get('brand_color') else '#1a73e8' }}">
 <header class="my-estate-header">
 	{% if company and company.company_logo %}<img src="{{ company.company_logo }}" alt="{{ company.company_name }}" class="my-estate-logo">{% endif %}
@@ -48,5 +47,5 @@
 		<tr><td>{{ issue.opening_date }}</td><td>{{ issue.subject }}</td><td>{{ issue.status }}</td></tr>{% endfor %}</table>
 	{% else %}<p class="muted">No issues reported. Reply REPORT on WhatsApp to log one.</p>{% endif %}
 </section>
-<script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/assets/estate_ops/service-worker.js"); }</script>
+<script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/assets/estate_ops/estate_ops/service-worker.js"); }</script>
 {% endblock %}

@@ -1,5 +1,10 @@
 {% extends "templates/web.html" %}
 
+{% block head_include %}
+{{ super() }}
+{% with app_name="ESTAVO Gate", manifest="manifest-gate.json", icon="estavo-gate" %}{% include "templates/includes/estate_app_head.html" %}{% endwith %}
+{% endblock %}
+
 {% block header %}{% endblock %}
 
 {% block page_content %}
@@ -28,6 +33,17 @@
 </style>
 
 <div class="gate">
+	<div id="home-tip" class="muted" hidden style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-bottom:10px">
+		Add this page to your home screen, so it opens full-screen as <b>ESTAVO Gate</b>.
+		<button type="button" id="home-tip-close" class="secondary">Got it</button>
+	</div>
+	<script>
+	(function () {
+		var tip = document.getElementById("home-tip"), installed = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+		if (!installed && !localStorage.getItem("estavo-home-tip")) tip.hidden = false;
+		document.getElementById("home-tip-close").onclick = function () { localStorage.setItem("estavo-home-tip", "1"); tip.hidden = true; };
+	})();
+	</script>
 	<h1>Gate check</h1>
 	<p class="muted">Signed in as {{ guard or frappe.session.user }} &middot; <a href="/?cmd=web_logout">Sign out</a></p>
 

@@ -1,19 +1,19 @@
 {
-  "name": "My Estate",
-  "short_name": "My Estate",
+  "name": "ESTAVO",
+  "short_name": "ESTAVO",
   "start_url": "/my-estate",
   "scope": "/my-estate",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#1a73e8",
+  "theme_color": "#1d4ed8",
   "icons": [
     {
-      "src": "/assets/estate_ops/icon-192.png",
+      "src": "/assets/estate_ops/estate_ops/estavo-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/assets/estate_ops/icon-512.png",
+      "src": "/assets/estate_ops/estate_ops/estavo-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
