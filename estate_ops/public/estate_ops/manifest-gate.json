@@ -4,8 +4,8 @@
   "start_url": "/gate",
   "scope": "/gate",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#15803d",
+  "background_color": "#0e1b2c",
+  "theme_color": "#0e1b2c",
   "icons": [
     {
       "src": "/assets/estate_ops/estate_ops/estavo-gate-192.png",
