@@ -216,6 +216,21 @@ class TestMonthlyJob(Base):
 		self.assertEqual(len(self.invoices()), before)
 		self.assertGreaterEqual(out["existing"], 2)
 
+	def test_a_rerun_never_bills_the_same_charge_again_to_someone_else(self):
+		"""Per unit, month and charge, whoever was billed (spec §8 rule 8)."""
+		monthly.generate_monthly_invoices(self.company)
+		before = len(self.invoices())
+		unit = frappe.get_doc("Unit", self.unit.name)
+		unit.append("charge_settings", {"fee": "Monthly estate dues", "billed_party": "Owner", "active": 1, "reason": "landlord pays dues"})
+		unit.save(ignore_permissions=True)
+		monthly.generate_monthly_invoices(self.company)
+		self.assertEqual(len(self.invoices()), before)
+		month = get_first_day(today())
+		done = monthly.already_billed(self.unit.name, month)
+		self.assertIn("Monthly estate dues", done)
+		self.assertIn("Vacant unit charge", done)  # counted as the same charge
+		self.assertEqual(monthly.already_billed(self.unit.name, add_months(month, 1)), set())
+
 	def test_flat_pays_ten_thousand_dues(self):
 		flat = make_unit(self.company, unit_type="Flat", building_type="Flats")
 		other = make_customer(f"Flat {frappe.generate_hash(length=5)}")
@@ -402,13 +417,15 @@ class TestReminders(Base):
 		self.assertEqual(sent[0][0][0], "pre_due_reminder")
 		self.assertEqual(sent[0][0][3][0], notify.money(1000))
 
-	def test_suspended_and_restored_notices_are_automatic_notifications(self):
+	def test_the_suspended_notice_is_held_and_the_restored_one_is_not(self):
+		"""Spec 9a rows 10 and 17b: Suspended is automated; Restored follows a payment or a staff action."""
 		set_estate_setting(self, self.company, notifications_enabled=0)
 		state = {"months_owed": 3, "total_owed": 3000}
 		reminders.send_suspended(self.unit.name, self.customer.name, state, 1500)
 		reminders.send_restored(self.unit.name, self.customer.name, state)
-		for key in ("account_suspended", "services_restored"):
-			self.assertTrue(frappe.db.exists("Estate Notification Log", {"template_key": key, "status": notify.SUPPRESSED}))
+		held = lambda key: frappe.db.exists("Estate Notification Log", {"template_key": key, "status": notify.SUPPRESSED, "reference_name": ["like", f"{self.unit.name}%"]})
+		self.assertTrue(held("account_suspended"))
+		self.assertFalse(held("services_restored"))
 
 
 class TestOwnersAndAddresses(Base):

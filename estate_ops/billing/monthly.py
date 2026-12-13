@@ -44,6 +44,23 @@ def run_for_enabled_estates():
 				frappe.log_error(title="Monthly billing failed", message=company)
 
 
+# One charge under two names (spec §8): an owner billed for the vacant unit is not billed dues for that month again.
+SAME_CHARGE = ({"Monthly estate dues", "Vacant unit charge"},)
+
+
+def already_billed(unit: str, month_start) -> set:
+	"""The charges already billed for this unit and month, **whoever** was billed. Levies, fines and a hold's lift
+	invoice are separate charges."""
+	items = set(frappe.db.sql_list(
+		"""select i.item_code from `tabSales Invoice` s join `tabSales Invoice Item` i on i.parent = s.name
+		where s.unit = %s and s.billing_month = %s and s.docstatus < 2 and s.charge_kind in ('Estate', 'LAWMA')
+		and ifnull(s.estate_access_hold, '') = ''""", (unit, month_start)))
+	for group in SAME_CHARGE:
+		if items & group:
+			items |= group
+	return items
+
+
 def fee_lines(unit: dict, settings) -> list:
 	"""[{item, charge_kind, amount, billed_party}] for one unit: estate defaults for its
 	unit type, then the unit's own active Charge Settings. Zero-amount charges are skipped (never a ₦0 line),
@@ -114,20 +131,18 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 			exceptions += [f"{unit_address(unit.name)}: {note}" for note in notes]
 			if not lines and not notes and not unit.get("occupant"):
 				exceptions.append(f"{unit_address(unit.name)}: vacant, not billed")
+			done = already_billed(unit.name, month_start)
+			existing += len({(line["billed_party"], line["charge_kind"]) for line in lines if line["item"] in done}
+				- {(line["billed_party"], line["charge_kind"]) for line in lines if line["item"] not in done})
 			for line in lines:
+				if line["item"] in done:
+					continue
 				customer = billing.billed_customer(unit.name, line["billed_party"])
 				if not customer:
 					exceptions.append(f"{unit_address(unit.name)}: no {line['billed_party'].lower()} to bill for {line['item']}")
 					continue
 				groups.setdefault((customer, line["charge_kind"]), []).append(line)
 			for (customer, kind), lines in groups.items():
-				if frappe.db.exists(
-					"Sales Invoice",
-					{"unit": unit.name, "customer": customer, "charge_kind": kind, "billing_month": month_start, "docstatus": ["<", 2],
-					 "estate_access_hold": ["is", "not set"]},  # a hold's lift invoice carries the access charge only
-				):
-					existing += 1
-					continue
 				make_invoice(company, unit, customer, kind, lines, month_start, due)
 				billed.add(customer)
 				created += 1
