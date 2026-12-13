@@ -23,13 +23,6 @@ doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/e
 before_tests = "estate_ops.utils.test_guard.before_tests"
 after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff"]
 
-# Secrets are never stored in clear: every log passes through utils/redact.py before it is saved.
-for _log in ("WhatsApp Message Log", "Estate Notification Log", "WhatsApp Status Event", "Gateway Event", "Error Log", "Web Page View", "Activity Log", "Access Log", "Route History"):
-	_events = doc_events.setdefault(_log, {})
-	_have = _events.get("validate") or []
-	_events["validate"] = ([_have] if isinstance(_have, str) else _have) + ["estate_ops.utils.redact.redact_doc"]
-del _log, _events, _have
-
 scheduler_events = {
 	"hourly": [
 		"estate_ops.auditor.setup.disable_expired",
@@ -147,6 +140,13 @@ doc_events = {
 		"after_insert": "estate_ops.portal.issues.on_staff_reply",
 	},
 }
+
+# Secrets are never stored in clear: every log passes through utils/redact.py before it is saved.
+for _log in ("WhatsApp Message Log", "Estate Notification Log", "WhatsApp Status Event", "Gateway Event", "Error Log", "Web Page View", "Activity Log", "Access Log", "Route History"):
+	_events = doc_events.setdefault(_log, {})
+	_have = _events.get("validate") or []
+	_events["validate"] = ([_have] if isinstance(_have, str) else _have) + ["estate_ops.utils.redact.redact_doc"]
+del _log, _events, _have
 
 # How long our logs are kept: the defaults; the figures in force are in Log Settings (a fixture here).
 default_log_clearing_doctypes = {
