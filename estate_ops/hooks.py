@@ -23,6 +23,13 @@ doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/e
 before_tests = "estate_ops.utils.test_guard.before_tests"
 after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff"]
 
+# Secrets are never stored in clear: every log passes through utils/redact.py before it is saved.
+for _log in ("WhatsApp Message Log", "Estate Notification Log", "WhatsApp Status Event", "Gateway Event", "Error Log", "Web Page View", "Activity Log", "Access Log", "Route History"):
+	_events = doc_events.setdefault(_log, {})
+	_have = _events.get("validate") or []
+	_events["validate"] = ([_have] if isinstance(_have, str) else _have) + ["estate_ops.utils.redact.redact_doc"]
+del _log, _events, _have
+
 scheduler_events = {
 	"hourly": [
 		"estate_ops.auditor.setup.disable_expired",
@@ -58,7 +65,7 @@ scheduler_events = {
 		"0 1 * * *": ["estate_ops.portal.moveout.apply_due"],
 		# Phase 5: ask Squad about sessions past their expiry (missed webhooks), retry unposted payments.
 		"*/5 * * * *": ["estate_ops.access.service.expire_codes", "estate_ops.access.hold.restore_paid", "estate_ops.payments.jobs.scheduled_reconcile", "estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway.expire_outage_switches"],
-		"*/10 * * * *": ["estate_ops.payments.jobs.retry_unposted"],
+		"*/10 * * * *": ["estate_ops.payments.jobs.retry_unposted", "estate_ops.utils.redact.scrub_sent_email"],
 		# 07:30 daily: the Estate Accountant's list of unpaid/mismatched sessions; trim old webhook events.
 		"30 7 * * *": ["estate_ops.payments.jobs.daily_report", "estate_ops.payments.jobs.purge_old_events", "estate_ops.whatsapp.delivery.purge_old_events"],
 		# Hourly: failed WhatsApp sends not yet reported go to the System Managers in one email (nothing new, nothing sent).
@@ -98,7 +105,7 @@ doc_events = {
 		"on_update": "estate_ops.whatsapp.verification.on_contact_update",
 	},
 	"Email Queue": {
-		"before_insert": "estate_ops.email_filter.strip_placeholder_recipients",
+		"before_insert": ["estate_ops.email_filter.strip_placeholder_recipients", "estate_ops.utils.redact.flag_email"],
 	},
 	"User": {
 		"after_insert": "estate_ops.portal.user_scoping.apply_company_user_permission",
