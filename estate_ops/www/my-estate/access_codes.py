@@ -1,6 +1,6 @@
 import frappe
 
-from estate_ops.access import service
+from estate_ops.access import qr, service
 from estate_ops.portal import actions, pages
 
 no_cache = 1
@@ -36,4 +36,10 @@ def get_context(context):
 			doc.time_left = service.time_left_text(doc.valid_to)
 			context.new_code = doc
 	context.show_cancel = True
+	context.qr_on = bool(context.unit) and qr.enabled(frappe.db.get_value("Unit", context.unit, "company"))
+	if context.qr_on:
+		for row in context.active_codes:
+			row["qr"] = qr.portal_card(row["name"])
+		if context.new_code:
+			context.new_code.qr = qr.portal_card(context.new_code.name)
 	return context

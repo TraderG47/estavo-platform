@@ -147,14 +147,14 @@ def _process_message(log_name: str):
 		contact, registered = row.contact, 1
 		matched_command, reply_parts = commands.dispatch(row.contact, row.customer, log.message_body)
 
-	reply_ids = commands.send_reply(log.phone_number, reply_parts)
+	sent = []
+	reply_ids = commands.send_reply(log.phone_number, reply_parts, sent)
+	log.message_type = next((kind for kind in ("Image", "Document", "Buttons", "Text") if kind in {s[0] for s in sent}), "")
 
 	log.contact = contact
 	log.registered = registered
 	log.matched_command = matched_command
 	log.reply_message_ids = ", ".join(i for i in (reply_ids or []) if i) or None  # the wamids Meta gave our reply, to match its delivery status
-	log.reply_body = "\n---\n".join(
-		part if isinstance(part, str) else f"[PDF: {part[2]}]" for part in reply_parts
-	)
+	log.reply_body = "\n---\n".join(text for _, text in sent)
 	log.save(ignore_permissions=True)
 	frappe.db.commit()

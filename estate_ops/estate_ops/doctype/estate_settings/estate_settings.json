@@ -29,6 +29,7 @@
   "special_code_max_uses",
   "default_gate",
   "notify_issuer_on_checkin",
+  "send_code_qr_on_whatsapp",
   "whatsapp_section",
   "whatsapp_sender_number",
   "whatsapp_phone_number_id",
@@ -559,6 +560,13 @@
    "description": "WhatsApp the resident who issued a code when the guard confirms an entry (gate, time and guard). Not held by the notifications master switch."
   },
   {
+   "default": "0",
+   "fieldname": "send_code_qr_on_whatsapp",
+   "fieldtype": "Check",
+   "label": "QR codes on access codes",
+   "description": "On: every CODE / SPECIAL reply is one picture (QR and code), the portal shows the QR, and /gate offers Scan. Off: text only."
+  },
+  {
    "fieldname": "wa_template_visitor_pass_used",
    "fieldtype": "Data",
    "label": "Visitor pass used (template name)",
@@ -810,7 +818,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 03:00:00.000000",
+ "modified": "2026-12-14 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

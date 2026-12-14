@@ -130,6 +130,34 @@ def upload_media(file_path: str, filename: str) -> str:
 	return response.json()["id"]
 
 
+def upload_image(png: bytes, filename: str = "code.png") -> str:
+	"""Upload a picture from memory: it is never written to disk here or given a public address."""
+	access_token, phone_number_id = _config()
+	response = requests.post(
+		f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/media",
+		headers={"Authorization": f"Bearer {access_token}"},
+		data={"messaging_product": "whatsapp"},
+		files={"file": (filename, png, "image/png")},
+		timeout=30,
+	)
+	response.raise_for_status()
+	return response.json()["id"]
+
+
+def send_image(to: str, png: bytes, caption: str, *, reply: bool = False):
+	_guard(to, reply)  # before the upload
+	media_id = upload_image(png)
+	access_token, phone_number_id = _config()
+	response = requests.post(
+		f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages",
+		json={"messaging_product": "whatsapp", "to": to, "type": "image", "image": {"id": media_id, "caption": caption}},
+		headers={"Authorization": f"Bearer {access_token}"},
+		timeout=15,
+	)
+	response.raise_for_status()
+	return response.json()
+
+
 def send_document_message(to: str, media_id: str, filename: str, caption: str = None, *, reply: bool = False):
 	_guard(to, reply)
 	access_token, phone_number_id = _config()

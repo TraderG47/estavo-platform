@@ -9,6 +9,7 @@
 	<p class="muted">New code for {{ new_code.visitor }}</p>
 	<div class="big-code" id="big-code">{{ new_code.code }}</div>
 	<p class="muted">{{ new_code.code_type }} · valid for {{ new_code.time_left }}{% if new_code.code_type == "Special" %} · {{ new_code.max_uses }} uses{% endif %}</p>
+	{% if new_code.qr %}{% with card=new_code.qr %}{% include "templates/includes/estate_qr_card.html" %}{% endwith %}{% endif %}
 	<p><a class="btn btn-primary" href="{{ new_code.share_url }}" target="_blank" rel="noopener">Share on WhatsApp</a>
 	<button class="btn btn-outline" type="button" onclick="navigator.clipboard.writeText('{{ new_code.code }}');this.textContent='Copied'">Copy</button></p>
 </section>
@@ -48,4 +49,18 @@
 	{% else %}<p class="muted">No earlier codes.</p>{% endif %}
 	<p><a class="btn btn-outline" href="/api/method/estate_ops.portal.actions.codes_report_pdf?weeks=4">Download report (PDF)</a></p>
 </section>
+{% if qr_on %}
+<script>
+/* Share image where the phone can share files; Download image stays everywhere else. */
+document.querySelectorAll(".qr-share").forEach(function (button) {
+	var bytes = atob(button.dataset.image.split(",")[1]), data = new Uint8Array(bytes.length);
+	for (var i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
+	var share = { files: [new File([data], button.dataset.name, { type: "image/png" })], text: button.dataset.text };
+	if (!(navigator.canShare && navigator.canShare({ files: share.files }))) return;
+	button.hidden = false;
+	button.parentNode.querySelector(".qr-download").hidden = true;
+	button.addEventListener("click", function () { navigator.share(share).catch(function () {}); });
+});
+</script>
+{% endif %}
 {% endblock %}

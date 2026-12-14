@@ -7,6 +7,7 @@
 	{% if show_cancel %}<td><form method="post" onsubmit="return confirm('Cancel code {{ c.code }} for {{ c.visitor|e }}? The gate will refuse it straight away.')">
 		<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="action" value="cancel"><input type="hidden" name="code" value="{{ c.name }}">
 		<button class="btn btn-outline" type="submit">Cancel</button></form></td>{% endif %}</tr>
+	{% if c.qr %}<tr><td colspan="4"><details><summary>Show QR for {{ c.code }}</summary>{% with card=c.qr %}{% include "templates/includes/estate_qr_card.html" %}{% endwith %}</details></td></tr>{% endif %}
 	{% endfor %}
 </table>
 {% else %}<p class="muted">No active codes. Create one below, or send CODE &lt;visitor&gt; on WhatsApp.</p>{% endif %}

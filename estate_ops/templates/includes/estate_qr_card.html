@@ -1,0 +1,5 @@
+<div class="qr-card">
+	<img src="{{ card.image }}" alt="QR card for this access code" width="300" height="300" style="height:auto;max-width:100%">
+	<p><button class="btn btn-primary qr-share" type="button" data-image="{{ card.image }}" data-name="{{ card.filename|e }}" data-text="{{ card.text|e }}" hidden>Share image</button>
+	<a class="btn btn-outline qr-download" href="{{ card.image }}" download="{{ card.filename|e }}">Download image</a></p>
+</div>

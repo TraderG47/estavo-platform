@@ -11,6 +11,7 @@ DEFAULTS = {
 	"lawma_enabled": 1,
 	"default_gate": "",
 	"notify_issuer_on_checkin": 1,
+	"send_code_qr_on_whatsapp": 0,
 	"lawma_reminder_days": 7,
 	"billing_enabled": 0,
 	"verification_expiry_hours": 24,

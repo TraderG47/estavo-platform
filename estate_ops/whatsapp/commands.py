@@ -419,18 +419,30 @@ def dispatch(contact: str, customer: str, message_body: str):
 	return label, reply_parts
 
 
-def send_reply(to: str, reply_parts) -> list:
-	"""Send each part; returns the message id (wamid) Meta gave each one, so its delivery status can be matched later."""
+def send_reply(to: str, reply_parts, sent: list | None = None) -> list:
+	"""Send each part; returns the message id (wamid) Meta gave each one, so its delivery status can be matched later.
+	`sent`, when given, collects what each part went out as: (type, text shown), for the message log."""
 	from estate_ops.whatsapp.delivery import message_id_of
 
-	ids = []
+	ids, sent = [], [] if sent is None else sent
 	for part in reply_parts:
+		if getattr(part, "png", None):  # a CodeReply: one picture, its caption the text
+			try:
+				response = client.send_image(to, part.png(), part.caption, reply=True)
+				sent.append(("Image", part.caption))
+				ids.append(message_id_of(response if isinstance(response, dict) else None))
+				continue
+			except Exception:  # a failed picture never stops a code being delivered
+				frappe.log_error(title="QR not sent; the plain text reply goes instead", message=frappe.get_traceback())
 		if isinstance(part, tuple) and part[0] == "pdf":
 			_, pdf_bytes, filename, caption = part
 			response = client.send_pdf(to, pdf_bytes, filename, caption=caption, reply=True)
+			sent.append(("Document", f"[PDF: {caption}]"))
 		elif getattr(part, "buttons", None):  # a ButtonPrompt: interactive message with YES / NO buttons
 			response = client.send_interactive_buttons(to, str(part), list(part.buttons), footer=getattr(part, "footer", None), reply=True)
+			sent.append(("Buttons", str(part)))
 		else:
-			response = client.send_text_message(to, part, reply=True)
+			response = client.send_text_message(to, str(part), reply=True)
+			sent.append(("Text", str(part)))
 		ids.append(message_id_of(response if isinstance(response, dict) else None))
 	return ids

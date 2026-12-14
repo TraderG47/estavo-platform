@@ -8,7 +8,7 @@ import frappe
 from frappe.utils import add_days, add_to_date, format_date, get_datetime, getdate, now_datetime, today
 
 from estate_ops.utils.address import unit_address
-from estate_ops.access import history, service
+from estate_ops.access import history, qr, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp.contacts import active_contact_for_phone, normalize_phone, resolve_active_occupant_row
@@ -70,7 +70,7 @@ def request_standard_code(contact, customer, args) -> str:
 		minutes = service.parse_duration(tokens[-1])
 		tokens = tokens[:-1]
 	code, error = make_standard_code(contact, customer, " ".join(tokens), minutes)
-	return error or service.describe_for_resident(code)
+	return error or qr.reply_for(code, service.describe_for_resident(code))
 
 
 def request_special_code(contact, customer, args) -> str:
@@ -86,7 +86,7 @@ def request_special_code(contact, customer, args) -> str:
 	if minutes is None or not tokens[-2].isdigit():
 		return usage
 	code, error = make_special_code(contact, customer, " ".join(tokens[:-2]), int(tokens[-2]), minutes)
-	return error or service.describe_for_resident(code)
+	return error or qr.reply_for(code, service.describe_for_resident(code))
 
 
 def list_active_codes(contact, customer) -> str:
