@@ -38,11 +38,16 @@ LABELS = {
 
 
 def units_of(customer: str) -> list:
-	"""The units this Customer may pay for: where they are the occupant or the owner (a landlord sees each)."""
-	names = set(frappe.get_all("Unit", filters={"occupant": customer}, pluck="name"))
-	names |= set(frappe.get_all("Unit", filters={"owner_customer": customer}, pluck="name"))
-	names |= set(frappe.get_all("Unit", filters={"building": ["in", frappe.get_all("Building", filters={"owner_customer": customer}, pluck="name") or ["\0"]]}, pluck="name"))
-	return sorted(names)
+	"""The units this Customer may see and pay for: where they are the occupant, or the recorded owner of that very
+	unit. The owner is the one on the Unit; the Building's stands in only where the Unit records none, so owning (or
+	being written against) a building never opens a unit that has its own owner."""
+	if not customer:
+		return []
+	return frappe.db.sql_list(
+		"""select u.name from `tabUnit` u left join `tabBuilding` b on b.name = u.building
+		where u.occupant = %(c)s or coalesce(nullif(u.owner_customer, ''), b.owner_customer) = %(c)s order by u.name""",
+		{"c": customer},
+	)
 
 
 def open_invoices(customer: str, unit: str) -> list:

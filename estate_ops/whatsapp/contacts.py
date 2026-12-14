@@ -55,7 +55,8 @@ def owner_record(contact: str):
 	units, customers = [], []
 	for row in frappe.db.sql(
 		"""select u.name, u.owner_contact from `tabUnit` u left join `tabBuilding` b on b.name = u.building
-		where u.owner_contact = %(c)s or (ifnull(u.owner_contact, '') = '' and b.owner_contact = %(c)s) order by u.name""",
+		where u.owner_contact = %(c)s or (b.owner_contact = %(c)s and ifnull(u.owner_contact, '') = ''
+			and (ifnull(u.owner_customer, '') = '' or u.owner_customer = b.owner_customer)) order by u.name""",
 		{"c": contact}, as_dict=True,
 	):
 		units.append(row.name)
