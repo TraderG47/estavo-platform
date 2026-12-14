@@ -21,7 +21,7 @@ after_install = "estate_ops.install.after_install"
 doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff"]
+after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry"]
 
 scheduler_events = {
 	"hourly": [
@@ -39,13 +39,18 @@ scheduler_events = {
 		"estate_ops.portal.link_log.purge_old_traces",
 		"estate_ops.portal.moveout.remind_landlords",
 		"estate_ops.billing.transfers.remind_refunds",
+		"estate_ops.access.guard_admin.run_daily",
 	],
 	"monthly": [
 		"estate_ops.whatsapp.notify.send_monthly_statements",
 	],
 	"cron": {
 		# Check-in notices that failed to send: retry with backoff (1, 5, 15 minutes), at most 3 retries.
-		"* * * * *": ["estate_ops.access.checkin_notice.retry_failed"],
+		# ... and gate keys and sessions that have run out.
+		"* * * * *": ["estate_ops.access.checkin_notice.retry_failed", "estate_ops.access.guard_keys.expire_due"],
+		# The gate summary at the end of the day; old gate records exported and removed at night.
+		"55 23 * * *": ["estate_ops.access.guard_admin.send_daily_summary"],
+		"20 2 * * *": ["estate_ops.access.guard_admin.purge"],
 		# Template review status from Meta (fills Estate Settings on approval).
 		"0 */6 * * *": ["estate_ops.whatsapp.template_api.sync_statuses"],
 		# The 1st: raise the month's invoices first, then check who is now late.
@@ -95,8 +100,13 @@ doc_events = {
 	},
 	"Contact": {
 		"before_insert": "estate_ops.whatsapp.contacts.block_duplicate_contact",
+		"validate": "estate_ops.access.guard_keys.on_contact_validate",
 		"on_update": "estate_ops.whatsapp.verification.on_contact_update",
 	},
+	# a guard's number never belongs to a resident or landlord (browser addendum §3.12)
+	"Unit": {"validate": "estate_ops.access.guard_keys.on_unit_validate"},
+	"Building": {"validate": "estate_ops.access.guard_keys.on_building_validate"},
+	"System Settings": {"validate": "estate_ops.access.guard_keys.on_system_settings_validate"},
 	"Email Queue": {
 		"before_insert": ["estate_ops.email_filter.strip_placeholder_recipients", "estate_ops.utils.redact.flag_email"],
 	},
@@ -308,7 +318,7 @@ fixtures = [
 # ₦ amounts without kobo for whole naira, available in every portal/print template.
 jinja = {"methods": ["estate_ops.utils.money.naira", "estate_ops.portal.credit_view.credit_line"]}
 
-before_request = ["estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request"]
+before_request = ["estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request"]
 permission_query_conditions = {
 	"Contact": "estate_ops.auditor.setup.contact_permission_query",
 	"User": "estate_ops.auditor.setup.user_permission_query",
@@ -319,6 +329,8 @@ has_permission = {
 	"User": "estate_ops.auditor.setup.user_has_permission",
 	"Role": "estate_ops.auditor.setup.role_has_permission",
 }
-on_login = ["estate_ops.auditor.setup.on_login"]
+on_login = ["estate_ops.auditor.setup.on_login", "estate_ops.access.guard_keys.on_login"]
+before_login = ["estate_ops.access.guard_keys.before_login"]
+on_logout = ["estate_ops.access.guard_keys.on_logout"]
 auth_hooks = ["estate_ops.auditor.setup.auth_hook"]
 update_website_context = ["estate_ops.portal.resident_site.update_website_context", "estate_ops.portal.brand.website_icons"]

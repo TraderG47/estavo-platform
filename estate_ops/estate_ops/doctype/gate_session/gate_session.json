@@ -1,0 +1,170 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-14 15:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "guard",
+  "company",
+  "user",
+  "gate_key",
+  "started_on",
+  "ends_on",
+  "ended_on",
+  "end_reason",
+  "ended_by",
+  "office_reason",
+  "handed_over_to",
+  "taken_over_from",
+  "taken_over_from_user",
+  "gate",
+  "ip",
+  "sid_hash"
+ ],
+ "fields": [
+  {
+   "fieldname": "guard",
+   "fieldtype": "Link",
+   "label": "Guard",
+   "options": "Gate Guard",
+   "reqd": 1,
+   "in_standard_filter": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Estate (Company)",
+   "options": "Company"
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "search_index": 1
+  },
+  {
+   "fieldname": "gate_key",
+   "fieldtype": "Link",
+   "label": "Gate key",
+   "options": "Gate Key"
+  },
+  {
+   "fieldname": "started_on",
+   "fieldtype": "Datetime",
+   "label": "Started",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "ends_on",
+   "fieldtype": "Datetime",
+   "label": "Ends",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "ended_on",
+   "fieldtype": "Datetime",
+   "label": "Ended",
+   "search_index": 1
+  },
+  {
+   "fieldname": "end_reason",
+   "fieldtype": "Select",
+   "label": "Ended because",
+   "options": "\nTime up\nEnd shift\nHanded over\nEnded by office\nGuard disabled",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "ended_by",
+   "fieldtype": "Data",
+   "label": "Ended by"
+  },
+  {
+   "fieldname": "office_reason",
+   "fieldtype": "Small Text",
+   "label": "Office reason"
+  },
+  {
+   "fieldname": "handed_over_to",
+   "fieldtype": "Link",
+   "label": "Handed over to",
+   "options": "Gate Session"
+  },
+  {
+   "fieldname": "taken_over_from",
+   "fieldtype": "Link",
+   "label": "Taken over from",
+   "options": "Gate Session"
+  },
+  {
+   "fieldname": "taken_over_from_user",
+   "fieldtype": "Data",
+   "label": "Taken over from (staff)"
+  },
+  {
+   "fieldname": "gate",
+   "fieldtype": "Link",
+   "label": "Gate",
+   "options": "Gate"
+  },
+  {
+   "fieldname": "ip",
+   "fieldtype": "Data",
+   "label": "IP"
+  },
+  {
+   "fieldname": "sid_hash",
+   "fieldtype": "Data",
+   "label": "Browser session fingerprint",
+   "hidden": 1,
+   "report_hide": 1,
+   "no_copy": 1,
+   "search_index": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-14 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Gate Session",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "Estate Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "Estate President"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "Estate Office"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash",
+ "in_create": 1
+}

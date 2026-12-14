@@ -12,6 +12,11 @@ DEFAULTS = {
 	"default_gate": "",
 	"notify_issuer_on_checkin": 1,
 	"send_code_qr_on_whatsapp": 0,
+	"guard_key_login_enabled": 0,
+	"guard_inactivity_disable_days": 30,
+	"guard_expunge_after_disabled_days": 90,
+	"gate_record_retention_days": 365,
+	"gate_action_log_retention_years": 3,
 	"lawma_reminder_days": 7,
 	"billing_enabled": 0,
 	"verification_expiry_hours": 24,
@@ -43,10 +48,21 @@ DEFAULTS = {
 class EstateSettings(Document):
 	def validate(self):
 		self.validate_payments()
+		self.validate_gate()
 		lifecycle.validate_settings(self)
 
 	def on_change(self):
 		lifecycle.after_save(self)
+
+	def validate_gate(self):
+		if self.gate_record_retention_days not in (None, "", 0) and int(self.gate_record_retention_days) < 365:
+			frappe.throw("Gate keys and sessions must be kept for at least 365 days.")
+		if self.gate_action_log_retention_years not in (None, "", 0) and int(self.gate_action_log_retention_years) < 1:
+			frappe.throw("The gate action log must be kept for at least a year.")
+		if int(self.guard_key_login_enabled or 0):
+			before = self.get_doc_before_save()
+			if not before or not int(before.guard_key_login_enabled or 0) or not self.guard_key_login_enabled_on:
+				self.guard_key_login_enabled_on = frappe.utils.now_datetime()  # every guard's inactivity clock starts again
 
 	def validate_payments(self):
 		"""Payment mode must match the active account's environment (live money never runs on the

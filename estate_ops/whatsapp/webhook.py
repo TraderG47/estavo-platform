@@ -2,7 +2,7 @@ import json
 
 import frappe
 
-from estate_ops.access import checkin_notice
+from estate_ops.access import checkin_notice, guard_keys
 from estate_ops.utils import system_user
 from estate_ops.whatsapp import commands, delivery, optin, verification
 from estate_ops.whatsapp.contacts import resolve_active_occupant_row, resolve_owner
@@ -113,6 +113,13 @@ def _record_inbound(message: dict):
 		return None
 
 
+def _keep(log, guard: str):
+	"""Issuing a key commits: read the log row again before writing to it."""
+	log.reload()
+	log.gate_guard = guard
+	return log
+
+
 def process_message(log_name: str):
 	with system_user.acting_as(system_user.WHATSAPP):
 		_process_message(log_name)
@@ -120,11 +127,18 @@ def process_message(log_name: str):
 
 def _process_message(log_name: str):
 	log = frappe.get_doc("WhatsApp Message Log", log_name)
-	optin.record_inbound(log.phone_number)
-	row = resolve_active_occupant_row(log.phone_number)
-	owner = None if row else resolve_owner(log.phone_number)
+	guard = guard_keys.guard_for_sender(log.phone_number)  # before any resident or landlord lookup: never both
+	if not guard:
+		optin.record_inbound(log.phone_number)
+	row = None if guard else resolve_active_occupant_row(log.phone_number)
+	owner = None if guard or row else resolve_owner(log.phone_number)
 
-	if owner and not optin.is_opted_in(owner.contact):
+	if guard:
+		contact, registered = None, 1
+		log.gate_guard = guard
+		matched_command, reply_parts = guard_keys.handle_message(guard, log.message_body)
+		log = _keep(log, guard)
+	elif owner and not optin.is_opted_in(owner.contact):
 		# An owner on record who has not confirmed yet: the prompt, before anything else.
 		contact, registered, matched_command = owner.contact, 0, "VERIFY"
 		reply_parts = verification.handle_unconfirmed_owner(owner, log.message_body)

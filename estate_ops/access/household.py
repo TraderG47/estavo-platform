@@ -8,7 +8,7 @@ import frappe
 from frappe.utils import add_days, add_to_date, format_date, get_datetime, getdate, now_datetime, today
 
 from estate_ops.utils.address import unit_address
-from estate_ops.access import history, qr, service
+from estate_ops.access import guard_keys, history, qr, service
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp.contacts import active_contact_for_phone, normalize_phone, resolve_active_occupant_row
@@ -266,6 +266,9 @@ def add_requester(contact, customer, args) -> str:
 	# (and we don't say whose, to avoid leaking who lives where).
 	if resolve_active_occupant_row(digits) or active_contact_for_phone(digits):
 		return "That number is already registered with the estate, so it can't be added here. Please contact the estate office."
+
+	if guard_keys.guard_with_number(digits):
+		return guard_keys.GUARD_NUMBER
 
 	first, _, last = name.partition(" ")
 	new_contact = frappe.get_doc(

@@ -31,7 +31,10 @@ def is_valid_gate(name: str | None, company: str | None) -> bool:
 
 
 def guard_default(user: str, company: str | None) -> str:
-	name = frappe.db.get_value("User", user, "default_gate") if user else None
+	name = None
+	if user:
+		name = (frappe.db.get_value("Gate Guard", {"user": user, "status": "Active"}, "default_gate")
+			or frappe.db.get_value("User", user, "default_gate"))
 	return name if is_valid_gate(name, company) else ""
 
 
@@ -73,11 +76,25 @@ def resolve(user: str, company: str | None, requested: str | None) -> dict:
 	return {"gate": "", "requested": requested, "fallback": f"{why}, and no default gate is set; gate left blank"}
 
 
+# The role staff are named with when they clear someone in (§2.1): the first of these they hold.
+STAFF_LABEL_ROLES = ("Estate President", "Estate Manager", "Estate Office", "System Manager")
+
+
 def guard_label(user: str | None) -> str:
-	"""First name and last initial: "Musa A."."""
+	"""A guard: "Musa A." (the Gate Guard's name). Staff: "Ada O. (Estate Manager)"."""
+	from estate_ops.access import guard_keys
+
 	if not user:
 		return "the gate officer"
+	registered = frappe.db.get_value("Gate Guard", {"user": user}, "full_name")
+	if registered:
+		return guard_keys.label(registered)
 	first, last, full = frappe.db.get_value("User", user, ["first_name", "last_name", "full_name"]) or (None, None, None)
 	first = (first or full or user.split("@")[0]).strip()
 	last = (last or "").strip()
-	return f"{first} {last[0].upper()}." if last else first
+	name = f"{first} {last[0].upper()}." if last else first
+	role = None
+	if user != "Administrator":
+		roles = set(frappe.get_roles(user))
+		role = next((r for r in STAFF_LABEL_ROLES if r in roles), None)
+	return f"{name} ({role})" if role else name

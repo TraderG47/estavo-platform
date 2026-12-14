@@ -18,7 +18,7 @@ from frappe import _
 from frappe.utils import add_days, cint, format_date, format_datetime, get_datetime, getdate, now_datetime, today
 
 from estate_ops.utils.address import unit_address
-from estate_ops.access import checkin_notice, gates
+from estate_ops.access import checkin_notice, gates, guard_keys
 from estate_ops.access.service import time_left_text
 from estate_ops.utils import lifecycle
 from estate_ops.whatsapp.ratelimit import check_rate_limit
@@ -156,6 +156,7 @@ def check_in(code: str, headcount: int = 1, gate: str = "", note: str = "") -> d
 			"gate_requested": chosen["requested"] if chosen["fallback"] else "",
 			"gate_fallback": chosen["fallback"],
 			"guard": frappe.session.user,
+			"gate_session": guard_keys.current_session_name(),
 			"note": (note or "")[:500],
 		},
 	)

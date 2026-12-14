@@ -30,6 +30,12 @@
   "default_gate",
   "notify_issuer_on_checkin",
   "send_code_qr_on_whatsapp",
+  "guard_key_login_enabled",
+  "guard_key_login_enabled_on",
+  "guard_inactivity_disable_days",
+  "guard_expunge_after_disabled_days",
+  "gate_record_retention_days",
+  "gate_action_log_retention_years",
   "whatsapp_section",
   "whatsapp_sender_number",
   "whatsapp_phone_number_id",
@@ -567,6 +573,46 @@
    "description": "On: every CODE / SPECIAL reply is one picture (QR and code), the portal shows the QR, and /gate offers Scan. Off: text only."
   },
   {
+   "default": "0",
+   "fieldname": "guard_key_login_enabled",
+   "fieldtype": "Check",
+   "label": "Guard login with one-time keys",
+   "description": "On: guards sign in on /gate with a key from WhatsApp (GATE), not a password. Register every guard as a Gate Guard first."
+  },
+  {
+   "fieldname": "guard_key_login_enabled_on",
+   "fieldtype": "Datetime",
+   "label": "Key login switched on",
+   "read_only": 1,
+   "depends_on": "eval:doc.guard_key_login_enabled"
+  },
+  {
+   "default": "30",
+   "fieldname": "guard_inactivity_disable_days",
+   "fieldtype": "Int",
+   "label": "Disable a guard after days without a login"
+  },
+  {
+   "default": "90",
+   "fieldname": "guard_expunge_after_disabled_days",
+   "fieldtype": "Int",
+   "label": "Remove a disabled guard after days"
+  },
+  {
+   "default": "365",
+   "fieldname": "gate_record_retention_days",
+   "fieldtype": "Int",
+   "label": "Keep gate keys and sessions (days)",
+   "description": "At least 365."
+  },
+  {
+   "default": "3",
+   "fieldname": "gate_action_log_retention_years",
+   "fieldtype": "Int",
+   "label": "Keep the gate action log (years)",
+   "description": "At least 1."
+  },
+  {
    "fieldname": "wa_template_visitor_pass_used",
    "fieldtype": "Data",
    "label": "Visitor pass used (template name)",
@@ -818,7 +864,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 14:00:00.000000",
+ "modified": "2026-12-14 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

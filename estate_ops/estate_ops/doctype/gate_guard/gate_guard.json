@@ -1,0 +1,215 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-14 15:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "full_name",
+  "whatsapp_number",
+  "session_length",
+  "session_hours",
+  "default_gate",
+  "col_1",
+  "status",
+  "disabled_reason",
+  "disabled_note",
+  "disabled_on",
+  "user",
+  "activity_section",
+  "last_login_on",
+  "last_enabled_on",
+  "registered_on",
+  "expunged_on",
+  "phone_key"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Estate (Company)",
+   "options": "Company",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "full_name",
+   "fieldtype": "Data",
+   "label": "Full name",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "whatsapp_number",
+   "fieldtype": "Data",
+   "label": "WhatsApp number",
+   "options": "Phone",
+   "description": "Keys are only ever sent to this number.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "session_length",
+   "fieldtype": "Select",
+   "label": "Session length",
+   "options": "12 hours\n24 hours\n48 hours\n72 hours\n7 days",
+   "default": "12 hours",
+   "reqd": 1,
+   "description": "Applies to keys issued after a change."
+  },
+  {
+   "fieldname": "session_hours",
+   "fieldtype": "Int",
+   "label": "Session hours",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "default_gate",
+   "fieldtype": "Link",
+   "label": "Default gate",
+   "options": "Gate"
+  },
+  {
+   "fieldname": "col_1",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Active\nDisabled\nFormer guard",
+   "default": "Active",
+   "in_standard_filter": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "disabled_reason",
+   "fieldtype": "Select",
+   "label": "Disabled because",
+   "options": "\nInactivity\nOffice",
+   "depends_on": "eval:doc.status=='Disabled'",
+   "read_only": 1
+  },
+  {
+   "fieldname": "disabled_note",
+   "fieldtype": "Small Text",
+   "label": "Reason given",
+   "depends_on": "eval:doc.disabled_note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "disabled_on",
+   "fieldtype": "Datetime",
+   "label": "Disabled on",
+   "depends_on": "eval:doc.disabled_on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User",
+   "read_only_depends_on": "eval:!doc.__islocal",
+   "description": "Leave blank to create one. Or pick an existing Security-Gate-only account, so its past check-ins stay with this guard."
+  },
+  {
+   "fieldname": "activity_section",
+   "fieldtype": "Section Break",
+   "label": "Activity"
+  },
+  {
+   "fieldname": "last_login_on",
+   "fieldtype": "Datetime",
+   "label": "Last successful login",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_enabled_on",
+   "fieldtype": "Datetime",
+   "label": "Last re-enabled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "registered_on",
+   "fieldtype": "Datetime",
+   "label": "Registered on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expunged_on",
+   "fieldtype": "Datetime",
+   "label": "Expunged on",
+   "depends_on": "eval:doc.expunged_on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "phone_key",
+   "fieldtype": "Data",
+   "label": "Number key",
+   "hidden": 1,
+   "unique": 1,
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-14 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Gate Guard",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "System Manager",
+   "write": 1,
+   "create": 1,
+   "import": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "Estate Manager",
+   "write": 1,
+   "create": 1,
+   "import": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "Estate President",
+   "write": 1,
+   "create": 1,
+   "import": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "Estate Office",
+   "write": 1,
+   "create": 1,
+   "import": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "GG-.#####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "full_name",
+ "track_changes": 1,
+ "allow_import": 1
+}
