@@ -5,6 +5,7 @@ from frappe.utils import add_days, today
 
 from estate_ops.access import household
 from estate_ops.access.test_access_codes import AccessTestBase, send
+from estate_ops.utils.address import unit_address
 from estate_ops.utils.estate_test_fixtures import add_occupant, make_contact, unique_phone
 
 
@@ -41,7 +42,7 @@ class TestUsersCommand(AccessTestBase):
 	def test_primary_sees_everyone_with_all_fields(self):
 		text = send(self.primary, self.customer, "USERS")
 		lines = text.splitlines()
-		self.assertEqual(lines[0], f"Household members - {self.unit.name}")
+		self.assertEqual(lines[0], f"Household members - {unit_address(self.unit.name)}")
 		self.assertEqual(lines[1], "2 of 3 authorised to request codes")  # primary + Ada; Bola can't request
 		for needle in ("Primary (Primary Resident)", "Ada Member (Household)", "Bola Nocodes (Staff)"):
 			self.assertIn(needle, text)

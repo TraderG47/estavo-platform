@@ -2450,7 +2450,7 @@ class TestServiceUserAndRealEndpoint(Base):
 	def test_the_service_user_cannot_be_logged_into_and_is_narrow(self):
 		service_user.ensure()
 		user = frappe.get_doc("User", service_user.USER)
-		self.assertEqual((user.enabled, user.user_type), (0, "System User"))  # login disabled
+		self.assertEqual((user.enabled, user.user_type), (0, "Website User"))  # login disabled; no desk access
 		self.assertFalse(frappe.db.get_value("User", user.name, "api_key"))  # no API key
 		self.assertFalse(frappe.db.sql("select 1 from __Auth where doctype = 'User' and name = %s and fieldname = 'password'", user.name))  # no password
 		self.assertEqual({r.role for r in user.roles}, {service_user.ROLE})  # exactly one role, no "Accounts User"

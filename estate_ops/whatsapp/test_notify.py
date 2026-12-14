@@ -6,7 +6,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from estate_ops.utils.estate_test_fixtures import add_occupant, make_company, make_contact, make_customer, make_unit, set_estate_setting, unique_phone
-from estate_ops.whatsapp import notify
+from estate_ops.whatsapp import notify, optin
 
 TMPL = "estate_ops.whatsapp.notify.client.send_template_message"
 
@@ -159,12 +159,14 @@ class TestNotify(NotifyBase):
 class TestLevyNotice(NotifyBase):
 	def test_levy_notice_goes_to_primary_residents_by_template(self):
 		set_estate_setting(self, self.company, wa_template_levy_notice="kingsbay_levy_notice")
+		optin.record_opt_in(self.contact.name)
+		own = frappe.db.get_value("Contact", self.contact.name, "email_id")
 		with patch(TMPL) as tmpl, patch.object(frappe, "sendmail") as mail:
 			counts = notify.send_levy_notice(self.company, "New gatehouse construction", "₦15,000", "1 Dec 2026")
 		self.assertGreaterEqual(counts["whatsapp"], 1)  # every Primary Resident on this (shared) test site
-		self.assertNotIn("email", counts)
 		self.assertEqual(tmpl.call_args.args[1:], ("kingsbay_levy_notice", ["New gatehouse construction", "₦15,000", "1 Dec 2026"]))
-		mail.assert_not_called()
+		# an opted-in resident gets no email copy; others on the shared site are emailed, having not opted in
+		self.assertNotIn([own], [c.kwargs.get("recipients") for c in mail.call_args_list])
 
 	def test_levy_notice_email_fallback_and_switch(self):
 		with patch.object(frappe, "sendmail") as mail:

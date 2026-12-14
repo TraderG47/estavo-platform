@@ -446,6 +446,9 @@ class TestEscalation(OccupancyBase):
 	def test_whatsapp_template_is_used_when_configured(self):
 		set_estate_setting(self, self.company, owner_escalation_template="owner_overdue")
 		from estate_ops.portal import escalation
+		from estate_ops.whatsapp import optin
+
+		optin.record_opt_in(self.landlord.name)  # no WhatsApp without it
 
 		with patch.object(frappe, "sendmail"), patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
 			escalation.notify_owner(self.unit.name)

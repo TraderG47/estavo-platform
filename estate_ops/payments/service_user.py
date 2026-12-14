@@ -8,8 +8,8 @@ So the whole processing chain (record the event, post the Payment Entry, update 
 a suspended unit, queue the receipt) runs as this one dedicated user inside `as_gateway()`. The audit trail then
 reads "Payment Gateway". The user:
 
-* is a System User with NO password, login DISABLED (enabled = 0) and NO API key, so nobody can ever log in as it
-  (not by password, not by the email login link, not by API);
+* has NO password, login DISABLED (enabled = 0) and NO API key, so nobody can ever log in as it (not by password,
+  not by the email login link, not by API). Frappe types it "Website User" because its role has no desk access;
 * holds exactly ONE role, `Payment Gateway Service` (no desk access), with only the rights listed in RIGHTS below
   plus read/write/create on Gateway Transactions and Events (in their DocType JSON). It does not hold `Accounts User`;
 * is scoped to the estate's Company with a User Permission, like every estate staff user;
@@ -71,7 +71,7 @@ def _ensure_user():
 	if not frappe.db.exists("User", USER):
 		user = frappe.get_doc(
 			{
-				"doctype": "User", "email": USER, "first_name": FULL_NAME, "user_type": "System User", "enabled": 0,
+				"doctype": "User", "email": USER, "first_name": FULL_NAME, "user_type": "Website User", "enabled": 0,
 				"send_welcome_email": 0, "new_password": None, "roles": [],
 			}
 		)
@@ -88,8 +88,8 @@ def _ensure_user():
 	for row in [r for r in user.roles if r.role not in wanted]:  # e.g. the old "Accounts User": this user holds exactly one role
 		user.remove(row)
 		changed = True
-	if user.enabled or user.user_type != "System User":
-		user.enabled, user.user_type = 0, "System User"
+	if user.enabled:
+		user.enabled = 0
 		changed = True
 	if changed:
 		user.flags.ignore_permissions = True

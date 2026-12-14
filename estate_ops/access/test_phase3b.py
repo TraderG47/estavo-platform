@@ -11,6 +11,7 @@ from frappe.utils import add_to_date, now_datetime
 from estate_ops.access import gate, history, household, service
 from estate_ops.access.test_access_codes import AccessTestBase, send
 from estate_ops.patches import set_lagos_time_zone
+from estate_ops.utils.address import unit_address
 from estate_ops.utils.estate_test_fixtures import make_contact, unique_phone
 
 
@@ -51,7 +52,7 @@ class TestGateConfirmation(AccessTestBase):
 		self.assertTrue(result["ok"])
 		self.assertEqual(
 			(result["visitor"], result["unit"], result["admitted"], result["uses_remaining"], result["type"]),
-			("Plumbers", self.unit.name, 3, 1, "Special"),
+			("Plumbers", unit_address(self.unit.name), 3, 1, "Special"),
 		)
 		self.assertRegex(result["entered_at"], r"^\d+ \w+ \d{4}, \d+:\d\d:\d\d [AP]M$")
 
