@@ -48,7 +48,7 @@ class TestWorkspaces(IntegrationTestCase):
 	def test_kingsbay_sections_and_number_cards(self):
 		doc = frappe.get_doc("Workspace", "Kingsbay Estate")
 		sections = [l.label for l in doc.links if l.type == "Card Break"]
-		self.assertEqual(sections, ["Residents", "Access", "Billing", "Communication", "Settings"])
+		self.assertEqual(sections, ["Residents", "Access", "Billing", "Communication", "Settings", "Gate guards"])
 		labels = {l.label for l in doc.links}
 		for needed in ("Units", "Buildings", "Blocks", "Former Residents", "Access Codes", "Access Code History", "Levy Run", "LAWMA Defaulters", "WhatsApp Message Log", "WhatsApp Template Status", "Issues", "Estate Settings", "Staff actions on related accounts", "Gates"):
 			self.assertIn(needed, labels)

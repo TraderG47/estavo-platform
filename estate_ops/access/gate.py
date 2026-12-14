@@ -268,7 +268,7 @@ def _tell_office_of_departure(row, left, gate: str):
 	"""Follows one person's action, so it goes with the notifications switch off (§8)."""
 	users = frappe.db.sql(
 		"""select distinct u.name, u.estate_company from `tabUser` u join `tabHas Role` r on r.parent = u.name and r.parenttype = 'User'
-		where u.enabled = 1 and u.user_type = 'System User' and u.name != 'Administrator' and r.role in ('Estate Manager', 'Estate Office')""",
+		where u.enabled = 1 and u.user_type = 'System User' and u.name != 'Administrator' and r.role in ('Estate Manager', 'Estate President', 'Estate Office')""",
 		as_dict=True,
 	)
 	recipients = [u.name for u in users if not u.estate_company or u.estate_company == row.company]
