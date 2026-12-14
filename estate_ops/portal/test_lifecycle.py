@@ -319,7 +319,7 @@ class TestMoveOut(LifecycleBase):
 		self.complete(name)
 		result = gate.exit_check(name.lower())
 		self.assertEqual(result["result"], "Valid")
-		self.assertEqual(set(result), {"found", "valid", "result", "reference", "name", "unit", "date"})
+		self.assertEqual(set(result), {"found", "valid", "result", "reference", "name", "unit", "date", "departed"})
 		self.assertEqual(gate.exit_check("EXIT-2026-99999")["result"], "Not found")
 		for days, expected in ((3, "Valid"), (4, "Not valid today"), (-7, "Valid"), (-8, "Not valid today")):
 			frappe.db.set_value("Move Out Request", name, "expected_date", add_days(today(), days))

@@ -192,30 +192,91 @@ def gate_options() -> dict:
 EXIT_VALID_BEFORE, EXIT_VALID_AFTER = 3, 7  # days around the expected move-out date
 
 
-@frappe.whitelist()
-def exit_check(reference: str) -> dict:
-	"""/gate "Cleared exits": is this printed exit form genuine and current? Name, unit and date only: never a
-	balance, a refund or a phone number."""
-	_require_gate_role()
-	company = gates.guard_company(frappe.session.user)
-	if company:
-		lifecycle.require(company, "enable_gate_exit_check")
-	reference = (reference or "").strip().upper()
+def _exit_result(reference: str, company: str | None):
+	"""(Move Out Request row or None, result words)."""
 	row = frappe.db.get_value(
-		"Move Out Request", reference, ["company", "person_name", "unit_address", "expected_date", "status"], as_dict=True
+		"Move Out Request", reference, ["company", "person_name", "unit_address", "expected_date", "status", "departed_on"], as_dict=True
 	) if reference else None
 	if row:
 		lifecycle.require(row.company, "enable_gate_exit_check")
 	if not row or row.status not in ("Completed", "Cancelled") or (company and row.company != company):
-		if not check_rate_limit(f"gate_bad_exit:{frappe.session.user}", limit=MAX_BAD_CODES, window_seconds=300):
-			frappe.throw(_("Too many unknown references. Wait a few minutes or call the estate office."))
-		return {"found": False, "valid": False, "result": "Not found"}
+		return None, "Not found"
 	day = getdate(row.expected_date)
 	if row.status == "Cancelled":
-		result = "Cancelled"
-	elif not add_days(day, -EXIT_VALID_BEFORE) <= getdate(today()) <= add_days(day, EXIT_VALID_AFTER):
-		result = "Not valid today"
-	else:
-		result = "Valid"
+		return row, "Cancelled"
+	if not add_days(day, -EXIT_VALID_BEFORE) <= getdate(today()) <= add_days(day, EXIT_VALID_AFTER):
+		return row, "Not valid today"
+	return row, "Valid"
+
+
+def _gate_of(company: str | None, requested: str) -> str:
+	return gates.resolve(frappe.session.user, company, requested)["gate"]
+
+
+@frappe.whitelist()
+def exit_check(reference: str, gate: str = "") -> dict:
+	"""/gate "Cleared exits": is this printed exit form genuine and current? Name, unit and date only: never a
+	balance, a refund or a phone number. Every check is logged."""
+	_require_gate_role()
+	company = gates.guard_company(frappe.session.user)
+	if company:
+		lifecycle.require(company, "enable_gate_exit_check")
+	reference = (reference or "").strip().upper()[:140]
+	row, result = _exit_result(reference, company)
+	if not row and not check_rate_limit(f"gate_bad_exit:{frappe.session.user}", limit=MAX_BAD_CODES, window_seconds=300):
+		frappe.throw(_("Too many unknown references. Wait a few minutes or call the estate office."))
+	if reference:
+		of = row.company if row else company
+		frappe.get_doc({
+			"doctype": "Gate Exit Check", "request": reference if row else None, "reference": reference, "company": of,
+			"result": result, "guard": frappe.session.user, "gate_session": guard_keys.current_session_name(),
+			"gate": _gate_of(of, gate) or None, "checked_on": now_datetime(),
+		}).insert(ignore_permissions=True)
+		frappe.db.commit()
+	if not row:
+		return {"found": False, "valid": False, "result": result}
 	return {"found": True, "valid": result == "Valid", "result": result, "reference": reference, "name": row.person_name,
-		"unit": row.unit_address, "date": format_date(day, "d MMM yyyy")}
+		"unit": row.unit_address, "date": format_date(getdate(row.expected_date), "d MMM yyyy"),
+		"departed": format_datetime(row.departed_on, "d MMM, h:mm a") if row.departed_on else None}
+
+
+@frappe.whitelist(methods=["POST"])
+def record_departure(reference: str, gate: str = "") -> dict:
+	"""Stamp that the household has left: once, and only while the exit form is still valid. It changes nothing else."""
+	_require_gate_role()
+	company = gates.guard_company(frappe.session.user)
+	if company:
+		lifecycle.require(company, "enable_gate_exit_check")
+	reference = (reference or "").strip().upper()[:140]
+	frappe.db.commit()
+	guard_keys.lock_row("Move Out Request", "name", reference)  # two taps, one departure
+	row, result = _exit_result(reference, company)
+	if result != "Valid":
+		return {"ok": False, "error": result}
+	if row.departed_on:
+		return {"ok": False, "error": f"Departure already recorded at {format_datetime(row.departed_on, 'd MMM, h:mm a')}"}
+	left = now_datetime()
+	chosen = _gate_of(row.company, gate)
+	frappe.db.set_value("Move Out Request", reference,
+		{"departed_on": left, "departed_by": frappe.session.user, "departed_gate": chosen or None})
+	frappe.db.commit()
+	_tell_office_of_departure(row, left, chosen)
+	return {"ok": True, "departed": format_datetime(left, "d MMM, h:mm a")}
+
+
+def _tell_office_of_departure(row, left, gate: str):
+	"""Follows one person's action, so it goes with the notifications switch off (§8)."""
+	users = frappe.db.sql(
+		"""select distinct u.name, u.estate_company from `tabUser` u join `tabHas Role` r on r.parent = u.name and r.parenttype = 'User'
+		where u.enabled = 1 and u.user_type = 'System User' and u.name != 'Administrator' and r.role in ('Estate Manager', 'Estate Office')""",
+		as_dict=True,
+	)
+	recipients = [u.name for u in users if not u.estate_company or u.estate_company == row.company]
+	if not recipients:
+		return
+	line = (f"Unit {row.unit_address} left at {format_datetime(left, 'd MMM yyyy, h:mm a')}, "
+		f"cleared by {gates.guard_label(frappe.session.user)} at {gate or gates.UNKNOWN_GATE_WORDING}")
+	try:
+		frappe.sendmail(recipients=recipients, subject=f"Departure recorded: {row.unit_address}", message=frappe.utils.escape_html(line), now=False)
+	except Exception:
+		frappe.log_error(title="Departure email not queued", message=frappe.get_traceback())

@@ -499,7 +499,7 @@ def exit_form_html(doc) -> str:
 			"doc": doc,
 			"estate": frappe.db.get_value("Company", doc.company, "company_name") or doc.company,
 			"logo": _logo(doc.company),
-			"qr": _qr(frappe.utils.get_url(f"/gate?exit={doc.name}")),
+			"qr": _qr(f"ESTAVO-EXIT:{doc.name}"),  # text, not an address: the gate page reads it
 			"phone": next((p.phone for p in doc.people if p.contact == doc.contact), None),
 			"household": doc.move_type == "Household",
 			"dependants": [p for p in doc.people if p.contact != doc.contact],

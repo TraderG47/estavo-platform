@@ -100,7 +100,7 @@
 	</select>
 	<p class="muted" id="gate-hint" style="display:none"></p>
 
-	{% if qr_on %}<button type="button" id="scan-code" class="needs-camera">Scan visitor QR</button>{% endif %}
+	{% if qr_on %}<button type="button" id="scan-code" class="needs-camera">Scan QR</button>{% endif %}
 	<label for="code" class="muted">Visitor's 6-digit code</label>
 	<input id="code" class="code" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" placeholder="______">
 	<button id="check">Check code</button>
@@ -109,6 +109,7 @@
 
 	{% if show_exits %}
 	<h1 style="margin-top:32px">Cleared exits</h1>
+	{% if not qr_on %}<button type="button" id="scan-exit" class="needs-camera secondary">Scan exit form</button>{% endif %}
 	<label for="exit-ref" class="muted">Reference on the exit form (EXIT-&hellip;)</label>
 	<input id="exit-ref" autocomplete="off" autocapitalize="characters" placeholder="EXIT-2026-00001">
 	<button id="exit-check" class="secondary">Check exit form</button>
@@ -375,16 +376,48 @@ window.EstavoGate = (function () {
 		if (!ref) return;
 		$("exit-check").disabled = true;
 		try {
-			const r = await call("exit_check", { reference: ref });
+			const r = await call("exit_check", { reference: ref, gate: $("gate-name").value });
 			window.EstavoGate.signal(!!r.valid);
 			let html = '<div class="result ' + (r.valid ? "valid" : "invalid") + '"><h2>' + esc(r.result) + "</h2>";
 			if (r.found) {
 				html += "<dl><dt>Name</dt><dd>" + esc(r.name) + "</dd><dt>Unit</dt><dd>" + esc(r.unit) + "</dd><dt>Date</dt><dd>" + esc(r.date) + "</dd></dl>";
+				if (r.departed) html += "<p><b>Departure already recorded at " + esc(r.departed) + "</b></p>";
+				else if (r.valid) html += '<button type="button" id="departed" class="ok">Record departure</button>';
 			}
 			$("exit-out").innerHTML = html + "</div>";
+			if ($("departed")) $("departed").onclick = () => recordDeparture(r.reference);
 		} catch (e) { $("exit-out").innerHTML = '<div class="result invalid"><h2>Error</h2><p>' + esc(e.message) + "</p></div>"; }
 		$("exit-check").disabled = false;
 	}
+	async function recordDeparture(reference) {
+		$("departed").disabled = true;
+		try {
+			const r = await call("record_departure", { reference, gate: $("gate-name").value });
+			window.EstavoGate.signal(!!r.ok);
+			$("departed").outerHTML = "<p><b>" + esc(r.ok ? "Departure recorded at " + r.departed : r.error) + "</b></p>";
+		} catch (e) { $("departed").outerHTML = "<p><b>" + esc(e.message) + "</b></p>"; }
+	}
+
+	// An exit form's QR: "ESTAVO-EXIT:<ref>", or the address on forms already printed. Only the reference is read;
+	// a scanned address is never opened.
+	function exitReference(text) {
+		const plain = /^ESTAVO-EXIT:(\S+)$/.exec(text);
+		if (plain) return plain[1];
+		const old = /\/gate\?(?:\S*&)?exit=([A-Za-z0-9-]+)/.exec(text);
+		return old ? old[1] : null;
+	}
+	function scannedExit(reference) {
+		if (!$("exit-ref")) return false;
+		$("exit-ref").value = reference;
+		exitCheck();
+		$("exit-out").scrollIntoView();
+		return true;
+	}
+	if ($("scan-exit")) $("scan-exit").onclick = () => window.EstavoScan((text) => {
+		const reference = exitReference(text.trim());
+		return reference ? scannedExit(reference) : "That is not an exit form.";
+	}, window.EstavoGate.noCamera);
+
 	if ($("exit-check")) {
 		$("exit-check").onclick = exitCheck;
 		$("exit-ref").addEventListener("keydown", (e) => { if (e.key === "Enter") exitCheck(); });
@@ -396,6 +429,8 @@ window.EstavoGate = (function () {
 	$("code").addEventListener("keydown", (e) => { if (e.key === "Enter") lookup(); });
 
 	if ($("scan-code")) $("scan-code").onclick = () => window.EstavoScan((text) => {
+		const reference = exitReference(text.trim());
+		if (reference) return scannedExit(reference) ? true : "Exit checks are switched off.";
 		const pass = /^ESTAVO:([^:]+):(\d{6})$/.exec(text.trim());
 		if (!pass) return "That is not a visitor pass.";
 		if (!ESTATES.includes(pass[1])) { window.EstavoGate.signal(false); return "This pass is for another estate"; }

@@ -89,6 +89,24 @@ Invalid-code attempts are rate limited per guard (10 per 5 minutes).
 Expired codes are marked by the 5-minute scheduler job `expire_codes` and also at
 verification time.
 
+## QR codes (switch `send_code_qr_on_whatsapp`, default off)
+
+On: every `CODE` / `SPECIAL` reply is one WhatsApp picture (QR card) with the text reply as its caption, the portal shows
+the card with Share image, and `/gate` has Scan. The QR holds `ESTAVO:<company abbr>:<code>`, never an address. Pictures are
+made when asked for and never stored. If the upload or send fails the plain text goes instead. `access/qr.py`.
+
+## Guard login with one-time keys (switch `guard_key_login_enabled`, default off)
+
+`access/guard_keys.py` (keys, sessions, the number rule), `access/guard_admin.py` (office actions, daily jobs, summary,
+retention), `estate_ops/gate.py` (`redeem_key`, `end_shift`). Records: Gate Guard, Gate Key (SHA-256 only), Gate Session,
+Gate Guard Action Log. A guard-only login lasts exactly as long as its Gate Session (`before_request`). The session expiry in
+System Settings must be at least 168 hours. Rules: browser addendum §3.
+
+## Cleared exits
+
+Every check is a `Gate Exit Check` row. "Record departure" stamps the Move Out Request once. The exit form's QR holds
+`ESTAVO-EXIT:<ref>`; forms printed earlier hold an address, from which only the reference is read.
+
 ## Gates and the check-in notice (spec §4, decision 26)
 **Gates.** `Gate` doctype: gate name, estate (Company), type **Physical / Virtual**, active. Seeded: **Main Gate** and **Back Gate** (physical). A **Virtual** gate is for traffic diverted through a neighbouring estate: the Estate Manager creates it when needed ("Via <estate name>"), keeps it active during the diversion and switches it off afterwards; none are seeded. Only **active** gates appear in the `/gate` picker.
 * `default_gate` in Estate Settings (Main Gate for Kingsbay); an optional `default_gate` on a guard's User overrides it (empty for the current guard; set it on the User form, System Manager).
