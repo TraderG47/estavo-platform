@@ -103,9 +103,10 @@ TEMPLATES = [
 		"buttons": [PAY_BUTTON],
 	},
 	{
-		"key": "account_suspended", "name": "kingsbay_account_suspended", "field": "wa_template_suspended",
-		"body": "Notice from Kingsbay Estate: estate services for {{1}} have been withdrawn because the account has {{2}} months of unpaid estate charges (excluding LAWMA). All access codes for your household are cancelled and new ones cannot be created. Paying at least {{3}} restores your services. Please pay using the button below.",
-		"samples": ["House 17, Unit 2", "3", "₦24,000"],
+		# Version 2 (approved 14 Dec 2026): no month count ("1 months"). Version 1 took it as {{2}}; see reminders.send_suspended.
+		"key": "account_suspended", "name": "kingsbay_account_suspended", "version": 2, "field": "wa_template_suspended",
+		"body": "Notice from Kingsbay Estate: estate services for {{1}} have been withdrawn because the account has overdue estate charges (excluding LAWMA). All access codes for your household are cancelled and new ones cannot be created. Paying at least {{2}} restores your services. Please pay using the button below.",
+		"samples": ["House 17, Unit 2", "₦24,000"],
 		"buttons": [PAY_BUTTON],
 	},
 	{
@@ -300,14 +301,17 @@ def delete_remote(name: str) -> dict:
 # --- local rows --------------------------------------------------------------
 
 def ensure_rows():
-	"""One row per template (v1 names), without overwriting what exists."""
+	"""One row per template, without overwriting what exists. A definition reworded in the code carries its
+	`version`, and gets a row named `<name>_v<version>`; the older row stays as the record of what was approved."""
 	for definition in TEMPLATES:
-		if frappe.db.exists(DOCTYPE, definition["name"]):
+		version = definition.get("version", 1)
+		name = definition["name"] if version == 1 else f"{definition['name']}_v{version}"
+		if frappe.db.exists(DOCTYPE, name):
 			continue
 		frappe.get_doc(
 			{
-				"doctype": DOCTYPE, "template_key": definition["key"], "template_name": definition["name"],
-				"version": 1, "status": "NOT SUBMITTED", "category": "UTILITY", "language": "en",
+				"doctype": DOCTYPE, "template_key": definition["key"], "template_name": name,
+				"version": version, "status": "NOT SUBMITTED", "category": "UTILITY", "language": "en",
 				"estate_settings_field": definition["field"],
 			}
 		).insert(ignore_permissions=True)
@@ -465,7 +469,8 @@ def fill_settings(row):
 	for company in frappe.get_all("Estate Settings", pluck="name"):
 		current = (frappe.db.get_value("Estate Settings", company, field) or "").strip()
 		if not current or current.startswith(base):
-			if current != row.name:
+			newer = frappe.db.get_value(DOCTYPE, current, "version") if current else None
+			if current != row.name and not (newer and newer > (row.version or 1)):  # an older, still approved, version never takes the field back
 				frappe.db.set_value("Estate Settings", company, field, row.name)
 
 

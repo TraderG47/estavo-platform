@@ -86,11 +86,13 @@ Notice from Kingsbay Estate: the account for {{1}} has unpaid estate charges (ex
 ```
 {{2}} is one line, `; `-separated. Samples: `House 17, Unit 2` · `January 2027 ₦16,000; February 2027 ₦16,000` · `₦32,000` · `1 April 2027`. Button: dynamic `Pay now`.
 
-### 12. Account suspended: `kingsbay_account_suspended` (field *Account suspended*)
+### 12. Account suspended: `kingsbay_account_suspended_v2` (field *Account suspended*)
 ```
-Notice from Kingsbay Estate: estate services for {{1}} have been withdrawn because the account has {{2}} months of unpaid estate charges (excluding LAWMA). All access codes for your household are cancelled and new ones cannot be created. Paying at least {{3}} restores your services. Please pay using the button below.
+Notice from Kingsbay Estate: estate services for {{1}} have been withdrawn because the account has overdue estate charges (excluding LAWMA). All access codes for your household are cancelled and new ones cannot be created. Paying at least {{2}} restores your services. Please pay using the button below.
 ```
-Samples: `House 17, Unit 2` · `3` · `₦24,000`. Button: dynamic `Pay now`.
+Samples: `House 17, Unit 2` · `₦24,000`. Button: dynamic `Pay now`. Submitted 14 Dec 2026. The first version,
+`kingsbay_account_suspended`, also took the number of months owed; while the setting still names it, the code sends that
+number.
 
 ### 13. Services restored: `kingsbay_services_restored` (field *Services restored*)
 ```

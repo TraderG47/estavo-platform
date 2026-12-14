@@ -132,8 +132,10 @@ def send_suspended(unit, customer, state, required):
 	address = unit_address(unit)
 	need = notify.money(required)
 	for i, (contact, co) in enumerate(notify.billing_recipients(customer)):
+		# the first approved wording took the month count; version 2 does not (template_api)
+		months = [str(state["months_owed"])] if notify.template_name(co, "account_suspended") == "kingsbay_account_suspended" else []
 		notify.send(
-			"account_suspended", co, contact, [address, str(state["months_owed"]), need], dual=True, button_params=[paylink.make_token(customer)],
+			"account_suspended", co, contact, [address, *months, need], dual=True, button_params=[paylink.make_token(customer)],
 			subject=f"Estate services on hold for {address}",
 			email_body=notify._html(
 				f"Estate services for {address} have been withdrawn because the account has {state['months_owed']} {'month' if state['months_owed'] == 1 else 'months'} of unpaid estate charges{_excl(frappe.db.get_value('Unit', unit, 'company'))}.",

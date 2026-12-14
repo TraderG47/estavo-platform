@@ -61,6 +61,33 @@ class TemplateApiBase(IntegrationTestCase):
 		return self.company
 
 
+class TestReworded(TemplateApiBase):
+	def test_the_new_version_takes_the_setting_and_the_old_one_never_takes_it_back(self):
+		company = self.settings()
+		old, new = "kingsbay_account_suspended", "kingsbay_account_suspended_v2"
+		self.assertTrue(frappe.db.exists(DT, new))
+		self.assertEqual(api.current_row("account_suspended"), new)
+		if not frappe.db.exists(DT, old):  # a site that had the first wording has its row
+			frappe.get_doc({"doctype": DT, "template_key": "account_suspended", "template_name": old, "version": 1,
+				"status": "APPROVED", "category": "UTILITY", "language": "en", "estate_settings_field": "wa_template_suspended"}).insert(ignore_permissions=True)
+		frappe.db.set_value("Estate Settings", company, "wa_template_suspended", old)
+		for name in (new, old):  # both approved at Meta: whichever is read last, the newer stays
+			api.fill_settings(frappe.get_doc(DT, name))
+			self.assertEqual(frappe.db.get_value("Estate Settings", company, "wa_template_suspended"), new)
+
+	def test_the_month_count_goes_only_to_the_first_wording(self):
+		from estate_ops.billing import reminders
+
+		for template, expected in (("kingsbay_account_suspended", ["House 1", "1", "₦5,000"]), ("kingsbay_account_suspended_v2", ["House 1", "₦5,000"])):
+			with patch.object(reminders, "unit_address", return_value="House 1"), \
+				patch.object(reminders.notify, "billing_recipients", return_value=[("c", self.company)]), \
+				patch.object(reminders.notify, "template_name", return_value=template), \
+				patch.object(reminders.notify, "send") as send, \
+				patch.object(reminders.paylink, "make_token", return_value="t"), patch.object(reminders.paylink, "pay_url", return_value="u"):
+				reminders.send_suspended("UNIT-X", "CUSTOMER-X", {"months_owed": 1}, 5000)
+			self.assertEqual(send.call_args.args[3], expected)
+
+
 class TestSubmission(TemplateApiBase):
 	def test_definitions_match_submission_order(self):
 		self.assertEqual([t["name"] for t in api.TEMPLATES][:len(ORDER)], ORDER)
@@ -75,8 +102,9 @@ class TestSubmission(TemplateApiBase):
 			self.assertEqual(button["text"], "Pay now")
 			self.assertTrue(button["example"][0].startswith("https://portal.kingsbayestate.com.ng/p/"))
 		self.assertEqual(by["services_restored"]["buttons"][0], {"type": "URL", "text": "View account", "url": "https://portal.kingsbayestate.com.ng/my-estate"})
-		for key in ("overdue_notice", "account_suspended"):
-			self.assertIn("unpaid estate charges (excluding LAWMA)", by[key]["body"])
+		self.assertIn("unpaid estate charges (excluding LAWMA)", by["overdue_notice"]["body"])
+		self.assertIn("overdue estate charges (excluding LAWMA)", by["account_suspended"]["body"])
+		self.assertNotIn("months", by["account_suspended"]["body"])
 
 	def test_payloads_meet_meta_format(self):
 		for t in api.TEMPLATES:
@@ -110,7 +138,7 @@ class TestSubmission(TemplateApiBase):
 
 		with patch(GET, return_value=response({"data": []})), patch(POST, side_effect=post):
 			results = api.submit_all()
-		self.assertEqual([s[1]["name"] for s in sent], ORDER)
+		self.assertEqual([s[1]["name"] for s in sent], [n + "_v2" if n == "kingsbay_account_suspended" else n for n in ORDER])
 		self.assertTrue(all("/999000111/message_templates" in s[0] for s in sent))
 		self.assertEqual(sent[0][2]["Authorization"], "Bearer test-token")
 		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:29]))
