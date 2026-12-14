@@ -30,9 +30,25 @@
 	.recorded dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
 	.recorded dt { color: #475569; }
 	.recorded dd { margin: 0; font-weight: 600; }
+	.gate .banner { border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: #0e1b2c; color: #fff; }
+	.gate .banner b { display: block; font-size: 1.15rem; }
+	.gate .banner .row, .gate .row { display: flex; gap: 8px; }
+	.gate .banner button { margin: 8px 0 0; padding: 10px; font-size: 1rem; }
+	.gate .toggles { display: flex; gap: 8px; justify-content: flex-end; }
+	.gate .toggles button { width: auto; padding: 6px 12px; font-size: .9rem; background: #fff; color: #1d4ed8; border: 1px solid #1d4ed8; }
+	.gate.large { font-size: 1.25rem; }
+	.gate.large input.code { font-size: 3rem; }
+	.gate.large button { font-size: 1.35rem; padding: 18px; }
+	.gate.large .toggles button, .gate.large .banner button { font-size: 1rem; padding: 10px 12px; }
+	.gate.large .result h2, .gate.large .recorded h2 { font-size: 2.2rem; }
+	.gate.large .result dl, .gate.large .recorded dl { font-size: 1.35rem; }
+	.gate.large .muted { font-size: 1rem; }
+	.gate.no-camera .needs-camera { display: none; }
+	.gate dialog { width: min(420px, 94vw); border: 0; border-radius: 12px; padding: 16px; }
+	.gate dialog::backdrop { background: rgba(0, 0, 0, .6); }
 </style>
 
-<div class="gate">
+<div class="gate" id="gate">
 	<div id="home-tip" class="muted" hidden style="border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-bottom:10px">
 		Add this page to your home screen, so it opens full-screen as <b>ESTAVO Gate</b>.
 		<button type="button" id="home-tip-close" class="secondary">Got it</button>
@@ -44,8 +60,39 @@
 		document.getElementById("home-tip-close").onclick = function () { localStorage.setItem("estavo-home-tip", "1"); tip.hidden = true; };
 	})();
 	</script>
+	<div class="toggles">
+		<button type="button" id="large-toggle">Large text</button>
+		<button type="button" id="mute-toggle">Sound on</button>
+	</div>
 	<h1>Gate check</h1>
-	<p class="muted">Signed in as {{ guard or frappe.session.user }} &middot; <a href="/?cmd=web_logout">Sign out</a></p>
+
+	{% if key_login %}
+	<dialog id="key-dialog">
+		<h2 style="margin-top:0">Enter your gate key</h2>
+		<p class="muted">Send GATE to the estate WhatsApp number to get one.</p>
+		<button type="button" id="key-scan" class="needs-camera">Scan key</button>
+		<textarea id="key-text" rows="3" placeholder="Paste the key message here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+		<button type="button" id="key-paste" class="ok">Paste key and sign in</button>
+		<p id="key-error" style="color:#b91c1c" role="alert"></p>
+		{% if logged_out %}<p class="muted"><a href="/login?redirect-to=/gate">Staff sign in</a></p>
+		{% else %}<button type="button" id="key-cancel" class="secondary">Cancel</button>{% endif %}
+	</dialog>
+	{% endif %}
+
+	{% if logged_out %}
+	{% if shift_ended %}<div class="result invalid"><p>{{ shift_ended_message|e }}</p></div>{% endif %}
+	<button type="button" id="key-open">Enter your gate key</button>
+	<p class="muted"><a href="/login?redirect-to=/gate">Staff sign in</a></p>
+	{% else %}
+	<div class="banner">
+		{% if banner == "key" %}<b>On duty: {{ who|e }} · until {{ until }}</b>
+		{% elif banner == "staff" %}<b>Signed in as staff: {{ who|e }}</b><a href="/?cmd=web_logout" style="color:#cbd5e1">Sign out</a>
+		{% else %}<b>On duty: {{ who|e }}</b><a href="/?cmd=web_logout" style="color:#cbd5e1">Sign out</a>{% endif %}
+		{% if banner == "key" or hand_over %}<div class="row">
+			{% if banner == "key" %}<button type="button" id="end-shift" class="secondary">End shift</button>{% endif %}
+			{% if hand_over %}<button type="button" id="key-open">Hand over</button>{% endif %}
+		</div>{% endif %}
+	</div>
 
 	<label for="gate-name" class="muted">Gate (remembered on this phone)</label>
 	<select id="gate-name" style="width:100%;padding:12px;font-size:1.1rem;margin:6px 0 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
@@ -53,6 +100,7 @@
 	</select>
 	<p class="muted" id="gate-hint" style="display:none"></p>
 
+	{% if qr_on %}<button type="button" id="scan-code" class="needs-camera">Scan visitor QR</button>{% endif %}
 	<label for="code" class="muted">Visitor's 6-digit code</label>
 	<input id="code" class="code" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" placeholder="______">
 	<button id="check">Check code</button>
@@ -66,11 +114,131 @@
 	<button id="exit-check" class="secondary">Check exit form</button>
 	<div id="exit-out"></div>
 	{% endif %}
+	{% endif %}
 </div>
 
+<script src="/assets/estate_ops/js/gate_scanner.js"></script>
+<script>
+/* Sound, vibration, text size, screen lock and the key dialog: the same before and after signing in. */
+window.EstavoGate = (function () {
+	const $ = (id) => document.getElementById(id);
+	const page = $("gate");
+	const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+	const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+	const large = () => { const v = read("estavo-large"); return v ? v === "1" : window.matchMedia("(max-width: 600px)").matches; };
+	const showSize = () => { page.classList.toggle("large", large()); $("large-toggle").textContent = large() ? "Normal text" : "Large text"; };
+	$("large-toggle").onclick = () => { save("estavo-large", large() ? "0" : "1"); showSize(); };
+	showSize();
+
+	const muted = () => read("estavo-mute") === "1";
+	const showMute = () => { $("mute-toggle").textContent = muted() ? "Sound off" : "Sound on"; };
+	$("mute-toggle").onclick = () => { save("estavo-mute", muted() ? "0" : "1"); showMute(); };
+	showMute();
+	let audio = null;
+	document.addEventListener("click", () => {
+		if (!audio && (window.AudioContext || window.webkitAudioContext)) audio = new (window.AudioContext || window.webkitAudioContext)();
+		if (audio && audio.state === "suspended") audio.resume();
+	}, true);
+	function tone(frequency, at, length) {
+		const o = audio.createOscillator(), g = audio.createGain();
+		o.frequency.value = frequency; g.gain.value = 0.2;
+		o.connect(g); g.connect(audio.destination);
+		o.start(audio.currentTime + at); o.stop(audio.currentTime + at + length);
+	}
+	function signal(valid) {
+		if (muted()) return;
+		if (navigator.vibrate) navigator.vibrate(valid ? 120 : [250, 100, 250]);
+		if (!audio) return;
+		if (valid) tone(1320, 0, 0.18);
+		else { tone(330, 0, 0.25); tone(247, 0.32, 0.35); }
+	}
+
+	let lock = null;
+	async function stayAwake() {
+		try { if (navigator.wakeLock && document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen"); } catch (e) {}
+	}
+	document.addEventListener("visibilitychange", stayAwake);
+	stayAwake();
+
+	const noCamera = () => page.classList.add("no-camera");
+	if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) noCamera();
+
+	const csrf = () => window.csrf_token || (window.frappe && frappe.csrf_token) || "";
+	function serverMessage(body) {
+		try { return JSON.parse(JSON.parse(body._server_messages)[0]).message.replace(/<[^>]+>/g, ""); } catch (e) { return "Something went wrong"; }
+	}
+	async function post(method, args) {
+		const res = await fetch("/api/method/" + method, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": csrf() },
+			body: JSON.stringify(args),
+			credentials: "same-origin",
+		});
+		return { res, body: await res.json().catch(() => ({})) };
+	}
+
+	/* The one-time key: only the 64-character key itself is ever sent, in the request body. */
+	function device() {
+		let id = read("estavo-device");
+		if (!id) {
+			id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+			save("estavo-device", id);
+		}
+		return id;
+	}
+	function keysIn(text) {
+		const found = String(text || "").match(/(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/gi) || [];
+		return Array.from(new Set(found.map((k) => k.toLowerCase())));
+	}
+	async function redeem(text) {
+		const keys = keysIn(text), error = $("key-error");
+		if (keys.length !== 1) {
+			error.textContent = keys.length ? "More than one key was found. Paste just the newest message." : "No key was found in that text.";
+			signal(false);
+			return;
+		}
+		error.textContent = "Signing in…";
+		const { res, body } = await post("estate_ops.gate.redeem_key", { key: keys[0], device: device() });
+		const r = body.message || {};
+		if (res.ok && r.ok) {
+			signal(true);
+			try { localStorage.removeItem("estate_gate_name"); } catch (e) {}  // this guard's default gate, not the last one's
+			document.cookie = "estate_shift_ended=; Max-Age=0; path=/";
+			window.location.replace("/gate");
+			return;
+		}
+		signal(false);
+		error.textContent = r.error || serverMessage(body);
+	}
+	const dialog = $("key-dialog");
+	if (dialog) {
+		$("key-open") && ($("key-open").onclick = () => { $("key-error").textContent = ""; dialog.showModal(); });
+		$("key-cancel") && ($("key-cancel").onclick = () => dialog.close());
+		$("key-paste").onclick = () => { const t = $("key-text").value; $("key-text").value = ""; redeem(t); };
+		$("key-scan").onclick = () => {
+			dialog.close();
+			window.EstavoScan((text) => {
+				if (keysIn(text).length !== 1) return "That is not a gate key.";
+				dialog.showModal(); redeem(text); return true;
+			}, () => { noCamera(); dialog.showModal(); $("key-error").textContent = "The camera is not available. Paste the key instead."; });
+		};
+		if (!$("key-cancel")) dialog.showModal();
+	}
+	if ($("end-shift")) $("end-shift").onclick = async () => {
+		if (!window.confirm("End your shift on this phone?")) return;
+		await post("estate_ops.gate.end_shift", {});
+		window.location.replace("/gate");
+	};
+
+	return { signal, post, noCamera, serverMessage };
+})();
+</script>
+{% if not logged_out %}
 <script>
 (function () {
 	const $ = (id) => document.getElementById(id);
+	const ESTATES = {{ estate_codes|tojson }};
 	const METHOD = "/api/method/estate_ops.access.gate.";
 	// Only active gates are offered. Preselect: the gate last used on this phone, then the guard's own
 	// default, then the estate default. The server checks the gate again at check-in.
@@ -112,6 +280,7 @@
 			credentials: "same-origin",
 		});
 		const body = await res.json().catch(() => ({}));
+		if (res.status === 401 || res.status === 403) { window.location.reload(); }  // the shift has ended
 		if (!res.ok) {
 			let msg = "Something went wrong";
 			try { msg = JSON.parse(JSON.parse(body._server_messages)[0]).message; } catch (e) {}
@@ -123,6 +292,7 @@
 
 	function render(r, extra) {
 		const out = $("out");
+		window.EstavoGate.signal(!!(r.found && r.valid));
 		if (!r.found) {
 			out.innerHTML = '<div class="result invalid"><h2>INVALID</h2><p>No such code.</p></div>';
 			return;
@@ -158,6 +328,7 @@
 	}
 
 	function renderRecorded(r) {
+		window.EstavoGate.signal(true);
 		let html = '<div class="recorded" id="recorded"><h2>&#10003; Entry recorded</h2><dl>';
 		html += "<dt>Visitor</dt><dd>" + esc(r.visitor) + "</dd>";
 		html += "<dt>Unit</dt><dd>" + esc(r.unit) + "</dd>";
@@ -205,6 +376,7 @@
 		$("exit-check").disabled = true;
 		try {
 			const r = await call("exit_check", { reference: ref });
+			window.EstavoGate.signal(!!r.valid);
 			let html = '<div class="result ' + (r.valid ? "valid" : "invalid") + '"><h2>' + esc(r.result) + "</h2>";
 			if (r.found) {
 				html += "<dl><dt>Name</dt><dd>" + esc(r.name) + "</dd><dt>Unit</dt><dd>" + esc(r.unit) + "</dd><dt>Date</dt><dd>" + esc(r.date) + "</dd></dl>";
@@ -222,6 +394,16 @@
 
 	$("check").onclick = lookup;
 	$("code").addEventListener("keydown", (e) => { if (e.key === "Enter") lookup(); });
+
+	if ($("scan-code")) $("scan-code").onclick = () => window.EstavoScan((text) => {
+		const pass = /^ESTAVO:([^:]+):(\d{6})$/.exec(text.trim());
+		if (!pass) return "That is not a visitor pass.";
+		if (!ESTATES.includes(pass[1])) { window.EstavoGate.signal(false); return "This pass is for another estate"; }
+		$("code").value = pass[2];
+		lookup();  // the same check as a typed code
+		return true;
+	}, window.EstavoGate.noCamera);
 })();
 </script>
+{% endif %}
 {% endblock %}
