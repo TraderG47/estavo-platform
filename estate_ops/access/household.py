@@ -69,6 +69,15 @@ def request_standard_code(contact, customer, args) -> str:
 	if tokens and service.parse_duration(tokens[-1]) is not None:
 		minutes = service.parse_duration(tokens[-1])
 		tokens = tokens[:-1]
+	elif tokens and tokens[-1].isdigit():
+		# "CODE Olukayode 20": a bare number that is one of the estate's validities, in minutes or in hours
+		number = int(tokens[-1])
+		matches = [m for m in service.standard_validity_presets(occ.company) if m in (number, number * 60)]
+		if len(matches) > 1:
+			name = " ".join(tokens[:-1]) or "<visitor>"
+			return f"Did you mean {number} minutes or {number} hours? Reply CODE {name} {number}m or CODE {name} {number}h."
+		if matches:
+			minutes, tokens = matches[0], tokens[:-1]
 	code, error = make_standard_code(contact, customer, " ".join(tokens), minutes)
 	return error or qr.reply_for(code, service.describe_for_resident(code))
 

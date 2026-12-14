@@ -1,5 +1,8 @@
 import frappe
 
+from estate_ops.utils import ownership
+from estate_ops.whatsapp.contacts import active_contact_for_phone
+
 ONBOARD_ROLES = {"Estate Office", "Estate Manager", "Estate President", "System Manager"}
 OCCUPANT_ROLES = ("Primary Resident", "Household", "Staff")
 
@@ -36,6 +39,13 @@ def onboard_resident(
 			frappe.throw("Add the Primary Resident first: Household and Staff belong to the primary resident's household.")
 		existing_customer = primary.customer
 
+	# The owner living in their own unit keeps their Contact and account (decision 43: owner-occupier).
+	owner_customer, owner_contact = ownership.effective_owner(unit_name)
+	owner_moving_in = bool(role == "Primary Resident" and owner_customer and owner_contact
+		and active_contact_for_phone(mobile_no) == owner_contact)
+	if owner_moving_in:
+		existing_customer = owner_customer
+
 	if existing_customer:
 		customer = existing_customer
 	else:
@@ -47,7 +57,7 @@ def onboard_resident(
 			}
 		).insert(ignore_permissions=True).name
 
-	contact = frappe.get_doc(
+	contact = frappe.get_doc("Contact", owner_contact) if owner_moving_in else frappe.get_doc(
 		{
 			"doctype": "Contact",
 			"first_name": first_name,
@@ -59,8 +69,9 @@ def onboard_resident(
 			],
 		}
 	)
-	contact.append("links", {"link_doctype": "Customer", "link_name": customer})
-	contact.insert(ignore_permissions=True)
+	if not owner_moving_in:
+		contact.append("links", {"link_doctype": "Customer", "link_name": customer})
+		contact.insert(ignore_permissions=True)
 
 	unit = unit_doc
 	unit.append(

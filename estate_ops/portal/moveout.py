@@ -16,6 +16,7 @@ from frappe.utils.pdf import get_pdf
 from estate_ops.billing import transfers
 from estate_ops.portal import archive, landlord, self_dealing
 from estate_ops.utils import lifecycle
+from estate_ops.utils import ownership
 from estate_ops.utils.address import unit_address
 from estate_ops.utils.money import naira
 
@@ -45,7 +46,7 @@ def _require_manager():
 
 
 def _guard(action, unit_name, customer):
-	owner = frappe.db.get_value("Unit", unit_name, "owner_customer")
+	owner = landlord.effective_owner(unit_name)[0]
 	self_dealing.check(action, [customer, owner], "Unit", unit_name)
 
 
@@ -398,7 +399,12 @@ def unit_state(unit_name: str) -> dict:
 	frappe.has_permission("Unit", "read", unit_name, throw=True)
 	company, occupant = frappe.db.get_value("Unit", unit_name, ["company", "occupant"])
 	current = hold.current(unit_name)
+	owner = landlord.effective_owner(unit_name)
 	return {
+		"owner": {
+			"name": (owner[0] and frappe.db.get_value("Customer", owner[0], "customer_name")) or (owner[1] and frappe.db.get_value("Contact", owner[1], "full_name")),
+			"from_building": bool(any(owner)) and ownership.building_has_owner(frappe.db.get_value("Unit", unit_name, "building")),
+		},
 		"two_step": lifecycle.is_enabled(company, SWITCH),
 		"access_hold": lifecycle.is_enabled(company, "enable_access_hold"),
 		"hold": current and {"name": current.name, "status": current.status},

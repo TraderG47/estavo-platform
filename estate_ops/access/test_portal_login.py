@@ -97,7 +97,12 @@ class TestPortalLoginForReal(OccupancyBase):
 		link = re.search(r"https?://\S+", reply).group(0)
 		path = link.split("//", 1)[1].split("/", 1)[1]
 		browser = Browser(self.site)
+		self.assertTrue(path.startswith("l/"), path)  # the short link
 		response, _ = browser.request("GET", "/" + path)
+		self.assertEqual(response.status_code, 302)
+		target = response.headers["Location"].split("//", 1)[1].split("/", 1)[1]
+		self.assertIn("login_via_key", target)
+		response, _ = browser.request("GET", "/" + target)
 		self.assertIn(response.status_code, (200, 302), response.status_code)
 		page, html = browser.request("GET", "/my-estate")
 		self.assertEqual(page.status_code, 200, html[:300])

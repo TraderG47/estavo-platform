@@ -13,6 +13,7 @@ from estate_ops.portal import self_dealing
 from estate_ops.utils import billing, lifecycle
 from estate_ops.utils.address import unit_address
 from estate_ops.utils.money import naira
+from estate_ops.utils import ownership
 
 ACTIVE, AWAITING, CLOSED = "Active", "Lifted – awaiting payment", "Closed"
 MANAGERS = {"Estate Manager", "Estate President", "System Manager"}
@@ -109,7 +110,7 @@ def _require_manager(unit_doc, action):
 	if not MANAGERS & set(frappe.get_roles()):
 		frappe.throw(_("Access holds are an Estate Manager action."), frappe.PermissionError)
 	lifecycle.require(unit_doc.company, SWITCH)
-	self_dealing.check(action, [unit_doc.occupant, unit_doc.owner_customer], "Unit", unit_doc.name)
+	self_dealing.check(action, [unit_doc.occupant, ownership.effective_of(unit_doc)[0]], "Unit", unit_doc.name)
 
 
 @frappe.whitelist()

@@ -2,6 +2,7 @@ import frappe
 
 from estate_ops.payments import portal as payments_portal
 from estate_ops.portal import accounts, pages
+from estate_ops.utils import ownership
 
 no_cache = 1
 
@@ -22,6 +23,6 @@ def pay_data(customer: str) -> dict:
 	that can be told apart, where to pay, and the amount screen's choices."""
 	data = pages.pay_screen(customer)
 	is_occupant = bool(frappe.db.exists("Unit", {"occupant": customer}))
-	is_owner = bool(frappe.db.exists("Building", {"owner_customer": customer}) or frappe.db.exists("Unit", {"owner_customer": customer}))
+	is_owner = bool(ownership.units_owned(customer) or frappe.db.exists("Building", {"owner_customer": customer}))
 	data["charge_kind"] = "Occupant and owner charges (one account)" if is_occupant and is_owner else "Owner-billed charges" if is_owner else "Occupant-billed charges"
 	return data

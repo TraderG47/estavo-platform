@@ -25,11 +25,13 @@ def unit_customers(unit: str) -> dict:
 		"""select customer from `tabUnit Occupant` where parent = %s and (active_to is null or active_to >= %s)""", (unit, today_)
 	)
 	found = {r[0]: "Occupant" for r in rows if r[0]}
-	facts = frappe.db.get_value("Unit", unit, ["occupant", "owner_customer"], as_dict=True) or {}
+	facts = frappe.db.get_value("Unit", unit, ["occupant"], as_dict=True) or {}
 	if facts.get("occupant"):
 		found[facts["occupant"]] = "Occupant"
 	owner = billing.owner_customer(unit)
-	for customer in (facts.get("owner_customer"), owner):
+	from estate_ops.utils.ownership import effective_owner
+
+	for customer in (effective_owner(unit)[0], owner):
 		if customer:
 			found.setdefault(customer, "Owner")
 	return found

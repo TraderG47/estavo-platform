@@ -109,8 +109,9 @@ def _safe_email_local_part(customer_name: str) -> str:
 def _resident_email_domain(customer_name: str) -> str:
 	from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 
-	company = frappe.db.get_value(
-		"Unit", {"owner_customer": customer_name}, "company"
-	) or frappe.db.get_value("Unit", {"occupant": customer_name}, "company")
+	from estate_ops.utils.ownership import owned
+
+	owns = owned(customer=customer_name)
+	company = (owns[0].company if owns else None) or frappe.db.get_value("Unit", {"occupant": customer_name}, "company")
 	domain = company and get_setting(company, "resident_email_domain")
 	return domain or "residents.invalid"

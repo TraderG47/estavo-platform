@@ -12,6 +12,7 @@ import frappe
 
 from estate_ops.portal import landlord
 from estate_ops.whatsapp.contacts import active_customer_for_contact
+from estate_ops.utils import ownership
 
 RESIDENT, LANDLORD = "Resident", "Landlord"
 
@@ -68,22 +69,11 @@ def require_account(customer: str | None = None) -> dict:
 
 
 def payment_instructions(customer: str) -> dict:
-	"""Where to pay. The Customer's virtual account if set, else the estate's own bank
-	account with the Customer ID as the payment reference (until Squad checkout)."""
+	"""The Customer's own dedicated account, if one is set, shown on the pay page and portal only. The estate's bank
+	account is never shown: payments go through the pay page so that they are matched as they arrive."""
 	number, bank, name = frappe.db.get_value(
 		"Customer", customer, ["virtual_account_number", "virtual_account_bank", "virtual_account_name"]
 	)
 	if number:
 		return {"type": "virtual", "name": name, "number": number, "bank": bank, "reference": customer}
-	company = frappe.db.get_value("Unit", {"occupant": customer}, "company") or frappe.db.get_value(
-		"Unit", {"owner_customer": customer}, "company"
-	) or frappe.db.get_value("Building", {"owner_customer": customer}, "company")
-	bank_account = (
-		frappe.db.get_value("Bank Account", {"company": company, "is_company_account": 1}, "name", order_by="is_default desc")
-		if company
-		else None
-	)
-	if bank_account:
-		account_no, bank_name, account_name = frappe.db.get_value("Bank Account", bank_account, ["bank_account_no", "bank", "account_name"])
-		return {"type": "estate", "name": account_name, "number": account_no, "bank": bank_name, "reference": customer}
 	return {"type": "none", "reference": customer}

@@ -16,8 +16,10 @@ def is_active_row(row) -> bool:
 class Unit(Document):
 	def validate(self):
 		from estate_ops.portal import ownership_history
+		from estate_ops.utils import ownership
 
 		ownership_history.protect(self)
+		ownership.check_unit(self)
 		self.apply_owner_defaults()
 		self.sync_primary_resident()
 		self.apply_short_let()
@@ -84,17 +86,11 @@ class Unit(Document):
 		unit_occupants(self)
 
 	def apply_owner_defaults(self):
-		"""Owners are recorded per Unit; they default to the Building's owner."""
-		building = self.building and frappe.db.get_value("Building", self.building, ["owner_customer", "owner_contact"], as_dict=True)
-		if not self.owner_customer and building:
-			self.owner_customer = building.owner_customer
-		if not self.owner_contact and self.owner_customer:
-			if building and building.owner_customer == self.owner_customer:
-				self.owner_contact = building.owner_contact
-			else:
-				self.owner_contact = frappe.db.get_value(
-					"Dynamic Link", {"parenttype": "Contact", "link_doctype": "Customer", "link_name": self.owner_customer}, "parent"
-				)
+		"""A unit's own owner gets its contact filled in. Nothing is copied from the Building (decision 43)."""
+		if self.owner_customer and not self.owner_contact:
+			self.owner_contact = frappe.db.get_value(
+				"Dynamic Link", {"parenttype": "Contact", "link_doctype": "Customer", "link_name": self.owner_customer}, "parent"
+			)
 
 	def sync_primary_resident(self):
 		"""Exactly one Primary Resident per occupied unit: `is_primary` follows the
@@ -153,14 +149,11 @@ class Unit(Document):
 		self.occupant = primary.customer if primary else None
 		self.status = "Occupied" if primary else "Vacant"
 
+		from estate_ops.utils.ownership import effective_of
+
+		customer, contact = effective_of(self)  # the building's owner living in their own flat is an owner-occupier too
 		self.owner_occupied = int(
-			bool(
-				primary
-				and (
-					(self.owner_contact and primary.contact == self.owner_contact)
-					or (self.owner_customer and primary.customer == self.owner_customer)
-				)
-			)
+			bool(primary and ((contact and primary.contact == contact) or (customer and primary.customer == customer)))
 		)
 
 	def validate_access_code_requester_limit(self):

@@ -27,6 +27,7 @@ class TestUnitVisibility(Base):
 		self.building = self.mine.building
 		add_occupant(self.mine, self.owner_contact, self.owner, role="Primary Resident", is_primary=1)
 		# theirs: own owner and occupant; no_contact: own owner with no contact; unrecorded: no owner of its own
+		# (the building owner beside unit owners is old data: decision 43 refuses it now)
 		self.theirs, self.no_contact, self.unrecorded = [
 			make_unit(self.company, unit_type="Flat", building_type="Flats", building=self.building) for _ in range(3)]
 		add_occupant(self.theirs, make_contact("Neighbour", unique_phone()), self.tenant, role="Primary Resident", is_primary=1)
@@ -38,7 +39,7 @@ class TestUnitVisibility(Base):
 			(self.unrecorded, None, None),
 		):
 			frappe.db.set_value("Unit", unit.name, {"owner_customer": customer, "owner_contact": contact})
-		self.allowed = {self.mine.name, self.unrecorded.name}
+		self.allowed = {self.mine.name}  # a unit with no owner recorded has none: nothing is inherited
 		for unit, customer in ((self.mine, self.owner), (self.theirs, self.tenant)):
 			make_invoice(self.company, customer.name, unit.name, first_of(1), 5000)
 

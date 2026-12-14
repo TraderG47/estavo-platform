@@ -1,5 +1,5 @@
 """Secrets are never stored in clear (browser addendum §6). One function, applied before anything is
-written to a log: gate keys, LOGIN and set-password keys, pay, issue and announcement links. A log
+written to a log: gate keys, LOGIN and set-password keys, short login, pay, issue and announcement links. A log
 keeps the last 4 characters. What is sent to the person is never changed."""
 
 import re
@@ -7,7 +7,7 @@ import re
 import frappe
 
 _GATE_KEY = re.compile(r"(?<![0-9A-Fa-f])(ESTAVO-GATEKEY:)?([0-9A-Fa-f]{64})(?![0-9A-Fa-f])")
-_LINK = re.compile(r"(/(?:p|i|n)/)([A-Za-z0-9_=\-]+(?:\.[A-Za-z0-9_=\-]+)*)")
+_LINK = re.compile(r"(/(?:p|i|n|l)/)([A-Za-z0-9_=\-]+(?:\.[A-Za-z0-9_=\-]+)*)")
 _KEY_PARAM = re.compile(r"((?:[?&]|&amp;)key=)([^\s\"'<>&#\\]+?)(?=[.,;:)\]]*(?:[\s\"'<>&#\\]|$))")
 
 

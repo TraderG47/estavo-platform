@@ -1,6 +1,6 @@
 """Who is the landlord of which unit, and their portal (move-in/out addendum §5).
 
-A unit's owner is the one recorded on the Unit, else the Building's. With `enable_landlord_portal` off, nothing here
+A unit's owner is worked out in utils/ownership.py. With `enable_landlord_portal` off, nothing here
 widens who counts as a landlord: that stays "the Building's owner contact", WhatsApp only, as before.
 
 A person who is only a Household or Staff member of the owner's own account is not a landlord because their Contact
@@ -10,7 +10,7 @@ import frappe
 from frappe import _
 from frappe.utils import today
 
-from estate_ops.utils import lifecycle
+from estate_ops.utils import lifecycle, ownership
 from estate_ops.utils.address import unit_address
 
 SWITCH = "enable_landlord_portal"
@@ -21,16 +21,8 @@ def _former(contact) -> bool:
 
 
 def effective_owner(unit: str) -> tuple:
-	"""(owner customer, owner contact) of a unit: the Unit's own, else its Building's."""
-	row = frappe.db.get_value("Unit", unit, ["owner_customer", "owner_contact", "building"], as_dict=True)
-	if not row:
-		return None, None
-	building = row.building and frappe.db.get_value("Building", row.building, ["owner_customer", "owner_contact"], as_dict=True)
-	customer = row.owner_customer or (building and building.owner_customer) or None
-	contact = row.owner_contact
-	if not contact and building and customer and building.owner_customer == customer:
-		contact = building.owner_contact
-	return customer, contact or None
+	"""(owner customer, owner contact) of a unit: utils/ownership.py, decision 43."""
+	return ownership.effective_owner(unit)
 
 
 def _only_a_member(contact, customer) -> bool:
@@ -45,17 +37,10 @@ def owned_units(contact: str) -> list:
 	"""[{unit, company, customer}] this person is the landlord of, on estates with the landlord portal on."""
 	if not contact or _former(contact):
 		return []
-	rows = frappe.db.sql(
-		"""select u.name, u.company from `tabUnit` u left join `tabBuilding` b on b.name = u.building
-		where u.owner_contact = %(c)s or b.owner_contact = %(c)s order by u.name""",
-		{"c": contact},
-		as_dict=True,
-	)
 	out = []
-	for row in rows:
-		customer, owner_contact = effective_owner(row.name)
-		if owner_contact == contact and customer and not _only_a_member(contact, customer) and lifecycle.is_enabled(row.company, SWITCH):
-			out.append(frappe._dict(unit=row.name, company=row.company, customer=customer))
+	for row in ownership.owned(contact=contact):
+		if row.customer and not _only_a_member(contact, row.customer) and lifecycle.is_enabled(row.company, SWITCH):
+			out.append(frappe._dict(unit=row.unit, company=row.company, customer=row.customer))
 	return out
 
 

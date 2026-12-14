@@ -20,7 +20,9 @@ sequence and templates for it.
    number`) create (or reuse, by number) the landlord's Contact and set Building's
    `Owner (Contact)`. The landlord is for administration, escalation and owner-billed
    charges only: they are not a household member and get no access-code rights.
-   A Unit's own `owner_customer` defaults from this if left blank.
+   **Fill these only for a building that one person owns as a whole** and that has more than one unit. If the units
+   have their own owners, or the building is a single unit, leave them blank and put the owner on each Unit: the
+   import refuses anything else.
 4. **Contact** — one per person, with their WhatsApp number. **Don't
    hand-edit a CSV for this one** — in Desk, start a Data Import for
    Contact and use its own **Download Template** button. That gives you
@@ -32,8 +34,8 @@ sequence and templates for it.
    field the webhook actually reads (`mobile_no` itself is read-only,
    derived from this).
 5. **Unit** — see `templates/unit_template.csv`. Each flat or house is a
-   standalone unit. `Building` references step 3; `Owner (Customer) override` can be
-   left blank to inherit the Building's. The billed occupant, Occupied/Vacant status and
+   standalone unit. `Building` references step 3; `Owner (Customer) override` must be
+   blank where the Building has an owner; where it has none, a Unit left blank has **no owner** (nothing is inherited). The billed occupant, Occupied/Vacant status and
    the owner-occupier flag are **worked out automatically** from the Primary Resident.
 6. **Unit Occupant** — this is Unit's child table, not a standalone
    doctype, so it's imported *as part of* the Unit import, not separately.

@@ -62,6 +62,48 @@ class AccessTestBase(IntegrationTestCase):
 		return email
 
 
+class TestBareValidity(AccessTestBase):
+	"""A number on its own at the end of CODE is the validity when the estate offers it."""
+
+	OPTIONS = "15 min\n20 min\n1 hr\n6 hr\n1 day"
+
+	def setUp(self):
+		super().setUp()
+		frappe.db.set_value("Estate Settings", self.company, {"standard_code_validity_options": self.OPTIONS, "standard_code_default_validity": "1 hr"})
+		frappe.clear_document_cache("Estate Settings", self.company)
+
+	def _made(self, text):
+		send(self.primary, self.customer, text)
+		code = frappe.get_all("Access Code", filters={"unit": self.unit.name}, fields=["visitor", "valid_from", "valid_to"], order_by="creation desc", limit=1)[0]
+		return code.visitor, round((code.valid_to - code.valid_from).total_seconds() / 60)
+
+	def test_minutes_and_hours_are_understood_without_a_unit(self):
+		for text, visitor, minutes in (
+			("CODE Olukayode 20", "Olukayode", 20), ("CODE Ada Obi 15", "Ada Obi", 15), ("CODE Musa 1", "Musa", 60),
+			("CODE Musa 6", "Musa", 360), ("CODE Musa 20m", "Musa", 20),
+		):
+			self.assertEqual(self._made(text), (visitor, minutes), text)
+
+	def test_help_states_the_estates_own_options_and_default(self):
+		frappe.db.set_value("Estate Settings", self.company, {"standard_code_validity_options": "10 min\n1 hr\n1 day", "standard_code_default_validity": "10 min"})
+		frappe.clear_document_cache("Estate Settings", self.company)
+		self.assertIn("CODE <visitor> [10m|1h|1d] - visitor access code (single use, default 10m)", str(send(self.primary, self.customer, "HELP")))
+
+	def test_a_number_that_is_not_offered_stays_part_of_the_name(self):
+		self.assertEqual(self._made("CODE Contractor Team 45"), ("Contractor Team 45", 60))
+
+	def test_a_number_that_could_be_either_is_asked_about(self):
+		frappe.db.set_value("Estate Settings", self.company, "standard_code_validity_options", "6 min\n6 hr")
+		frappe.clear_document_cache("Estate Settings", self.company)
+		reply = str(send(self.primary, self.customer, "CODE Olukayode 6"))
+		self.assertIn("Did you mean 6 minutes or 6 hours? Reply CODE Olukayode 6m or CODE Olukayode 6h.", reply)
+		self.assertEqual(self._codes(), [])
+
+	def test_a_number_alone_still_asks_for_the_name(self):
+		self.assertIn("visitor's name", str(send(self.primary, self.customer, "CODE 20")))
+		self.assertEqual(self._codes(), [])
+
+
 class TestStandardCodes(AccessTestBase):
 	def test_default_is_single_use_one_hour_six_digits(self):
 		reply = send(self.primary, self.customer, "CODE John Smith")

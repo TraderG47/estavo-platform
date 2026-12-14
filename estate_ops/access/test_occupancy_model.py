@@ -232,7 +232,7 @@ class TestMenusByRole(OccupancyBase):
 			import re
 
 			def same(text):
-				text = re.sub(r"key=[0-9a-f]+", "key=X", str(text))  # magic links differ per call
+				text = re.sub(r"/l/[A-Za-z0-9_\-]+", "/l/TOKEN", str(text))  # magic links differ per call
 				return re.sub(r"/p/[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+", "/p/TOKEN", text)  # so do pay links: the signed token carries its expiry second
 
 			self.assertEqual(same(send(self.rita, self.customer, word)), same(send(self.rita, self.customer, number)))

@@ -25,6 +25,7 @@ from estate_ops.payments.providers import GatewayError, get_adapter, provider_la
 from estate_ops.utils import account_status as status_mod
 from estate_ops.utils import billing
 from estate_ops.utils.address import unit_address
+from estate_ops.utils import ownership
 
 OPEN = ("PENDING", "MISMATCH")
 PURPOSES = ("everything", "restore", "lawma", "custom", "ahead")
@@ -38,16 +39,10 @@ LABELS = {
 
 
 def units_of(customer: str) -> list:
-	"""The units this Customer may see and pay for: where they are the occupant, or the recorded owner of that very
-	unit. The owner is the one on the Unit; the Building's stands in only where the Unit records none, so owning (or
-	being written against) a building never opens a unit that has its own owner."""
+	"""The units this Customer may see and pay for: where they are the occupant, or the owner (utils/ownership.py)."""
 	if not customer:
 		return []
-	return frappe.db.sql_list(
-		"""select u.name from `tabUnit` u left join `tabBuilding` b on b.name = u.building
-		where u.occupant = %(c)s or coalesce(nullif(u.owner_customer, ''), b.owner_customer) = %(c)s order by u.name""",
-		{"c": customer},
-	)
+	return sorted(set(frappe.get_all("Unit", filters={"occupant": customer}, pluck="name")) | set(ownership.units_owned(customer)))
 
 
 def open_invoices(customer: str, unit: str) -> list:

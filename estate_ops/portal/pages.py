@@ -9,6 +9,7 @@ from estate_ops.portal.context import get_portal_customer, is_primary_occupant
 from estate_ops.utils.account_status import unit_of_customer
 from estate_ops.utils.address import unit_address
 from estate_ops.utils.money import naira
+from estate_ops.utils import ownership
 
 # The resident menu, in this order (also drives the navbar).
 MENU = [
@@ -26,9 +27,8 @@ MENU = [
 
 
 def company_and_settings(customer):
-	company_name = frappe.db.get_value("Unit", {"owner_customer": customer}, "company") or frappe.db.get_value(
-		"Unit", {"occupant": customer}, "company"
-	)
+	owns = ownership.owned(customer=customer)
+	company_name = (owns[0].company if owns else None) or frappe.db.get_value("Unit", {"occupant": customer}, "company")
 	if not company_name:
 		return None, None
 	company = frappe.get_cached_doc("Company", company_name)
@@ -166,12 +166,12 @@ def household_data(unit):
 def home_data(customer, unit):
 	if not unit:
 		return {}
-	u = frappe.db.get_value("Unit", unit, ["unit_type", "building", "owner_customer", "owner_occupied"], as_dict=True)
+	u = frappe.db.get_value("Unit", unit, ["unit_type", "building", "owner_occupied"], as_dict=True)
 	building = frappe.db.get_value("Building", u.building, ["building_name", "building_type"], as_dict=True) if u.building else None
 	return {
 		"unit_type": u.unit_type,
 		"building": building,
-		"owner_name": frappe.db.get_value("Customer", u.owner_customer, "customer_name") if u.owner_customer else None,
+		"owner_name": frappe.db.get_value("Customer", owner, "customer_name") if (owner := ownership.effective_owner(unit)[0]) else None,
 		"owner_occupied": u.owner_occupied,
 	}
 

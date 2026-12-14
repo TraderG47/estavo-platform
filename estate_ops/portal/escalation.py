@@ -42,8 +42,10 @@ def _tell(unit_name: str) -> tuple:
 
 	from estate_ops.utils.address import unit_address
 
-	unit = frappe.db.get_value("Unit", unit_name, ["company", "owner_contact"], as_dict=True)
-	owner_contact = unit.owner_contact
+	from estate_ops.utils.ownership import effective_owner
+
+	unit = frappe.db.get_value("Unit", unit_name, ["company"], as_dict=True)
+	owner_contact = effective_owner(unit_name)[1]
 	if not owner_contact:
 		return False, False
 	address = unit_address(unit_name)

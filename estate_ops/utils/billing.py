@@ -33,7 +33,9 @@ def owner_customer(unit: str):
 	facts = _unit_facts(unit)
 	if facts.owner_occupied and facts.occupant:
 		return facts.occupant  # one account for an owner-occupier
-	return facts.owner_customer or frappe.db.get_value("Building", facts.building, "owner_customer") or None
+	from estate_ops.utils.ownership import effective_owner
+
+	return effective_owner(unit)[0]
 
 
 def billed_customer(unit: str, billed_party: str):

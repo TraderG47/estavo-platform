@@ -9,6 +9,7 @@ from estate_ops.portal.credit_view import credit_line
 from estate_ops.whatsapp import audience as aud
 from estate_ops.whatsapp import client
 from estate_ops.whatsapp.contacts import owner_record
+from estate_ops.portal import shortlink
 from estate_ops.whatsapp.auth_links import generate_login_link, generate_reset_link
 from estate_ops.whatsapp.pdfs import get_receipt_pdf, get_statement_pdf
 from estate_ops.whatsapp.ratelimit import check_rate_limit
@@ -82,8 +83,24 @@ def handle_help(contact, customer, args):
 	frappe.cache().set_value(_menu_key(contact, customer), menu, expires_in_sec=MENU_TTL_SECONDS)
 	lines = ["Reply with any of these (number or word both work):"]
 	for number, cid in menu.items():
-		lines.append(f"{number}. {_BY_ID[cid]['label']}")
+		lines.append(f"{number}. {_help_label(cid, contact, customer)}")
 	return ["\n".join(lines)]
+
+
+def _help_label(cid, contact, customer) -> str:
+	"""CODE's line states the estate's own validity options and default, so that it never drifts from Estate Settings."""
+	occ = access_service.get_occupancy(contact, customer) if cid == "CODE" else None
+	if not occ:
+		return _BY_ID[cid]["label"]
+
+	def short(minutes):
+		if minutes % 1440 == 0:
+			return f"{minutes // 1440}d"
+		return f"{minutes // 60}h" if minutes % 60 == 0 else f"{minutes}m"
+
+	options = "|".join(short(m) for m in access_service.standard_validity_presets(occ.company))
+	default = short(access_service.standard_default_validity(occ.company))
+	return f"CODE <visitor> [{options}] - visitor access code (single use, default {default})"
 
 
 def _pay_now_link(contact, customer):
@@ -158,71 +175,11 @@ def handle_pay(contact, customer, args):
 		or 0
 	) + transfers.owed_by_journal(customer)
 	amount_line = f"Amount due: {naira(outstanding)}."
-	pay_link_line = f"Pay online: {_pay_now_link(contact, customer)}"
 	held = credit_line(customer)
 	if held:
 		amount_line += f" {held}."
-
-	account_number, bank, account_name = frappe.db.get_value(
-		"Customer",
-		customer,
-		["virtual_account_number", "virtual_account_bank", "virtual_account_name"],
-	)
-	if account_number:
-		return [
-			"\n".join(
-				[
-					"Pay to:",
-					f"Account Name: {account_name}",
-					f"Account Number: {account_number}",
-					f"Bank: {bank}",
-					amount_line,
-					pay_link_line,
-				]
-			)
-		]
-
-	# No virtual account set up yet — fall back to the estate's own bank
-	# account via its Company. Design note: once Squad DVA creation + its
-	# payment webhook exist, they populate the fields above and this
-	# fallback simply stops being used — no change needed here.
-	company = _get_customer_company(customer)
-	bank_account = (
-		frappe.db.get_value(
-			"Bank Account",
-			{"company": company, "is_company_account": 1},
-			"name",
-			order_by="is_default desc",
-		)
-		if company
-		else None
-	)
-	if bank_account:
-		bank_account_no, bank_name = frappe.db.get_value(
-			"Bank Account", bank_account, ["bank_account_no", "bank"]
-		)
-		return [
-			"\n".join(
-				[
-					"Pay to the estate account:",
-					f"Account Number: {bank_account_no}",
-					f"Bank: {bank_name}",
-					f"Use your Customer ID ({customer}) as the payment reference.",
-					amount_line,
-					pay_link_line,
-				]
-			)
-		]
-
-	return [
-		"\n".join(
-			[
-				"Payment details aren't set up yet — please contact the estate office.",
-				amount_line,
-				pay_link_line,
-			]
-		)
-	]
+	# No account details in messages (all payments go through the platform, so they are matched at once).
+	return ["\n".join([amount_line, f"Pay online: {_pay_now_link(contact, customer)}", "You can pay by bank transfer from that page."])]
 
 
 def handle_report(contact, customer, args):
@@ -246,6 +203,7 @@ def handle_login(contact, customer, args):
 	if not check_rate_limit(f"login:{contact}"):
 		return [RATE_LIMITED_REPLY]
 	link, expiry = generate_login_link(user)
+	link = shortlink.shorten(link, expiry)
 	return [f"Tap to log in (expires in {expiry} minutes, one-time use):\n{link}"]
 
 
@@ -321,18 +279,6 @@ def _notify_support_team(issue):
 		recipients=[support_email],
 		subject=f"New resident report: {issue.name}{via}",
 		message=f"<p>{frappe.utils.escape_html(issue.description)}</p><p>Customer: {issue.customer}</p><p>Raised via: {issue.get('raised_via') or ''}</p>",
-	)
-
-
-def _get_customer_company(customer):
-	return frappe.db.get_value(
-		"Unit",
-		{"owner_customer": customer},
-		"company",
-	) or frappe.db.get_value(
-		"Unit",
-		{"occupant": customer},
-		"company",
 	)
 
 

@@ -298,9 +298,11 @@ def customer_recipient(customer):
 	)
 	if row and not is_former(row[0].contact):
 		return row[0].contact, row[0].company
-	owned = frappe.db.get_value("Unit", {"owner_customer": customer, "owner_contact": ["is", "set"]}, ["owner_contact", "company"], as_dict=True)
-	if owned and not is_former(owned.owner_contact):
-		return owned.owner_contact, owned.company
+	from estate_ops.utils.ownership import owned
+
+	for row in owned(customer=customer):
+		if row.contact and not is_former(row.contact):
+			return row.contact, row.company
 	return None, None
 
 
@@ -504,7 +506,9 @@ def _statement_recipients(month_start, month_end):
 		as_dict=True,
 	)
 	out, seen = [(r.contact, r.customer, r.company) for r in rows], {r.customer for r in rows}
-	for b in frappe.get_all("Unit", filters={"owner_customer": ["is", "set"], "owner_contact": ["is", "set"]}, fields=["owner_customer", "owner_contact", "company"]):
+	from estate_ops.utils.ownership import owned
+
+	for b in [frappe._dict(owner_customer=r.customer, owner_contact=r.contact, company=r.company) for r in owned() if r.customer and r.contact]:
 		if b.owner_customer in seen:
 			continue
 		active = frappe.db.exists("Sales Invoice", {"customer": b.owner_customer, "docstatus": 1, "posting_date": ["between", [month_start, month_end]]}) or frappe.db.exists(

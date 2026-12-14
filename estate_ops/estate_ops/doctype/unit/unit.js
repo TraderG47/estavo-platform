@@ -3,6 +3,8 @@
 function lifecycle_actions(frm, active_rows) {
 	frappe.call({ method: "estate_ops.portal.moveout.unit_state", args: { unit_name: frm.doc.name } }).then(({ message: state }) => {
 		if (!state) return;
+		if (!state.owner.name) frm.dashboard.add_indicator(__("No billable owner"), "orange");
+		else frm.dashboard.add_indicator(state.owner.from_building ? __("Owner: {0} (owns the building)", [state.owner.name]) : __("Owner: {0}", [state.owner.name]), "green");
 		if (state.arrival_grace) frm.dashboard.add_indicator(__("Arrival grace: nothing is billed to the household for this month"), "blue");
 		if (state.hold) frm.dashboard.add_indicator(__("Access hold: {0} ({1})", [state.hold.status, state.hold.name]), "orange");
 		state.requests.forEach((r) => {

@@ -7,7 +7,7 @@ from frappe.utils import add_days, cint, format_date, getdate, now_datetime, tod
 
 from estate_ops.billing import transfers
 from estate_ops.portal import landlord, self_dealing
-from estate_ops.utils import lifecycle
+from estate_ops.utils import lifecycle, ownership
 from estate_ops.utils.address import unit_address
 from estate_ops.utils.money import naira
 from estate_ops.whatsapp.contacts import active_contact_for_phone
@@ -193,8 +193,8 @@ def _may_reuse_account(contact: str) -> str | None:
 	"""A matched person keeps their own account only if it is theirs: as a Primary Resident or as an owner."""
 	customer = frappe.db.get_value("Unit Occupant", {"contact": contact, "parenttype": "Unit", "role": "Primary Resident",
 		"active_to": ["is", "not set"]}, "customer")
-	return customer or frappe.db.get_value("Unit", {"owner_contact": contact}, "owner_customer") or frappe.db.get_value(
-		"Building", {"owner_contact": contact}, "owner_customer")
+	owns = ownership.owned(contact=contact)
+	return customer or (owns[0].customer if owns else None) or frappe.db.get_value("Building", {"owner_contact": contact}, "owner_customer")
 
 
 def _new_owner(rows) -> tuple:
@@ -220,23 +220,10 @@ def _new_owner(rows) -> tuple:
 
 
 def _swap(unit, former: str, customer: str, contact: str, request=None):
-	building = frappe.get_doc("Building", unit.building)
-	others = frappe.get_all("Unit", filters={"building": building.name, "name": ["!=", unit.name]}, pluck="name")
-	if building.owner_customer == former:
-		# write down every other unit's owner first, so changing the Building shifts nobody else's
-		owners = {}
-		for name in others:
-			owners[name] = landlord.effective_owner(name)
-			frappe.db.set_value("Unit", name, {"owner_customer": owners[name][0], "owner_contact": owners[name][1]}, update_modified=False)
-		owned = [o[0] for o in owners.values()]
-		if all(o == customer for o in owned):  # also true for a building with this one unit
-			building.owner_customer, building.owner_contact = customer, contact
-		elif former not in owned:
-			building.owner_customer = building.owner_contact = None
-		if building.owner_customer != former:
-			# the bulk-import name and number belong to the former owner
-			building.owner_first_name = building.owner_last_name = building.owner_whatsapp = None
-			building.save(ignore_permissions=True)
+	if ownership.building_has_owner(unit.building):
+		# one unit leaves a building owned as a whole: the seller keeps the others, now recorded unit by unit
+		ownership.to_units(unit.building, f"Change of ownership of {unit.name}")
+		unit.reload()  # the conversion wrote the seller on this unit
 	unit.owner_customer, unit.owner_contact = customer, contact
 	if request:
 		unit.flags.ownership_change = {"former": former, "date": request.effective_date, "source": "Ownership Change Request",

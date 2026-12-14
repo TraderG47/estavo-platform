@@ -7,8 +7,23 @@ from frappe.model.document import Document
 
 class Building(Document):
 	def validate(self):
+		from estate_ops.utils import ownership
+
 		self.validate_naming()
+		ownership.check_building(self)
 		self.ensure_owner_contact()
+
+	def on_update(self):
+		"""A change of the building's owner is a change for each unit it covers: history and owner-occupier."""
+		before = self.get_doc_before_save()
+		if not before or (before.owner_customer or None, before.owner_contact or None) == (self.owner_customer or None, self.owner_contact or None):
+			return
+		for name in frappe.get_all("Unit", filters={"building": self.name}, pluck="name"):
+			unit = frappe.get_doc("Unit", name)
+			if unit.owner_customer or unit.owner_contact:
+				continue
+			unit.flags.ownership_change = {"former": before.owner_customer, "source": "Direct edit"}
+			unit.save(ignore_permissions=True)
 
 	def validate_naming(self):
 		"""New buildings: KBH + the house number as written (KBH5c, KBH9-11), or WCB + the block number; no zero-padding."""

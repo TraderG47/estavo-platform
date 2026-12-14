@@ -107,6 +107,7 @@ class TestPayLink(BillingBase):
 			text = handler(self.contact.name, self.customer.name, "")[0]
 			self.assertIn(frappe.utils.get_url() + "/p/", text)
 			self.assertNotIn("login_via_key", text)
+			self.assertNotIn("/l/", text)  # nor the short form of a login link
 
 
 class TestCredit(BillingBase):

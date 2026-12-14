@@ -50,17 +50,10 @@ def owner_record(contact: str):
 	switch: {contact, units, customers, customer} or None. `customer` can be None (nothing billed)."""
 	if not contact or frappe.db.get_value("Contact", contact, "estate_resident_status") == "Former Resident":
 		return None
-	from estate_ops.portal.landlord import effective_owner
+	from estate_ops.utils.ownership import owned
 
-	units, customers = [], []
-	for row in frappe.db.sql(
-		"""select u.name, u.owner_contact from `tabUnit` u left join `tabBuilding` b on b.name = u.building
-		where u.owner_contact = %(c)s or (b.owner_contact = %(c)s and ifnull(u.owner_contact, '') = ''
-			and (ifnull(u.owner_customer, '') = '' or u.owner_customer = b.owner_customer)) order by u.name""",
-		{"c": contact}, as_dict=True,
-	):
-		units.append(row.name)
-		customers.append(effective_owner(row.name)[0])
+	rows = owned(contact=contact)
+	units, customers = [r.unit for r in rows], [r.customer for r in rows]
 	buildings = frappe.get_all("Building", filters={"owner_contact": contact}, fields=["name", "owner_customer"])
 	customers = list(dict.fromkeys([b.owner_customer for b in buildings if b.owner_customer] + [c for c in customers if c]))
 	if not units and not buildings:

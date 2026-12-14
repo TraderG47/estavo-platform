@@ -6,6 +6,8 @@ row yet gets one for its former owner marked "start unknown" (no date is invente
 import frappe
 from frappe.utils import getdate, today
 
+from estate_ops.utils import ownership
+
 FIELDS = ("owner_customer", "owner_contact", "from_date", "start_unknown", "to_date", "changed_by", "source", "source_request")
 
 
@@ -32,15 +34,13 @@ def record(unit):
 	before = unit.get_doc_before_save()
 	change = unit.flags.ownership_change or {}
 	unit.flags.ownership_change = None  # one save only
-	new = unit.owner_customer or _building_owner(unit)
-	old = (change.get("former") or before.owner_customer or _building_owner(unit)) if before else None
+	new, contact = ownership.effective_of(unit)
+	old = None
+	if before:
+		old = change["former"] if "former" in change else ownership.effective_of(before)[0]
 	if (old or None) == (new or None):
 		return
-	_change(unit, old, new, unit.owner_contact, change, bool(before))
-
-
-def _building_owner(unit):
-	return unit.building and frappe.db.get_value("Building", unit.building, "owner_customer") or None
+	_change(unit, old, new, contact, change, bool(before))
 
 
 def _change(unit, old, new, contact, change, existing):

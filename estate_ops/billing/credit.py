@@ -29,11 +29,11 @@ def monthly_total(customer: str) -> float:
 def monthly_lines(customer: str) -> list:
 	"""[(charge kind, amount)] this Customer is billed each month, across every unit."""
 	from estate_ops.billing.monthly import fee_lines
-	from estate_ops.utils import billing
+	from estate_ops.utils import billing, ownership
 
 	lines = []
 	units = set(frappe.get_all("Unit", filters={"occupant": customer}, pluck="name")) | set(
-		frappe.get_all("Unit", filters={"owner_customer": customer}, pluck="name")
+		ownership.units_owned(customer)
 	)
 	for name in units:
 		unit = frappe.get_doc("Unit", name)

@@ -14,6 +14,7 @@ from frappe.utils import today
 
 from estate_ops.payments.service_user import USER as GATEWAY_USER
 from estate_ops.utils import system_user
+from estate_ops.utils import ownership
 
 LOG = "Staff Action Log"
 EXEMPT = "Administrator"
@@ -41,8 +42,8 @@ def customers_of_contact(contact: str) -> set:
 	)
 	for row in rows:
 		customers.add(row.customer)
-		unit = frappe.db.get_value("Unit", row.unit, ["occupant", "owner_customer"], as_dict=True) or {}
-		customers.update(c for c in (unit.get("occupant"), unit.get("owner_customer")) if c)
+		occupant = frappe.db.get_value("Unit", row.unit, "occupant")
+		customers.update(c for c in (occupant, ownership.effective_owner(row.unit)[0]) if c)
 	customers.discard(None)
 	return customers
 
@@ -173,11 +174,11 @@ def unit_occupants(doc, method=None):
 		actions.append("charge setting")
 		touched.add(doc.get("occupant"))
 	if touched:
-		touched.update(c for c in (doc.get("occupant"), doc.get("owner_customer")) if c)
+		touched.update(c for c in (doc.get("occupant"), ownership.effective_of(doc)[0]) if c)
 		check("Unit occupants: " + ", ".join(sorted(set(actions))), touched, doc.doctype, doc.name)
 
 
 def staff_issued_code(unit: str):
 	"""Desk path `issue_code_as_staff`: staff issuing a code for their own unit."""
-	data = frappe.db.get_value("Unit", unit, ["occupant", "owner_customer"], as_dict=True) or {}
-	check("Issue access code from desk", [data.get("occupant"), data.get("owner_customer")], "Unit", unit)
+	occupant = frappe.db.get_value("Unit", unit, "occupant")
+	check("Issue access code from desk", [occupant, ownership.effective_owner(unit)[0]], "Unit", unit)
