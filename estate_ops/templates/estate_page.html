@@ -1,7 +1,7 @@
 {% extends "templates/web.html" %}
 {% block head_include %}
 {{ super() }}
-{% if frappe.local.request and frappe.local.request.path.startswith("/my-estate") %}
+{% if (frappe.request.path or "").startswith("/my-estate") %}
 {% with app_name="ESTAVO", manifest="manifest.json" %}{% include "templates/includes/estate_app_head.html" %}{% endwith %}
 {% endif %}
 {% endblock %}

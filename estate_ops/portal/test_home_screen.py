@@ -43,6 +43,22 @@ class TestHomeScreen(IntegrationTestCase):
 		for text in (f'href="{BASE}manifest.json"', f'href="{BASE}apple-touch-icon-180.png"', 'name="apple-mobile-web-app-title" content="ESTAVO"'):
 			self.assertIn(text, html)
 
+	def test_a_resident_page_really_renders_the_tags(self):
+		"""The include was guarded by frappe.local, which a page template cannot see, so it never appeared (14 Dec 2026)."""
+		from frappe.utils import set_request
+		from frappe.website.serve import get_response_content
+
+		request = getattr(frappe.local, "request", None)
+		frappe.set_user("Guest")
+		try:
+			set_request(method="GET", path="/my-estate/paylink")
+			html = get_response_content("my-estate/paylink")
+		finally:
+			frappe.local.request = request
+			frappe.set_user("Administrator")
+		self.assertIn(f'<link rel="manifest" href="{BASE}manifest.json">', html)
+		self.assertIn(f'href="{BASE}apple-touch-icon-180.png"', html)
+
 	def test_the_tab_icon_is_ours_unless_one_is_chosen_in_website_settings(self):
 		from estate_ops.portal import brand
 
