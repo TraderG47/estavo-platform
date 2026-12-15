@@ -290,9 +290,14 @@ class TestMonthlyJob(Base):
 	def test_issue_notice_is_suppressed_by_the_master_switch(self):
 		set_estate_setting(self, self.company, notifications_enabled=0)
 		monthly.generate_monthly_invoices(self.company)
-		for inv in self.invoices():
-			notify.send_invoice_issued(inv.name)  # queued after commit in production
-		self.assertTrue(frappe.db.exists("Estate Notification Log", {"template_key": "invoice_issued", "status": notify.SUPPRESSED}))
+		invoices = self.invoices()
+		self.assertTrue(invoices)
+		with notify.bulk():  # the monthly job's queued notices carry bulk_run=True (notify._enqueue)
+			for inv in invoices:
+				notify.send_invoice_issued(inv.name)
+		for inv in invoices:  # each one is logged as held, not just any invoice notice on the site
+			self.assertTrue(frappe.db.exists("Estate Notification Log", {"template_key": "invoice_issued", "status": notify.SUPPRESSED,
+				"reference_doctype": "Sales Invoice", "reference_name": inv.name}), inv.name)
 
 
 class TestLawma(Base):

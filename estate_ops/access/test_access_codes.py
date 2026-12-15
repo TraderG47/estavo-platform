@@ -69,8 +69,7 @@ class TestBareValidity(AccessTestBase):
 
 	def setUp(self):
 		super().setUp()
-		frappe.db.set_value("Estate Settings", self.company, {"standard_code_validity_options": self.OPTIONS, "standard_code_default_validity": "1 hr"})
-		frappe.clear_document_cache("Estate Settings", self.company)
+		set_estate_setting(self, self.company, standard_code_validity_options=self.OPTIONS, standard_code_default_validity="1 hr")
 
 	def _made(self, text):
 		send(self.primary, self.customer, text)
@@ -85,16 +84,14 @@ class TestBareValidity(AccessTestBase):
 			self.assertEqual(self._made(text), (visitor, minutes), text)
 
 	def test_help_states_the_estates_own_options_and_default(self):
-		frappe.db.set_value("Estate Settings", self.company, {"standard_code_validity_options": "10 min\n1 hr\n1 day", "standard_code_default_validity": "10 min"})
-		frappe.clear_document_cache("Estate Settings", self.company)
+		set_estate_setting(self, self.company, standard_code_validity_options="10 min\n1 hr\n1 day", standard_code_default_validity="10 min")
 		self.assertIn("CODE <visitor> [10m|1h|1d] - visitor access code (single use, default 10m)", str(send(self.primary, self.customer, "HELP")))
 
 	def test_a_number_that_is_not_offered_stays_part_of_the_name(self):
 		self.assertEqual(self._made("CODE Contractor Team 45"), ("Contractor Team 45", 60))
 
 	def test_a_number_that_could_be_either_is_asked_about(self):
-		frappe.db.set_value("Estate Settings", self.company, "standard_code_validity_options", "6 min\n6 hr")
-		frappe.clear_document_cache("Estate Settings", self.company)
+		set_estate_setting(self, self.company, standard_code_validity_options="6 min\n6 hr")
 		reply = str(send(self.primary, self.customer, "CODE Olukayode 6"))
 		self.assertIn("Did you mean 6 minutes or 6 hours? Reply CODE Olukayode 6m or CODE Olukayode 6h.", reply)
 		self.assertEqual(self._codes(), [])

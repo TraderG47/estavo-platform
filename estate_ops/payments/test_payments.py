@@ -1665,7 +1665,7 @@ class TestPortalApi(Base):
 			{"gateway": {"available": False}, "owed": 5000, "credit_text": "", "choices": [], "customer": self.customer.name, "naira": fmt, "csrf_token": "tok", "payment": {"type": "none"}},
 		)
 		self.assertNotIn("Pay online", off)  # Off: the old screen, no Pay button anywhere
-		self.assertIn("Online checkout (Squad) is coming soon", off)
+		self.assertIn("Online payment isn't available on this account yet", off)  # and never the estate's bank account
 
 
 # --- the missed-webhook job ----------------------------------------------------------------------------
