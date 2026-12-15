@@ -74,8 +74,15 @@ def make_contact(first_name, phone=None):
 
 
 def make_unit(company, unit_type=None, building_type=None, owner_customer=None, **extra):
+	# decision 43: a single-unit building's owner is recorded on the building (no type given means Standalone)
+	owner = {}
+	if not extra.get("building") and building_type in (None, "Standalone", "Undeveloped plot"):
+		if owner_customer:
+			owner["owner_customer"], owner_customer = owner_customer, None
+		if extra.get("owner_contact"):
+			owner["owner_contact"] = extra.pop("owner_contact")
 	building = frappe.get_doc(
-		{"doctype": "Building", "building_name": f"Test Building {secrets.token_hex(4)}", "company": company, "building_type": building_type}
+		{"doctype": "Building", "building_name": f"Test Building {secrets.token_hex(4)}", "company": company, "building_type": building_type, **owner}
 	).insert(ignore_permissions=True)
 	doc = {"doctype": "Unit", "unit_name": f"Test Unit {secrets.token_hex(4)}", "company": company, "building": building.name, "unit_type": unit_type}
 	if owner_customer:

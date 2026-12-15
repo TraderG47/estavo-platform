@@ -1,8 +1,12 @@
-"""Who owns a unit (decision 43): the Building as a whole, or each Unit, never both. Every check that asks "who owns
-this unit" asks here.
+"""Who owns a unit (decision 43). Every check that asks "who owns this unit" asks here.
 
-A unit's own owner counts first (only old data can have one under a building owner). The Building's owner counts only
-while no unit in the building records an owner of its own; otherwise a unit without one has no billable owner."""
+- Single-unit building (Standalone, Undeveloped plot): the owner is recorded on the Building, never on the unit.
+- Multi-unit building with an owner: that owner has every unit; no unit has its own.
+- Multi-unit building without one: each unit may have its own owner.
+- "Occupant services only" (decision 45): none of the above. An owner is optional, recorded on a unit only.
+
+A unit's own owner counts first (only old data can have one where the rule forbids it). The Building's owner counts
+only while no unit in the building records an owner of its own; otherwise a unit without one has no billable owner."""
 
 import frappe
 from frappe import _
@@ -78,6 +82,18 @@ def building_has_owner(building: str | None) -> bool:
 	return bool(row and (row.owner_customer or row.owner_contact))
 
 
+def occupant_services_only(building: str | None) -> bool:
+	return bool(building and frappe.db.get_value("Building", building, "occupant_services_only"))
+
+
+def is_single_unit(building: str | None) -> bool:
+	"""By building type: it does not change as units are added. Never for an occupant-services-only building."""
+	if not building:
+		return False
+	row = frappe.db.get_value("Building", building, ["building_type", "occupant_services_only"], as_dict=True)
+	return bool(row) and row.building_type in SINGLE_UNIT_TYPES and not row.occupant_services_only
+
+
 # --- refusals (Building.validate and Unit.validate, so the desk and Data Import alike) --------------------------------
 
 def _changed(doc, fields) -> bool:
@@ -86,21 +102,70 @@ def _changed(doc, fields) -> bool:
 
 
 def check_building(doc):
-	"""Only a change of the owner (or of the building type) is checked: an old conflict does not block other saves."""
-	if not any(doc.get(f) for f in BUILDING_FIELDS) or not _changed(doc, (*BUILDING_FIELDS, "building_type")):
+	"""Only a change of the owner (or of the building type or flag) is checked: an old conflict does not block other saves."""
+	if not any(doc.get(f) for f in BUILDING_FIELDS) or not _changed(doc, (*BUILDING_FIELDS, "building_type", "occupant_services_only")):
 		return
+	if doc.get("occupant_services_only"):
+		frappe.throw(_("{0} is for occupant services only: record any owner on the unit, not on the building.").format(doc.name))
 	taken = units_with_owner(doc.name)
-	if taken:
-		frappe.throw(_("{0} cannot have a building owner: its units are owned individually ({1}).").format(doc.name, ", ".join(taken[:6])))
-	if doc.building_type in SINGLE_UNIT_TYPES or frappe.db.count("Unit", {"building": doc.name}) == 1:
-		frappe.throw(_("{0} is a single-unit building: record the owner on the unit, not on the building.").format(doc.name))
+	if not taken:
+		return
+	if doc.building_type in SINGLE_UNIT_TYPES:
+		frappe.throw(_("{0} still has the owner recorded on its unit ({1}). Move it to the building first.").format(doc.name, taken[0]))
+	frappe.throw(_("{0} cannot have a building owner: its units are owned individually ({1}).").format(doc.name, ", ".join(taken[:6])))
 
 
 def check_unit(doc):
 	if not (doc.get("owner_customer") or doc.get("owner_contact")) or not _changed(doc, (*UNIT_FIELDS, "building")):
 		return
+	if is_single_unit(doc.building):
+		frappe.throw(_("{0} is a single-unit building: record the owner on the building, not on the unit.").format(doc.building))
 	if building_has_owner(doc.building):
 		frappe.throw(_("{0} is owned as a whole, so this unit cannot have its own owner. Use Convert to unit ownership on the building first.").format(doc.building))
+
+
+def log_change(doctype: str, name: str, company: str, old: str | None, new: str | None):
+	"""Who changed an owner, when, from whom to whom: a comment on the record and a Staff Action Log row."""
+	detail = f"Owner changed from {old or 'none'} to {new or 'none'}."
+	frappe.get_doc(doctype, name).add_comment("Info", detail)
+	frappe.get_doc({"doctype": "Staff Action Log", "acted_by": frappe.session.user, "outcome": "Owner changed", "company": company,
+		"action": "Change of owner", "customer": new, "reference_doctype": doctype, "reference_name": name,
+		"detail": detail}).insert(ignore_permissions=True)
+
+
+def set_building_owner(building: str, customer: str | None, contact: str | None):
+	"""Write a single-unit building's owner directly (an approved change of ownership)."""
+	frappe.db.set_value("Building", building, {**dict.fromkeys(BUILDING_FIELDS), "owner_customer": customer, "owner_contact": contact})
+
+
+def to_building(building: str, reason: str) -> list:
+	"""Units record an owner who owns the building (a single-unit building, or one person owning every flat): move the
+	owner to the building and clear the units. Nobody's effective ownership changes. Used on data entered before this
+	rule. Returns the units cleared."""
+	if occupant_services_only(building):
+		frappe.throw(_("{0} is for occupant services only: owners stay on the units.").format(building))
+	row = frappe.db.get_value("Building", building, ["company", *UNIT_FIELDS], as_dict=True)
+	units = units_with_owner(building)
+	if not units:
+		frappe.throw(_("{0}: no unit records an owner.").format(building))
+	if len(units) != frappe.db.count("Unit", {"building": building}) and not (row.owner_customer or row.owner_contact):
+		frappe.throw(_("{0}: not every unit records an owner, so it cannot be taken as one owner's.").format(building))
+	recorded = [frappe.db.get_value("Unit", u, list(UNIT_FIELDS), as_dict=True) for u in units]
+	owner = {}
+	for field in UNIT_FIELDS:
+		values = {r[field] for r in [row, *recorded] if r[field]}
+		if len(values) > 1:
+			frappe.throw(_("{0} and its units record different owners ({1}).").format(building, ", ".join(sorted(values))))
+		owner[field] = values.pop() if values else None
+	set_building_owner(building, owner["owner_customer"], owner["owner_contact"])
+	for unit in units:
+		frappe.db.set_value("Unit", unit, dict.fromkeys(UNIT_FIELDS))
+	detail = f"Owner {owner['owner_customer'] or owner['owner_contact']} moved from {len(units)} unit(s) to the building. Reason: {reason}"
+	frappe.get_doc("Building", building).add_comment("Info", detail)
+	frappe.get_doc({"doctype": "Staff Action Log", "acted_by": frappe.session.user, "outcome": "Owner changed", "company": row.company,
+		"action": "Move owner to the building", "customer": owner["owner_customer"], "reference_doctype": "Building",
+		"reference_name": building, "detail": detail}).insert(ignore_permissions=True)
+	return units
 
 
 # --- conversion -------------------------------------------------------------------------------------------------------
@@ -111,6 +176,8 @@ def to_units(building: str, reason: str) -> list:
 	row = frappe.db.get_value("Building", building, ["company", *UNIT_FIELDS], as_dict=True)
 	if not row or not (row.owner_customer or row.owner_contact):
 		frappe.throw(_("{0} has no building owner to convert.").format(building))
+	if is_single_unit(building):
+		frappe.throw(_("{0} is a single-unit building: its owner stays on the building.").format(building))
 	written = []
 	for unit in frappe.get_all("Unit", filters={"building": building}, fields=["name", *UNIT_FIELDS], order_by="name"):
 		if unit.owner_customer or unit.owner_contact:

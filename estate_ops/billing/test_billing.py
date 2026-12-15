@@ -439,15 +439,31 @@ class TestOwnersAndAddresses(Base):
 			self.assertTrue(escalation.notify_owner(unit.name))
 		self.assertEqual(send.call_args.args[2], owner_contact.name)
 
-	def test_owner_contact_defaults_from_the_building_only_for_the_buildings_owner(self):
+	def test_nothing_is_copied_from_the_building_and_a_units_owner_brings_their_own_contact(self):
+		"""Decision 43: a building owned as a whole covers its units; an owner on a unit gets their own contact."""
+		from estate_ops.utils import ownership
+
 		owner = make_customer(f"BO {frappe.generate_hash(length=5)}")
 		contact = make_contact("BOC", unique_phone())
-		building = frappe.get_doc({"doctype": "Building", "building_name": f"House {frappe.generate_hash(length=4)}", "company": self.company, "building_type": "Terrace", "owner_customer": owner.name, "owner_contact": contact.name}).insert(ignore_permissions=True)
-		same = frappe.get_doc({"doctype": "Unit", "unit_name": f"U {frappe.generate_hash(length=5)}", "company": self.company, "building": building.name, "unit_type": "Terrace unit"}).insert(ignore_permissions=True)
-		self.assertEqual((same.owner_customer, same.owner_contact), (owner.name, contact.name))
-		other_owner = make_customer(f"Other {frappe.generate_hash(length=5)}")
-		diff = frappe.get_doc({"doctype": "Unit", "unit_name": f"U {frappe.generate_hash(length=5)}", "company": self.company, "building": building.name, "unit_type": "Terrace unit", "owner_customer": other_owner.name}).insert(ignore_permissions=True)
-		self.assertNotEqual(diff.owner_contact, contact.name)
+		contact.append("links", {"link_doctype": "Customer", "link_name": owner.name})
+		contact.save(ignore_permissions=True)
+
+		def house(**values):
+			return frappe.get_doc({"doctype": "Building", "building_name": f"House {frappe.generate_hash(length=4)}", "company": self.company,
+				"building_type": "Terrace", **values}).insert(ignore_permissions=True)
+
+		def unit(building, **values):
+			return frappe.get_doc({"doctype": "Unit", "unit_name": f"U {frappe.generate_hash(length=5)}", "company": self.company,
+				"building": building.name, "unit_type": "Terrace unit", **values}).insert(ignore_permissions=True)
+
+		whole = house(owner_customer=owner.name, owner_contact=contact.name)
+		covered = unit(whole)
+		self.assertEqual((covered.owner_customer, covered.owner_contact), (None, None))
+		self.assertEqual(ownership.effective_owner(covered.name), (owner.name, contact.name))
+		with self.assertRaisesRegex(frappe.ValidationError, "owned as a whole"):
+			unit(whole, owner_customer=owner.name)
+		separate = unit(house(), owner_customer=owner.name)
+		self.assertEqual(separate.owner_contact, contact.name)
 
 	def test_owner_occupied_follows_the_units_owner(self):
 		owner = make_customer(f"OO {frappe.generate_hash(length=5)}")

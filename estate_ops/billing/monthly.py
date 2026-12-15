@@ -15,7 +15,7 @@ from estate_ops.billing import credit as credit_mod
 from frappe.utils import add_months, get_first_day, getdate, now_datetime, today
 
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
-from estate_ops.utils import billing, lifecycle
+from estate_ops.utils import billing, lifecycle, ownership
 from estate_ops.utils.address import unit_address
 
 OCCUPANT, OWNER = billing.OCCUPANT, billing.OWNER
@@ -92,6 +92,10 @@ def fee_lines(unit: dict, settings) -> list:
 			line["billed_party"] = OWNER
 		if line["amount"] and line["amount"] > 0:
 			lines.append(line)
+	# decision 45: where no owner is expected and none is recorded, there is no owner charge and nothing to report
+	if (any(line["billed_party"] == OWNER for line in lines) and ownership.occupant_services_only(unit.building)
+			and not any(ownership.effective_of(unit))):
+		lines = [line for line in lines if line["billed_party"] != OWNER]
 	return lines
 
 

@@ -4,8 +4,22 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from estate_ops.utils.address import WILLCROWN_BLOCK
+
 
 class Building(Document):
+	def _set_defaults(self):
+		self.default_occupant_services_only()  # before Frappe fills the unticked box in as 0
+		super()._set_defaults()
+
+	def before_insert(self):
+		self.default_occupant_services_only()  # Data Import skips _set_defaults
+
+	def default_occupant_services_only(self):
+		"""Ticked on a new Willcrown building (decision 45), unless it was explicitly left unticked."""
+		if self.is_new() and self.get("occupant_services_only") is None and self.block == WILLCROWN_BLOCK:
+			self.occupant_services_only = 1
+
 	def validate(self):
 		from estate_ops.utils import ownership
 
@@ -18,6 +32,10 @@ class Building(Document):
 		before = self.get_doc_before_save()
 		if not before or (before.owner_customer or None, before.owner_contact or None) == (self.owner_customer or None, self.owner_contact or None):
 			return
+		from estate_ops.utils import ownership
+
+		if (before.owner_customer or None) != (self.owner_customer or None):
+			ownership.log_change("Building", self.name, self.company, before.owner_customer, self.owner_customer)
 		for name in frappe.get_all("Unit", filters={"building": self.name}, pluck="name"):
 			unit = frappe.get_doc("Unit", name)
 			if unit.owner_customer or unit.owner_contact:
@@ -39,7 +57,13 @@ class Building(Document):
 		create (or reuse) the landlord's Contact and set Owner (Contact). The
 		landlord is for administration, escalation and owner-billed charges only: they
 		are not a household member and get no access-code rights."""
-		if self.owner_contact or not self.owner_whatsapp or not self.owner_first_name:
+		if self.owner_contact:
+			return
+		if not self.owner_whatsapp or not self.owner_first_name:
+			if self.owner_customer:  # no bulk columns: the Customer's own contact
+				self.owner_contact = frappe.db.get_value(
+					"Dynamic Link", {"parenttype": "Contact", "link_doctype": "Customer", "link_name": self.owner_customer}, "parent"
+				)
 			return
 		from estate_ops.whatsapp.contacts import normalize_phone
 

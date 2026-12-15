@@ -80,7 +80,7 @@
    "in_list_view": 1,
    "label": "Owner (Customer)",
    "options": "Customer",
-   "description": "Defaults from the Building's owner if left blank. Named owner_customer, not owner — that's Frappe's own reserved meta-field (record creator)."
+   "description": "Only for a unit owned separately in a building with several units. A single-unit building's owner, or one owner of the whole building, is recorded on the Building."
   },
   {
    "fieldname": "occupant",
@@ -211,7 +211,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 23:30:00.000000",
+ "modified": "2026-12-15 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Unit",

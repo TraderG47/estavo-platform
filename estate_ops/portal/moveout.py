@@ -83,6 +83,8 @@ def clearance_for(unit, household: bool) -> tuple:
 	if not lifecycle.is_enabled(unit.company, "enable_landlord_clearance"):
 		return CLEARED, "Not required (landlord clearance switched off)"
 	if not landlord.effective_owner(unit.name)[0]:
+		if ownership.occupant_services_only(unit.building):
+			return CLEARED, "Not required (no owner on record)"
 		frappe.throw(_("Record the unit's owner before starting a move-out."))
 	return AWAITING, "Awaiting the landlord"
 
@@ -403,6 +405,7 @@ def unit_state(unit_name: str) -> dict:
 	return {
 		"owner": {
 			"name": (owner[0] and frappe.db.get_value("Customer", owner[0], "customer_name")) or (owner[1] and frappe.db.get_value("Contact", owner[1], "full_name")),
+			"expected": not ownership.occupant_services_only(frappe.db.get_value("Unit", unit_name, "building")),
 			"from_building": bool(any(owner)) and ownership.building_has_owner(frappe.db.get_value("Unit", unit_name, "building")),
 		},
 		"two_step": lifecycle.is_enabled(company, SWITCH),

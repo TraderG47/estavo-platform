@@ -18,7 +18,8 @@
   "owner_first_name",
   "owner_last_name",
   "owner_whatsapp",
-  "building_type"
+  "building_type",
+  "occupant_services_only"
  ],
  "fields": [
   {
@@ -50,12 +51,12 @@
    "label": "Plot / House Number"
   },
   {
+   "description": "The owner of a single-unit building, or of a building owned as a whole. Leave blank where units are owned separately.",
    "fieldname": "owner_customer",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Owner (Customer)",
-   "options": "Customer",
-   "description": "A unit's own owner defaults to this unless overridden on the Unit. Named owner_customer, not owner — that's Frappe's own reserved meta-field (record creator)."
+   "options": "Customer"
   },
   {
    "fieldname": "building_type",
@@ -64,17 +65,17 @@
    "options": "Standalone\nTerrace\nFlats\nUndeveloped plot\nCompound (mixed)"
   },
   {
+   "description": "The landlord's contact (their WhatsApp number is the Contact's mobile). For administration, escalation and owner-billed charges only: a non-resident landlord is not a household member and has no access-code rights.",
    "fieldname": "owner_contact",
    "fieldtype": "Link",
    "label": "Owner (Contact)",
-   "options": "Contact",
-   "description": "The landlord's contact (their WhatsApp number is the Contact's mobile). For administration, escalation and owner-billed charges only: a non-resident landlord is not a household member and has no access-code rights."
+   "options": "Contact"
   },
   {
+   "collapsible": 1,
    "fieldname": "owner_details_section",
    "fieldtype": "Section Break",
-   "label": "Owner contact details (optional: used to create the Owner (Contact) if it doesn't exist)",
-   "collapsible": 1
+   "label": "Owner contact details (optional: used to create the Owner (Contact) if it doesn't exist)"
   },
   {
    "fieldname": "owner_first_name",
@@ -92,16 +93,23 @@
    "label": "Owner WhatsApp number"
   },
   {
+   "description": "Shown to residents instead of the building code, when filled in. The code (the ID) does not change.",
    "fieldname": "display_name",
    "fieldtype": "Data",
-   "label": "Name",
-   "description": "Shown to residents instead of the building code, when filled in. The code (the ID) does not change.",
    "in_list_view": 1,
-   "in_standard_filter": 1
+   "in_standard_filter": 1,
+   "label": "Name"
+  },
+  {
+   "default": "0",
+   "description": "The estate serves the occupants here (e.g. Willcrown). Recording an owner is optional, on each unit only; nothing looks for a missing one.",
+   "fieldname": "occupant_services_only",
+   "fieldtype": "Check",
+   "label": "Occupant services only"
   }
  ],
  "links": [],
- "modified": "2026-12-06 03:00:00.000000",
+ "modified": "2026-12-15 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Building",
@@ -120,9 +128,9 @@
    "write": 1
   }
  ],
+ "search_fields": "display_name",
+ "show_title_field_in_link": 0,
  "sort_field": "modified",
  "sort_order": "DESC",
- "track_changes": 1,
- "search_fields": "display_name",
- "show_title_field_in_link": 0
+ "track_changes": 1
 }

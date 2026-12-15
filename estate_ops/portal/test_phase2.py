@@ -41,6 +41,8 @@ class Phase2Base(LifecycleBase):
 		self.owner_customer = make_customer(f"Landlord {secrets.token_hex(4)}")
 		self.owner.append("links", {"link_doctype": "Customer", "link_name": self.owner_customer.name})
 		self.owner.save(ignore_permissions=True)
+		# these tests are about an owner recorded on the unit: a building with units owned separately (decision 43)
+		frappe.db.set_value("Building", self.unit.building, "building_type", "Flats")
 		self.own(self.unit)
 
 	def own(self, unit):
@@ -401,6 +403,19 @@ class TestOwnershipChange(Phase2Base):
 		frappe.db.set_value("Unit", self.unit.name, "ownership_change_allowed_until", add_days(today(), -1))
 		self.assertFalse(ownership.state_for_owner(self.unit.name)["allowed"])
 
+	def test_a_single_unit_buildings_owner_changes_on_the_building(self):
+		frappe.db.set_value("Unit", self.unit.name, {"owner_customer": None, "owner_contact": None})
+		frappe.db.set_value("Building", self.unit.building, {"building_type": "Standalone", "owner_customer": self.owner_customer.name,
+			"owner_contact": self.owner.name})
+		new_owner = ownership.approve(self.submit())
+		self.assertEqual(frappe.db.get_value("Building", self.unit.building, "owner_customer"), new_owner)
+		self.assertFalse(frappe.db.get_value("Unit", self.unit.name, "owner_customer"))
+		self.assertEqual(landlord.effective_owner(self.unit.name)[0], new_owner)
+		self.assertEqual(landlord.owned_units(self.owner.name), [])
+		history = frappe.get_doc("Unit", self.unit.name).ownership_history
+		self.assertEqual([(r.owner_customer, bool(r.to_date)) for r in history][-2:], [(self.owner_customer.name, True), (new_owner, False)])
+		self.assertTrue(frappe.get_all("Staff Action Log", filters={"reference_doctype": "Building", "reference_name": self.unit.building, "customer": new_owner}))
+
 	def test_approval_waits_for_the_bills_then_swaps_the_owner(self):
 		name = self.submit()
 		invoice = self.bill(2000, customer=self.owner_customer)
@@ -471,9 +486,9 @@ class TestUnitRegisterItems(Phase2Base):
 	def test_levy_skips_vacant_units_but_bills_plots(self):
 		unit = self.vacant()
 		building = frappe.get_doc({"doctype": "Building", "building_name": f"Plot {secrets.token_hex(4)}", "company": self.company,
-			"building_type": "Undeveloped plot"}).insert(ignore_permissions=True)
+			"building_type": "Undeveloped plot", "owner_customer": self.owner_customer.name}).insert(ignore_permissions=True)
 		plot = frappe.get_doc({"doctype": "Unit", "unit_name": f"Plot unit {secrets.token_hex(4)}", "company": self.company,
-			"building": building.name, "unit_type": "Plot", "owner_customer": self.owner_customer.name}).insert(ignore_permissions=True)
+			"building": building.name, "unit_type": "Plot"}).insert(ignore_permissions=True)
 		run = frappe._dict(name="X", status="Draft", billed_party="Owner", company=self.company, item="Monthly estate dues", amount=100,
 			due_date=add_days(today(), 30), levy="Gate")
 		billed = []

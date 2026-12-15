@@ -24,7 +24,7 @@ class TestUnit(UnitTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 
-	def test_owner_defaults_from_building(self):
+	def test_the_buildings_owner_owns_the_unit_which_records_none(self):
 		unit = frappe.get_doc(
 			{
 				"doctype": "Unit",
@@ -33,7 +33,10 @@ class TestUnit(UnitTestCase):
 				"building": self.building.name,
 			}
 		).insert(ignore_permissions=True)
-		self.assertEqual(unit.owner_customer, self.owner_customer.name)
+		from estate_ops.utils import ownership
+
+		self.assertFalse(unit.owner_customer)
+		self.assertEqual(ownership.effective_owner(unit.name)[0], self.owner_customer.name)
 
 	def test_owner_occupier_is_worked_out_from_the_primary_resident(self):
 		unit = frappe.get_doc(

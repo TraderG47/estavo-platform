@@ -220,11 +220,17 @@ def _new_owner(rows) -> tuple:
 
 
 def _swap(unit, former: str, customer: str, contact: str, request=None):
-	if ownership.building_has_owner(unit.building):
-		# one unit leaves a building owned as a whole: the seller keeps the others, now recorded unit by unit
-		ownership.to_units(unit.building, f"Change of ownership of {unit.name}")
-		unit.reload()  # the conversion wrote the seller on this unit
-	unit.owner_customer, unit.owner_contact = customer, contact
+	if ownership.is_single_unit(unit.building):
+		# a single-unit building: the owner is the building's
+		ownership.set_building_owner(unit.building, customer, contact)
+		ownership.log_change("Building", unit.building, unit.company, former, customer)
+		unit.owner_customer = unit.owner_contact = None
+	else:
+		if ownership.building_has_owner(unit.building):
+			# one unit leaves a building owned as a whole: the seller keeps the others, now recorded unit by unit
+			ownership.to_units(unit.building, f"Change of ownership of {unit.name}")
+			unit.reload()  # the conversion wrote the seller on this unit
+		unit.owner_customer, unit.owner_contact = customer, contact
 	if request:
 		unit.flags.ownership_change = {"former": former, "date": request.effective_date, "source": "Ownership Change Request",
 			"request": request.name}
@@ -274,8 +280,4 @@ def record_direct_change(unit):
 	before = unit.get_doc_before_save()
 	if not before or (before.owner_customer or None) == (unit.owner_customer or None):
 		return
-	detail = f"Owner changed from {before.owner_customer or 'none'} to {unit.owner_customer or 'none'}."
-	unit.add_comment("Info", detail)
-	frappe.get_doc({"doctype": "Staff Action Log", "acted_by": frappe.session.user, "outcome": "Owner changed",
-		"company": unit.company, "action": "Change of owner", "customer": unit.owner_customer, "reference_doctype": "Unit",
-		"reference_name": unit.name, "detail": detail}).insert(ignore_permissions=True)
+	ownership.log_change("Unit", unit.name, unit.company, before.owner_customer, unit.owner_customer)
