@@ -63,6 +63,8 @@ SETTING_FIELDS = {
 	"owner_changed_tenant_notice": "wa_template_owner_changed_tenant",
 }
 
+# Not sent any more (the templates are retired): their setting may stay empty without anyone needing a warning.
+RETIRED_KEYS = ("verification_prompt", "household_invite")
 SUPPRESSED = "Suppressed (notifications disabled)"
 DUE_SOON_DAYS = 3
 OVERDUE_REPEAT_DAYS = 7
@@ -90,6 +92,21 @@ def template_name(company, key: str):
 	if not company or not field:
 		return None
 	return (get_setting(company, field) or "").strip() or None
+
+
+def no_template_reason(key: str) -> str:
+	return f"no template set for {key.replace('_', ' ')}"
+
+
+def template_missing(company, key: str) -> bool:
+	"""A message that is sent with a WhatsApp template, whose template is not named in Estate Settings."""
+	return bool(SETTING_FIELDS.get(key)) and key not in RETIRED_KEYS and not template_name(company, key)
+
+
+def messages_without_template(company) -> list:
+	"""[(key, Estate Settings field label)] for every message the estate sends that has no template named."""
+	meta = frappe.get_meta("Estate Settings")
+	return [(key, meta.get_label(field) or field) for key, field in SETTING_FIELDS.items() if template_missing(company, key)]
 
 
 def enabled(company) -> bool:
@@ -191,7 +208,10 @@ def send(
 		return {"whatsapp": "suppressed", "email": "suppressed"}
 	auto = auto or is_bulk()
 	if auto and not enabled(company):
-		_log(key, SUPPRESSED, None, reference, contact)  # dropped, not queued: nothing is sent later when the switch goes on
+		if template_missing(company, key):  # whatever the switch says, a missing template is always on record, with its reason
+			_log(key, "Skipped", "WhatsApp", reference, contact, no_template_reason(key))
+		else:
+			_log(key, SUPPRESSED, None, reference, contact)  # dropped, not queued: nothing is sent later when the switch goes on
 		return {"whatsapp": "suppressed", "email": "suppressed"}
 	if is_former(contact):
 		_log(key, "Skipped", None, reference, contact, "former resident")
@@ -202,6 +222,9 @@ def send(
 
 	# --- WhatsApp
 	held = False
+	missing = template_missing(company, key)
+	if missing:
+		_log(key, "Skipped", "WhatsApp", reference, contact, no_template_reason(key))
 	if template and mobile:
 		if _already_sent(key, ref_name, "WhatsApp", dedupe_days):
 			result["whatsapp"] = "duplicate"
@@ -245,7 +268,7 @@ def send(
 				_log(key, "Failed", "Email", reference, contact)
 				result["email"] = "failed"
 
-	if result["whatsapp"] == "none" and result["email"] == "none" and not held:
+	if result["whatsapp"] == "none" and result["email"] == "none" and not held and not missing:
 		_log(key, "Skipped", None, reference, contact, "no approved template / mobile and no usable email")
 	return result
 

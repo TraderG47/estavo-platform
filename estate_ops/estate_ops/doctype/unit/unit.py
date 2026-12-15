@@ -2,6 +2,7 @@ import re
 
 import frappe
 from frappe import _
+from frappe.utils import flt
 from frappe.model.document import Document
 
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
@@ -23,6 +24,7 @@ class Unit(Document):
 		self.apply_owner_defaults()
 		self.sync_primary_resident()
 		self.apply_short_let()
+		self.apply_vacant_charge()
 		self.apply_occupancy_derived_fields()
 		self.validate_naming()
 		self.validate_plot()
@@ -40,6 +42,29 @@ class Unit(Document):
 		from estate_ops.portal import shortlet
 
 		shortlet.apply_rules(self)
+
+	def apply_vacant_charge(self):
+		"""The monthly "Vacant charge to owner" (spec §8, decision 41): set or changed only by the Estate Manager, Estate
+		President or System Manager, always with a reason, and every change is written to the log (who, when, old, new, reason).
+		The log rows cannot be edited by hand."""
+		before = self.get_doc_before_save()
+		old_amount = flt(before.vacant_charge) if before else 0
+		old_note = (before.vacant_charge_note or "").strip() if before else ""
+		kept = [r.as_dict() for r in before.vacant_charge_log] if before else []
+		self.set("vacant_charge_log", [{k: v for k, v in r.items() if k in ("changed_on", "changed_by", "old_amount", "new_amount", "reason")} for r in kept])
+		amount, note = flt(self.vacant_charge), (self.vacant_charge_note or "").strip()
+		if amount < 0:
+			frappe.throw(_("The vacant charge cannot be negative."))
+		if amount == old_amount and note == old_note:
+			return
+		if not ({"Estate Manager", "Estate President", "System Manager"} & set(frappe.get_roles())):
+			frappe.throw(_("Only the Estate Manager, Estate President or System Manager can set the vacant charge."), frappe.PermissionError)
+		if self.unit_type == "Plot" and amount:
+			frappe.throw(_("A plot has no vacant charge."))
+		if amount != old_amount:
+			if not note or note == old_note:
+				frappe.throw(_("Give the reason for this change to the vacant charge."))
+			self.append("vacant_charge_log", {"changed_on": frappe.utils.now_datetime(), "changed_by": frappe.session.user, "old_amount": old_amount, "new_amount": amount, "reason": note})
 
 	def validate_naming(self):
 		"""New units of a KBH or WCB building: the building code, then "-" and the label's code, with no zero-padding."""

@@ -12,7 +12,7 @@ import frappe
 from estate_ops.access import hold
 from estate_ops.billing import arrival
 from estate_ops.billing import credit as credit_mod
-from frappe.utils import add_months, get_first_day, getdate, now_datetime, today
+from frappe.utils import add_months, flt, get_first_day, getdate, now_datetime, today
 
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
 from estate_ops.utils import billing, lifecycle, ownership
@@ -68,8 +68,7 @@ def fee_lines(unit: dict, settings) -> list:
 	overrides = {r.fee: r for r in unit.get("charge_settings") or [] if r.active}
 	lines = []
 	lawma_on = lawma_enabled(unit.company)
-	never_vacant = hold.access_items()
-	vacant = not unit.get("occupant")
+	vacant = not unit.get("occupant") and not unit.get("is_short_let")  # a short-let unit counts as occupied (spec §8)
 	for row in settings.default_charges:
 		if row.unit_type != unit.unit_type:
 			continue
@@ -85,18 +84,29 @@ def fee_lines(unit: dict, settings) -> list:
 			if own.billed_party:
 				line["billed_party"] = own.billed_party
 		if vacant:
-			# Occupant charges (access code, LAWMA) are never billed on a vacant unit. Any other recurring charge
-			# follows "When the unit is vacant": Skip (default), or bill the owner.
-			if line["charge_kind"] == "LAWMA" or line["item"] in never_vacant or row.get("if_unit_vacant") != "Bill the owner":
-				continue
-			line["billed_party"] = OWNER
+			continue  # a vacant unit is billed only its own vacant charge (below), never the estate's recurring charges
 		if line["amount"] and line["amount"] > 0:
 			lines.append(line)
+	if vacant:
+		lines = vacant_lines(unit)
 	# decision 45: where no owner is expected and none is recorded, there is no owner charge and nothing to report
 	if (any(line["billed_party"] == OWNER for line in lines) and ownership.occupant_services_only(unit.building)
 			and not any(ownership.effective_of(unit))):
 		lines = [line for line in lines if line["billed_party"] != OWNER]
 	return lines
+
+
+VACANT_ITEM = "Vacant unit charge"
+
+
+def vacant_lines(unit) -> list:
+	"""The unit's own "Vacant charge to owner" while it has no Primary Resident (spec §8, decision 41): one line to the owner.
+	No amount, a plot, or a building with no owner expected (occupant_services_only): nothing. Nothing else is billed to a vacant unit."""
+	amount = flt(unit.get("vacant_charge"))
+	if amount <= 0 or unit.unit_type == "Plot" or ownership.occupant_services_only(unit.building):
+		return []
+	return [{"item": VACANT_ITEM, "charge_kind": "Estate", "amount": amount, "billed_party": OWNER,
+		"description": f"Vacant unit charge for {getdate(today()).strftime('%B %Y')} ({unit_address(unit.name)})"}]
 
 
 def billable_this_month(unit, lines: list, month_start) -> tuple:
@@ -124,6 +134,10 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 	month_start = get_first_day(month or today())
 	due = add_months(month_start, 1)
 	settings = frappe.get_doc("Estate Settings", company)
+	if frappe.db.exists("Unit", {"company": company, "vacant_charge": [">", 0]}):
+		from estate_ops.billing import setup
+
+		setup.ensure_vacant_item(company)
 	created = existing = 0
 	exceptions = []
 	billed = set()
@@ -133,7 +147,7 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 			groups = {}
 			lines, notes = billable_this_month(unit, fee_lines(unit, settings), month_start)
 			exceptions += [f"{unit_address(unit.name)}: {note}" for note in notes]
-			if not lines and not notes and not unit.get("occupant"):
+			if not lines and not notes and not unit.get("occupant") and not unit.get("is_short_let"):
 				exceptions.append(f"{unit_address(unit.name)}: vacant, not billed")
 			done = already_billed(unit.name, month_start)
 			existing += len({(line["billed_party"], line["charge_kind"]) for line in lines if line["item"] in done}
@@ -143,8 +157,11 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 					continue
 				customer = billing.billed_customer(unit.name, line["billed_party"])
 				if not customer:
-					exceptions.append(f"{unit_address(unit.name)}: no {line['billed_party'].lower()} to bill for {line['item']}")
+					exceptions.append(f"{unit_address(unit.name)}: No billable owner" if line["item"] == VACANT_ITEM
+						else f"{unit_address(unit.name)}: no {line['billed_party'].lower()} to bill for {line['item']}")
 					continue
+				if line["item"] == VACANT_ITEM:
+					exceptions.append(f"{unit_address(unit.name)}: Vacant – billed to owner")
 				groups.setdefault((customer, line["charge_kind"]), []).append(line)
 			for (customer, kind), lines in groups.items():
 				make_invoice(company, unit, customer, kind, lines, month_start, due)

@@ -35,6 +35,7 @@
   "guard_inactivity_disable_days",
   "guard_expunge_after_disabled_days",
   "gate_record_retention_days",
+  "access_code_retention_days",
   "gate_action_log_retention_years",
   "whatsapp_section",
   "whatsapp_sender_number",
@@ -604,6 +605,13 @@
    "fieldtype": "Int",
    "label": "Keep gate keys and sessions (days)",
    "description": "At least 365."
+  },
+  {
+   "default": "365",
+   "fieldname": "access_code_retention_days",
+   "fieldtype": "Int",
+   "label": "Keep used, expired and cancelled access codes (days)",
+   "description": "At least 90. Older codes are archived (encrypted) to off-site storage, then deleted, a small batch each night."
   },
   {
    "default": "3",

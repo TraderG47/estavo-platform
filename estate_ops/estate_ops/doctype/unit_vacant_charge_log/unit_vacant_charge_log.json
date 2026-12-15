@@ -1,0 +1,24 @@
+{
+ "actions": [],
+ "creation": "2026-12-15 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": ["changed_on", "changed_by", "old_amount", "new_amount", "reason"],
+ "fields": [
+  {"fieldname": "changed_on", "fieldtype": "Datetime", "in_list_view": 1, "label": "When", "read_only": 1},
+  {"fieldname": "changed_by", "fieldtype": "Link", "in_list_view": 1, "label": "Who", "options": "User", "read_only": 1},
+  {"fieldname": "old_amount", "fieldtype": "Currency", "in_list_view": 1, "label": "Old amount", "read_only": 1},
+  {"fieldname": "new_amount", "fieldtype": "Currency", "in_list_view": 1, "label": "New amount", "read_only": 1},
+  {"fieldname": "reason", "fieldtype": "Small Text", "in_list_view": 1, "label": "Reason", "read_only": 1}
+ ],
+ "istable": 1,
+ "modified": "2026-12-15 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Unit Vacant Charge Log",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

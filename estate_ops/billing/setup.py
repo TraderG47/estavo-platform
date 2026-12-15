@@ -16,6 +16,7 @@ ITEMS = {  # item -> (charge_kind, group)
 	"LAWMA Fee": ("LAWMA", "Recurring Dues"),
 	"Access Code Service": ("Estate", "Recurring Dues"),
 	"Fine": ("Estate", "Fines"),
+	"Vacant unit charge": ("Estate", "Recurring Dues"),  # the owner's charge while a unit has no Primary Resident (spec §8)
 }
 # Kingsbay defaults: (item, unit_type) -> amount
 DEFAULTS = {
@@ -69,6 +70,24 @@ def ensure_items(company, lawma) -> None:
 			item.append("item_defaults", {"company": company, "income_account": account})
 			item.flags.ignore_permissions = True
 			item.save()
+
+
+def ensure_vacant_item(company) -> None:
+	"""The "Vacant unit charge" Item (its own line, booked to the estate dues income account), for an estate that set up
+	billing before the item existed. Touches no other Item."""
+	name = "Vacant unit charge"
+	income = frappe.db.get_value("Company", company, "default_income_account")
+	if not frappe.db.exists("Item Group", "Recurring Dues"):
+		frappe.get_doc({"doctype": "Item Group", "item_group_name": "Recurring Dues", "parent_item_group": "All Item Groups"}).insert(ignore_permissions=True)
+	if not frappe.db.exists("Item", name):
+		item = frappe.get_doc({"doctype": "Item", "item_code": name, "item_name": name, "item_group": "Recurring Dues", "stock_uom": "Nos", "is_stock_item": 0, "include_item_in_manufacturing": 0})
+		item.append("item_defaults", {"company": company, "income_account": income})
+		item.insert(ignore_permissions=True)
+	elif not frappe.db.exists("Item Default", {"parent": name, "company": company}):
+		item = frappe.get_doc("Item", name)
+		item.append("item_defaults", {"company": company, "income_account": income})
+		item.flags.ignore_permissions = True
+		item.save()
 
 
 def rename_dues_item() -> bool:

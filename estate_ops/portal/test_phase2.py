@@ -471,16 +471,18 @@ class TestUnitRegisterItems(Phase2Base):
 		settings = frappe.get_doc("Estate Settings", self.company)
 		return monthly.fee_lines(frappe.get_doc("Unit", unit.name), settings), settings
 
-	def test_a_vacant_unit_is_billed_only_where_the_charge_says_bill_the_owner(self):
+	def test_a_vacant_unit_is_billed_only_its_own_vacant_charge_to_the_owner(self):
 		unit = self.vacant()
 		lines, settings = self.lines(unit)
 		self.assertEqual(lines, [])
 		for row in settings.default_charges:
-			row.if_unit_vacant = "Bill the owner"
+			row.if_unit_vacant = "Bill the owner"  # the old per-charge rule is no longer used for vacancy
+		self.assertEqual(monthly.fee_lines(frappe.get_doc("Unit", unit.name), settings), [])
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.vacant_charge, doc.vacant_charge_note = 4000, "Owner away"
+		doc.save(ignore_permissions=True)
 		lines = monthly.fee_lines(frappe.get_doc("Unit", unit.name), settings)
-		self.assertTrue(lines)
-		self.assertEqual({l["billed_party"] for l in lines}, {"Owner"})
-		self.assertNotIn("LAWMA", {l["charge_kind"] for l in lines})
+		self.assertEqual([(l["item"], l["amount"], l["billed_party"], l["charge_kind"]) for l in lines], [("Vacant unit charge", 4000, "Owner", "Estate")])
 		self.assertFalse({l["item"] for l in lines} & set(frappe.get_all("Item", filters={"estate_access_code_charge": 1}, pluck="name")))
 
 	def test_levy_skips_vacant_units_but_bills_plots(self):

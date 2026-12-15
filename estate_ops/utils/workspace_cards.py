@@ -19,6 +19,23 @@ def units_in_grace():
 
 
 @frappe.whitelist()
+def messages_without_template():
+	"""How many messages the estate sends with a WhatsApp template that Estate Settings does not name (they are dropped and
+	logged as Skipped until it is set). Opens the Estate Settings of the first estate that has some."""
+	from estate_ops.whatsapp.notify import messages_without_template as missing
+
+	total, first = 0, None
+	for company in frappe.get_all("Estate Settings", pluck="name"):
+		count = len(missing(company))
+		total += count
+		first = first or (company if count else None)
+	out = {"value": total, "fieldtype": "Int"}
+	if first:
+		out["route"] = ["Form", "Estate Settings", first]
+	return out
+
+
+@frappe.whitelist()
 def units_suspended():
 	return {"value": _count("Suspended"), "fieldtype": "Int", "route": ["List", "Unit Suspension"]}
 

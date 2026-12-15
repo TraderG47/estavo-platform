@@ -29,6 +29,10 @@
   "occupants",
   "charges_section",
   "charge_settings",
+  "vacant_charge_section",
+  "vacant_charge",
+  "vacant_charge_note",
+  "vacant_charge_log",
   "ownership_history_section",
   "ownership_history"
  ],
@@ -193,6 +197,33 @@
    "fieldtype": "Datetime",
    "label": "Allowed on",
    "read_only": 1
+  },
+  {
+   "fieldname": "vacant_charge_section",
+   "fieldtype": "Section Break",
+   "label": "Vacant unit charge to the owner",
+   "description": "While this unit has no Primary Resident, the monthly billing run charges this amount to its owner (blank = not charged). Only the Estate Manager, Estate President and System Manager can set it, with a reason."
+  },
+  {
+   "fieldname": "vacant_charge",
+   "fieldtype": "Currency",
+   "label": "Vacant charge to owner (₦ per month)",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "vacant_charge_note",
+   "fieldtype": "Small Text",
+   "label": "Reason / note",
+   "description": "Required each time the amount is set or changed."
+  },
+  {
+   "fieldname": "vacant_charge_log",
+   "fieldtype": "Table",
+   "label": "Vacant charge changes",
+   "options": "Unit Vacant Charge Log",
+   "read_only": 1,
+   "cannot_add_rows": 1,
+   "cannot_delete_rows": 1
   },
   {
    "fieldname": "ownership_history_section",

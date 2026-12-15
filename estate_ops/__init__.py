@@ -8,3 +8,11 @@ try:
 	_install_email_filter()
 except Exception:  # never let this break importing the app (e.g. during pip/build)
 	pass
+
+# Every failed password sign-in shows the same message (portal/signin.py).
+try:
+	from estate_ops.portal.signin import install as _install_signin_message
+
+	_install_signin_message()
+except Exception:
+	pass

@@ -287,3 +287,57 @@ class TestDuplicateContactGuard(RulesBase):
 		twin = frappe.get_doc({"doctype": "Contact", "first_name": "TEST", "user": user})
 		with self.assertRaises(frappe.DuplicateEntryError):
 			twin.insert(ignore_permissions=True)
+
+
+class TestMissingTemplate(RulesBase):
+	"""A message whose WhatsApp template is not set is never dropped silently: it is logged as Skipped with the reason,
+	whatever the master switch says, and Estate Settings and the desk warn about it."""
+
+	KEY, FIELD = "pre_due_reminder", "wa_template_pre_due"
+
+	def logged(self, **extra):
+		filters = {"template_key": self.KEY, "status": "Skipped", "detail": notify.no_template_reason(self.KEY), "contact": self.rita.name, **extra}
+		return frappe.db.exists("Estate Notification Log", filters)
+
+	def send(self):
+		with patch(TMPL) as tmpl:
+			result = notify.send(self.KEY, self.company, self.rita.name, ["x", "y"])
+		return result, tmpl
+
+	def test_logged_with_its_reason_when_the_switch_is_off(self):
+		set_estate_setting(self, self.company, notifications_enabled=0, **{self.FIELD: ""})
+		result, tmpl = self.send()
+		self.assertEqual(result["whatsapp"], "suppressed")
+		self.assertTrue(self.logged())
+		tmpl.assert_not_called()
+
+	def test_logged_with_its_reason_when_the_switch_is_on(self):
+		set_estate_setting(self, self.company, notifications_enabled=1, **{self.FIELD: ""})
+		result, tmpl = self.send()
+		self.assertEqual(result["whatsapp"], "none")
+		self.assertTrue(self.logged())
+		self.assertEqual(frappe.db.count("Estate Notification Log", {"template_key": self.KEY, "contact": self.rita.name, "status": "Skipped"}), 1)  # once, not twice
+		tmpl.assert_not_called()
+
+	def test_nothing_is_logged_as_missing_when_the_template_is_set(self):
+		for switch in (0, 1):
+			set_estate_setting(self, self.company, notifications_enabled=switch, **{self.FIELD: "pre_due_v1"})
+			self.send()
+		self.assertFalse(self.logged())
+
+	def test_a_retired_template_needs_no_warning(self):
+		set_estate_setting(self, self.company, wa_template_household_invite="", wa_template_verification_prompt="")
+		keys = [key for key, _label in notify.messages_without_template(self.company)]
+		self.assertNotIn("household_invite", keys)
+		self.assertNotIn("verification_prompt", keys)
+
+	def test_the_warning_lists_exactly_the_messages_without_a_template(self):
+		from estate_ops.estate_ops.doctype.estate_settings.estate_settings import missing_templates
+		from estate_ops.utils import workspace_cards
+
+		set_estate_setting(self, self.company, **{self.FIELD: ""})
+		self.assertIn(self.KEY, [row["key"] for row in missing_templates(self.company)])
+		self.assertIn("Pre-due reminder (template name)", [row["label"] for row in missing_templates(self.company)])
+		self.assertGreaterEqual(workspace_cards.messages_without_template()["value"], 1)
+		set_estate_setting(self, self.company, **{self.FIELD: "pre_due_v1"})
+		self.assertNotIn(self.KEY, [row["key"] for row in missing_templates(self.company)])

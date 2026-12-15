@@ -16,6 +16,7 @@ DEFAULTS = {
 	"guard_inactivity_disable_days": 30,
 	"guard_expunge_after_disabled_days": 90,
 	"gate_record_retention_days": 365,
+	"access_code_retention_days": 365,
 	"gate_action_log_retention_years": 3,
 	"lawma_reminder_days": 7,
 	"billing_enabled": 0,
@@ -55,6 +56,8 @@ class EstateSettings(Document):
 		lifecycle.after_save(self)
 
 	def validate_gate(self):
+		if self.access_code_retention_days not in (None, "", 0) and int(self.access_code_retention_days) < 90:
+			frappe.throw("Access codes must be kept for at least 90 days.")
 		if self.gate_record_retention_days not in (None, "", 0) and int(self.gate_record_retention_days) < 365:
 			frappe.throw("Gate keys and sessions must be kept for at least 365 days.")
 		if self.gate_action_log_retention_years not in (None, "", 0) and int(self.gate_action_log_retention_years) < 1:
@@ -133,6 +136,16 @@ class EstateSettings(Document):
 		if self.active_gateway_account and frappe.db.exists("Estate Payment Gateway", self.active_gateway_account):
 			accounting.ensure_for(self.company, self.active_gateway_account)
 			accounting.attach_company(self.active_gateway_account, self.company)
+
+
+@frappe.whitelist()
+def missing_templates(company: str) -> list:
+	"""[{"key", "label"}] for every message this estate sends with a WhatsApp template that Estate Settings does not name.
+	Those messages are dropped (and logged as Skipped, with the reason) until the template is set."""
+	frappe.has_permission("Estate Settings", "read", company, throw=True)
+	from estate_ops.whatsapp.notify import messages_without_template
+
+	return [{"key": key, "label": label} for key, label in messages_without_template(company)]
 
 
 def lawma_enabled(company: str | None) -> bool:

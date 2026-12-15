@@ -264,7 +264,7 @@ class TestOccupantServicesOnly(OwnershipBase):
 		self.tenant(unknown)
 		settings = frappe.get_doc("Estate Settings", self.company)
 		for row in settings.default_charges:
-			row.billed_party, row.if_unit_vacant = OWNER, "Bill the owner"
+			row.billed_party = OWNER
 		parties = lambda u: {l["billed_party"] for l in monthly.fee_lines(frappe.get_doc("Unit", u.name), settings)}
 		self.assertNotIn(OWNER, parties(unknown))
 		self.settings(enable_two_step_moveout=1, enable_landlord_portal=1, enable_landlord_clearance=1, lifecycle_change_reason="Test")

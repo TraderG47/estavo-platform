@@ -1,0 +1,21 @@
+{
+ "add_total_row": 0,
+ "columns": [],
+ "disabled": 0,
+ "doctype": "Report",
+ "filters": [],
+ "idx": 0,
+ "is_standard": "Yes",
+ "letter_head": null,
+ "modified": "2026-12-15 12:00:00.000000",
+ "module": "Estate Ops",
+ "name": "Message dry run",
+ "prepared_report": 0,
+ "ref_doctype": "Estate Notification Log",
+ "report_name": "Message dry run",
+ "report_type": "Script Report",
+ "roles": [
+  {"role": "System Manager"},
+  {"role": "Estate Manager"}
+ ]
+}

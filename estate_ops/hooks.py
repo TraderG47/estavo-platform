@@ -21,7 +21,7 @@ after_install = "estate_ops.install.after_install"
 doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry"]
+after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image"]
 
 scheduler_events = {
 	"hourly": [
@@ -50,7 +50,7 @@ scheduler_events = {
 		"* * * * *": ["estate_ops.access.checkin_notice.retry_failed", "estate_ops.access.guard_keys.expire_due"],
 		# The gate summary at the end of the day; old gate records exported and removed at night.
 		"55 23 * * *": ["estate_ops.access.guard_admin.send_daily_summary"],
-		"20 2 * * *": ["estate_ops.access.guard_admin.purge"],
+		"20 2 * * *": ["estate_ops.access.guard_admin.purge", "estate_ops.access.code_retention.purge"],
 		# Template review status from Meta (fills Estate Settings on approval).
 		"0 */6 * * *": ["estate_ops.whatsapp.template_api.sync_statuses"],
 		# The 1st: raise the month's invoices first, then check who is now late.
