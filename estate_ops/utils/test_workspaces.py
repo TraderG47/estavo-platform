@@ -7,6 +7,7 @@ from frappe.tests import IntegrationTestCase
 
 from estate_ops.portal import workspaces
 from estate_ops.utils import workspace_cards
+from estate_ops.utils.estate_test_fixtures import make_company
 
 
 ACCOUNTANT_CARDS = ["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA"]
@@ -147,7 +148,7 @@ class TestWorkspaces(IntegrationTestCase):
 	def test_squad_clearing_balance_counts_the_live_account_as_well_as_the_sandbox_one(self):
 		from estate_ops.payments import accounting
 
-		company = "Kingsbay Estate"
+		company = make_company("Workspace Test Estate")  # not the estate's own company: a fresh site has none
 		live = accounting._ensure_account(company, "Squad Clearing", ["Bank Accounts"], "Asset", "Bank")
 		sandbox = accounting._ensure_account(company, "Squad Clearing (Sandbox)", ["Bank Accounts"], "Asset", "Bank")
 		cash = frappe.db.get_value("Account", {"company": company, "account_type": "Cash", "is_group": 0}, "name")
@@ -166,7 +167,7 @@ class TestWorkspaces(IntegrationTestCase):
 	def test_paystack_clearing_balance_counts_the_test_and_live_ledgers_and_is_on_the_accountant_workspace(self):
 		from estate_ops.payments import accounting
 
-		company = "Kingsbay Estate"
+		company = make_company("Workspace Test Estate")  # not the estate's own company: a fresh site has none
 		live = accounting._ensure_account(company, "Paystack Clearing", ["Bank Accounts"], "Asset", "Bank")
 		test = accounting._ensure_account(company, "Paystack Clearing (Test)", ["Bank Accounts"], "Asset", "Bank")
 		cash = frappe.db.get_value("Account", {"company": company, "account_type": "Cash", "is_group": 0}, "name")
