@@ -35,12 +35,26 @@ def naira(kobo):
 	return fees.to_naira(kobo)
 
 
+_SERVICE_USER_READY = False
+
+
+def ensure_service_user_once():
+	"""service_user.ensure() saves about 40 permission records (about 25 seconds) and gives the same result every time, so it
+	runs once per test process, not before every test. The tests that check the service user itself still call ensure()."""
+	global _SERVICE_USER_READY
+	if not _SERVICE_USER_READY:
+		service_user.ensure()  # the "Payment Gateway" user (and its Company permission for the test companies)
+		frappe.db.commit()
+		_SERVICE_USER_READY = True
+
+
 class Base(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
 		make_company(COMPANY)
 		frappe.db.commit()
+		ensure_service_user_once()
 
 	def setUp(self):
 		COMMIT.start()
@@ -53,7 +67,6 @@ class Base(IntegrationTestCase):
 		self.contact = make_contact("Payer", unique_phone())
 		self.unit = make_unit(self.company, unit_type="Standalone", building_type="Standalone")
 		add_occupant(self.unit, self.contact, self.customer, role="Primary Resident", is_primary=1)
-		service_user.ensure()  # the "Payment Gateway" user (and its Company permission for the test companies)
 		self.key = "sandbox_sk_" + frappe.generate_hash(length=24)
 		self.account = self.make_account()
 		self.settings(active_gateway_account=self.account.name, payments_fallback_email="payments@kingsbayestate.example", notifications_enabled=0, billing_enabled=1)
