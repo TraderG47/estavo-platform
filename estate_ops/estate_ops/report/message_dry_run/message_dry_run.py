@@ -16,7 +16,7 @@ COLUMNS = (
 def execute(filters=None):
 	frappe.only_for(("System Manager", "Estate Manager"))
 	filters = frappe._dict(filters or {})
-	rows = message_dry_run.run(include_monthly=bool(int(filters.include_monthly or 0)), demo_only=bool(int(filters.demo_only or 0)))
+	rows = message_dry_run.run_isolated(include_monthly=bool(int(filters.include_monthly or 0)), demo_only=bool(int(filters.demo_only or 0)))
 	columns = [{"fieldname": f, "label": _(label), "fieldtype": t, "width": w} for f, label, t, w in COLUMNS]
 	outside = message_dry_run.real_recipients(rows)
 	summary = [{"value": len(outside), "label": _("Would reach someone who is not DEMO"), "datatype": "Int", "indicator": "Red" if outside else "Green"}]

@@ -101,9 +101,10 @@ VACANT_ITEM = "Vacant unit charge"
 
 def vacant_lines(unit) -> list:
 	"""The unit's own "Vacant charge to owner" while it has no Primary Resident (spec §8, decision 41): one line to the owner.
-	No amount, a plot, or a building with no owner expected (occupant_services_only): nothing. Nothing else is billed to a vacant unit."""
+	Plots are charged like any other unit (user, 16 Dec 2026).
+	No amount, or a building with no owner expected (occupant_services_only): nothing. Nothing else is billed to a vacant unit."""
 	amount = flt(unit.get("vacant_charge"))
-	if amount <= 0 or unit.unit_type == "Plot" or ownership.occupant_services_only(unit.building):
+	if amount <= 0 or ownership.occupant_services_only(unit.building):
 		return []
 	return [{"item": VACANT_ITEM, "charge_kind": "Estate", "amount": amount, "billed_party": OWNER,
 		"description": f"Vacant unit charge for {getdate(today()).strftime('%B %Y')} ({unit_address(unit.name)})"}]

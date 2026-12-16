@@ -22,9 +22,9 @@ def execute(filters=None):
 		{"fieldname": "result", "label": _("Billing"), "fieldtype": "Data", "width": 200},
 	]
 	rows = []
-	# a short-let unit counts as occupied, a plot is never occupied and never charged: neither is listed
+	# a short-let unit counts as occupied, so it is not listed; a plot is always vacant and can carry a charge
 	for unit in frappe.get_all(
-		"Unit", filters={"status": "Vacant", "is_short_let": 0, "unit_type": ["!=", "Plot"]}, fields=["name", "building", "vacant_charge"], order_by="name"
+		"Unit", filters={"status": "Vacant", "is_short_let": 0}, fields=["name", "building", "vacant_charge"], order_by="name"
 	):
 		owner = ownership.effective_owner(unit.name)[0]
 		ended = frappe.db.sql(

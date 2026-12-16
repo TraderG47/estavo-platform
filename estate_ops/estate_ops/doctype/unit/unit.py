@@ -59,8 +59,6 @@ class Unit(Document):
 			return
 		if not ({"Estate Manager", "Estate President", "System Manager"} & set(frappe.get_roles())):
 			frappe.throw(_("Only the Estate Manager, Estate President or System Manager can set the vacant charge."), frappe.PermissionError)
-		if self.unit_type == "Plot" and amount:
-			frappe.throw(_("A plot has no vacant charge."))
 		if amount != old_amount:
 			if not note or note == old_note:
 				frappe.throw(_("Give the reason for this change to the vacant charge."))

@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.tests import IntegrationTestCase
 from frappe.utils import today
 
 from estate_ops.portal import escalation
@@ -30,6 +31,57 @@ def calls_out():
 	import requests
 
 	requests.get("https://example.invalid/")
+
+
+def _quietly(fn):
+	try:
+		fn()
+	except Exception:
+		pass  # a job that swallows its errors: the report must still show what was blocked
+
+
+def _probe():
+	frappe.get_doc({"doctype": "ToDo", "description": "dry run probe"}).insert(ignore_permissions=True)
+
+
+def tries_to_commit():
+	_probe()
+	frappe.db.commit()
+	_quietly(lambda: frappe.db.sql("commit"))
+	_quietly(lambda: frappe.db.sql("create table dry_run_probe (x int)"))
+
+
+def tries_to_queue():
+	from frappe.utils.background_jobs import enqueue
+
+	enqueue("frappe.ping")
+	enqueue("frappe.ping", enqueue_after_commit=True)
+	frappe.db.commit()
+
+
+def tries_the_network():
+	import socket
+
+	_quietly(lambda: socket.create_connection(("192.0.2.1", 443), timeout=1))
+
+
+def tries_files():
+	import subprocess
+
+	path = frappe.get_site_path("public", "files", "dry-run-probe.txt")
+	_quietly(lambda: open(path, "w").write("x"))
+	_quietly(lambda: subprocess.run(["true"]))
+
+
+def tries_redis_and_error_log():
+	frappe.cache.set_value("dry_run_probe", 1)
+	frappe.log_error(title="dry run probe")
+
+
+def tries_retention():
+	from estate_ops.access import code_retention
+
+	_quietly(code_retention.purge)
 
 
 class TestMessageDryRun(MessagingBase):
@@ -104,7 +156,55 @@ class TestMessageDryRun(MessagingBase):
 	def test_monthly_jobs_are_only_run_when_asked(self):
 		self.assertTrue([r for r in message_dry_run.run() if r["job"] == "Monthly statements" and r["status"].startswith("Not run")])
 
+	def test_every_scheduled_job_is_either_listed_or_excluded_on_purpose(self):
+		from estate_ops import hooks
+
+		scheduled = set()
+		for value in hooks.scheduler_events.values():
+			for paths in (value.values() if isinstance(value, dict) else [value]):
+				scheduled |= set(paths)
+		listed = {path for _label, path, _day in message_dry_run.JOBS}
+		# a job hooks.py schedules on a document class is excluded by name too
+		missing = {p for p in scheduled - listed - set(message_dry_run.EXCLUDED) if "estate_payment_gateway" not in p}
+		self.assertEqual(missing, set())
+		self.assertFalse(listed & set(message_dry_run.EXCLUDED))
+		for path in ("estate_ops.access.code_retention.purge", "estate_ops.access.guard_admin.purge"):
+			self.assertIn(path, message_dry_run.EXCLUDED)
+
 	def test_the_report_is_for_system_manager_and_estate_manager_only(self):
 		report = frappe.get_doc("Report", "Message dry run")
 		self.assertEqual({r.role for r in report.roles}, {"System Manager", "Estate Manager"})
 		self.assertEqual(report.report_type, "Script Report")
+
+
+class TestMessageDryRunProcess(IntegrationTestCase):
+	"""The sealed process, as the report starts it. It has its own connection, so this class holds no uncommitted rows."""
+
+	def setUp(self):
+		frappe.db.commit()
+
+	def test_in_its_own_process_nothing_gets_out_or_stays(self):
+		"""Each job below tries one way out. The process sees committed data only, so the checks are on committed state."""
+		path = frappe.get_site_path("public", "files", "dry-run-probe.txt")
+		jobs = [(name, f"{__name__}.{name}", None) for name in ("tries_to_commit", "tries_to_queue", "tries_the_network", "tries_files", "tries_redis_and_error_log", "tries_retention")]
+		errors = frappe.db.count("Error Log")
+		frappe.cache.delete_value("dry_run_probe")
+		rows = message_dry_run.run_isolated(jobs=jobs)
+		by_job = {}
+		for row in rows:
+			by_job.setdefault(row["job"], []).append(f"{row['status']}: {row['message']}")
+		text = str(by_job)
+		frappe.db.rollback()  # a fresh look at what is committed
+		self.assertFalse(frappe.db.exists("ToDo", {"description": "dry run probe"}), text)
+		self.assertIn("database statement: commit", " ".join(by_job["tries_to_commit"]))
+		self.assertIn("database statement: create", " ".join(by_job["tries_to_commit"]))
+		self.assertIn("background job not queued", " ".join(by_job["tries_to_queue"]))
+		self.assertIn("network connection", " ".join(by_job["tries_the_network"]))
+		self.assertIn("file write", " ".join(by_job["tries_files"]))
+		self.assertIn("starting a program", " ".join(by_job["tries_files"]))
+		self.assertIsNone(frappe.cache.get_value("dry_run_probe", use_local_cache=False))
+		self.assertEqual(frappe.db.count("Error Log"), errors)
+		self.assertIn("retention/archive", " ".join(by_job["tries_retention"]))
+		import os
+
+		self.assertFalse(os.path.exists(path))

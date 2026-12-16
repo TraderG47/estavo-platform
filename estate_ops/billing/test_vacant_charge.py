@@ -161,11 +161,20 @@ class TestVacantCharge(VacantBase):
 		self.run_billing()
 		self.assertEqual(self.invoices(flagged), [])
 
-	def test_a_plot_cannot_carry_a_charge_and_the_old_per_charge_rule_bills_nothing(self):
+	def plot(self):
 		building = frappe.get_doc({"doctype": "Building", "building_name": f"Plot {frappe.generate_hash(length=5)}", "company": self.company, "building_type": "Undeveloped plot", "owner_customer": self.owner.name}).insert(ignore_permissions=True)
-		plot = frappe.get_doc({"doctype": "Unit", "unit_name": f"Plot unit {frappe.generate_hash(length=5)}", "company": self.company, "building": building.name, "unit_type": "Plot"}).insert(ignore_permissions=True)
-		with self.assertRaisesRegex(frappe.ValidationError, "plot"):
-			self.charge(plot)
+		return frappe.get_doc({"doctype": "Unit", "unit_name": f"Plot unit {frappe.generate_hash(length=5)}", "company": self.company, "building": building.name, "unit_type": "Plot"}).insert(ignore_permissions=True)
+
+	def test_a_plot_is_charged_only_when_an_amount_is_set(self):
+		blank, charged = self.plot(), self.plot()
+		self.charge(charged, amount=3000, reason="Plot service charge")
+		self.run_billing()
+		self.assertEqual(self.invoices(blank), [])
+		(inv,) = self.invoices(charged)
+		self.assertEqual((inv.customer, inv.grand_total), (self.owner.name, 3000))
+		self.assertIn(charged.name, [r["unit"] for r in vacant_units.execute()[1]])
+
+	def test_the_old_per_charge_rule_bills_nothing(self):
 		settings = frappe.get_doc("Estate Settings", self.company)
 		for row in settings.default_charges:
 			row.if_unit_vacant = "Bill the owner"
