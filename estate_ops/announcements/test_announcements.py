@@ -277,8 +277,10 @@ class TestSendingAndReading(Base):
 		self.assertEqual(frappe.db.get_value("Announcement Recipient", self.recipient(doc, self.resident), "whatsapp_status"), service.WAITING)
 
 	def test_n24_a_marketing_template_is_never_sent(self):
-		if not frappe.db.exists("WhatsApp Template Status", "kingsbay_new_notice"):
-			self.fail("the template row should be made by migrate")
+		if not frappe.db.exists("WhatsApp Template Status", "kingsbay_new_notice"):  # other test modules clear the rows
+			from estate_ops.whatsapp import template_api
+
+			template_api.ensure_rows()
 		frappe.db.set_value("WhatsApp Template Status", "kingsbay_new_notice", "category", "MARKETING")
 		doc = self.send()
 		self.template.assert_not_called()

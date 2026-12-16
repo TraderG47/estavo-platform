@@ -7,7 +7,7 @@
  "idx": 0,
  "is_standard": "Yes",
  "letter_head": null,
- "modified": "2026-12-15 12:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "module": "Estate Ops",
  "name": "Message dry run",
  "prepared_report": 0,
@@ -16,6 +16,7 @@
  "report_type": "Script Report",
  "roles": [
   {"role": "System Manager"},
-  {"role": "Estate Manager"}
+  {"role": "Estate Manager"},
+  {"role": "Estate President"}
  ]
 }

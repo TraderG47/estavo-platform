@@ -153,6 +153,14 @@ class TestNotify(NotifyBase):
 	def test_nothing_usable_is_logged_as_skipped(self):
 		self.set_email("x@residents.invalid")
 		self.assertEqual(self._send(), {"whatsapp": "none", "email": "none"})
+		self.assertEqual([(r.channel, r.status) for r in self.log()], [("WhatsApp", "Skipped")])  # no template named: on record with that reason
+		self.assertEqual(frappe.db.get_value("Estate Notification Log", {"reference_name": self.ref}, "detail"), notify.no_template_reason("invoice_issued"))
+
+	def test_no_mobile_and_no_usable_email_is_logged_as_skipped(self):
+		set_estate_setting(self, self.company, wa_template_invoice_issued="kingsbay_invoice_issued")
+		self.set_email("x@residents.invalid")
+		frappe.db.set_value("Contact", self.contact.name, "mobile_no", None)
+		self.assertEqual(self._send(), {"whatsapp": "none", "email": "none"})
 		self.assertEqual([(r.channel, r.status) for r in self.log()], [("", "Skipped")])
 
 

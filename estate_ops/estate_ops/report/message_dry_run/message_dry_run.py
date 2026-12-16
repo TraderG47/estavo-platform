@@ -1,4 +1,4 @@
-"""Message dry run (System Manager, Estate Manager): for each scheduled job that can send a message, who would receive
+"""Message dry run (System Manager, Estate Manager, Estate President): for each scheduled job that can send a message, who would receive
 what if it ran now. It sends nothing and changes nothing (see estate_ops/utils/message_dry_run.py)."""
 
 import frappe
@@ -14,7 +14,7 @@ COLUMNS = (
 
 
 def execute(filters=None):
-	frappe.only_for(("System Manager", "Estate Manager"))
+	frappe.only_for(("System Manager", "Estate Manager", "Estate President"))
 	filters = frappe._dict(filters or {})
 	rows = message_dry_run.run_isolated(include_monthly=bool(int(filters.include_monthly or 0)), demo_only=bool(int(filters.demo_only or 0)))
 	columns = [{"fieldname": f, "label": _(label), "fieldtype": t, "width": w} for f, label, t, w in COLUMNS]

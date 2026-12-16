@@ -20,6 +20,7 @@ ORDER = [
 	"kingsbay_access_hold", "kingsbay_access_hold_payment", "kingsbay_access_hold_lifted",
 	"kingsbay_moveout_clearance_request", "kingsbay_moveout_cleared", "kingsbay_moveout_override_notice", "kingsbay_moveout_debt_transfer",
 	"kingsbay_ownership_change_submitted", "kingsbay_ownership_change_approved", "kingsbay_new_owner_welcome", "kingsbay_owner_changed_tenant_notice",
+	"kingsbay_new_notice",
 ]
 
 
@@ -141,8 +142,8 @@ class TestSubmission(TemplateApiBase):
 		self.assertEqual([s[1]["name"] for s in sent], [n + "_v2" if n == "kingsbay_account_suspended" else n for n in ORDER])
 		self.assertTrue(all("/999000111/message_templates" in s[0] for s in sent))
 		self.assertEqual(sent[0][2]["Authorization"], "Bearer test-token")
-		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:29]))
-		self.assertEqual(len(sent), 29)
+		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:30]))
+		self.assertEqual(len(sent), 30)
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "meta_template_id"), "id-1")
 
 	def test_existing_template_is_not_resubmitted(self):
@@ -153,7 +154,7 @@ class TestSubmission(TemplateApiBase):
 
 		with patch(GET, return_value=response(remote)), patch(POST, side_effect=post) as posted:
 			results = api.submit_all()
-		self.assertEqual(posted.call_count, 28)  # all but the existing one
+		self.assertEqual(posted.call_count, 29)  # all but the existing one
 		self.assertNotIn(ORDER[0], [c.kwargs["json"]["name"] for c in posted.call_args_list])
 		self.assertEqual((results[0]["submitted"], results[0]["status"]), (False, "APPROVED"))
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "status"), "APPROVED")

@@ -236,7 +236,7 @@ class TestResidentLockdown(RulesBase):
 		self.assertEqual(context.brand_html, "Kingsbay Estate")
 		self.assertEqual(context.home_page, "/my-estate")
 		labels = [i["label"] for i in context.top_bar_items] + ["Log out"]
-		self.assertEqual(labels, ["My Estate", "My Home", "Household", "Invoices", "Payments & Receipts", "Statement", "Access Codes", "Issues", "Profile", "Log out"])
+		self.assertEqual(labels, ["My Estate", "My Home", "Household", "Invoices", "Payments & Receipts", "Statement", "Access Codes", "Issues", "Notices", "Profile", "Log out"])
 		self.assertEqual([i["label"] for i in context.post_login], ["Profile", "Log out"])
 		self.assertNotIn("/me", [i["url"] for i in context.post_login])
 		frappe.set_user(self.staff)

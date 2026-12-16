@@ -171,9 +171,9 @@ class TestMessageDryRun(MessagingBase):
 		for path in ("estate_ops.access.code_retention.purge", "estate_ops.access.guard_admin.purge"):
 			self.assertIn(path, message_dry_run.EXCLUDED)
 
-	def test_the_report_is_for_system_manager_and_estate_manager_only(self):
+	def test_the_report_is_for_the_system_manager_and_the_estate_manager_and_president(self):
 		report = frappe.get_doc("Report", "Message dry run")
-		self.assertEqual({r.role for r in report.roles}, {"System Manager", "Estate Manager"})
+		self.assertEqual({r.role for r in report.roles}, {"System Manager", "Estate Manager", "Estate President"})
 		self.assertEqual(report.report_type, "Script Report")
 
 

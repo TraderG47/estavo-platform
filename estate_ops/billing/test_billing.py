@@ -288,7 +288,7 @@ class TestMonthlyJob(Base):
 		self.assertEqual(self.invoices(), [])
 
 	def test_issue_notice_is_suppressed_by_the_master_switch(self):
-		set_estate_setting(self, self.company, notifications_enabled=0)
+		set_estate_setting(self, self.company, notifications_enabled=0, wa_template_invoice_issued="inv")
 		monthly.generate_monthly_invoices(self.company)
 		invoices = self.invoices()
 		self.assertTrue(invoices)
@@ -424,7 +424,7 @@ class TestReminders(Base):
 
 	def test_the_suspended_notice_is_held_and_the_restored_one_is_not(self):
 		"""Spec 9a rows 10 and 17b: Suspended is automated; Restored follows a payment or a staff action."""
-		set_estate_setting(self, self.company, notifications_enabled=0)
+		set_estate_setting(self, self.company, notifications_enabled=0, wa_template_suspended="susp", wa_template_restored="rest")
 		state = {"months_owed": 3, "total_owed": 3000}
 		reminders.send_suspended(self.unit.name, self.customer.name, state, 1500)
 		reminders.send_restored(self.unit.name, self.customer.name, state)
