@@ -68,6 +68,20 @@ def send_interactive_buttons(to: str, body: str, buttons: list, footer: str = No
 	return response.json()
 
 
+def send_link_message(to: str, body: str, label: str, link: str, *, reply: bool = False):
+	"""A free-form message with one link button (only inside the 24-hour window)."""
+	_guard(to, reply)
+	access_token, phone_number_id = _config()
+	response = requests.post(
+		f"https://graph.facebook.com/{GRAPH_API_VERSION}/{phone_number_id}/messages",
+		json={"messaging_product": "whatsapp", "to": to, "type": "interactive",
+			"interactive": {"type": "cta_url", "body": {"text": body}, "action": {"name": "cta_url", "parameters": {"display_text": label, "url": link}}}},
+		headers={"Authorization": f"Bearer {access_token}"}, timeout=15,
+	)
+	response.raise_for_status()
+	return response.json()
+
+
 def send_template_message(to: str, template: str, body_params: list, language: str = "en", button_params: list = None, quick_replies: list = None):
 	"""An approved message template (needed to start a conversation outside the
 	24h window). `body_params` fill the template's {{1}}, {{2}}... text variables.

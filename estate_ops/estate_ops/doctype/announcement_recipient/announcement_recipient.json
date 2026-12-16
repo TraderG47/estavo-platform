@@ -1,0 +1,190 @@
+{
+ "actions": [],
+ "creation": "2026-12-16 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "announcement",
+  "company",
+  "contact",
+  "guard",
+  "user",
+  "person_name",
+  "unit",
+  "role",
+  "phone",
+  "email",
+  "reachable",
+  "whatsapp_status",
+  "message_id",
+  "email_status",
+  "first_opened",
+  "last_opened",
+  "open_count",
+  "acknowledged_on",
+  "reminder_sent_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "announcement",
+   "fieldtype": "Link",
+   "label": "Announcement",
+   "options": "Estate Notice",
+   "reqd": 1,
+   "search_index": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Estate (Company)",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "contact",
+   "fieldtype": "Link",
+   "label": "Contact",
+   "options": "Contact",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "guard",
+   "fieldtype": "Link",
+   "label": "Gate Guard",
+   "options": "Gate Guard",
+   "read_only": 1
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "Staff user",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "person_name",
+   "fieldtype": "Data",
+   "label": "Name",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "options": "Unit",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "role",
+   "fieldtype": "Data",
+   "label": "Role",
+   "read_only": 1
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "read_only": 1
+  },
+  {
+   "fieldname": "email",
+   "fieldtype": "Data",
+   "label": "Email",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reachable",
+   "fieldtype": "Data",
+   "label": "Reachable",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "whatsapp_status",
+   "fieldtype": "Data",
+   "label": "WhatsApp",
+   "in_list_view": 1,
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "message_id",
+   "fieldtype": "Data",
+   "label": "Message ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "email_status",
+   "fieldtype": "Data",
+   "label": "Email",
+   "read_only": 1
+  },
+  {
+   "fieldname": "first_opened",
+   "fieldtype": "Datetime",
+   "label": "First opened",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_opened",
+   "fieldtype": "Datetime",
+   "label": "Last opened",
+   "read_only": 1
+  },
+  {
+   "fieldname": "open_count",
+   "fieldtype": "Int",
+   "label": "Times opened",
+   "read_only": 1
+  },
+  {
+   "fieldname": "acknowledged_on",
+   "fieldtype": "Datetime",
+   "label": "Acknowledged",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reminder_sent_on",
+   "fieldtype": "Datetime",
+   "label": "Reminder sent",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-16 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Announcement Recipient",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "autoname": "hash"
+}

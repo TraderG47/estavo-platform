@@ -128,6 +128,12 @@ TEMPLATES = [
 		"buttons": [PAY_BUTTON],
 	},
 	{
+		"key": "new_notice", "name": "kingsbay_new_notice", "field": "wa_template_new_notice",
+		"body": "Kingsbay Estate has posted a new notice for you: {{1}}. Tap below to read it.",
+		"samples": ["Water supply maintenance on Saturday"],
+		"buttons": [{"type": "URL", "text": "Read notice", "url": f"{PORTAL}/n/{{{{1}}}}", "example": [f"{PORTAL}/n/abc123.def456"]}],
+	},
+	{
 		# Meta does not allow a body to end with a variable, so a closing sentence follows {{3}}.
 		"key": "role_change", "name": "kingsbay_role_change", "field": "wa_template_role_change",
 		"body": "Update from Kingsbay Estate: your role for {{1}} is now {{2}}. {{3}} Reply HELP to see what you can do.",

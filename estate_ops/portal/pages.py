@@ -21,6 +21,7 @@ MENU = [
 	("Statement", "/my-estate/statement"),
 	("Access Codes", "/my-estate/access-codes"),
 	("Issues", "/my-estate/issues"),
+	("Notices", "/my-estate/notices"),
 	("Profile", "/my-estate/profile"),
 	("Log out", "/logout"),
 ]

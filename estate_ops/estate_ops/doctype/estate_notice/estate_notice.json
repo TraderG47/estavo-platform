@@ -4,24 +4,293 @@
  "creation": "2026-11-06 00:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
- "field_order": ["company", "subject", "detail", "posted_on"],
+ "field_order": [
+  "type",
+  "status",
+  "company",
+  "subject",
+  "detail",
+  "priority",
+  "attachments",
+  "audience_section",
+  "audience",
+  "sending_section",
+  "ask_acknowledgement",
+  "send_whatsapp",
+  "also_email",
+  "send_at",
+  "reminder_days",
+  "visible_until",
+  "record_section",
+  "approved_by",
+  "posted_on",
+  "reminder_done_on",
+  "manual_reminder_on",
+  "withdrawn_on",
+  "withdrawn_by",
+  "withdrawn_reason",
+  "archived_on",
+  "audience_summary",
+  "reach_counts"
+ ],
  "fields": [
-  {"fieldname": "company", "fieldtype": "Link", "in_list_view": 1, "label": "Estate (Company)", "options": "Company", "reqd": 1},
-  {"fieldname": "subject", "fieldtype": "Data", "in_list_view": 1, "label": "Subject", "reqd": 1},
-  {"fieldname": "detail", "fieldtype": "Text", "label": "Detail", "reqd": 1},
-  {"fieldname": "posted_on", "fieldtype": "Datetime", "in_list_view": 1, "label": "Posted On"}
+  {
+   "fieldname": "type",
+   "fieldtype": "Select",
+   "label": "Type",
+   "options": "\nBanner\nAnnouncement",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nPublished\nPending approval\nScheduled\nSending\nSent\nCancelled",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Estate (Company)",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "subject",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1,
+   "length": 80
+  },
+  {
+   "fieldname": "detail",
+   "fieldtype": "Text Editor",
+   "label": "Body",
+   "reqd": 1
+  },
+  {
+   "fieldname": "priority",
+   "fieldtype": "Select",
+   "label": "Priority",
+   "options": "Normal\nImportant",
+   "default": "Normal",
+   "depends_on": "eval:doc.type==\"Announcement\""
+  },
+  {
+   "fieldname": "attachments",
+   "fieldtype": "Table",
+   "label": "Attachments",
+   "options": "Announcement Attachment",
+   "depends_on": "eval:doc.type==\"Announcement\""
+  },
+  {
+   "fieldname": "audience_section",
+   "fieldtype": "Section Break",
+   "label": "Audience",
+   "depends_on": "eval:doc.type==\"Announcement\""
+  },
+  {
+   "fieldname": "audience",
+   "fieldtype": "Table",
+   "label": "Audience",
+   "options": "Announcement Audience",
+   "depends_on": "eval:doc.type==\"Announcement\"",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "sending_section",
+   "fieldtype": "Section Break",
+   "label": "Sending",
+   "depends_on": "eval:doc.type==\"Announcement\""
+  },
+  {
+   "fieldname": "ask_acknowledgement",
+   "fieldtype": "Check",
+   "label": "Ask for acknowledgement",
+   "default": "0"
+  },
+  {
+   "fieldname": "send_whatsapp",
+   "fieldtype": "Check",
+   "label": "Send WhatsApp pointer",
+   "default": "1"
+  },
+  {
+   "fieldname": "also_email",
+   "fieldtype": "Check",
+   "label": "Also email",
+   "default": "0"
+  },
+  {
+   "fieldname": "send_at",
+   "fieldtype": "Datetime",
+   "label": "Send at (blank = now)"
+  },
+  {
+   "fieldname": "reminder_days",
+   "fieldtype": "Int",
+   "label": "Remind those who have not opened it after (days)"
+  },
+  {
+   "fieldname": "visible_until",
+   "fieldtype": "Date",
+   "label": "Visible until"
+  },
+  {
+   "fieldname": "record_section",
+   "fieldtype": "Section Break",
+   "label": "Record"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved by",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "posted_on",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Sent / published on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reminder_done_on",
+   "fieldtype": "Datetime",
+   "label": "Automatic reminder sent",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "manual_reminder_on",
+   "fieldtype": "Datetime",
+   "label": "Manual reminder sent",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "withdrawn_on",
+   "fieldtype": "Datetime",
+   "label": "Withdrawn on",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "withdrawn_by",
+   "fieldtype": "Link",
+   "label": "Withdrawn by",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "withdrawn_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason for withdrawing",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "archived_on",
+   "fieldtype": "Datetime",
+   "label": "Archived on",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "audience_summary",
+   "fieldtype": "Small Text",
+   "label": "Audience (at sending)",
+   "read_only": 1,
+   "no_copy": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "reach_counts",
+   "fieldtype": "Small Text",
+   "label": "Reach (kept after archiving)",
+   "read_only": 1,
+   "no_copy": 1
+  }
  ],
  "links": [],
- "modified": "2026-12-04 22:00:00.000000",
+ "modified": "2026-12-16 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Notice",
  "owner": "Administrator",
  "permissions": [
-  {"create": 1, "delete": 1, "read": 1, "report": 1, "role": "System Manager", "write": 1},
-  {"create": 1, "read": 1, "report": 1, "role": "Estate Manager", "write": 1},
-  {"create": 1, "read": 1, "report": 1, "role": "Estate President", "write": 1}
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "role": "Estate Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate President",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Accountant",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "role": "System Manager"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "role": "Estate Manager"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "role": "Estate President"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "role": "Estate Office"
+  }
  ],
  "sort_field": "creation",
- "sort_order": "DESC"
+ "sort_order": "DESC",
+ "track_changes": 1,
+ "title_field": "subject"
 }

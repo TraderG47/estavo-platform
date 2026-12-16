@@ -186,11 +186,14 @@ class TestLevyNotice(NotifyBase):
 		with self.assertRaises(frappe.PermissionError):
 			notify.send_levy_notice(self.company, "L", "₦1", "1 Dec 2026")
 
-	def test_announcement_is_a_portal_notice_plus_email_never_a_template(self):
-		set_estate_setting(self, self.company, wa_template_levy_notice="t")
+	def test_the_old_announcement_method_is_replaced_and_only_published_banners_show(self):
+		self.assertFalse(hasattr(notify, "post_announcement"))  # spec addendum: the announcements flow replaces it
+		from estate_ops.announcements import service
+
+		banner = frappe.get_doc({"doctype": "Estate Notice", "type": "Banner", "company": self.company, "subject": "Water off Tuesday", "detail": "Maintenance."}).insert(ignore_permissions=True)
+		self.assertNotIn(banner.subject, [n.subject for n in notify.recent_notices(self.company)])
 		with patch(TMPL) as tmpl, patch.object(frappe, "sendmail") as mail:
-			out = notify.post_announcement(self.company, "Water off Tuesday", "Maintenance 9am to noon.")
-		self.assertTrue(out["portal_notice"])
-		self.assertGreaterEqual(out["emailed"], 1)
+			service.publish_banner(banner.name)
 		tmpl.assert_not_called()
+		mail.assert_not_called()
 		self.assertEqual(notify.recent_notices(self.company)[0].subject, "Water off Tuesday")

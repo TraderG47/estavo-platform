@@ -1,0 +1,9 @@
+<section class="card">
+	{% if notice.important %}<p class="flash err">Important</p>{% endif %}
+	{{ notice.body | safe }}
+	{% for f in notice.files %}<div><a href="{{ f.url }}">{{ f.label }}</a></div>{% endfor %}
+</section>
+{% if notice.ask %}
+{% if notice.acknowledged_on %}<p class="muted">Acknowledged on {{ frappe.utils.format_datetime(notice.acknowledged_on, "d MMM yyyy, HH:mm") }}</p>
+{% else %}<form method="post" action="/api/method/estate_ops.announcements.board.acknowledge">{{ hidden | safe }}<button class="btn btn-primary" type="submit">I have read this</button></form>{% endif %}
+{% endif %}

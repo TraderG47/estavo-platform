@@ -86,6 +86,11 @@ def update_website_context(context):
 	menu = [(label, url) for label, url in pages.MENU if label not in ("Log out",)]
 	if landlord.units_for_user():
 		menu.insert(1, ("My properties", "/my-estate/properties"))
+	from estate_ops.announcements import board
+
+	unread = board.unread()
+	if unread:
+		menu = [(f"{label} ({unread})" if url == "/my-estate/notices" else label, url) for label, url in menu]
 	context.top_bar_items = [{"label": label, "url": url} for label, url in menu]
 	context.post_login = [{"label": "Profile", "url": "/my-estate/profile"}, {"label": "Log out", "url": "/logout"}]
 	context.show_sidebar = 0

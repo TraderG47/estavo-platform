@@ -17,6 +17,12 @@ DEFAULTS = {
 	"guard_expunge_after_disabled_days": 90,
 	"gate_record_retention_days": 365,
 	"access_code_retention_days": 365,
+	"announcement_requires_approval": 1,
+	"announcement_default_visible_days": 90,
+	"announcement_max_attachments": 5,
+	"announcement_reminder_max_days": 14,
+	"announcement_batch_per_minute": 60,
+	"announcement_retention_days": 730,
 	"gate_action_log_retention_years": 3,
 	"lawma_reminder_days": 7,
 	"billing_enabled": 0,
@@ -50,10 +56,21 @@ class EstateSettings(Document):
 	def validate(self):
 		self.validate_payments()
 		self.validate_gate()
+		self.validate_announcement_settings()
 		lifecycle.validate_settings(self)
 
 	def on_change(self):
 		lifecycle.after_save(self)
+
+	def validate_announcement_settings(self):
+		"""Approval and the limits are the System Manager's alone (spec addendum §6)."""
+		before = self.get_doc_before_save()
+		if not before or "System Manager" in frappe.get_roles():
+			return
+		for field in ("announcement_requires_approval", "announcement_default_visible_days", "announcement_max_attachments",
+				"announcement_reminder_max_days", "announcement_batch_per_minute", "announcement_retention_days"):
+			if str(self.get(field) or "") != str(before.get(field) or ""):
+				frappe.throw("Only the System Manager can change the announcement settings.", frappe.PermissionError)
 
 	def validate_gate(self):
 		if self.access_code_retention_days not in (None, "", 0) and int(self.access_code_retention_days) < 90:

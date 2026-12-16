@@ -22,7 +22,8 @@
   "last_enabled_on",
   "registered_on",
   "expunged_on",
-  "phone_key"
+  "phone_key",
+  "estate_tags"
  ],
  "fields": [
   {
@@ -153,6 +154,12 @@
    "unique": 1,
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "estate_tags",
+   "fieldtype": "Table MultiSelect",
+   "label": "Tags",
+   "options": "Estate Contact Tag"
   }
  ],
  "index_web_pages_for_search": 0,

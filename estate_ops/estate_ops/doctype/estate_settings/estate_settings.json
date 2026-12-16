@@ -37,6 +37,13 @@
   "gate_record_retention_days",
   "access_code_retention_days",
   "gate_action_log_retention_years",
+  "announcements_section",
+  "announcement_requires_approval",
+  "announcement_default_visible_days",
+  "announcement_max_attachments",
+  "announcement_reminder_max_days",
+  "announcement_batch_per_minute",
+  "announcement_retention_days",
   "whatsapp_section",
   "whatsapp_sender_number",
   "whatsapp_phone_number_id",
@@ -56,6 +63,7 @@
   "wa_template_pre_due",
   "wa_template_overdue",
   "wa_template_suspended",
+  "wa_template_new_notice",
   "wa_template_restored",
   "wa_template_lawma",
   "wa_template_credit_low",
@@ -174,6 +182,47 @@
    "fieldname": "special_code_max_uses",
    "fieldtype": "Int",
    "label": "Special Code Max Uses"
+  },
+  {
+   "fieldname": "announcements_section",
+   "fieldtype": "Section Break",
+   "label": "Announcements (only the System Manager changes these)"
+  },
+  {
+   "fieldname": "announcement_requires_approval",
+   "fieldtype": "Check",
+   "label": "Announcements by the Estate Office need approval",
+   "default": "1"
+  },
+  {
+   "fieldname": "announcement_default_visible_days",
+   "fieldtype": "Int",
+   "label": "Days a notice stays on the board",
+   "default": "90"
+  },
+  {
+   "fieldname": "announcement_max_attachments",
+   "fieldtype": "Int",
+   "label": "Most attachments per announcement",
+   "default": "5"
+  },
+  {
+   "fieldname": "announcement_reminder_max_days",
+   "fieldtype": "Int",
+   "label": "Longest reminder delay (days)",
+   "default": "14"
+  },
+  {
+   "fieldname": "announcement_batch_per_minute",
+   "fieldtype": "Int",
+   "label": "Pointer messages per minute",
+   "default": "60"
+  },
+  {
+   "fieldname": "announcement_retention_days",
+   "fieldtype": "Int",
+   "label": "Days before a sent announcement is archived",
+   "default": "730"
   },
   {
    "fieldname": "whatsapp_section",
@@ -411,6 +460,11 @@
    "fieldtype": "Data",
    "label": "Account suspended (template name)",
    "description": "Variables: 1 unit, 2 months owed, 3 amount to pay to restore."
+  },
+  {
+   "fieldname": "wa_template_new_notice",
+   "fieldtype": "Data",
+   "label": "New notice (template name)"
   },
   {
    "fieldname": "wa_template_restored",

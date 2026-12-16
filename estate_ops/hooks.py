@@ -18,7 +18,8 @@ app_license = "mit"
 
 after_install = "estate_ops.install.after_install"
 
-doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js"}
+doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js", "Estate Notice": "public/js/estate_notice.js"}
+doctype_list_js = {"Contact": "public/js/contact_list.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
 after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image"]
@@ -47,10 +48,10 @@ scheduler_events = {
 	"cron": {
 		# Check-in notices that failed to send: retry with backoff (1, 5, 15 minutes), at most 3 retries.
 		# ... and gate keys and sessions that have run out.
-		"* * * * *": ["estate_ops.access.checkin_notice.retry_failed", "estate_ops.access.guard_keys.expire_due"],
+		"* * * * *": ["estate_ops.access.checkin_notice.retry_failed", "estate_ops.access.guard_keys.expire_due", "estate_ops.announcements.service.process_due"],
 		# The gate summary at the end of the day; old gate records exported and removed at night.
 		"55 23 * * *": ["estate_ops.access.guard_admin.send_daily_summary"],
-		"20 2 * * *": ["estate_ops.access.guard_admin.purge", "estate_ops.access.code_retention.purge"],
+		"20 2 * * *": ["estate_ops.access.guard_admin.purge", "estate_ops.access.code_retention.purge", "estate_ops.announcements.service.archive_old"],
 		# Template review status from Meta (fills Estate Settings on approval).
 		"0 */6 * * *": ["estate_ops.whatsapp.template_api.sync_statuses"],
 		# The 1st: raise the month's invoices first, then check who is now late.
@@ -67,7 +68,7 @@ scheduler_events = {
 		# 07:30 daily: the Estate Accountant's list of unpaid/mismatched sessions.
 		"30 7 * * *": ["estate_ops.payments.jobs.daily_report"],
 		# Hourly: failed WhatsApp sends not yet reported go to the System Managers in one email (nothing new, nothing sent).
-		"0 * * * *": ["estate_ops.whatsapp.delivery.send_failure_digest"],
+		"0 * * * *": ["estate_ops.whatsapp.delivery.send_failure_digest", "estate_ops.announcements.service.send_due_reminders"],
 	},
 }
 
@@ -76,6 +77,7 @@ website_route_rules = [
 	{"from_route": "/p/<token>", "to_route": "my-estate/paylink"},
 	{"from_route": "/my-estate/issues/<issue>", "to_route": "my-estate/issue"},
 	{"from_route": "/i/<token>", "to_route": "my-estate/issuelink"},
+	{"from_route": "/n/<token>", "to_route": "my-estate/noticelink"},
 	{"from_route": "/l/<token>", "to_route": "my-estate/loginlink"},
 ]
 
@@ -101,9 +103,10 @@ doc_events = {
 	},
 	"Contact": {
 		"before_insert": "estate_ops.whatsapp.contacts.block_duplicate_contact",
-		"validate": "estate_ops.access.guard_keys.on_contact_validate",
+		"validate": ["estate_ops.access.guard_keys.on_contact_validate", "estate_ops.announcements.tags.check_and_log"],
 		"on_update": "estate_ops.whatsapp.verification.on_contact_update",
 	},
+	"Gate Guard": {"validate": "estate_ops.announcements.tags.check_and_log"},
 	# a guard's number never belongs to a resident or landlord (browser addendum §3.12)
 	"Unit": {"validate": "estate_ops.access.guard_keys.on_unit_validate"},
 	"Building": {"validate": "estate_ops.access.guard_keys.on_building_validate"},
@@ -176,7 +179,8 @@ fixtures = [
 				"name",
 				"in",
 				[
-					"Customer-estate_status_override",
+					"Contact-estate_tags",
+				"Customer-estate_status_override",
 					"User-default_gate",
 					"User-auditor_expires_on",
 					"Customer-estate_status_reason",
@@ -324,11 +328,13 @@ permission_query_conditions = {
 	"Contact": "estate_ops.auditor.setup.contact_permission_query",
 	"User": "estate_ops.auditor.setup.user_permission_query",
 	"Role": "estate_ops.auditor.setup.role_permission_query",
+	"Estate Notice": "estate_ops.announcements.service.permission_query",
 }
 has_permission = {
 	"Contact": "estate_ops.auditor.setup.contact_has_permission",
 	"User": "estate_ops.auditor.setup.user_has_permission",
 	"Role": "estate_ops.auditor.setup.role_has_permission",
+	"Estate Notice": "estate_ops.announcements.service.has_permission",
 }
 on_login = ["estate_ops.auditor.setup.on_login", "estate_ops.access.guard_keys.on_login"]
 before_login = ["estate_ops.access.guard_keys.before_login"]

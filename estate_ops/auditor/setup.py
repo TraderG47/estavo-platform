@@ -27,12 +27,12 @@ ALL_RIGHTS = ("read", "write", "create", "submit", "cancel", "delete", "amend", 
 # (Gateway Transaction, Gateway Event, Levy Run, Infraction); they carry the role there.
 AUDITOR_DOCTYPES = (
 	"GL Entry", "Journal Entry", "Sales Invoice", "Payment Entry", "Bank Transaction", "Bank Reconciliation Tool",
-	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block",
+	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block", "Estate Notice",
 )  # Sales Invoice also covers credit notes (is_return)
 IN_DOCTYPE_JSON = ("Gateway Transaction", "Gateway Event", "Levy Run", "Infraction", "Access Hold")
 REPORTS = (
 	"General Ledger", "Trial Balance", "Profit and Loss Statement", "Balance Sheet", "Accounts Receivable",
-	"Collections vs Billed", "Bank Reconciliation Statement", "Refunds Due",
+	"Collections vs Billed", "Bank Reconciliation Statement", "Refunds Due", "Announcement reach",
 )  # "LAWMA Fees Payable" is a General Ledger shortcut (account filter), not a report of its own
 
 # What the auditor must never reach (checked by the tests): no row at all on these.

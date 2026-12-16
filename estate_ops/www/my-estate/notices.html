@@ -1,0 +1,15 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+{% if notice %}
+<p><a href="/my-estate/notices">All notices</a></p>
+<h1>{{ notice.title }}</h1>
+<p class="muted">{{ frappe.utils.format_datetime(notice.posted_on, "d MMM yyyy") }}</p>
+{% set hidden = '<input type="hidden" name="notice" value="' ~ (notice.name | e) ~ '"><input type="hidden" name="csrf_token" value="' ~ (csrf_token | e) ~ '">' %}
+{% include "templates/includes/notice_body.html" %}
+{% else %}
+<h1>Notices</h1>
+{% for n in notices %}<section class="card"><a href="/my-estate/notices?notice={{ n.name }}">{% if n.unread %}<strong>{{ n.title }}</strong> (new){% else %}{{ n.title }}{% endif %}</a>
+<div class="muted">{% if n.important %}Important · {% endif %}{{ frappe.utils.format_datetime(n.posted_on, "d MMM yyyy") }}</div></section>
+{% else %}<p class="muted">There are no notices for you.</p>{% endfor %}
+{% endif %}
+{% endblock %}

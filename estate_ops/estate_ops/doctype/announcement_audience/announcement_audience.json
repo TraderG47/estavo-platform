@@ -1,0 +1,95 @@
+{
+ "actions": [],
+ "creation": "2026-12-16 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "mode",
+  "audience_group",
+  "people",
+  "block",
+  "building",
+  "unit",
+  "tag",
+  "contact"
+ ],
+ "fields": [
+  {
+   "fieldname": "mode",
+   "fieldtype": "Select",
+   "label": "Include or exclude",
+   "options": "Include\nExclude",
+   "default": "Include",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "audience_group",
+   "fieldtype": "Select",
+   "label": "Who",
+   "options": "All occupants\nHousehold leads\nLandlords / owners\nBlock\nBuilding\nUnit\nWillcrown Estate Community\nShort-let units\nGate guards\nStaff\nTag\nPerson",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "people",
+   "fieldtype": "Select",
+   "label": "Occupants, owners or both",
+   "options": "Occupants\nOwners\nBoth",
+   "default": "Both",
+   "in_list_view": 1,
+   "depends_on": "eval:in_list([\"Block\",\"Building\",\"Unit\"], doc.audience_group)"
+  },
+  {
+   "fieldname": "block",
+   "fieldtype": "Link",
+   "label": "Block",
+   "options": "Block",
+   "in_list_view": 1,
+   "depends_on": "eval:doc.audience_group==\"Block\""
+  },
+  {
+   "fieldname": "building",
+   "fieldtype": "Link",
+   "label": "Building",
+   "options": "Building",
+   "in_list_view": 1,
+   "depends_on": "eval:doc.audience_group==\"Building\""
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "options": "Unit",
+   "in_list_view": 1,
+   "depends_on": "eval:doc.audience_group==\"Unit\""
+  },
+  {
+   "fieldname": "tag",
+   "fieldtype": "Link",
+   "label": "Tag",
+   "options": "Contact Tag",
+   "in_list_view": 1,
+   "depends_on": "eval:doc.audience_group==\"Tag\""
+  },
+  {
+   "fieldname": "contact",
+   "fieldtype": "Link",
+   "label": "Person",
+   "options": "Contact",
+   "in_list_view": 1,
+   "depends_on": "eval:doc.audience_group==\"Person\""
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-16 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Announcement Audience",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "istable": 1,
+ "editable_grid": 1
+}

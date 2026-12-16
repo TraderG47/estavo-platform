@@ -43,6 +43,8 @@ JOBS = (
 	("Number-confirmation timeouts", "estate_ops.whatsapp.verification.check_verification_timeouts", None),
 	("Check-in notice retries", "estate_ops.access.checkin_notice.retry_failed", None),
 	("Access holds lifted after payment", "estate_ops.access.hold.restore_paid", None),
+	("Announcements due to be sent", "estate_ops.announcements.service.process_due", None),
+	("Announcement reminders", "estate_ops.announcements.service.send_due_reminders", None),
 	("Monthly statements", "estate_ops.whatsapp.notify.send_monthly_statements", 1),
 	("Monthly suspension check", "estate_ops.billing.suspension.run_monthly_check", 1),
 	("Monthly invoice run", "estate_ops.billing.monthly.run_for_enabled_estates", 1),
@@ -50,6 +52,7 @@ JOBS = (
 
 # Every other scheduled job, and why it is not run. The retention jobs delete records and write to R2: they are never run here.
 EXCLUDED = {
+	"estate_ops.announcements.service.archive_old": "retention: deletes bodies, attachments and recipient rows",
 	"estate_ops.access.code_retention.purge": "retention: archives to R2 and deletes",
 	"estate_ops.access.guard_admin.purge": "retention: archives to R2 and deletes",
 	"estate_ops.retention.jobs.flag_retention_due": "retention: flags records, sends nothing",
@@ -144,7 +147,7 @@ def run_job(job: str, label: str) -> list:
 	error = None
 	try:
 		with ExitStack() as stack:
-			for name in ("send_text_message", "send_interactive_buttons", "send_image", "send_document_message", "send_pdf"):
+			for name in ("send_text_message", "send_link_message", "send_interactive_buttons", "send_image", "send_document_message", "send_pdf"):
 				stack.enter_context(patch.object(client, name, rec.whatsapp(name)))
 			stack.enter_context(patch.object(client, "send_template_message", rec.whatsapp("template")))
 			stack.enter_context(patch.object(client, "upload_media", lambda *a, **k: "dry-run-media"))

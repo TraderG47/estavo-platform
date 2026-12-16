@@ -98,7 +98,9 @@ def _seal_retention():
 	from estate_ops.access import code_retention, guard_admin
 	from estate_ops.retention import archive
 
-	for module, names in ((code_retention, ("purge",)), (guard_admin, ("purge", "_export_then_delete")),
+	from estate_ops.announcements import service
+
+	for module, names in ((service, ("archive_old",)), (code_retention, ("purge",)), (guard_admin, ("purge", "_export_then_delete")),
 			(archive, ("upload_and_verify", "archive_purge", "flush"))):
 		for name in names:
 			setattr(module, name, lambda *a, _n=f"{module.__name__}.{name}", **k: refuse(f"retention/archive: {_n}"))

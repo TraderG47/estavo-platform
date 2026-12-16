@@ -61,6 +61,7 @@ SETTING_FIELDS = {
 	"ownership_change_approved": "wa_template_ownership_change_approved",
 	"new_owner_welcome": "wa_template_new_owner_welcome",
 	"owner_changed_tenant_notice": "wa_template_owner_changed_tenant",
+	"new_notice": "wa_template_new_notice",
 }
 
 # Not sent any more (the templates are retired): their setting may stay empty without anyone needing a warning.
@@ -636,30 +637,11 @@ def send_levy_notice(company: str, levy: str, amount: str, invoice_date: str):
 	return counts
 
 
-@frappe.whitelist()
-def post_announcement(company: str, subject: str, detail: str):
-	"""Estate Manager action: a general announcement. Posted as a portal notice on every
-	resident's My Estate page and emailed to Primary Residents with a real address
-	(email obeys the master switch). Deliberately no WhatsApp template."""
-	_require_manager()
-	subject, detail = clean(subject), clean(detail)
-	if not subject or not detail:
-		frappe.throw("Both a subject and the detail are required.")
-	frappe.get_doc({"doctype": "Estate Notice", "company": company, "subject": subject, "detail": detail, "posted_on": now_datetime()}).insert(ignore_permissions=True)
-	stamp = frappe.generate_hash(length=10)
-	emailed = 0
-	for contact in primary_residents(company):
-		result = send(
-			"announcement", company, contact, [], subject=subject, email_body=_html(subject, detail),
-			reference=("Company", f"{company}:{stamp}"),
-		)
-		emailed += result["email"] == "sent"
-	return {"portal_notice": True, "emailed": emailed}
-
-
 def recent_notices(company, limit=5):
+	"""The banners shown to everyone on My Estate: published ones only. Announcements are on the Notices page."""
 	if not company:
 		return []
 	return frappe.get_all(
-		"Estate Notice", filters={"company": company}, fields=["subject", "detail", "posted_on"], order_by="posted_on desc", limit=limit
+		"Estate Notice", filters={"company": company, "type": "Banner", "status": "Published"}, fields=["subject", "detail", "posted_on"],
+		order_by="posted_on desc", limit=limit,
 	)
