@@ -20,7 +20,7 @@
   "query": null,
   "report_script": null,
   "javascript": null,
-  "json": "{\"filters\":[],\"fields\":[[\"name\",\"Unit\"],[\"docstatus\",\"Unit\"],[\"owner_customer\",\"Unit\"],[\"occupant\",\"Unit\"],[\"unit_type\",\"Unit\"],[\"building\",\"Unit\"],[\"unit_name\",\"Unit\"],[\"status\",\"Unit\"],[\"is_short_let\",\"Unit\"],[\"owner_contact\",\"Unit\"],[\"owner_occupied\",\"Unit\"],[\"active\",\"Unit Charge Setting\"]],\"order_by\":\"`tabUnit`.`modified` desc\",\"add_totals_row\":0,\"page_length\":20,\"column_widths\":{\"name\":209,\"owner_customer\":198,\"occupant\":120,\"unit_type\":120,\"building\":120,\"unit_name\":120,\"status\":120,\"owner_contact\":170,\"owner_occupied\":120,\"Unit Charge Setting:active\":235},\"group_by\":null}",
+  "json": "{\"filters\":[],\"fields\":[[\"name\",\"Unit\"],[\"docstatus\",\"Unit\"],[\"owner_customer\",\"Unit\"],[\"occupant\",\"Unit\"],[\"unit_type\",\"Unit\"],[\"building\",\"Unit\"],[\"unit_name\",\"Unit\"],[\"status\",\"Unit\"],[\"is_short_let\",\"Unit\"],[\"owner_contact\",\"Unit\"],[\"owner_occupied\",\"Unit\"]],\"order_by\":\"`tabUnit`.`modified` desc\",\"add_totals_row\":0,\"page_length\":20,\"column_widths\":{\"name\":209,\"owner_customer\":198,\"occupant\":120,\"unit_type\":120,\"building\":120,\"unit_name\":120,\"status\":120,\"owner_contact\":170,\"owner_occupied\":120},\"group_by\":null}",
   "doctype": "Report",
   "doctype_to_sync": [],
   "filters": [],
