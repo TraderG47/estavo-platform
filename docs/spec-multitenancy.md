@@ -38,7 +38,7 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
   - site name (the primary domain) and extra domains;
   - status (active / suspended) and a staging flag;
   - company (name, country, currency, time zone);
-  - WhatsApp phone_number_id and WABA id;
+  - WhatsApp phone_number_id, WABA id, whose WABA it is (Flexsource's or the estate's) and, for staging, the test-number flag (section 5);
   - payment provider (`paystack` only);
   - R2 backup prefix;
   - and later the licence and entitlements history (sections 9, 8.3) and the first Estate Administrator (section 10).
@@ -90,14 +90,32 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
 
 ## 5. WhatsApp per tenant
 
-- **Per-site settings** (WhatsApp section of Estate Settings, secrets as Password fields): phone_number_id, WABA id, access token, webhook verify token, sender display name. Nothing about WhatsApp is site-wide or hard-coded.
+Decided 18 Dec (replaces the earlier WhatsApp design).
+
+- **One number per estate.** Every estate has its own WhatsApp number, never shared with another estate.
+  - The registry refuses the same `phone_number_id` on two tenants.
+  - There is no resident-phone index and no "which estate?" menu: the number a message arrives on decides the estate.
 - **Routing**: the Meta app's callback is estavo-hooks (`hooks.flexsourceltd.com`).
-  - `messages`-type changes are routed by `metadata.phone_number_id`, using the registry.
-  - WABA-level events (template status and category, quality, account alerts) carry no phone_number_id. They are routed by WABA id or handled at platform level for the shared generic templates.
-  - A POST holding several `entry`/`changes` is split per tenant.
-  - The raw body is forwarded byte for byte with its signature header.
-- **Each site filters per change**: changes for numbers that aren't its own are logged and skipped, and 200 is returned.
-- **Templates**: a generic set (`estavo_number_confirmation`, `estavo_invoice_issued`, …) with the estate's name as a parameter, never at the start or end of the body. Each site maps template keys to names in its own settings. Rental tenants get rental templates (rent invoice, rent due, tenancy renewal).
+  - Inbound messages and status updates are routed by `metadata.phone_number_id`, using the registry: one number, one estate.
+  - A change for a number that is in no tenant's registry entry is logged at platform level and dropped (200 to Meta).
+  - WABA-level events (template status and category, quality, account alerts) carry no phone_number_id:
+    - on an estate's own WABA, they are routed by WABA id to that estate;
+    - on Flexsource's WABA, they are handled at platform level, because they concern the shared template pool.
+  - A POST holding several `entry`/`changes` is split per tenant. The raw body is forwarded byte for byte with its signature header.
+  - Each site still checks every change it receives: a change for a number that is not its own is logged, skipped and answered 200.
+- **Which WABA**, set by ESTAVO Master per tenant:
+  - **Flexsource's WABA**: the number uses the shared `estavo_*` template pool;
+  - **the estate's own WABA**: the estate has its own templates, under the same generic names or its own.
+
+  The registry holds `phone_number_id`, `waba_id`, `waba` (`flexsource` / `estate`) and, for staging, `test_number: true`. It refuses an estate-owned WABA id on two tenants, and any tenant on Flexsource's WABA naming a different WABA id.
+- **Credentials** (access token, webhook verify token) are never in the registry or in git. ESTAVO Master sets them per tenant with an ops command (`ops/tenant.py whatsapp <tenant>`, later the console). They go to the site's settings as Password fields and to estavo-hooks for the verify token. Estate users cannot see or change them.
+- **Templates**:
+  - generic `estavo_*` names (`estavo_number_confirmation`, `estavo_invoice_issued`, …);
+  - the estate's name is a parameter, never at the start or end of the body;
+  - **the mapping (template key → template name) is per estate and explicit**: provisioning seeds it from a starter set for the tenant type (estate or rental), and from then on each estate's mapping is independent. A change to the starter set never changes an existing estate.
+- **No number = email-only.** A tenant without an assigned number has WhatsApp sending disabled on its site: every notice goes by email, WhatsApp commands and links are not offered, and there is **no fallback to another number**, Flexsource's included.
+- **Staging tenants use Meta's test number** from the app dashboard, never a real number (`test_number: true`, which the registry requires for a staging tenant with a number and refuses for a customer tenant).
+  - **Recorded exception**: a real number may sit on a staging tenant only with `staging_real_number: true` and a `note` saying where it goes next. Today: +234 707 000 0939 (phone_number_id 1365884419946797) on demo-estate, Flexsource's WABA, "moves to the first customer tenant at onboarding".
 - **Cost per tenant**: WhatsApp is billed per message per number. Each site's WhatsApp Status Event log gives its volume.
 - **Rental tenant at launch: email only** (open decision 2). Phase 2 comes after go-live unless the client needs it earlier.
 
@@ -411,6 +429,21 @@ Decided on 18 Dec:
 - **Unit suspension** is a status, and each enabled service decides what it withdraws (8.1).
 - **Repository**: no `upstream` remote and no sync (Gabriel updated `CLAUDE.md`).
 - **Rental go-live**: rental defaults (5r) first; email-only at launch.
+- **WhatsApp (section 5)**: one number per estate, routed by phone_number_id; Flexsource's or the estate's own WABA per tenant; no number = email-only with no fallback; staging on Meta's test number, except +234 707 000 0939 on demo-estate as a recorded temporary exception until the first customer tenant's onboarding.
+- **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
+
+Decision log (implementation choices within the spec, one line each):
+- *18 Dec, stack*: the database health check gets a 600 s start period, because first initialisation took ~3 min on billing-main's disk.
+- *18 Dec, install*: System Settings session expiry is 170:00 (Frappe's default), not 72:00, because guard sessions need at least 168 h and 72:00 failed the setup wizard.
+- *18 Dec, 1a*: a licence is valid through its expiry date (estate calendar date); the cut-off starts on E − 7; a 1-month demo from 18 Dec runs to 17 Jan, so periods are whole months/years without overlap.
+- *18 Dec, 1a*: when daily runs were missed, only the latest warning threshold crossed is sent, so residents' admins never get two warnings at once.
+- *18 Dec, 1a*: the licence document stays out of the database and DocTypes entirely, so no desk, REST or database edit can change it.
+- *18 Dec, 1a*: on hold, guests (the login page included) see the resident text; only /app and /desk show the desk text, so residents never see licence wording.
+- *18 Dec, 1a*: on hold, Meta's webhook still answers (replies are refused) so Meta does not disable the callback; Frappe's and ERPNext's own jobs keep running with e-mail muted, and only ESTAVO jobs stop.
+- *18 Dec, 1a*: manual gate entries are a write-once Manual Gate Entry record, because Access Code Use needs a code that is not checked on hold.
+- *18 Dec, 1a*: a test site with no licence runs as licensed (tests set the state they test), so the existing suite is unaffected.
+- *18 Dec, 1a*: licences for customer (non-staging) tenants need `--confirm --requested-by` and log the requester (Gabriel's rule).
+- *18 Dec, 2*: Flexsource's WABA id may be left empty until phase 2 (it is one platform value); an estate-owned WABA id is required and unique.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
@@ -438,12 +471,12 @@ Working days of build and test. Each phase is reported before the next starts. *
 | 7 | 5r | **Rental defaults** (8.1): the `service_enabled` framework; for rental tenants, access codes, gates, fines and move-out hidden, endpoints refusing, jobs skipping; defaults at provisioning; tests | 5–7 d |
 | 8 | 6 | Per-site backups and operations | 2–3 d |
 | 9 | 7 | Staging tenants: seeded demo estate (no real residents) and the rental tenant | 1–2 d |
-| 10 | 2 | WhatsApp per tenant (section 5) on estavo-hooks: per-site settings, routing by number and WABA, per-change filtering, `estavo_*` templates | 4–6 d |
+| 10 | 2 | WhatsApp per tenant (section 5) on estavo-hooks: one number per estate routed by phone_number_id, estate-owned or Flexsource WABA (WABA events by WABA id or at platform level), credentials set by Master (`ops/tenant.py whatsapp`), explicit per-estate template mapping seeded by tenant type, email-only without a number (no fallback), staging on Meta's test number; tests: routing, unknown number, split POST, own/shared WABA events, email-only site sends nothing by WhatsApp, mapping independent after seeding | 5–7 d |
 | 11 | 5 | **The rest of the switches, features and entitlements** (8.1–8.3): signed entitlements and `ops/features.py`, feature declarations and guards, `on_enable` hooks, estate switches within entitlements, `access_codes` switchable on estates, `garbage_collection`, levies, fines, move-out, ownership change and short-let switches, recurring-service model, tests | 7–9 d |
 | 12 | 3a | **Technology Service Fee** (9.3), on the split path built in phase 3: fee line and per-charge basis, fee-first allocation per invoice, fee as `transaction_charge`, offline fees owed and the monthly statement, unpaid-fee restrictions, refunds reversing both legs; tests. Refund allocation waits on Paystack's answer | 7–9 d |
 | — | 8 | estavo-master console (4.2): not yet scheduled; until then ops commands | about 6–8 d |
 
-Total: about 62–83 working days, or 55–74 without 3a, plus the Master console.
+Total: about 63–84 working days, or 56–75 without 3a, plus the Master console.
 - **Phase 4** is 6–8 d, down from 8–10: delete, don't relocate, and no seed that keeps an old look.
 - **Phase 5** is 7–9 d, down from 9–12: no grandfathering, and garbage collection is a straight rename with no data to carry over.
 - **Phase 1a** is 7–9 d, down from 8–10: no existing tenants to license before the release, and no other host.

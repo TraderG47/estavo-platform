@@ -10,9 +10,12 @@ status: active
 staging: true
 company:
   name: Demo Estate
-whatsapp:
-  phone_number_id: null   # quoted digits once a number is assigned (phase 2)
-  waba_id: null
+whatsapp:                 # +234 707 000 0939, a real number on staging: a recorded exception (spec 13, decided 18 Dec)
+  phone_number_id: "1365884419946797"
+  waba: flexsource
+  waba_id: null           # Flexsource's WABA id, set with the token by Master's ops command when phase 2 needs it
+  staging_real_number: true
+  note: "moves to the first customer tenant at onboarding"
 payments:
   provider: paystack      # the shared Flexsource account, through estavo-hooks (spec section 6)
 backup:
