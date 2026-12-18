@@ -15,9 +15,8 @@
 name: image
 
 on:
-  push:
-    branches: [ci-build]     # test runs while the workflow is under review; pushes a ci-<sha> tag only
-  workflow_dispatch:          # releases: run from main with an explicit tag, e.g. estavo-16-2026-12-01a
+  workflow_dispatch:          # manual only, never on push. From main with a tag: a release (estavo-16-2026-12-01a);
+                              # from any other branch: a ci-<sha> test image
     inputs:
       tag:
         description: "Image tag (estavo-16-YYYY-MM-DD<letter>). Only honoured on main."
@@ -54,10 +53,10 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/main" ] && [ -n "$INPUT_TAG" ]; then
             echo "$INPUT_TAG" | grep -Eq '^estavo-16-[0-9]{4}-[0-9]{2}-[0-9]{2}[a-z]$' || { echo "bad tag (expected estavo-16-YYYY-MM-DD<letter>)"; exit 1; }
             echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
-          elif [ "$GITHUB_REF" = "refs/heads/ci-build" ]; then
+          elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "tag=ci-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           else
-            echo "Nothing to build: releases run from main with a tag, tests from ci-build."; exit 1
+            echo "Nothing to build: a run from main needs a release tag (estavo-16-YYYY-MM-DD<letter>)."; exit 1
           fi
 
       - uses: actions/checkout@v5
@@ -208,7 +207,7 @@ jobs:
         # (and base-* tags) are NEVER touched. SAFETY: if any version the
         # script would delete carries a tag that does not start with "ci-", it deletes NOTHING and fails the job.
         # Uses the built-in token; needs Admin on the package (Manage Actions access).
-        if: github.ref == 'refs/heads/ci-build'
+        if: startsWith(steps.tag.outputs.tag, 'ci-')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
