@@ -10,8 +10,8 @@ status: active
 staging: true
 company:
   name: Rent Portal
-whatsapp:
-  phone_number_id: null
+whatsapp:                 # none: email-only at launch (spec 5)
+  phone_number_id: null   # staging: Meta's test number from the app dashboard only, with test_number: true
   waba_id: null
 payments:
   provider: paystack      # the shared Flexsource account, through estavo-hooks (spec section 6)

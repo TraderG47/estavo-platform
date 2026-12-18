@@ -18,7 +18,7 @@ GOOD = {
 		site_name: alpha.example.com
 		extra_domains: [www.alpha.example.com]
 		status: active
-		whatsapp: {phone_number_id: "1234567890", waba_id: "9876543210"}
+		whatsapp: {phone_number_id: "1234567890", waba_id: "9876543210", waba: flexsource}
 		payments: {provider: paystack}
 		""",
 	"beta": """
@@ -91,6 +91,34 @@ class RegistryTest(unittest.TestCase):
 
 	def test_unique_across_benches(self):
 		self.assertIn("short code 'ALP'", self.problems(self.change("gamma", "short_code: GAM", "short_code: ALP")))
+
+	def test_whatsapp_rules(self):
+		wa = lambda text: self.change("beta", "status: suspended", "status: suspended\n" + text)  # noqa: E731
+		cases = [
+			('whatsapp: {phone_number_id: "5550001112"}', "needs its waba_id and waba"),
+			('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: shared}', "waba must be one of flexsource, estate"),
+			('whatsapp: {waba_id: "7770001112", waba: estate}', "go with a phone_number_id"),
+			('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate, test_number: true}', "never uses Meta's test number"),
+			('staging: true\nwhatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate}', "Meta's test number only"),
+			('whatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: estate}', "Flexsource's WABA, so waba must be flexsource"),
+			('whatsapp: {phone_number_id: "5550001112", waba_id: "1111222233", waba: flexsource}', "Flexsource's WABA name different waba_ids"),
+		]
+		for text, msg in cases:
+			with self.subTest(text=text):
+				self.assertIn(msg, self.problems(wa(text)))
+		# accepted: an estate on its own WABA, a second estate on Flexsource's, a staging tenant on the test number, no number
+		for text in ('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate}',
+		             'whatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: flexsource}',
+		             'staging: true\nwhatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: flexsource, test_number: true}',
+		             "whatsapp: {}"):
+			with self.subTest(text=text):
+				self.registry(wa(text))
+
+	def test_estate_waba_is_not_shared(self):
+		files = dict(GOOD)
+		files["alpha"] = GOOD["alpha"].replace("waba: flexsource", "waba: estate")
+		files["beta"] = GOOD["beta"].replace("status: suspended", 'status: suspended\n\t\twhatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: estate}')
+		self.assertIn("WhatsApp estate WABA '9876543210' is used by both alpha and beta", self.problems(files))
 
 	def test_whatsapp_number_and_backup_prefix_unique(self):
 		files = self.change("beta", "status: suspended", 'status: suspended\nwhatsapp: {phone_number_id: "1234567890"}\nbackup: {r2_prefix: alpha}')

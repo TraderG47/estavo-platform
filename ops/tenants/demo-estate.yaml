@@ -10,8 +10,8 @@ status: active
 staging: true
 company:
   name: Demo Estate
-whatsapp:
-  phone_number_id: null   # quoted digits once a number is assigned (phase 2)
+whatsapp:                 # none yet: email-only (spec 5)
+  phone_number_id: null   # staging: Meta's test number from the app dashboard only, with test_number: true
   waba_id: null
 payments:
   provider: paystack      # the shared Flexsource account, through estavo-hooks (spec section 6)

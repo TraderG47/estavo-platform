@@ -36,12 +36,13 @@ SCHEMA = {
 	"bench": "required", "site_name": "required", "extra_domains": "optional", "status": "required",
 	"staging": "optional", "notes": "optional", "prefix_locked": "optional",
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
-	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional"},
+	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional"},
 	"payments": {"provider": "optional"},
 	"backup": {"r2_prefix": "optional"},
 }
 TENANT_TYPES = ("estate", "rental")
 STATUSES = ("active", "suspended")
+WABA_OWNERS = ("flexsource", "estate")  # Flexsource's WABA (shared estavo_* templates) or the estate's own (spec 5)
 PROVIDERS = ("paystack",)  # Paystack only: every tenant is on the shared Flexsource account (spec section 6)
 COMPANY_DEFAULTS = {"country": "Nigeria", "currency": "NGN", "time_zone": "Africa/Lagos"}
 
@@ -163,12 +164,35 @@ def _check_one(t: dict, stem: str) -> list:
 			p.append(f"whatsapp.{key} must be digits (Meta's numeric id), written in quotes")
 		if v is not None and not isinstance(v, str):
 			p.append(f"whatsapp.{key} must be quoted (a YAML number would lose digits)")
+	p += _check_whatsapp(wa, bool(t.get("staging")))
 	pay = t.get("payments") or {}
 	if pay.get("provider") is not None and pay["provider"] not in PROVIDERS:
 		p.append(f"payments.provider must be one of {', '.join(PROVIDERS)} (or left empty)")
 	prefix = (t.get("backup") or {}).get("r2_prefix")
 	if prefix is not None and not (isinstance(prefix, str) and R2_PREFIX.match(prefix)):
 		p.append(f"backup.r2_prefix {prefix!r} must be lowercase letters, digits and dashes")
+	return p
+
+
+def _check_whatsapp(wa: dict, staging: bool) -> list:
+	"""One number = one estate (spec 5). No number: the tenant is email-only. A staging tenant uses Meta's test
+	number from the app dashboard, never a real one; a customer tenant never uses a test number."""
+	p = []
+	waba, test = wa.get("waba"), wa.get("test_number")
+	if waba is not None and waba not in WABA_OWNERS:
+		p.append(f"whatsapp.waba must be one of {', '.join(WABA_OWNERS)}")
+	if test is not None and not isinstance(test, bool):
+		p.append("whatsapp.test_number must be true or false")
+	if not wa.get("phone_number_id"):
+		if wa.get("waba_id") or waba or test:
+			p.append("whatsapp: waba_id, waba and test_number go with a phone_number_id (no number: email-only)")
+		return p
+	if not wa.get("waba_id") or waba is None:
+		p.append("whatsapp: a phone_number_id needs its waba_id and waba (flexsource or estate)")
+	if staging and test is not True:
+		p.append("whatsapp: a staging tenant uses Meta's test number only (set test_number: true)")
+	if not staging and test:
+		p.append("whatsapp: a customer tenant never uses Meta's test number")
 	return p
 
 
@@ -231,6 +255,7 @@ def _check_across(tenants: dict, platform: dict) -> list:
 		seen.setdefault(key, owner)
 
 	reserved = {d.lower() for d in (platform.get("reserved_domains") or [])}
+	flex_wabas = set()
 	for tid, t in sorted(tenants.items()):
 		claim("short code", t.get("short_code"), tid)
 		for d in [t.get("site_name"), *(t.get("extra_domains") or [])]:
@@ -239,7 +264,17 @@ def _check_across(tenants: dict, platform: dict) -> list:
 				p.append(f"{tid}: domain {d!r} is reserved for the platform")
 		wa = t.get("whatsapp") or {}
 		claim("WhatsApp phone_number_id", wa.get("phone_number_id"), tid)
+		if wa.get("waba") == "estate":  # an estate's own WABA is its alone; Flexsource's is shared
+			claim("WhatsApp estate WABA", wa.get("waba_id"), tid)
+		elif wa.get("waba") == "flexsource" and wa.get("waba_id"):
+			flex_wabas.add(str(wa["waba_id"]))
 		claim("R2 backup prefix", (t.get("backup") or {}).get("r2_prefix") or tid, tid)  # the default prefix is the id
+	if len(flex_wabas) > 1:
+		p.append(f"whatsapp: tenants on Flexsource's WABA name different waba_ids: {sorted(flex_wabas)}")
+	for tid, t in sorted(tenants.items()):
+		wa = t.get("whatsapp") or {}
+		if wa.get("waba") == "estate" and str(wa.get("waba_id")) in flex_wabas:
+			p.append(f"{tid}: whatsapp.waba_id is Flexsource's WABA, so waba must be flexsource")
 	return p
 
 
