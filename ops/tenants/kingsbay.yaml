@@ -11,4 +11,5 @@ extra_domains: []
 status: active
 staging: false
 payments:
-  account_owner: tenant
+  provider: squad
+  account_owner: tenant       # Kingsbay keeps its own Squad account (decided 18 Dec)

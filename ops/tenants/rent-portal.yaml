@@ -15,6 +15,6 @@ whatsapp:
   waba_id: null
 payments:
   provider: null
-  account_owner: tenant
+  account_owner: flexsource
 backup:
   r2_prefix: rent-portal

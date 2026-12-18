@@ -23,7 +23,7 @@ TENANTS = OPS / "tenants"
 PLATFORM = OPS / "platform.yaml"
 
 ID = re.compile(r"^[a-z][a-z0-9-]{1,30}[a-z0-9]$")
-SHORT_CODE = re.compile(r"^[A-Z][A-Z0-9]{1,5}$")
+SHORT_CODE = re.compile(r"^[A-Z]{3,4}$")  # the payment reference prefix: "DEM-..." (spec section 5)
 DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 R2_PREFIX = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 DIGITS = re.compile(r"^\d{5,20}$")
@@ -34,7 +34,7 @@ SECRET_VALUE = re.compile(r"^(EAA[A-Za-z0-9]{20,}|sk_(live|test)_|pk_(live|test)
 SCHEMA = {
 	"id": "required", "display_name": "required", "short_code": "required", "tenant_type": "required",
 	"bench": "required", "site_name": "required", "extra_domains": "optional", "status": "required",
-	"staging": "optional", "notes": "optional",
+	"staging": "optional", "notes": "optional", "prefix_locked": "optional",
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
 	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional"},
 	"payments": {"provider": "optional", "account_owner": "optional"},
@@ -43,7 +43,7 @@ SCHEMA = {
 TENANT_TYPES = ("estate", "rental")
 STATUSES = ("active", "suspended")
 PROVIDERS = ("squad", "paystack")
-ACCOUNT_OWNERS = ("tenant",)  # decided 18 Dec: each tenant has its own gateway account, no shared-account router
+ACCOUNT_OWNERS = ("tenant", "flexsource")  # changed 18 Dec: tenant = its own account (Kingsbay); flexsource = the shared account
 COMPANY_DEFAULTS = {"country": "Nigeria", "currency": "NGN", "time_zone": "Africa/Lagos"}
 
 
@@ -58,7 +58,7 @@ def load_platform(path=PLATFORM) -> dict:
 	return data or {}
 
 
-def load(tenants_dir=TENANTS, platform_path=PLATFORM) -> dict:
+def load(tenants_dir=TENANTS, platform_path=PLATFORM, committed=None) -> dict:
 	"""{id: tenant} with defaults filled in, or RegistryError listing every problem found."""
 	problems, tenants = [], {}
 	files = sorted(pathlib.Path(tenants_dir).glob("*.y*ml"))
@@ -81,6 +81,7 @@ def load(tenants_dir=TENANTS, platform_path=PLATFORM) -> dict:
 		tenants[data.get("id") or path.stem] = data
 	platform = load_platform(platform_path)
 	problems += _check_across(tenants, platform)
+	problems += check_locks(tenants, committed_tenants(tenants_dir) if committed is None else committed)
 	if problems:
 		raise RegistryError(problems)
 	for t in tenants.values():
@@ -128,7 +129,13 @@ def _check_one(t: dict, stem: str) -> list:
 		p.append(f"id {tid!r} must match the file name ({stem}.yaml)")
 	sc = t.get("short_code")
 	if sc is not None and (not isinstance(sc, str) or not SHORT_CODE.match(sc)):
-		p.append(f"short_code {sc!r} must be 2-6 capital letters/digits, starting with a letter")
+		p.append(f"short_code {sc!r} must be 3-4 capital letters (the payment reference prefix, used as '{sc}-')")
+	elif isinstance(sc, str):
+		company_name = (t.get("company") or {}).get("name") or t.get("display_name")
+		if isinstance(company_name, str) and not related(sc, company_name):
+			p.append(f"short_code {sc!r} must relate to the company {company_name!r}: its first letter, then letters in order from the name")
+	if t.get("prefix_locked") is not None and not isinstance(t["prefix_locked"], bool):
+		p.append("prefix_locked must be true or false")
 	if t.get("tenant_type") is not None and t["tenant_type"] not in TENANT_TYPES:
 		p.append(f"tenant_type must be one of {', '.join(TENANT_TYPES)}")
 	if t.get("status") is not None and t["status"] not in STATUSES:
@@ -161,11 +168,57 @@ def _check_one(t: dict, stem: str) -> list:
 	if pay.get("provider") is not None and pay["provider"] not in PROVIDERS:
 		p.append(f"payments.provider must be one of {', '.join(PROVIDERS)} (or left empty)")
 	if pay.get("account_owner") is not None and pay["account_owner"] not in ACCOUNT_OWNERS:
-		p.append("payments.account_owner must be 'tenant': every tenant has its own gateway account")
+		p.append("payments.account_owner must be 'tenant' (its own gateway account) or 'flexsource' (the shared account)")
 	prefix = (t.get("backup") or {}).get("r2_prefix")
 	if prefix is not None and not (isinstance(prefix, str) and R2_PREFIX.match(prefix)):
 		p.append(f"backup.r2_prefix {prefix!r} must be lowercase letters, digits and dashes")
 	return p
+
+
+def related(code: str, company_name: str) -> bool:
+	"""A prefix relates to its company: same first letter, and every letter appears in order in the name (KBE: Kingsbay Estate)."""
+	letters = [c for c in company_name.upper() if "A" <= c <= "Z"]
+	if not letters or code[:1] != letters[0]:
+		return False
+	it = iter(letters[1:])
+	return all(c in it for c in code[1:])
+
+
+def check_locks(tenants: dict, committed: dict) -> list:
+	"""A prefix is permanent once the tenant has received a payment (prefix_locked: true in the committed registry):
+	it cannot change, the lock cannot be removed, and the tenant cannot leave the registry (its prefix stays taken)."""
+	p = []
+	for tid, old in sorted(committed.items()):
+		if not old.get("prefix_locked"):
+			continue
+		new = tenants.get(tid)
+		if new is None:
+			p.append(f"{tid}: has received payments (prefix {old.get('short_code')}- is locked); it cannot leave the registry: set status: suspended")
+		elif new.get("short_code") != old.get("short_code"):
+			p.append(f"{tid}: prefix {old.get('short_code')}- is locked (payments received); it cannot become {new.get('short_code')}-")
+		elif not new.get("prefix_locked"):
+			p.append(f"{tid}: prefix_locked cannot be removed once set")
+	return p
+
+
+def committed_tenants(tenants_dir=TENANTS, rev="HEAD") -> dict:
+	"""The tenant files as committed at rev (git), for check_locks. Empty when there is no git or no commit."""
+	import subprocess
+	root = pathlib.Path(tenants_dir).resolve()
+	try:
+		top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
+		rel = root.relative_to(top).as_posix()
+		names = subprocess.run(["git", "-C", top, "ls-tree", "--name-only", f"{rev}:{rel}"], capture_output=True, text=True, check=True).stdout.split()
+	except (subprocess.CalledProcessError, FileNotFoundError, ValueError):
+		return {}
+	out = {}
+	for name in names:
+		if name.endswith(".yaml"):
+			text = subprocess.run(["git", "-C", top, "show", f"{rev}:{rel}/{name}"], capture_output=True, text=True).stdout
+			data = yaml.safe_load(text) or {}
+			if isinstance(data, dict):
+				out[data.get("id") or name[:-5]] = data
+	return out
 
 
 def _check_across(tenants: dict, platform: dict) -> list:

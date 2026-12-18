@@ -14,7 +14,7 @@ whatsapp:
   phone_number_id: null   # quoted digits once a number is assigned (phase 2)
   waba_id: null
 payments:
-  provider: null          # squad or paystack: the tenant's own account
-  account_owner: tenant
+  provider: null          # set when the Flexsource account is chosen (spec section 5, decision 3)
+  account_owner: flexsource
 backup:
   r2_prefix: demo-estate

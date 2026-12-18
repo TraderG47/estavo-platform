@@ -49,7 +49,9 @@ class RegistryTest(unittest.TestCase):
 		for stem, text in files.items():
 			(d / "tenants" / f"{stem}.yaml").write_text(textwrap.dedent(text))
 		(d / "platform.yaml").write_text(platform)
-		return registry.load(d / "tenants", d / "platform.yaml")
+		return registry.load(d / "tenants", d / "platform.yaml", committed=self.committed)
+
+	committed = {}
 
 	def problems(self, files: dict, **kw) -> str:
 		with self.assertRaises(registry.RegistryError) as cm:
@@ -107,18 +109,48 @@ class RegistryTest(unittest.TestCase):
 	def test_field_rules(self):
 		cases = [
 			("id: alpha", "id: Alpha", "must match the file name"),
-			("short_code: ALP", "short_code: alp", "2-6 capital letters"),
+			("short_code: ALP", "short_code: alp", "3-4 capital letters"),
+			("short_code: ALP", "short_code: AL", "3-4 capital letters"),
+			("short_code: ALP", "short_code: ALPHA", "3-4 capital letters"),
+			("short_code: ALP", "short_code: AL1", "3-4 capital letters"),
+			("short_code: ALP", "short_code: AXE", "must relate to the company 'Alpha Estate'"),
+			("short_code: ALP", "short_code: BAE", "must relate to the company"),
+			("account_owner: tenant", "account_owner: bank", "account_owner must be 'tenant'"),
 			("tenant_type: estate", "tenant_type: hotel", "tenant_type must be one of"),
 			("status: active", "status: deleted", "status must be one of"),
 			("site_name: alpha.example.com", "site_name: http://alpha.example.com", "must be a lowercase domain"),
 			('phone_number_id: "1234567890"', "phone_number_id: 1234567890", "must be quoted"),
 			("provider: squad", "provider: stripe", "payments.provider must be one of"),
-			("account_owner: tenant", "account_owner: flexsource", "account_owner must be 'tenant'"),
 			("bench: billing-main\n", "", "missing bench"),
 		]
 		for old, new, expected in cases:
 			with self.subTest(new=new):
 				self.assertIn(expected, self.problems(self.change("alpha", old, new)))
+
+	def test_prefix_relates_to_company(self):
+		self.assertTrue(registry.related("KBE", "Kingsbay Estate"))
+		self.assertTrue(registry.related("DEM", "Demo Estate"))
+		self.assertTrue(registry.related("RNT", "Rent Portal"))
+		self.assertTrue(registry.related("ALES", "Alpha Estate"))
+		self.assertFalse(registry.related("KEB", "Kingsbay"))  # letters out of order
+		self.assertFalse(registry.related("EKB", "Kingsbay Estate"))  # wrong first letter
+		# company.name, when given, is what the prefix relates to
+		files = self.change("alpha", "status: active\n", "status: active\ncompany: {name: Lagoon Court}\n")
+		self.assertIn("must relate to the company 'Lagoon Court'", self.problems(files))
+
+	def test_locked_prefix_is_permanent(self):
+		locked = {k: dict(v, prefix_locked=True) for k, v in self.registry(GOOD).items() if k == "alpha"}
+		self.committed = locked
+		try:
+			changed = self.change("alpha", "short_code: ALP", "short_code: ALE\nprefix_locked: true")
+			self.assertIn("prefix ALP- is locked", self.problems(changed))
+			self.assertIn("prefix_locked cannot be removed", self.problems(self.change("alpha", "short_code: ALP", "short_code: ALP")))
+			gone = {k: v for k, v in GOOD.items() if k != "alpha"}
+			self.assertIn("cannot leave the registry", self.problems(gone))
+			kept = self.change("alpha", "status: active\n", "status: active\nprefix_locked: true\n")
+			self.assertIn("alpha", self.registry(kept))
+		finally:
+			self.committed = {}
 
 	def test_site_map_only_this_bench_and_no_default_tenant(self):
 		text = registry.site_map(self.registry(GOOD), "billing-main")
