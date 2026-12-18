@@ -83,7 +83,9 @@ def update_website_context(context):
 		return
 	context.brand_html = frappe.utils.escape_html(branding.estate_name())
 	context.home_page = "/my-estate"
-	menu = [(label, url) for label, url in pages.MENU if label not in ("Log out",)]
+	from estate_ops import services
+
+	menu = [(label, url) for label, url in pages.MENU if label not in ("Log out",) and services.page_enabled(url)]
 	if landlord.units_for_user():
 		menu.insert(1, ("My properties", "/my-estate/properties"))
 	from estate_ops.announcements import board

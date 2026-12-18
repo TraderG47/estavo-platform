@@ -18,6 +18,8 @@ WhatsApp notice: visitor, masked code, gate, time and the guard who cleared it.
 """
 
 import frappe
+
+from estate_ops import services
 from frappe.utils import add_to_date, now_datetime
 
 from estate_ops.access import gates, history
@@ -228,6 +230,7 @@ def _send_notice(code_name, use_name, retry):
 	frappe.db.commit()
 
 
+@services.job("access_codes")
 def retry_failed():
 	"""Every minute: sends that failed on our side are tried again after 1, 5 and 15 minutes, then stay Failed."""
 	rows = frappe.db.sql(

@@ -70,6 +70,11 @@
   "wa_template_role_change",
   "wa_template_visitor_pass_used",
   "wa_template_visitor_pass_checkin",
+  "services_section",
+  "service_access_codes",
+  "service_fines",
+  "services_col",
+  "service_move_out",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -262,6 +267,36 @@
    "fieldtype": "Data",
    "label": "Resident Placeholder Email Domain",
    "description": "Used to build a placeholder login email (<customer-id>@<this domain>) for residents who don't give us a real email."
+  },
+  {
+   "fieldname": "services_section",
+   "fieldtype": "Section Break",
+   "label": "Services & modules",
+   "collapsible": 1,
+   "description": "A service that is off is off everywhere: hidden, not charged, no notices, its pages and jobs stopped. Its records are kept, and switching it back on resumes from the next run. Only the services this site's subscription includes are shown."
+  },
+  {
+   "fieldname": "service_access_codes",
+   "fieldtype": "Check",
+   "label": "Access codes and gate",
+   "default": "1",
+   "description": "Access codes, the gate page and guard keys, gate sessions, check-in notices, access holds and the access-code charge."
+  },
+  {
+   "fieldname": "service_fines",
+   "fieldtype": "Check",
+   "label": "Infractions and fines",
+   "default": "1"
+  },
+  {
+   "fieldname": "services_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "service_move_out",
+   "fieldtype": "Check",
+   "label": "Move-out workflow",
+   "default": "1"
   },
   {
    "fieldname": "branding_section",
@@ -1043,7 +1078,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-18 22:00:00.000000",
+ "modified": "2026-12-18 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

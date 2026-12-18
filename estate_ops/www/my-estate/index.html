@@ -38,10 +38,12 @@
 	{% else %}<p class="muted">No payments yet.</p>{% endif %}
 </section>
 
+{% if service_access_codes %}
 <section class="card"><h2>Access Codes</h2>
 	{% include "templates/includes/estate_codes.html" %}
 	<p class="muted"><a href="/my-estate/access-codes">All codes and history</a></p>
 </section>
+{% endif %}
 
 <section class="card"><h2>Issues</h2>
 	{% if issues %}<table class="simple-table">{% for issue in issues %}

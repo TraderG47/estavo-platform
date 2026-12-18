@@ -6,6 +6,8 @@ import io
 
 import frappe
 
+from estate_ops import services
+
 from estate_ops import branding
 from frappe.utils import add_days, cint, date_diff, format_datetime, get_datetime, getdate, now_datetime, today
 
@@ -264,6 +266,7 @@ def apply_expunge():
 				frappe.db.commit()
 
 
+@services.job("access_codes")
 def run_daily():
 	apply_inactivity()
 	apply_expunge()
@@ -300,6 +303,7 @@ def summary_lines(company: str, day=None) -> list:
 	return lines
 
 
+@services.job("access_codes")
 def send_daily_summary(day=None):
 	"""A system alert: it goes whatever the notifications switch says."""
 	for company in _companies_on():
@@ -340,6 +344,7 @@ def _export_then_delete(doctype: str, names: list, columns: list):
 	return len(names)
 
 
+@services.job("access_codes")
 def purge():
 	"""Nightly. Key fingerprints are not exported; a failed upload deletes nothing."""
 	for company in frappe.get_all("Estate Settings", pluck="name"):

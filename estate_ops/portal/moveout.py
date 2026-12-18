@@ -8,6 +8,8 @@ import io
 import functools
 
 import frappe
+
+from estate_ops import services
 from dateutil.relativedelta import relativedelta
 from frappe import _
 from frappe.utils import format_date, format_datetime, getdate, now_datetime, today
@@ -222,6 +224,7 @@ def apply(name: str) -> bool:
 	return True
 
 
+@services.job("move_out")
 def apply_due():
 	"""Daily at 01:00: move-outs completed ahead of their date."""
 	for name in frappe.get_all("Move Out Request", filters={"status": COMPLETED, "applied_on": ["is", "not set"], "expected_date": ["<=", today()]}, pluck="name"):
@@ -341,6 +344,7 @@ def override(name: str, reason: str):
 	return doc.status
 
 
+@services.job("move_out")
 @_bulk_run
 def remind_landlords():
 	"""Daily: remind the landlord of each request still waiting, up to `landlord_reminder_max` times."""

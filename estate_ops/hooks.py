@@ -22,7 +22,7 @@ doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/e
 doctype_list_js = {"Contact": "public/js/contact_list.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.master.ensure_master_user", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image"]
+after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.master.ensure_master_user", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image", "estate_ops.services.apply_visibility"]
 
 scheduler_events = {
 	"hourly": [
@@ -110,7 +110,7 @@ doc_events = {
 	"Gate Guard": {"validate": "estate_ops.announcements.tags.check_and_log"},
 	# a guard's number never belongs to a resident or landlord (browser addendum §3.12)
 	"Unit": {"validate": ["estate_ops.access.guard_keys.on_unit_validate", "estate_ops.approvals.unit_validate"]},
-	"Estate Settings": {"validate": "estate_ops.approvals.estate_settings_validate", "on_update": "estate_ops.branding.sync_site"},
+	"Estate Settings": {"validate": ["estate_ops.approvals.estate_settings_validate", "estate_ops.services.validate_settings"], "on_update": ["estate_ops.branding.sync_site", "estate_ops.services.on_settings_update"]},
 	"Building": {"validate": "estate_ops.access.guard_keys.on_building_validate"},
 	"System Settings": {"validate": "estate_ops.access.guard_keys.on_system_settings_validate"},
 	"Email Queue": {
@@ -330,18 +330,50 @@ before_job = ["estate_ops.licensing.enforce.before_job"]
 boot_session = "estate_ops.licensing.api.boot_session"
 app_include_js = ["/assets/estate_ops/js/estavo_licence.js"]
 override_doctype_class = {"Scheduled Job Type": "estate_ops.licensing.scheduler.LicensedScheduledJobType"}
-before_request = ["estate_ops.master.before_request", "estate_ops.licensing.enforce.before_request", "estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request"]
+before_request = ["estate_ops.master.before_request", "estate_ops.licensing.enforce.before_request", "estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request", "estate_ops.services.before_request"]
 permission_query_conditions = {
 	"Contact": "estate_ops.auditor.setup.contact_permission_query",
 	"User": "estate_ops.auditor.setup.user_permission_query",
 	"Role": "estate_ops.auditor.setup.role_permission_query",
 	"Estate Notice": "estate_ops.announcements.service.permission_query",
+	# Services & modules (spec 8.1): a switched-off service's records are not listed
+	"Access Code": "estate_ops.services.query_access_codes",
+	"Access Code Use": "estate_ops.services.query_access_codes",
+	"Access Hold": "estate_ops.services.query_access_codes",
+	"Gate": "estate_ops.services.query_access_codes",
+	"Gate Exit Check": "estate_ops.services.query_access_codes",
+	"Gate Guard": "estate_ops.services.query_access_codes",
+	"Gate Guard Action Log": "estate_ops.services.query_access_codes",
+	"Gate Key": "estate_ops.services.query_access_codes",
+	"Gate Session": "estate_ops.services.query_access_codes",
+	"Manual Gate Entry": "estate_ops.services.query_access_codes",
+	"Infraction": "estate_ops.services.query_fines",
+	"Infraction Evidence": "estate_ops.services.query_fines",
+	"Infraction Type": "estate_ops.services.query_fines",
+	"Move Out Request": "estate_ops.services.query_move_out",
+	"Move Out Person": "estate_ops.services.query_move_out",
 }
 has_permission = {
 	"Contact": "estate_ops.auditor.setup.contact_has_permission",
 	"User": "estate_ops.auditor.setup.user_has_permission",
 	"Role": "estate_ops.auditor.setup.role_has_permission",
 	"Estate Notice": "estate_ops.announcements.service.has_permission",
+	# ... nor opened, created or changed
+	"Access Code": "estate_ops.services.has_permission",
+	"Access Code Use": "estate_ops.services.has_permission",
+	"Access Hold": "estate_ops.services.has_permission",
+	"Gate": "estate_ops.services.has_permission",
+	"Gate Exit Check": "estate_ops.services.has_permission",
+	"Gate Guard": "estate_ops.services.has_permission",
+	"Gate Guard Action Log": "estate_ops.services.has_permission",
+	"Gate Key": "estate_ops.services.has_permission",
+	"Gate Session": "estate_ops.services.has_permission",
+	"Manual Gate Entry": "estate_ops.services.has_permission",
+	"Infraction": "estate_ops.services.has_permission",
+	"Infraction Evidence": "estate_ops.services.has_permission",
+	"Infraction Type": "estate_ops.services.has_permission",
+	"Move Out Request": "estate_ops.services.has_permission",
+	"Move Out Person": "estate_ops.services.has_permission",
 }
 on_login = ["estate_ops.master.on_login", "estate_ops.auditor.setup.on_login", "estate_ops.access.guard_keys.on_login"]
 before_login = ["estate_ops.access.guard_keys.before_login"]

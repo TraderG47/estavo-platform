@@ -1,4 +1,6 @@
 import frappe
+
+from estate_ops import services
 from estate_ops.utils.money import naira
 
 from estate_ops.access import household, service as access_service
@@ -33,6 +35,8 @@ def visible_commands(contact, customer):
 	audience = aud.audience_for(contact, customer) or aud.PRIMARY
 	out = []
 	for cmd in COMMANDS:
+		if not services.command_enabled(cmd["id"]):
+			continue  # its service is off on this site (spec 8.1)
 		if audience not in cmd.get("audiences", PRIMARY_ONLY) and not _landlord_may(cmd, contact):
 			continue
 		eligible = cmd.get("eligible")
@@ -348,6 +352,8 @@ def dispatch(contact: str, customer: str, message_body: str):
 		command = command_for_number(contact, customer, first_word)
 	else:
 		command = _KEY_TO_COMMAND.get(first_word.upper())
+	if command and not services.command_enabled(command["id"]):
+		command = None  # a switched-off service's command answers as unknown
 	if not command:
 		if audience == aud.LANDLORD:
 			return None, [aud.LANDLORD_DECLINE]

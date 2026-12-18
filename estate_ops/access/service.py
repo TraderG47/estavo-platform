@@ -16,6 +16,8 @@ import re
 import secrets
 
 import frappe
+
+from estate_ops import services
 from frappe import _
 from frappe.utils import add_to_date, format_datetime, get_datetime, now_datetime, today
 
@@ -268,6 +270,7 @@ def cancel_unit_codes(unit: str, reason: str) -> int:
 	return len(names)
 
 
+@services.job("access_codes")
 def expire_codes():
 	"""Scheduled (every 5 min, hooks.py): Active codes past valid_to -> Expired.
 	Verification also checks expiry itself, so this is housekeeping."""

@@ -53,6 +53,11 @@ DEFAULTS = {
 
 
 class EstateSettings(Document):
+	def onload(self):
+		from estate_ops import services
+
+		self.set_onload("services", services.state(self.name))  # the form shows only entitled services
+
 	def validate(self):
 		self.validate_payments()
 		self.validate_gate()

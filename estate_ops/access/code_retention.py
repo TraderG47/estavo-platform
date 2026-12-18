@@ -3,6 +3,8 @@
 deleted. A small batch each night; a failed upload deletes nothing. Active codes are never touched."""
 
 import frappe
+
+from estate_ops import services
 from frappe.utils import add_days, cint, now_datetime
 
 from estate_ops.access.guard_admin import _csv_gz
@@ -25,6 +27,7 @@ def due_codes(company: str, limit: int | None = None) -> list:
 	)
 
 
+@services.job("access_codes")
 def purge():
 	"""Nightly (hooks.py)."""
 	from estate_ops.retention import archive

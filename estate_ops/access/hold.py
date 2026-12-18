@@ -6,6 +6,8 @@ on the 1st. Billing is by whole month, never pro-rated: on Lift, if the month ha
 raised for the full month, and codes come back only when it is paid ("Lifted – awaiting payment")."""
 
 import frappe
+
+from estate_ops import services
 from frappe import _
 from frappe.utils import add_months, flt, format_date, get_first_day, getdate, now_datetime, today
 
@@ -216,6 +218,7 @@ def try_restore(name: str) -> bool:
 	return True
 
 
+@services.job("access_codes")
 def restore_paid():
 	"""Every 5 minutes: the safety net behind the payment hooks (e.g. credit applied by reconciliation)."""
 	for name in frappe.get_all("Access Hold", filters={"status": AWAITING}, pluck="name"):
