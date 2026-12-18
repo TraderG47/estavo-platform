@@ -28,7 +28,7 @@ Kingsbay is **already a site** (`portal.kingsbayestate.com.ng`). It stays exactl
 - Where the registry lives (an `ops/` folder in `estavo-platform` or a separate `estavo-platform-ops` repo) is decided before phase 1; it must not live in Kingsbay's production gitops.
 - **`provision_tenant.sh <tenant>`** (idempotent): `bench new-site <primary-domain>`, install `erpnext` + the ESTAVO app, set the encryption key (recorded off-server by Gabriel), apply fixtures, create the tenant's Company and Estate Settings from the registry, regenerate the frontend domain map, load secrets with the existing never-print bench commands, set up backups, print the webhook URLs to register.
 - **`deprovision` is never automatic.** Suspending a tenant (maintenance mode on its site) is a registry change plus one command; deleting a site needs a backup and Gabriel's explicit OK.
-- **Platform admin:** Flexsource operators have a System Manager login on each site. There are no shared users across sites.
+- **Platform admin:** ESTAVO Master acts through the control plane (ops commands), never through a tenant login. Section 13 has the account model. There are no shared users across sites.
 
 ## 3. Domains and routing
 
@@ -69,7 +69,7 @@ Kingsbay is **already a site** (`portal.kingsbayestate.com.ng`). It stays exactl
 - **The service holds the shared account's secret key; sites never hold it.**
   - A site calls the service, authenticated with its own credential, to start a payment session, verify a payment or request a refund.
   - The service refuses a site that asks for a reference outside its own prefix, and refuses new sessions for a tenant past its licence payment cut-off (section 12.2).
-  - Squad's dynamic virtual-account pool belongs to the merchant account, so the pool, its size and its accounts move into the service and are shared by every tenant on the account.
+  - **The shared account is Paystack** (decided 18 Dec). Paystack needs no account pool: the pool stays a Squad-only feature on Kingsbay's own site.
 - **Webhooks** from the shared account arrive at the service. It verifies the gateway signature, stores the raw event, and forwards it by prefix to the tenant's site as a new request signed by the service. An unknown prefix is kept and reported, never dropped.
 - **Every site still rejects foreign prefixes** (logged, 200 returned), whether the event comes through the router or straight to the site.
 
@@ -105,7 +105,7 @@ Acceptance test: a fresh site provisioned from the registry contains no occurren
 
 ### 7.1 Services & modules switches (Estate Settings, per site)
 
-Estate Settings gets a **Services & modules** section. The tenant type sets the defaults when the site is provisioned (from the registry). A System Manager can switch a service on or off per site afterwards, **but only among the services the tenant is entitled to** (section 7.3). An unentitled service is not shown at all.
+Estate Settings gets a **Services & modules** section. The tenant type sets the defaults when the site is provisioned (from the registry). An Estate Administrator (section 13) can switch a service on or off per site afterwards, **but only among the services the tenant is entitled to** (section 7.3). An unentitled service is not shown at all.
 
 **A switch that is off is off everywhere:**
 - hidden in desk (workspaces, sidebar, number cards, reports, list views via role/permission and workspace filtering) and in the portal (pages, menu items, home screen, pay options, issue categories);
@@ -147,10 +147,10 @@ LAWMA becomes the generic service `garbage_collection`, with a per-site **displa
 ### 7.3 Features and entitlements (rule for every future feature)
 
 - **One release for everyone, off by default.** New features ship to every tenant in the same release but are disabled by default. Each feature is declared once in code (`estate_ops/features.py`): a key, a description, and the release it came in (for example `estavo-16-2027-01-15a`).
-- **Only the platform admin enables or disables a feature for a tenant**, with an ops command (`ops/features.py enable <tenant> <key>` / `disable`).
+- **Only ESTAVO Master enables or disables a feature for a tenant**, with an ops command (`ops/features.py enable <tenant> <key>` / `disable`).
   - The result is a signed **entitlements** document: the same Ed25519 key, storage in `site_config.json` and verification as the licence (12.1).
   - Every change is logged in the registry (`entitlements:` history).
-  - Tenant users, System Managers included, cannot see or change it.
+  - Tenant users, Estate Administrators included, cannot change it. They see the granted features on the read-only Subscription page (section 13).
   - A missing or invalid entitlements document means only the grandfathered baseline (below), and Flexsource is alerted.
 - **Disabled means absent**: hidden in desk, portal and menus; its scheduled jobs and notices are off; its endpoints refuse. Migrations still run on every site, so the schema is the same everywhere. One check, `feature_enabled(key)`, backs every guard.
 - **Enabling** may run a one-off setup for that site (an idempotent `on_enable` hook: records, roles, workspace cards). **Disabling keeps the data.**
@@ -158,7 +158,7 @@ LAWMA becomes the generic service `garbage_collection`, with a per-site **displa
 - **Grandfathering**: everything a tenant uses today is entitled and enabled, through a one-off migration that writes each existing tenant's first entitlements document. Kingsbay keeps everything it has now.
 - **Two layers**:
   - the platform admin sets **entitlements**, meaning which features and services a tenant may use;
-  - within those, the estate's System Manager switches **entitled services** on and off for day-to-day operation (7.1);
+  - within those, the estate's Estate Administrator switches **entitled services** on and off for day-to-day operation (7.1);
   - the estate can never enable anything it is not entitled to;
   - features that are not services (for example a new report or workflow) have no estate switch: entitled means on.
 - **Tests**:
@@ -174,7 +174,7 @@ LAWMA becomes the generic service `garbage_collection`, with a per-site **displa
 - **Releases:** one image for all tenants. Migrate **site by site**: maintenance mode on, pre-migrate backup, `bench --site <site> migrate`, smoke check, maintenance off, next site. A failure stops the rollout and leaves the remaining sites on the old release; it is reported with the site's backup as the rollback point.
 - **Backups:** per site (`bench --site <site> backup --with-files`, including `site_config.json`) to `r2:<bucket>/<tenant>/…`, same retention, same age key. The encryption key of each site is also recorded off-server; without it Password fields (WhatsApp tokens, gateway keys) can't be recovered. Scheduled for every **active tenant site**, never the test site.
 - **Restore test** (S-3) per tenant before that tenant goes live.
-- **Monitoring and digests:** failed-send digest, error digest and retention per site, sent to that tenant's System Managers and to Flexsource.
+- **Monitoring and digests:** failed-send digest, error digest and retention per site, sent to that tenant's Estate Administrators and to Flexsource.
 - **Capacity:** measure RAM/DB per site on billing-main; each extra site adds a database and scheduler load, not a new set of containers. Background workers and queues are shared across sites, so also watch queue depth per site (one tenant's large billing run can delay another's notices).
 
 ## 9. Environments, repos and sequencing
@@ -191,7 +191,7 @@ LAWMA becomes the generic service `garbage_collection`, with a per-site **displa
 
 1. Confirm sequencing and end state (section 9).
 2. Rental tenant: domain **decided** (`rent-portal.flexsourceltd.com`, short code RNT); still open: its WhatsApp number (in Flexsource's Meta business account or the client's own) and payment gateway.
-3. Payment accounts (section 5): **changed 18 Dec**: all tenants except Kingsbay share one Flexsource gateway account, told apart by prefix, through the router and platform payment service; Kingsbay stays on its own Squad account. **Still open:** which gateway (Squad or Paystack) carries the Flexsource account.
+3. Payment accounts (section 5): **changed 18 Dec**: all tenants except Kingsbay share one Flexsource gateway account, told apart by prefix, through the router and platform payment service; Kingsbay stays on its own Squad account. The Flexsource account is on **Paystack** (decided 18 Dec).
 4. Generic template wording (section 4): approve the renamed template set before submission to Meta.
 5. Where the tenant registry and multi-tenant ops scripts live (section 2): **decided 18 Dec**: `ops/` in this repo (`ops/tenants/*.yaml`, `ops/provision_tenant.sh`).
 6. Platform webhook domain for the Meta app's default callback (section 4): **decided 18 Dec**: `hooks.flexsourceltd.com`.
@@ -201,33 +201,175 @@ LAWMA becomes the generic service `garbage_collection`, with a per-site **displa
 10. Hold (12.2): **decided 18 Dec**: invoices keep being raised silently, and the platform admin can record cash and transfer payments.
 11. Resident-paid (12.3): **decided 18 Dec**: the fee basis is a per-charge setting, with pass-through charges excluded by default; a fee is unpaid N days after the due date (configurable, default 14).
 12. Resident-paid on Paystack (12.4): **decided 18 Dec**: a platform service holds the gateway key. Merchant of record is pending Gabriel's legal and Paystack check; phase 3a is parked until then.
-13. Rental tenant at go-live (section 11): it goes live before WhatsApp per tenant (phase 2) and module switches (phase 5). So it would have no WhatsApp notices (email only), and it would show estate modules (access codes, fines, move-out) that a rental business doesn't use, unless those are hidden by hand. Accept, or bring the `access_codes` and rental defaults part of phase 5 forward.
+13. Rental tenant at go-live (section 11): **decided 18 Dec**: the part of phase 5 that sets rental defaults and hides estate modules (access codes, gates, fines, move-out) comes before go-live, as phase 5r. WhatsApp is email-only at launch; Gabriel confirms with the client whether phase 2 must come earlier.
+14. Account model (section 13): **decided 18 Dec**: ESTAVO Master acts through the control plane only; Administrator logins are refused on tenant domains; tenant staff get the new Estate Administrator role, not System Manager.
 
 ## 11. Phases and estimates
 
-Working days of build and test, per phase. Each phase is reported before the next starts. **Order (decided 18 Dec): 0 → 1 → 1a → 3 → 4 (customer-facing first) → 6 → 7, then 2, 5 and 3a.**
+Working days of build and test, per phase. Each phase is reported before the next starts. **Order (decided 18 Dec): 0 → 1 → 1a → 1b → 3 → 4 (customer-facing first) → 5r → 6 → 7 → rental go-live, then 2, 5 and 3a.**
 
 | Order | # | Phase | Estimate |
 |---|---|---|---|
 | 1 | 0 | CI guard: this repo publishes only to `ghcr.io/traderg47/estavo-platform` (done) | 0.5 d |
-| 2 | 1 | Registry and provisioning: `ops/tenants/*.yaml` with checks, the `estavo` stack with routing by Host and a 404 for unknown hosts, `provision_tenant.sh`, the domain map generator, the two staging sites; Frappe v16.67.0 / ERPNext v16.64.0 | 3–4 d |
-| 3 | 1a | **Licensing, company-paid** (section 12.1–12.2): signed licence and `ops/license.py` (issue, renew, show, apply, export), registry log, verification; a missing or invalid licence alerts Flexsource and starts grace; demo banner and warnings at 30/14/7/1 days; payment cut-off at E − 7; grace of 1–4 weeks; hold with the platform texts, silent invoicing and admin-recorded payments; record-only webhooks; gate manual verification; scheduler and notice guard; platform digest; licences for existing tenants before the release; tests (12.5) | 8–10 d |
-| 4 | 3 | **Payments on the shared Flexsource account** (section 5): prefix rules in the registry (3–4 letters, related to the company, locked after the first payment); the hooks service itself (domain, TLS, deployment) with the **payment router** by prefix and the **platform payment service** holding the key (start, verify, refund; the Squad pool moved there; licence cut-off); sites calling the service instead of the gateway and still rejecting foreign prefixes; "Due from Flexsource (clearing)", payout entries by ops command and the per-estate settlement report; Kingsbay unchanged on its own Squad account; tests | 10–13 d |
-| 5 | 4 | Remove Kingsbay from the code (section 6), customer-facing surfaces first: per-site branding settings and neutral ESTAVO defaults, per-site manifest, links built from the site's own URL, wording and the estate WhatsApp number from settings; the Kingsbay seed (branding, gates, Willcrown, prices, workspace); the page and `/assets` scan in CI | 8–10 d |
-| 6 | 6 | Per-site backups and operations | 2–3 d |
-| 7 | 7 | Staging tenants: seeded demo estate (no real residents) and the rental tenant | 1–2 d |
-| 8 | 2 | WhatsApp per tenant: per-site settings, a check on each change's number, the WhatsApp router on the hooks service built in phase 3, phone-number overrides, `estavo_*` templates | 4–6 d |
-| 9 | 5 | **Module and service switches, features and entitlements** (sections 7.1–7.3): the signed entitlements document and `ops/features.py` (same signing as 1a), the feature declarations and `feature_enabled` guards (desk, portal, menus, jobs, notices, endpoints), `on_enable` setup hooks and grandfathering of existing tenants; the `service_enabled` framework within entitlements; `access_codes` off everywhere (about 80 files; confirmation when codes are active); `garbage_collection` replacing LAWMA (about 25 files plus a DocType/report rename patch, Kingsbay unchanged); levies, fines, move-out, ownership change and short-let switches; defaults by tenant type; recurring-service model; tests | 13–17 d |
-| 10 | 3a | Technology Service Fee, resident-paid (section 12.3): **parked** until Gabriel confirms a gateway and the merchant-of-record question; estimate from 12.4 | 13–17 d |
+| 2 | 1 | Registry and provisioning: `ops/tenants/*.yaml` with checks (prefix rules included), the `estavo` stack with routing by Host and a 404 for unknown hosts, `provision_tenant.sh` (random Administrator password in `~/estavo-stack/secrets`), the domain map generator, the two staging sites; Frappe v16.67.0 / ERPNext v16.64.0 and a click-through of desk and portal | 3–4 d |
+| 3 | 1a | **Licensing, company-paid** (section 12.1–12.2): signed licence and `ops/license.py` (issue, renew, show, apply), registry log, verification; a missing or invalid licence alerts Flexsource and starts grace; demo banner and warnings at 30/14/7/1 days; payment cut-off at E − 7; grace of 1–4 weeks; hold with the platform texts and silent invoicing; record-only webhooks; gate manual verification; scheduler and notice guard; platform digest; licences for existing tenants before the release; tests (12.5) | 8–10 d |
+| 4 | 1b | **Accounts and roles** (section 13): the Estate Administrator role across the 108 code references, 35 DocTypes, 19 reports, JS checks, fixtures and ERPNext DocTypes; guarded user creation and role ceiling; Administrator login refused on tenant domains; first Estate Administrator at provisioning; control-plane commands (`ops/tenant.py record-payment`, `create-estate-admin`, `export`); read-only Subscription page; Kingsbay seed and patch moving its admins; `check_stack.sh` without Administrator over HTTP; tests | 9–12 d |
+| 5 | 3 | **Payments on the shared Flexsource Paystack account** (section 5): prefix lock after the first payment; the hooks service itself (domain, TLS, deployment) with the **payment router** by prefix and the **platform payment service** holding the key (start, verify, refund; licence cut-off); sites calling the service instead of Paystack and still rejecting foreign prefixes; "Due from Flexsource (clearing)", payout entries by ops command and the per-estate settlement report; Kingsbay unchanged on its own Squad account; tests | 8–11 d |
+| 6 | 4 | Remove Kingsbay from the code (section 6), customer-facing surfaces first: per-site branding settings and neutral ESTAVO defaults, per-site manifest, links built from the site's own URL, wording and the estate WhatsApp number from settings; the Kingsbay seed (branding, gates, Willcrown, prices, workspace); the page and `/assets` scan in CI | 8–10 d |
+| 7 | 5r | **Rental defaults, brought forward from phase 5**: the `service_enabled` framework; for rental tenants, access codes, gates, fines and move-out hidden in desk, portal and menus, their endpoints refusing and jobs skipping; rental defaults at provisioning; tests | 5–7 d |
+| 8 | 6 | Per-site backups and operations | 2–3 d |
+| 9 | 7 | Staging tenants: seeded demo estate (no real residents) and the rental tenant | 1–2 d |
+| 10 | 2 | WhatsApp per tenant: per-site settings, a check on each change's number, the WhatsApp router on the hooks service built in phase 3, phone-number overrides, `estavo_*` templates. The rental tenant is email-only until then. | 4–6 d |
+| 11 | 5 | **The rest of module and service switches, features and entitlements** (sections 7.1–7.3): the signed entitlements document and `ops/features.py` (same signing as 1a), feature declarations and `feature_enabled` guards, `on_enable` hooks and grandfathering; the estate-side switches within entitlements; `access_codes` switchable on estates (confirmation when codes are active); `garbage_collection` replacing LAWMA (Kingsbay unchanged); levies, fines, move-out, ownership change and short-let switches; recurring-service model; tests | 9–12 d |
+| 12 | 3a | Technology Service Fee, resident-paid (section 12.3): **parked** until Gabriel confirms a gateway and the merchant-of-record question; estimate from 12.4 | 13–17 d |
 
-Total: about 63–83 working days in all, or 50–66 without the parked phase 3a.
-- Phase 3 grew from 2–3 d to 10–13 d: the shared account needs the router, the key-holding service, a shared Squad pool and settlement accounting.
-- Phase 2 shrank by 1 d because the hooks service now comes with phase 3.
-- Phase 5 grew by 4–5 d for features and entitlements.
+Total: about 71–95 working days in all, or 58–78 without the parked phase 3a.
+- Phase 1b (9–12 d) is new.
+- Phase 3 is 8–11 d now that the shared account is on Paystack (no shared account pool).
+- Phase 5r (5–7 d) is carved out of phase 5, which drops to 9–12 d.
 
-**When the rental tenant could go live**: after phase 7 in this order, about 30–39 working days from Monday 21 Dec 2026. That is **between 3 and 16 February 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan) but no waiting between phases for review. It also needs:
+**When the rental tenant could go live**: after phase 7 in this order, about 42–56 working days from Monday 21 Dec 2026. That is **between 19 February and 15 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar 2027) but no waiting between phases for review. It also needs:
 - the DNS and NPM entries;
-- the Flexsource gateway account, with test keys before phase 3 testing and live keys before go-live;
-- the `hooks.flexsourceltd.com` DNS.
+- Flexsource's Paystack account, with test keys before phase 3 testing and live keys before go-live;
+- the `hooks.flexsourceltd.com` DNS record.
 
-It would go live without WhatsApp and with estate modules visible (decision 13).
+WhatsApp is email-only at launch (decision 13).
+
+## 12. Licensing and subscription
+
+Every tenant runs under exactly one of two methods, set only by ESTAVO Master (section 13) with an ops command on the server. The method and its terms are in a **signed licence**. Tenant users, Estate Administrators included, can neither change it nor see its raw contents. They see only the read-only Subscription page (section 13). Switching a tenant between methods is a new licence with an effective date. Phases 1a and 3a (section 11).
+
+### 12.1 The signed licence (both methods)
+
+- **Issued by** `ops/license.py`, for example `issue <tenant> --method company --mode term --years 2 --grace-weeks 2`, `issue <tenant> --method company --mode demo --months 1`, `issue <tenant> --method resident --fee-percent 5` (or `--fee-fixed 1500`), `renew <tenant> --years 1`, `show <tenant>`. It refuses a tenant that is not in the registry.
+- **Contents**: tenant id, site name and short code (so a licence cannot be copied to another site), serial number, method, mode, start, expiry (none for perpetual and for resident-paid), grace in whole weeks, the fee terms for resident-paid, issue time, issuer and the signing key id.
+- **Signature**: Ed25519 (the `cryptography` package already in the image). The private key is kept off every site: on the ops host at `~/.config/estavo/licence/` (mode 600), outside `~/estavo-stack` and every container mount, never in git. Gabriel keeps an offline backup. The public keys (by key id, to allow rotation) ship in the release.
+- **Stored** in the site's `site_config.json` (written with `bench set-config`), not in the database and not in any DocType. A database edit cannot touch it, and an edited or copied licence fails the signature or the site check.
+- **Verified** on every request (cached per site for a few minutes and cleared when a licence is issued).
+- **A missing, forged, edited or foreign licence** (decided 18 Dec) alerts Flexsource at once and **starts the grace period**; it does not go straight to hold.
+  - The moment it was first seen is recorded in `site_config.json`, which tenant users cannot reach, so the grace period can't be restarted.
+  - The grace length is the last valid licence's, or 1 week when the site never had one.
+  - From that moment the site is treated as past expiry: online payment stops (the cut-off), warnings show, and hold follows when grace ends. A valid licence ends it at once.
+  - An expired licence follows the normal schedule (12.2).
+- The release that brings enforcement is deployed only after every existing tenant, Kingsbay first, has a licence. `provision_tenant.sh` refuses to finish a site without one (staging sites get a demo licence).
+- **Logged in the registry**: each issue or renewal adds an entry to `licences:` in `ops/tenants/<id>.yaml` (serial, method, mode, start, expiry, grace, fee terms, issued at, issuer, SHA-256 of the licence). It is committed, so git holds the audit trail. The registry validator gains these fields.
+- **Tenants on other hosts** (Kingsbay on docker-server): `issue` writes the signed licence file, and `apply` installs it on that host's site.
+
+### 12.2 Method 1: company-paid licence
+
+- **Modes**: demo (1, 2 or 3 months, full features, a permanent "Demo until <date>" banner in desk); term (1 to 5 whole years); perpetual (never expires, and none of the dates below apply). Demo to term keeps the same site and data: only the licence changes.
+- **Grace**: set per licence, whole weeks, at least 1 and at most 4.
+- **Timeline**, with E the expiry and G the grace:
+
+| When | What happens |
+|---|---|
+| E − 30, 14, 7 and 1 days | A notice to the tenant's Estate Administrators (email, and WhatsApp through a generic platform template), a desk banner from E − 30, and a line in the platform digest |
+| E − 7 days | **Payment cut-off**: no new payment sessions (the site and, on the shared account, the platform payment service both refuse them), and pay links and pay pages say online payment is unavailable. Webhooks are still recorded for sessions started before the cut-off. The E − 7 notice says so. |
+| E to E + G | Grace: warnings only; everything else works except online payment |
+| After E + G | **Hold**, until a new licence is issued |
+
+- **Hold**:
+  - **Desk and admin users** see the fixed platform text "ESTAVO licence expired. Contact Flexsource for ESTAVO renewal."
+  - **Residents on the portal and guest pages** see "This service is temporarily unavailable. Please contact your estate management."
+  - Both texts are platform-level: not settings, not translatable by the tenant, and not overridable by branding (section 6).
+  - Whitelisted and guest endpoints refuse, and so does the realtime (socket.io) connection.
+  - Billing keeps raising invoices silently (no notices), so dues stay right.
+  - Every tenant user is locked out, Estate Administrators included (section 13). Cash and transfer payments are recorded by ESTAVO Master through the control plane (`ops/tenant.py record-payment`), never through a tenant login.
+  - Every other scheduled job stops, with each `estate_ops` job checking through one licence guard. All notices stop: WhatsApp, email and the Frappe email queue.
+  - **Exceptions**:
+    - Payment webhooks are verified and recorded, with no notices, so no money goes unrecorded. Every verified webhook is already stored raw today.
+    - The gate falls back to **manual verification**: the guard page and the gate endpoints answer "manual verification", codes are not validated, and every entry is logged as manual.
+  - All data is kept. Issuing a new licence restores everything at once: the cache is cleared, payment sessions reopen and schedulers resume.
+- **Renewal** is manual, through the ops command only.
+- **Data export after expiry** is an ops command only (`ops/tenant.py export`, a paid service, section 13). There is no self-service export during hold or after it.
+- **Platform digest** (new): a daily job on the ops host reads every tenant's licence state and sends Flexsource one line per tenant that is within 30 days of expiry, in its payment cut-off, in grace or on hold. The digest in the app today is a per-site WhatsApp failure digest, not this.
+
+### 12.3 Method 2: resident-paid (Technology Service Fee)
+
+**Parked (18 Dec)**: phase 3a waits while Gabriel looks for a gateway that pays Flexsource and the estate at once, and checks the merchant-of-record question. Meanwhile the shared account and interim settlement of section 5 apply. **Kingsbay stays company-paid and on Squad.**
+
+
+- ESTAVO is always on for the estate. The licence has no expiry; the platform can still suspend a tenant through the registry status.
+- **Invoice line**: every invoice for estate services carries one line, "Technology Service Fee". It is either a percentage of the estate contribution or a fixed sum per invoice, set in the signed licence, so the tenant cannot change it. Whether a charge counts in the fee basis is a per-charge setting. Pass-through charges (garbage collection, section 7.2) are excluded by default (decided 18 Dec).
+- **Split at collection, Paystack only**:
+  - Flexsource's Paystack integration is the main account, and the estate is a **subaccount** (its settlement bank account) under it.
+  - Each transaction is initialised with `subaccount`, `transaction_charge` = the fee settled by this payment plus the payer's gateway surcharge (the payer already pays the gateway fee on top, `payments/fees.py`), and `bearer=account`. Flexsource then nets exactly the fee, and the estate gets the rest.
+  - A payment that settles only fee (fee first, below) goes without a subaccount, all of it to Flexsource.
+- **Accounting**, both legs:
+  - The fee line credits a liability, "Technology Service Fee Payable – Flexsource", not estate income, the way LAWMA is a pass-through today.
+  - A split payment clears that liability against the fee Flexsource received at the gateway. The estate's share is received as now.
+- **Outside the gateway** (cash, bank transfer recorded by staff): the fee stays owed by the estate to Flexsource. A monthly statement per tenant lists fees collected offline and refund adjustments, and the platform digest totals them.
+- **Part-payments**: the fee is settled first. ERPNext allocates payments to invoices, not to lines, so ESTAVO tracks how much fee each invoice has settled (a field on the invoice) and computes `transaction_charge` from it.
+- **Unpaid fee**: a fee still outstanding N days after its invoice's due date. N is configurable in the signed licence, default 14 (decided 18 Dec). The resident then loses portal self-service and notices, but **not** access codes. This is separate from the unit suspension rules.
+- **Refunds reverse both legs** in ESTAVO's books. Today the app stores Paystack `refund.*` events but does not act on them, so gateway refund handling is new work in this phase.
+
+### 12.4 What the gateway APIs say against this (check before phase 3a)
+
+Paystack's documentation pages refused automated reads (403). What follows comes from Paystack's public OpenAPI spec (github.com/PaystackHQ/openapi, last updated 2022) and Squad's documentation pages that loaded. Confirm each point with Paystack and Squad before building.
+
+1. **A resident-paid estate cannot use its own Paystack account.** A Paystack subaccount is a business name and a bank account under the main integration, not a separate merchant. The transaction lives on Flexsource's integration, so Flexsource is the merchant of record: its name on the payer's statement, its balance for disputes and chargebacks, its KYC and terms covering the estate's collections. Collecting for third parties may need Paystack's approval. This overrides decision 3 (own gateway account) for resident-paid tenants.
+2. **One webhook URL per Paystack integration.** All resident-paid tenants' events reach the same URL, so they need a router, which decision 3 ruled out. It can sit on `hooks.flexsourceltd.com` beside the WhatsApp router (phase 2) and dispatch by reference prefix (phase 3).
+3. **Flexsource's secret key on every site.** To initialise split transactions, a site would hold Flexsource's Paystack secret key, which can read, refund and transfer across every resident-paid tenant. **Decided 18 Dec:** sites never hold it. The platform payment service holds it; it is now built in phase 3 for the shared account (section 5).
+4. **Refunds have one amount and no per-leg control.** The refund call takes the transaction and an amount, and nothing says which leg is debited. The docs page that may say it was unreadable. If Paystack debits Flexsource's balance for the whole refund, the estate's share goes on the monthly statement as owed to Flexsource. ESTAVO's books reverse both legs either way.
+5. **`transaction_charge` is a flat amount per transaction.** A percentage fee is fine because ESTAVO computes the amount per payment. It is undocumented whether a charge equal to the whole amount (subaccount gets 0) is accepted, so fee-only payments skip the subaccount (section 12.3).
+6. **Squad: no split at collection is documented.** Squad's sub-merchants are separate merchants with their own settlement accounts under an aggregator, with no per-transaction share. Its virtual accounts settle to one account. Its Initiate Payment page was unreadable. So resident-paid tenants use Paystack only, unless Squad confirms a split in writing. Kingsbay is on Squad, so moving Kingsbay to resident-paid also means moving it to Paystack.
+
+### 12.5 Tests
+
+- **Licence:**
+  - demo expiry;
+  - term expiry: cut-off at E − 7, grace, then hold, with each grace length from 1 to 4 weeks;
+  - perpetual never expires;
+  - a forged, edited, missing or copied licence is rejected and the site goes on hold;
+  - an Estate Administrator cannot change the licence or the features through desk, the REST API or a database edit;
+  - a tenant user, Estate Administrator included, is locked out during hold, and a payment recorded through `ops/tenant.py record-payment` during hold is posted;
+  - renewal restores service;
+  - a payment webhook for a session started before the cut-off is recorded during grace and during hold, with no notice;
+  - no new session after the cut-off;
+  - the gate answers "manual verification" on hold;
+  - the hold texts are exact and the same on every site;
+  - the warnings go out at 30, 14, 7 and 1 days, once each.
+- **Technology Service Fee:**
+  - the fee line as a percentage and as a fixed sum;
+  - `transaction_charge` and the subaccount on initialise, with the surcharge included;
+  - a fee-only payment goes without a subaccount;
+  - part-payment settles the fee first;
+  - an offline payment leaves the fee owed and appears on the monthly statement;
+  - an unpaid fee withdraws self-service and notices but keeps access codes;
+  - a refund reverses both legs;
+  - a site never holds Flexsource's secret key.
+
+## 13. Accounts and roles (decided 18 Dec)
+
+Three kinds of account. This replaces "Administrator exempt from hold".
+
+- **ESTAVO Master**: the platform account. It creates and configures tenants, issues licences, grants features, records payments during hold and exports data.
+  - It **never logs in through a tenant domain**.
+  - For now it acts through ops commands on the server: `provision_tenant.sh`, `ops/license.py`, `ops/features.py`, and `ops/tenant.py` (`record-payment`, `payout`, `export`, `create-estate-admin`).
+  - Later it moves to a **Master console** on its own domain, reachable only through Twingate.
+  - Actions inside a tenant, for example recording a payment during hold, run through this control plane as server-side bench commands. They are logged on the site and in the registry, never done through a tenant login.
+- **Frappe's built-in Administrator** on each site:
+  - Its random password is created at provisioning and stored only in `~/estavo-stack/secrets/sites/<site>.admin` (mode 600, never printed). `provision_tenant.sh` already does this.
+  - **Interactive login as Administrator is refused on every tenant domain**, with the same response as an unknown user. That covers password login, login links and password reset, and API keys on the Administrator user are refused too.
+  - It works only from `bench console` / `bench execute` on the server.
+  - So `ops/check_stack.sh` stops logging in as Administrator over HTTP. It checks with a test Estate Administrator user instead, and checks the company with a bench command.
+- **Estate Administrator**: a new custom role for the tenant's top admin.
+  - It has full estate operations: units, residents, billing, payments, access, notices, reports, staff accounts.
+  - It is **not System Manager**: no System Settings, Role Permissions, Customize Form, Server or Client Scripts, Website or Print settings that are platform-level, and no granting a role it doesn't hold. A new-user and role-change guard keeps every role it assigns at or below its own.
+  - Provisioning creates the **first Estate Administrator user** from the registry (a new `first_admin` email field, with the password set by an emailed link).
+  - No tenant user gets System Manager.
+  - The hold applies to Estate Administrators like every tenant user.
+- **Kingsbay's existing admins** move to Estate Administrator through the Kingsbay seed and a patch.
+  - **Audit (18 Dec, read-only)**: today's code relies on System Manager in 108 places across 58 Python files. System Manager also has permissions on 35 of the app's 52 DocTypes, on 19 reports, in 19 JavaScript checks, and in the `custom_docperm`, `custom_role`, `report` and `workspace` fixtures.
+  - Each of these becomes "System Manager or Estate Administrator" through one helper (`is_estate_admin()`) and matching DocPerms. ERPNext's own DocTypes (Customer, Sales Invoice, Payment Entry, Journal Entry, Company settings) get Estate Administrator permissions through fixtures.
+  - Creating staff users is System Manager only in Frappe by default, so the User DocType gets a guarded Estate Administrator permission.
+  - Before the patch runs on Kingsbay, Gabriel lists what Kingsbay's admins actually do in desk; anything that still needs System Manager is either granted to Estate Administrator or moved to the control plane.
+- **Tenant UI, the Subscription page** (read-only, for Estate Administrators): licence mode, expiry, grace or hold status, payment cut-off date, and the granted features and services. Estate Administrators can switch only granted services on or off (7.1, 7.3).
+- **Tests**:
+  - Administrator login is refused on tenant domains (password, login link, reset, API key), with the same response as an unknown user;
+  - Administrator still works from bench;
+  - an Estate Administrator cannot reach System Settings, Role Permissions, Customize Form or Server Scripts, and cannot grant System Manager or Estate Administrator to a user above its reach;
+  - an Estate Administrator cannot change the licence or features;
+  - an Estate Administrator is locked out during hold;
+  - an Estate Administrator can do every estate operation in a scripted walk-through of the main desk pages;
+  - provisioning creates exactly one first Estate Administrator.
