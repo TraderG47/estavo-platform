@@ -69,7 +69,14 @@ Everything Kingsbay-specific becomes per-site configuration or data:
 - hard-coded domain `portal.kingsbayestate.com.ng` anywhere in code or templates → the site's own URL;
 - CI image names and tags: this repo must never publish over `estate_ops` images (Actions stays disabled until the workflows have their own image name).
 
-Acceptance test: a fresh site provisioned from the registry contains no occurrence of "Kingsbay", "KBE" or "Willcrown" in its UI, messages, documents or settings.
+**The release is generic; a site's identity comes only from that site.** Customer-facing pages come first.
+- Nothing tenant-specific in shared assets (`public/`, bundled JS/CSS, templates, images): every site serves the same `/assets`. Anything that names the estate is rendered per request from the site, for example the web app manifest, which moves from `/assets/.../manifest.json` to a per-site route.
+- Per-site branding in Estate Settings: estate name, logo, favicon, colours, portal title, login-page text, email sender and footer, manifest name, page title and meta description, and the estate's WhatsApp number shown to people. Logos and favicons are files uploaded on the site, not image files in the app.
+- A new tenant gets a neutral ESTAVO default that shows its own name (the Company name). Nothing ever falls back to Kingsbay.
+- Kingsbay's logo, colours and wording move to the Kingsbay seed, so its site looks the same after the release.
+- Surfaces to cover: sign-in, sign-up, password reset, the portal, pay pages and pay links, the gate key page and other guest pages, 404 and error pages, print formats, emails, WhatsApp templates and free-text messages.
+
+Acceptance test: a fresh site provisioned from the registry contains no occurrence of "Kingsbay", "KBE" or "Willcrown" in its UI, messages, documents or settings. In CI, the test also fetches the rendered sign-in, password-reset, portal and guest pages (pay link, issue link, notice link, gate) and **every file under `/assets`** through the site's own Host, and fails on any of the three words.
 
 ## 7. Tenant types, modules and services
 
@@ -157,9 +164,9 @@ Working days of build and test, per phase. Each phase is reported before the nex
 | 1 | Registry and provisioning: `ops/tenants/*.yaml` with checks, the `estavo` stack with routing by Host and a 404 for unknown hosts, `provision_tenant.sh`, the domain map generator, the two staging sites | 3–4 d |
 | 2 | WhatsApp per tenant: per-site settings, a check on each change's number, the platform router on `hooks.flexsourceltd.com`, phone-number overrides, `estavo_*` templates | 5–7 d |
 | 3 | Payments per tenant: per-site reference prefix and a prefix check on both gateways (each tenant has its own account, so no router is needed) | 2–3 d |
-| 4 | Remove Kingsbay from the code (section 6) and add the Kingsbay seed | 5–7 d |
+| 4 | Remove Kingsbay from the code (section 6), customer-facing surfaces first: per-site branding settings and neutral ESTAVO defaults, per-site manifest, links built from the site's own URL, wording and the estate WhatsApp number from settings; the Kingsbay seed (branding, gates, Willcrown, prices, workspace); the page and `/assets` scan in CI | 8–10 d |
 | 5 | **Module and service switches** (section 7): the `service_enabled` framework and the Services & modules section; `access_codes` off everywhere (about 80 files: desk, portal, billing, notices, guest endpoints, scheduled jobs, commands; confirmation when codes are active); `garbage_collection` replacing LAWMA with a per-site label (about 25 files plus a DocType/report rename patch, Kingsbay unchanged); levies, fines, move-out, ownership change and short-let switches; defaults by tenant type at provisioning; recurring-service model for service charge, security, power and water as configuration | 9–12 d |
 | 6 | Per-site backups and operations | 2–3 d |
 | 7 | Staging tenants: seeded demo estate (no real residents) and the rental tenant | 1–2 d |
 
-Total: about 28–39 working days. Phase 5 grew from 3–4 d because switching access codes off touches most of the estate feature set, and garbage collection must keep Kingsbay's records and wording unchanged.
+Total: about 31–42 working days. Phase 4 grew from 5–7 d to 8–10 d for per-site branding on every customer-facing surface, with no Kingsbay fallback. Phase 5 grew from 3–4 d because switching access codes off touches most of the estate feature set, and garbage collection must keep Kingsbay's records and wording unchanged.
