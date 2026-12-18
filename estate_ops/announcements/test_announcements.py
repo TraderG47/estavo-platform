@@ -25,10 +25,10 @@ class Base(IntegrationTestCase):
 		self.company = COMPANY
 		if not frappe.db.exists("Estate Settings", COMPANY):
 			frappe.get_doc({"doctype": "Estate Settings", "company": COMPANY}).insert(ignore_permissions=True)
-		set_estate_setting(self, COMPANY, notifications_enabled=1, wa_template_new_notice="kingsbay_new_notice", announcement_requires_approval=1,
+		set_estate_setting(self, COMPANY, notifications_enabled=1, wa_template_new_notice="estavo_new_notice", announcement_requires_approval=1,
 			announcement_batch_per_minute=60, enable_landlord_portal=1, lifecycle_change_reason="Test")
-		if frappe.db.exists("WhatsApp Template Status", "kingsbay_new_notice"):
-			frappe.db.set_value("WhatsApp Template Status", "kingsbay_new_notice", {"status": "APPROVED", "category": "UTILITY"})
+		if frappe.db.exists("WhatsApp Template Status", "estavo_new_notice"):
+			frappe.db.set_value("WhatsApp Template Status", "estavo_new_notice", {"status": "APPROVED", "category": "UTILITY"})
 		commit = patch.object(frappe.db, "commit")
 		commit.start()
 		self.addCleanup(commit.stop)
@@ -266,7 +266,7 @@ class TestSendingAndReading(Base):
 		self.assertNotIn("Secret body", body)
 		self.assertEqual(self.template.call_count, 2)
 		args, kwargs = self.template.call_args
-		self.assertEqual(args[1], "kingsbay_new_notice")
+		self.assertEqual(args[1], "estavo_new_notice")
 		self.assertEqual(args[2], ["Water off"])
 		self.assertEqual(len(kwargs["button_params"]), 1)
 
@@ -277,11 +277,11 @@ class TestSendingAndReading(Base):
 		self.assertEqual(frappe.db.get_value("Announcement Recipient", self.recipient(doc, self.resident), "whatsapp_status"), service.WAITING)
 
 	def test_n24_a_marketing_template_is_never_sent(self):
-		if not frappe.db.exists("WhatsApp Template Status", "kingsbay_new_notice"):  # other test modules clear the rows
+		if not frappe.db.exists("WhatsApp Template Status", "estavo_new_notice"):  # other test modules clear the rows
 			from estate_ops.whatsapp import template_api
 
 			template_api.ensure_rows()
-		frappe.db.set_value("WhatsApp Template Status", "kingsbay_new_notice", "category", "MARKETING")
+		frappe.db.set_value("WhatsApp Template Status", "estavo_new_notice", "category", "MARKETING")
 		doc = self.send()
 		self.template.assert_not_called()
 		self.assertEqual(frappe.db.get_value("Announcement Recipient", self.recipient(doc, self.resident), "whatsapp_status"), service.MARKETING)

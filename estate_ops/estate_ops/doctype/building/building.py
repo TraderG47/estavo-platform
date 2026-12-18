@@ -4,22 +4,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from estate_ops.utils.address import WILLCROWN_BLOCK
-
 
 class Building(Document):
-	def _set_defaults(self):
-		self.default_occupant_services_only()  # before Frappe fills the unticked box in as 0
-		super()._set_defaults()
-
-	def before_insert(self):
-		self.default_occupant_services_only()  # Data Import skips _set_defaults
-
-	def default_occupant_services_only(self):
-		"""Ticked on a new Willcrown building (decision 45), unless it was explicitly left unticked."""
-		if self.is_new() and self.get("occupant_services_only") is None and self.block == WILLCROWN_BLOCK:
-			self.occupant_services_only = 1
-
 	def validate(self):
 		from estate_ops.utils import ownership
 

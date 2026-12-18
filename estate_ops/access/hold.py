@@ -261,16 +261,16 @@ def close_for_move_out(unit: str):
 def _messages(key, address, record) -> tuple:
 	if key == "access_hold":
 		return ([address, record.requested_by], "Your access-code service is on hold",
-			f"Notice from Kingsbay Estate: the access-code service for {address} has been placed on hold at the request of "
+			f"Estate notice: the access-code service for {address} has been placed on hold at the request of "
 			f"{record.requested_by}. Please contact them to restore it.")
 	if key == "access_hold_payment":
 		owed = naira(sum(flt(i.outstanding_amount) for i in _month_invoices(record.name)))
 		return ([address, owed], "Access-code hold lifted: payment needed",
-			f"Update from Kingsbay Estate: the hold on the access-code service for {address} has been lifted. The service will "
+			f"Estate update: the hold on the access-code service for {address} has been lifted. The service will "
 			f"be restored once this month's access-code invoice of {owed} is paid. Send PAY to pay now.")
 	lifted = format_date(record.lifted_on or now_datetime(), "d MMM yyyy")
 	return ([address, lifted], "The access hold on your unit was lifted",
-		f"Kingsbay Estate account update: the access hold on {address} was lifted on {lifted}. The gate entry service for this "
+		f"Estate account update: the access hold on {address} was lifted on {lifted}. The gate entry service for this "
 		"unit is active again. Passes cancelled during the hold remain cancelled.")
 
 

@@ -1,4 +1,6 @@
 import frappe
+
+from estate_ops import branding
 from frappe.model.document import Document
 from frappe.utils import now_datetime
 
@@ -62,7 +64,7 @@ class GateGuard(Document):
 			frappe.db.set_value("User", self.user, "estate_company", self.company)
 			return self.user
 
-		domain = frappe.db.get_value("Estate Settings", self.company, "resident_email_domain") or "kingsbayestate.com.ng"
+		domain = frappe.db.get_value("Estate Settings", self.company, "resident_email_domain") or branding.SERVICE_DOMAIN
 		email = f"{self.name}@guards.{domain}".lower()
 		first, _, last = self.full_name.partition(" ")
 		user = frappe.get_doc({

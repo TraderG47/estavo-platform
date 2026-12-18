@@ -1,4 +1,4 @@
-"""Number-card methods for the Kingsbay Estate workspace (counts of units by account status)."""
+"""Number-card methods for the Estate workspace (counts of units by account status)."""
 
 import frappe
 

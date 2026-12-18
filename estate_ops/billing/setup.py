@@ -18,7 +18,7 @@ ITEMS = {  # item -> (charge_kind, group)
 	"Fine": ("Estate", "Fines"),
 	"Vacant unit charge": ("Estate", "Recurring Dues"),  # the owner's charge while a unit has no Primary Resident (spec §8)
 }
-# Kingsbay defaults: (item, unit_type) -> amount
+# The starter schedule a new estate begins with (item, unit_type) -> amount; the estate sets its own at onboarding.
 DEFAULTS = {
 	(DUES_ITEM, "Standalone"): 15000, (DUES_ITEM, "Terrace unit"): 15000, (DUES_ITEM, "Flat"): 10000,
 	("LAWMA Fee", "Standalone"): 7000, ("LAWMA Fee", "Terrace unit"): 7000, ("LAWMA Fee", "Flat"): 7000,

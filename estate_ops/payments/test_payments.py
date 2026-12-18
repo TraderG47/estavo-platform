@@ -91,7 +91,7 @@ class Base(IntegrationTestCase):
 		self.addCleanup(frappe.local.conf.pop, "estavo_hooks_token", None)
 		self.addCleanup(paystack.MOCK_VERIFY.clear)
 		self.account = self.make_account()
-		self.settings(active_gateway_account=self.account.name, payments_fallback_email="payments@kingsbayestate.example", notifications_enabled=0, billing_enabled=1)
+		self.settings(active_gateway_account=self.account.name, payments_fallback_email="payments@estate.example", notifications_enabled=0, billing_enabled=1)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -1234,8 +1234,8 @@ class TestEstateSettingsPayments(IntegrationTestCase):
 		level1 = {p.role for p in meta.permissions if p.permlevel == 1 and p.write}
 		self.assertEqual(level1, {"System Manager"})  # the Estate Administrator edits the rest of Estate Settings, never these
 
-	def test_the_kingsbay_workspace_links_to_the_gateways_and_to_estate_settings(self):
-		doc = frappe.get_doc("Workspace", "Kingsbay Estate")
+	def test_the_estavo_workspace_links_to_the_gateways_and_to_estate_settings(self):
+		doc = frappe.get_doc("Workspace", "Estate")
 		self.assertTrue({"Estate Settings", "Estate Payment Gateway"} <= {s.link_to for s in doc.shortcuts})
 		self.assertTrue({"Estate Settings", "Estate Payment Gateway"} <= {l.link_to for l in doc.links if l.type == "Link"})
 

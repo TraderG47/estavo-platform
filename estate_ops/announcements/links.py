@@ -7,9 +7,10 @@ import hmac
 import time
 
 import frappe
+
+from estate_ops import branding
 from frappe.utils import get_datetime
 
-PORTAL = "https://portal.kingsbayestate.com.ng"
 
 
 def _key() -> bytes:

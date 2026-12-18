@@ -156,7 +156,7 @@ class TestLinkLog(IntegrationTestCase):
 
 	def test_pay_submit_is_logged_and_polling_is_not(self):
 		with self.assertRaises(frappe.PermissionError):
-			payments_portal.status("KBE-NONE", token="bad.token")
+			payments_portal.status("TST-NONE", token="bad.token")
 		self.assertEqual(self.rows(), [])
 		with self.assertRaises(frappe.PermissionError):
 			payments_portal.quote("U", "everything", token="bad.token")

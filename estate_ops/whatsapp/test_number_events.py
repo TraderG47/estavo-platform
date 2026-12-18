@@ -27,7 +27,7 @@ class TestNumberEvents(IntegrationTestCase):
 		self.contact = make_contact("Jumoke", self.phone)
 		self.customer = make_customer(f"Events {frappe.generate_hash(length=5)}")
 		self.unit = make_unit(COMPANY, unit_type="Standalone", building_type="Standalone")
-		set_estate_setting(self, COMPANY, notifications_enabled=0, wa_template_verification_prompt="kingsbay_number_confirmation")
+		set_estate_setting(self, COMPANY, notifications_enabled=0, wa_template_verification_prompt="estavo_number_confirmation")
 		patcher = patch.object(frappe.db, "commit")
 		patcher.start()
 		self.addCleanup(patcher.stop)

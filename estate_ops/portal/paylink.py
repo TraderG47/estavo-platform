@@ -1,4 +1,4 @@
-"""Pay-only links: https://portal.kingsbayestate.com.ng/p/<token>.
+"""Pay-only links: https://<the estate's portal>/p/<token>.
 
 A token names one Customer and an expiry (7 days) and is signed with the site's
 encryption key. It is valid for several payments until it expires. It opens the pay
@@ -12,8 +12,9 @@ import time
 
 import frappe
 
+from estate_ops import branding
+
 VALID_DAYS = 7
-PORTAL = "https://portal.kingsbayestate.com.ng"
 
 
 def _key() -> bytes:

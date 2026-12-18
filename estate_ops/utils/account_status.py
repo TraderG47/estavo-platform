@@ -2,7 +2,7 @@
 access codes, the portal, escalation and the suspension jobs all use it.
 
 * Every charge has a due date (monthly charges: the 1st of the following month).
-* A unit is **late** when it owes `late_after_months` (Kingsbay: 3) distinct months
+* A unit is **late** when it owes `late_after_months` (default 3) distinct months
   of bills: unpaid, with `due_date <= today`. LAWMA invoices are left out entirely.
   January's bill is due 1 Feb; unpaid on 1 April, with February and March also due,
   that is three months, so the unit is Suspended from 1 April.

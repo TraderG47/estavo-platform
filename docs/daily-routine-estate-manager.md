@@ -1,6 +1,6 @@
 # Daily routine: Estate Administrator
 
-You land on **Kingsbay Estate** (desk > Estate Ops). The five number cards show occupied units, units in Grace, units Suspended, active codes today and open issues.
+You land on **Estate** (desk > Estate Ops). The five number cards show occupied units, units in Grace, units Suspended, active codes today and open issues.
 
 **Every morning (10 minutes)**
 1. **Open issues**: click the card; answer or assign each one. Reply from the Issue (Reply button): the resident gets it on WhatsApp. Mark **Resolved** when fixed (the resident has 7 days to confirm or reopen).

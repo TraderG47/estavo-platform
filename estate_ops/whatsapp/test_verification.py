@@ -106,7 +106,7 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		self.assertEqual(reply_parts, [verification.NO_REPLY_ACK])
 		self.assertEqual(
 			verification.NO_REPLY_ACK,
-			"Thanks for letting us know. This number won't be linked to that household. If you live in Kingsbay, please contact the estate office.",
+			"Thanks for letting us know. This number won't be linked to that household. If you live in the estate, please contact the estate office.",
 		)
 		mail.assert_called_once()
 

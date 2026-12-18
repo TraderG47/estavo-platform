@@ -95,7 +95,7 @@ class TestPresidentIsASupersetOfTheManager(Base):
 		frappe.local.request_cache.clear()
 		with as_user(self.president):
 			self.assertTrue(frappe.get_doc("Report", "Population Report").is_permitted())
-			self.assertTrue({"Estate Office", "Kingsbay Estate"} <= desks())
+			self.assertTrue({"Estate Office", "Estate"} <= desks())
 			self.assertTrue(frappe.get_doc("Page", "staff-access").is_permitted())
 		with as_user(self.manager):
 			self.assertTrue(frappe.get_doc("Report", "Population Report").is_permitted())
@@ -125,7 +125,7 @@ class TestPresidentIsASupersetOfTheManager(Base):
 
 	def test_the_president_lands_on_the_estate_desk(self):
 		self.assertEqual(get_home_page(self.president), "/desk")
-		self.assertEqual(workspaces.workspace_for(self.roles(self.president)), "Kingsbay Estate")
+		self.assertEqual(workspaces.workspace_for(self.roles(self.president)), "Estate")
 
 	def test_no_role_check_names_the_manager_without_the_president(self):
 		root = pathlib.Path(frappe.get_app_path("estate_ops"))

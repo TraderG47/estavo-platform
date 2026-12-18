@@ -45,7 +45,7 @@ class TestNotify(NotifyBase):
 		from estate_ops.estate_ops.doctype.estate_settings.estate_settings import DEFAULTS
 
 		self.assertEqual(DEFAULTS["notifications_enabled"], 0)
-		set_estate_setting(self, self.company, notifications_enabled=0, wa_template_invoice_issued="kingsbay_invoice_issued")
+		set_estate_setting(self, self.company, notifications_enabled=0, wa_template_invoice_issued="estavo_invoice_issued")
 		for dual in (True, False):
 			with patch.object(frappe, "sendmail") as mail, patch(TMPL) as tmpl:
 				self.assertEqual(self._send(dual=dual), {"whatsapp": "suppressed", "email": "suppressed"})
@@ -68,7 +68,7 @@ class TestNotify(NotifyBase):
 		from estate_ops.access import household
 		from estate_ops.whatsapp import commands
 
-		set_estate_setting(self, self.company, notifications_enabled=0, wa_template_household_invite="kingsbay_household_invite")
+		set_estate_setting(self, self.company, notifications_enabled=0, wa_template_household_invite="estavo_household_invite")
 		label, parts = commands.dispatch(self.contact.name, self.customer.name, "HELP")
 		self.assertTrue(parts)
 		with patch(TMPL) as tmpl, patch("estate_ops.whatsapp.client.requests.post") as post:
@@ -83,11 +83,11 @@ class TestNotify(NotifyBase):
 
 	# -- dual channel
 	def test_dual_sends_whatsapp_and_an_email_copy_with_attachment(self):
-		set_estate_setting(self, self.company, wa_template_invoice_issued="kingsbay_invoice_issued")
+		set_estate_setting(self, self.company, wa_template_invoice_issued="estavo_invoice_issued")
 		with patch.object(frappe, "sendmail") as mail, patch(TMPL) as tmpl:
 			result = self._send(dual=True, attachments=lambda: [{"fname": "a.pdf", "fcontent": b"%PDF"}])
 		self.assertEqual(result, {"whatsapp": "sent", "email": "sent"})
-		self.assertEqual(tmpl.call_args.args[1:], ("kingsbay_invoice_issued", ["INV-1", "N5,000.00", "30 Nov 2026"]))
+		self.assertEqual(tmpl.call_args.args[1:], ("estavo_invoice_issued", ["INV-1", "N5,000.00", "30 Nov 2026"]))
 		self.assertEqual(mail.call_args.kwargs["attachments"], [{"fname": "a.pdf", "fcontent": b"%PDF"}])
 		self.assertEqual(sorted((r.channel, r.status) for r in self.log()), [("Email", "Sent"), ("WhatsApp", "Sent")])
 
@@ -157,7 +157,7 @@ class TestNotify(NotifyBase):
 		self.assertEqual(frappe.db.get_value("Estate Notification Log", {"reference_name": self.ref}, "detail"), notify.no_template_reason("invoice_issued"))
 
 	def test_no_mobile_and_no_usable_email_is_logged_as_skipped(self):
-		set_estate_setting(self, self.company, wa_template_invoice_issued="kingsbay_invoice_issued")
+		set_estate_setting(self, self.company, wa_template_invoice_issued="estavo_invoice_issued")
 		self.set_email("x@residents.invalid")
 		frappe.db.set_value("Contact", self.contact.name, "mobile_no", None)
 		self.assertEqual(self._send(), {"whatsapp": "none", "email": "none"})
@@ -166,13 +166,13 @@ class TestNotify(NotifyBase):
 
 class TestLevyNotice(NotifyBase):
 	def test_levy_notice_goes_to_primary_residents_by_template(self):
-		set_estate_setting(self, self.company, wa_template_levy_notice="kingsbay_levy_notice")
+		set_estate_setting(self, self.company, wa_template_levy_notice="estavo_levy_notice")
 		optin.record_opt_in(self.contact.name)
 		own = frappe.db.get_value("Contact", self.contact.name, "email_id")
 		with patch(TMPL) as tmpl, patch.object(frappe, "sendmail") as mail:
 			counts = notify.send_levy_notice(self.company, "New gatehouse construction", "₦15,000", "1 Dec 2026")
 		self.assertGreaterEqual(counts["whatsapp"], 1)  # every Primary Resident on this (shared) test site
-		self.assertEqual(tmpl.call_args.args[1:], ("kingsbay_levy_notice", ["New gatehouse construction", "₦15,000", "1 Dec 2026"]))
+		self.assertEqual(tmpl.call_args.args[1:], ("estavo_levy_notice", ["New gatehouse construction", "₦15,000", "1 Dec 2026"]))
 		# an opted-in resident gets no email copy; others on the shared site are emailed, having not opted in
 		self.assertNotIn([own], [c.kwargs.get("recipients") for c in mail.call_args_list])
 

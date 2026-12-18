@@ -9,7 +9,6 @@ from estate_ops.utils.address import unit_address
 from estate_ops.whatsapp import optin
 from estate_ops.whatsapp.contacts import normalize_phone
 
-COMMUNITY_BLOCK = "Willcrown Estate Community"
 STAFF_ROLES = ("Estate Administrator", "Estate President", "Estate Office", "Finance Office")
 LEADS = ("Primary Resident", "Deputy")
 OCCUPANT, OWNER, GUARD, STAFF = "occupant", "owner", "guard", "staff"
@@ -90,8 +89,8 @@ def members(company: str, row) -> list:
 		return _occupants(_units(company), LEADS)
 	if group == "Landlords / owners":
 		return _owners(_units(company))
-	if group in ("Block", "Willcrown Estate Community"):
-		block = row.block if group == "Block" else COMMUNITY_BLOCK
+	if group == "Block":
+		block = row.block
 		buildings = frappe.get_all("Building", filters={"company": company, "block": block}, pluck="name") if block else []
 		units = _units(company, building=["in", buildings]) if buildings else []
 		return of(units) if group == "Block" else _occupants(units)

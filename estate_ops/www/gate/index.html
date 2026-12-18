@@ -2,7 +2,7 @@
 
 {% block head_include %}
 {{ super() }}
-{% with app_name="ESTAVO Gate", manifest="manifest-gate.json" %}{% include "templates/includes/estate_app_head.html" %}{% endwith %}
+{% with manifest_app="gate", app_suffix=" Gate" %}{% include "templates/includes/estate_app_head.html" %}{% endwith %}
 {% endblock %}
 
 {% block header %}{% endblock %}

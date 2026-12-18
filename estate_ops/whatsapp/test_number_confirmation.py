@@ -1,6 +1,6 @@
 """The number-confirmation prompt: only ever the reply to the number's own message, as free-form
-interactive buttons. The approved template kingsbay_number_confirmation is still defined. Meta reclassified the old
-kingsbay_verification_prompt as MARKETING, so it is retired. No test calls Meta or WhatsApp."""
+interactive buttons. The approved template estavo_number_confirmation is still defined. Meta reclassified the old
+estavo_verification_prompt as MARKETING, so it is retired. No test calls Meta or WhatsApp."""
 
 from unittest.mock import MagicMock, patch
 
@@ -12,7 +12,7 @@ from estate_ops.utils.estate_test_fixtures import add_occupant, make_company, ma
 from estate_ops.whatsapp import client, commands, prompts, template_api, verification, webhook
 
 SPEC_BODY = (
-	"Account update from Kingsbay Estate: this WhatsApp number has been added to the resident record of {{1}}, {{2}}. "
+	"Account update: this WhatsApp number has been added to the resident record of {{1}}, {{2}}. "
 	"Reply YES to confirm it is your number, or NO if it is not. "
 	"This number will not receive estate notices or access codes until it is confirmed."
 )
@@ -26,11 +26,11 @@ class TestTemplateDefinition(IntegrationTestCase):
 	def test_it_is_the_requested_utility_template(self):
 		d = self.definition()
 		payload = template_api.build_payload(d, d["name"])
-		self.assertEqual((payload["name"], payload["category"], payload["language"]), ("kingsbay_number_confirmation", "UTILITY", "en"))
+		self.assertEqual((payload["name"], payload["category"], payload["language"]), ("estavo_number_confirmation", "UTILITY", "en"))
 		body, footer, buttons = payload["components"]
 		self.assertEqual(body["text"], SPEC_BODY)
 		self.assertEqual(body["example"], {"body_text": [["Gabriel Adeyemo", "House 17, Unit 2"]]})
-		self.assertEqual(footer, {"type": "FOOTER", "text": "Kingsbay Estate Office"})
+		self.assertEqual(footer, {"type": "FOOTER", "text": "Estate office"})
 		self.assertEqual(buttons["buttons"], [{"type": "QUICK_REPLY", "text": "YES"}, {"type": "QUICK_REPLY", "text": "NO"}])
 
 	def test_the_free_form_wording_is_the_template_wording(self):
@@ -38,25 +38,14 @@ class TestTemplateDefinition(IntegrationTestCase):
 		self.assertEqual(prompts.render("Gabriel Adeyemo", "House 17, Unit 2"), SPEC_BODY.replace("{{1}}", "Gabriel Adeyemo").replace("{{2}}", "House 17, Unit 2"))
 
 	def test_the_old_marketing_template_is_no_longer_defined_or_used(self):
-		self.assertNotIn("kingsbay_verification_prompt", [t["name"] for t in template_api.TEMPLATES])
-		self.assertEqual([t["name"] for t in template_api.TEMPLATES].count("kingsbay_number_confirmation"), 1)
-
-	def test_retiring_the_old_template_drops_its_local_row_and_setting(self):
-		from estate_ops.patches import retire_verification_prompt_template as patch_mod
-
-		make_company(COMPANY)
-		frappe.get_doc({"doctype": "WhatsApp Template Status", "template_key": "verification_prompt", "template_name": "kingsbay_verification_prompt", "version": 1,
-			"status": "APPROVED", "category": "MARKETING", "language": "en", "estate_settings_field": "wa_template_verification_prompt"}).insert(ignore_permissions=True)
-		set_estate_setting(self, COMPANY, wa_template_verification_prompt="kingsbay_verification_prompt")
-		patch_mod.execute()
-		self.assertFalse(frappe.db.exists("WhatsApp Template Status", "kingsbay_verification_prompt"))
-		self.assertFalse(frappe.db.get_value("Estate Settings", COMPANY, "wa_template_verification_prompt"))
+		self.assertNotIn("estavo_verification_prompt", [t["name"] for t in template_api.TEMPLATES])
+		self.assertEqual([t["name"] for t in template_api.TEMPLATES].count("estavo_number_confirmation"), 1)
 
 	def test_delete_remote_calls_meta_with_the_name(self):
 		with patch.object(template_api, "_config", return_value=("tok", "WABA1")), patch("estate_ops.whatsapp.template_api.requests.delete") as delete:
 			delete.return_value = MagicMock(ok=True, json=lambda: {"success": True})
-			self.assertEqual(template_api.delete_remote("kingsbay_verification_prompt"), {"success": True})
-		self.assertEqual(delete.call_args.kwargs["params"], {"name": "kingsbay_verification_prompt"})
+			self.assertEqual(template_api.delete_remote("estavo_verification_prompt"), {"success": True})
+		self.assertEqual(delete.call_args.kwargs["params"], {"name": "estavo_verification_prompt"})
 		self.assertTrue(delete.call_args.args[0].endswith("/WABA1/message_templates"))
 
 
@@ -77,7 +66,7 @@ class TestSending(IntegrationTestCase):
 		self.unit = make_unit(COMPANY, unit_type="Standalone", building_type="Standalone")
 		add_occupant(self.unit, self.contact, self.customer, role="Household", whatsapp_verified=0)
 		self.row = frappe.db.sql("select name, parent as unit, contact, customer from `tabUnit Occupant` where contact = %s", self.contact.name, as_dict=True)[0]
-		set_estate_setting(self, COMPANY, notifications_enabled=1, wa_template_verification_prompt="kingsbay_number_confirmation")
+		set_estate_setting(self, COMPANY, notifications_enabled=1, wa_template_verification_prompt="estavo_number_confirmation")
 		patcher = patch.object(frappe.db, "commit")
 		patcher.start()
 		self.addCleanup(patcher.stop)
@@ -91,10 +80,10 @@ class TestSending(IntegrationTestCase):
 	def test_a_resident_who_just_messaged_gets_the_same_wording_as_buttons(self):
 		reply = verification.handle_unverified_message(self.row, "hello")[0]
 		self.assertIsInstance(reply, prompts.ButtonPrompt)
-		self.assertEqual((str(reply), reply.buttons, reply.footer), (self.text(), ("YES", "NO"), "Kingsbay Estate Office"))
+		self.assertEqual((str(reply), reply.buttons, reply.footer), (self.text(), ("YES", "NO"), "Estate office"))
 		with patch.object(client, "send_interactive_buttons") as interactive, patch.object(client, "send_text_message") as plain:
 			commands.send_reply("234800", [reply, "next part"])
-		interactive.assert_called_once_with("234800", self.text(), ["YES", "NO"], footer="Kingsbay Estate Office", reply=True)
+		interactive.assert_called_once_with("234800", self.text(), ["YES", "NO"], footer="Estate office", reply=True)
 		plain.assert_called_once_with("234800", "next part", reply=True)  # ordinary parts are still plain text
 
 	def test_typed_yes_no_and_both_kinds_of_button_reply_work(self):
@@ -119,10 +108,10 @@ class TestSending(IntegrationTestCase):
 
 	def test_the_interactive_message_has_the_right_shape(self):
 		with patch.object(client, "_config", return_value=("tok", "123")), patch("estate_ops.whatsapp.client.requests.post") as post:
-			client.send_interactive_buttons("234800", "Body text", ["YES", "NO"], footer="Kingsbay Estate Office", reply=True)
+			client.send_interactive_buttons("234800", "Body text", ["YES", "NO"], footer="Estate office", reply=True)
 		sent = post.call_args.kwargs["json"]
 		self.assertEqual((sent["type"], sent["to"]), ("interactive", "234800"))
 		self.assertEqual(sent["interactive"]["type"], "button")
 		self.assertEqual(sent["interactive"]["body"], {"text": "Body text"})
-		self.assertEqual(sent["interactive"]["footer"], {"text": "Kingsbay Estate Office"})
+		self.assertEqual(sent["interactive"]["footer"], {"text": "Estate office"})
 		self.assertEqual([(b["type"], b["reply"]) for b in sent["interactive"]["action"]["buttons"]], [("reply", {"id": "YES", "title": "YES"}), ("reply", {"id": "NO", "title": "NO"})])

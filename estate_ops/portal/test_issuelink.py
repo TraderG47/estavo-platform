@@ -107,7 +107,7 @@ class TestIssueLink(PagesBase):
 		from estate_ops.utils.estate_test_fixtures import set_estate_setting
 		from estate_ops.whatsapp import notify
 
-		set_estate_setting(self, self.company, notifications_enabled=1, wa_template_issue_update="kingsbay_issue_update")
+		set_estate_setting(self, self.company, notifications_enabled=1, wa_template_issue_update="estavo_issue_update")
 		with patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
 			notify.send_issue_reply(self.issue.name, "COMM-1")
 		link = tmpl.call_args.args[2][1]

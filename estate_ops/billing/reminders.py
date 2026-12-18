@@ -4,6 +4,8 @@ automatic notifications: held back by the master switch, logged per channel, de-
 import calendar
 
 import frappe
+
+from estate_ops import branding
 from frappe.utils import add_days, add_months, flt, formatdate, get_first_day, getdate, today
 
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
@@ -13,7 +15,6 @@ from estate_ops.billing import credit as credit_mod
 from estate_ops.portal import paylink
 from estate_ops.whatsapp import notify
 
-PORTAL = notify.PORTAL
 
 
 def _excl(company) -> str:
@@ -133,7 +134,7 @@ def send_suspended(unit, customer, state, required):
 	need = notify.money(required)
 	for i, (contact, co) in enumerate(notify.billing_recipients(customer)):
 		# the first approved wording took the month count; version 2 does not (template_api)
-		months = [str(state["months_owed"])] if notify.template_name(co, "account_suspended") == "kingsbay_account_suspended" else []
+		months = [str(state["months_owed"])] if notify.template_name(co, "account_suspended") == "estavo_account_suspended" else []
 		notify.send(
 			"account_suspended", co, contact, [address, *months, need], dual=True, button_params=[paylink.make_token(customer)],
 			subject=f"Estate services on hold for {address}",
@@ -155,7 +156,7 @@ def send_restored(unit, customer, state):
 			email_body=notify._html(
 				f"Estate services for {address} have been restored following your payment. The balance still owed is {left}.",
 				"Access codes cancelled earlier are not restored, but you can create new ones.",
-				f"Your account: {PORTAL}/my-estate",
+				f"Your account: {branding.portal_url()}/my-estate",
 			),
 			reference=("Unit", f"{unit}:restored:{today()}" + ("" if i == 0 else f":{contact}")), dedupe_days=1,
 		)

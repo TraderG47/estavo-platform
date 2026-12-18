@@ -4,8 +4,26 @@ FILES = "/assets/estate_ops/estate_ops"
 
 
 def website_icons(context):
-	"""Hook (update_website_context). A favicon chosen in Website Settings (an uploaded file) wins over ours;
-	the ones Frappe and ERPNext ship under /assets/ do not."""
+	"""Hook (update_website_context). The estate's own branding from its site (spec section 7): its favicon if one
+	is uploaded in Estate Settings, its name and description. A favicon chosen in Website Settings (an uploaded file)
+	wins over ours; the ones Frappe and ERPNext ship under /assets/ do not."""
+	import frappe
+
+	from estate_ops import branding
+
+	brand = branding.settings()
+	context["estavo_brand"] = brand
+	if not context.get("description"):
+		context["description"] = brand.meta_description
+	request = getattr(frappe.local, "request", None)
+	if request is not None and request.path == "/login":
+		# the estate's sign-in text, set on the heading Frappe's login page renders
+		context["head_html"] = (context.get("head_html") or "") + (
+			"<script>document.addEventListener('DOMContentLoaded',function(){var h=document.querySelector('.page-card-head h4');"
+			f"if(h)h.textContent={frappe.as_json(brand.login_text).replace('<', '\\u003c')};}});</script>")
+	if brand.favicon:
+		context["favicon"] = brand.favicon
+		return
 	if not (context.get("favicon") or "/assets/").startswith("/assets/"):
 		return
 	context["favicon"] = f"{FILES}/favicon.ico"

@@ -39,7 +39,7 @@ class DeliveryBase(tn.NotifyBase):
 		frappe.db.delete("Estate Notification Log", {"message_id": ["like", "wamid.%"]})
 		frappe.db.delete("WhatsApp Message Log", {"reply_message_ids": ["like", "wamid.%"]})
 		frappe.db.commit()
-		set_estate_setting(self, self.company, wa_template_invoice_issued="kingsbay_invoice_issued")
+		set_estate_setting(self, self.company, wa_template_invoice_issued="estavo_invoice_issued")
 		optin.record_opt_in(self.contact.name)
 
 	def send_one(self, mid="wamid.TEST1", **kw):

@@ -1,4 +1,4 @@
-"""Desk workspaces: Kingsbay Estate, Finance Office, Estate Office."""
+"""Desk workspaces: Estate, Finance Office, Estate Office."""
 
 import json
 
@@ -36,7 +36,7 @@ class TestWorkspaces(IntegrationTestCase):
 
 	def test_three_public_workspaces_with_their_role_restrictions(self):
 		expected = {
-			"Kingsbay Estate": {"Estate President", "Estate Administrator", "System Manager", "Estate Office"},
+			"Estate": {"Estate President", "Estate Administrator", "System Manager", "Estate Office"},
 			"Finance Office": {"Finance Office", "System Manager"},
 			"Estate Office": {"Estate Office", "Estate President", "Estate Administrator", "System Manager"},
 		}
@@ -44,10 +44,10 @@ class TestWorkspaces(IntegrationTestCase):
 			doc = frappe.get_doc("Workspace", name)
 			self.assertEqual(doc.public, 1, name)
 			self.assertEqual({r.role for r in doc.roles}, roles, name)
-		self.assertLess(frappe.db.get_value("Workspace", "Kingsbay Estate", "sequence_id"), frappe.db.get_value("Workspace", "Estate Office", "sequence_id"))
+		self.assertLess(frappe.db.get_value("Workspace", "Estate", "sequence_id"), frappe.db.get_value("Workspace", "Estate Office", "sequence_id"))
 
-	def test_kingsbay_sections_and_number_cards(self):
-		doc = frappe.get_doc("Workspace", "Kingsbay Estate")
+	def test_estavo_sections_and_number_cards(self):
+		doc = frappe.get_doc("Workspace", "Estate")
 		sections = [l.label for l in doc.links if l.type == "Card Break"]
 		self.assertEqual(sections, ["Residents", "Access", "Billing", "Communication", "Settings", "Gate guards"])
 		labels = {l.label for l in doc.links}
@@ -55,7 +55,7 @@ class TestWorkspaces(IntegrationTestCase):
 			self.assertIn(needed, labels)
 		self.assertEqual([c.number_card_name for c in doc.number_cards], ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Move-outs awaiting landlord", "Messages without a template"])
 		self.assertTrue(any(s.url == "/gate" for s in doc.shortcuts))
-		self.assertTrue(any(s.link_to == "Gate" and s.label == "Gates" for s in doc.shortcuts))  # tile on the Kingsbay Estate workspace
+		self.assertTrue(any(s.link_to == "Gate" and s.label == "Gates" for s in doc.shortcuts))  # tile on the Estate workspace
 		blocks = json.loads(doc.content)
 		self.assertEqual(sum(b["type"] == "number_card" for b in blocks), 7)
 		for l in doc.links:  # every link points at something that exists
@@ -72,14 +72,14 @@ class TestWorkspaces(IntegrationTestCase):
 
 	def test_each_role_sees_its_own_workspaces(self):
 		manager, office, accountant, sysman = make_user("Estate Administrator"), make_user("Estate Office"), make_user("Finance Office"), make_user("System Manager")
-		ours = {"Kingsbay Estate", "Finance Office", "Estate Office"}
-		self.assertEqual(visible_workspaces(manager) & ours, {"Kingsbay Estate", "Estate Office"})
-		self.assertEqual(visible_workspaces(office) & ours, {"Kingsbay Estate", "Estate Office"})
+		ours = {"Estate", "Finance Office", "Estate Office"}
+		self.assertEqual(visible_workspaces(manager) & ours, {"Estate", "Estate Office"})
+		self.assertEqual(visible_workspaces(office) & ours, {"Estate", "Estate Office"})
 		self.assertEqual(visible_workspaces(accountant) & ours, {"Finance Office"})
 		self.assertEqual(visible_workspaces(sysman) & ours, ours)
 
 	def test_default_workspace_follows_the_role_and_a_personal_choice_is_kept(self):
-		for roles, expected in ((("Estate Administrator",), "Kingsbay Estate"), (("System Manager",), "Kingsbay Estate"), (("Estate Office",), "Estate Office"), (("Finance Office",), "Finance Office")):
+		for roles, expected in ((("Estate Administrator",), "Estate"), (("System Manager",), "Estate"), (("Estate Office",), "Estate Office"), (("Finance Office",), "Finance Office")):
 			self.assertEqual(frappe.db.get_value("User", make_user(*roles), "default_workspace"), expected, roles)
 		user = make_user("Estate Office")
 		frappe.db.set_value("User", user, "default_workspace", "Home")

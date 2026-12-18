@@ -1,4 +1,4 @@
-"""Spec §1/§8 (Phase 4): the three Kingsbay building types and matching unit types,
+"""Spec §1/§8 (Phase 4): the three standard building types and matching unit types,
 a unit label for Terrace/Flats, and a per-Unit owner contact."""
 
 import frappe

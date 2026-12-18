@@ -5,6 +5,8 @@ import gzip
 import io
 
 import frappe
+
+from estate_ops import branding
 from frappe.utils import add_days, cint, date_diff, format_datetime, get_datetime, getdate, now_datetime, today
 
 from estate_ops.access import guard_keys, qr
@@ -214,7 +216,7 @@ def _strip_user(doc, display: str):
 	user = doc.user
 	placeholder = f"{doc.name}@guards.{user.split('@')[-1]}".lower() if "@guards." not in user else None
 	if placeholder:  # a linked account: its address is personal too
-		domain = frappe.db.get_value("Estate Settings", doc.company, "resident_email_domain") or "kingsbayestate.com.ng"
+		domain = frappe.db.get_value("Estate Settings", doc.company, "resident_email_domain") or branding.SERVICE_DOMAIN
 		placeholder = f"{doc.name}@guards.{domain}".lower()
 	first, _, last = display.partition(" ")
 	frappe.db.set_value("User", user, {"enabled": 0, "first_name": first, "last_name": last, "full_name": display, "username": None,

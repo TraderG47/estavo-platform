@@ -9,6 +9,8 @@ An owner's transferred debt is a Journal Entry, not an invoice, so every place t
 owes asks `open_debts` as well as the invoices."""
 
 import frappe
+
+from estate_ops import branding
 from frappe import _
 from frappe.utils import add_days, add_months, flt, formatdate, get_first_day, getdate, today
 
@@ -206,7 +208,7 @@ def _tell_owner(doc, owner, total):
 
 	moveout.tell_owner(
 		doc, "moveout_debt_transfer", [doc.unit_address, naira(total)], "A former tenant's balance is now on your account",
-		f"Notice from Kingsbay Estate: an unpaid balance for {doc.unit_address} of {naira(total)} has been moved to your account "
+		f"Estate notice: an unpaid balance for {doc.unit_address} of {naira(total)} has been moved to your account "
 		"following the tenant's move-out. Send BALANCE to see your account.",
 	)
 
@@ -278,7 +280,7 @@ def _notify_former_tenant(doc):
 	if not email or is_placeholder_email(email):
 		return
 	try:
-		frappe.sendmail(recipients=[email], subject="Your refund from Kingsbay Estate",
+		frappe.sendmail(recipients=[email], subject=f"Your refund from {branding.estate_name()}",
 			message=f"<p>{frappe.utils.escape_html(refund_line(doc, doc.credit_amount, doc.refund_due_date))}</p>")
 	except Exception:
 		frappe.log_error(title="Refund email to former resident not sent", message=doc.name)

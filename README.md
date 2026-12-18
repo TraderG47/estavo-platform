@@ -1,6 +1,6 @@
 # estate_ops
 
-Custom Frappe app for Kingsbay Estate: WhatsApp resident commands
+ESTAVO: the Frappe app for estate management, billing and resident services (multi-tenant)
 (Meta WhatsApp Cloud API), replacing estate-platform v1's messaging/svc-gate
 services.
 

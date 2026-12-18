@@ -274,7 +274,7 @@ def _ask_landlord(doc, key):
 	date = _date(doc.expected_date)
 	transfer = (" If this balance is not settled before departure, it will be transferred to your account for settlement."
 		if transfers.transfer_target(doc) else "")
-	text = (f"Notice from Kingsbay Estate: {doc.person_name} is due to move out of {doc.unit_address} on {date}. The household's "
+	text = (f"Estate notice: {doc.person_name} is due to move out of {doc.unit_address} on {date}. The household's "
 		f"outstanding balance is {owed}.{transfer} Send LOGIN to this number and clear the exit under My properties.")
 	tell_owner(doc, key, [doc.person_name, doc.unit_address, date, owed], "A move-out needs your clearance", text)
 
@@ -292,7 +292,7 @@ def _tell_household(doc, key, params, subject, text):
 def _cleared(doc, status, line, **values):
 	doc.db_set({"status": status, "clearance_line": line, **values})
 	_tell_household(doc, "moveout_cleared", [doc.unit_address, _date(doc.expected_date)], "Your exit has been cleared",
-		f"Update from Kingsbay Estate: the move-out from {doc.unit_address} expected on {_date(doc.expected_date)} has been "
+		f"Estate update: the move-out from {doc.unit_address} expected on {_date(doc.expected_date)} has been "
 		"cleared. The estate office will complete it.")
 
 
@@ -335,7 +335,7 @@ def override(name: str, reason: str):
 	owed = naira(max(transfers.net_balance(doc.customer, doc.company), 0))
 	transfer = " Any balance still unpaid on the move-out date will be transferred to your account." if transfers.transfer_target(doc) else ""
 	tell_owner(doc, "moveout_override_notice", [doc.unit_address, _date(doc.expected_date), owed], "A move-out was cleared by the Estate President",
-		f"Notice from Kingsbay Estate: the move-out from {doc.unit_address} expected on {_date(doc.expected_date)} was cleared by the "
+		f"Estate notice: the move-out from {doc.unit_address} expected on {_date(doc.expected_date)} was cleared by the "
 		f"Estate President. The household's outstanding balance is {owed}.{transfer}")
 	frappe.db.commit()
 	return doc.status

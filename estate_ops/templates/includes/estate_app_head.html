@@ -1,6 +1,9 @@
-{# "Add to Home Screen": a full-screen ESTAVO icon (browser addendum section 4). app_name and manifest are set by the includer. #}
-<link rel="manifest" href="/assets/estate_ops/estate_ops/{{ manifest }}">
+{# "Add to Home Screen": the estate's own name and colour from the site's manifest route (spec section 7; the shared
+   /assets carry no tenant). manifest_app ("portal" or "gate") and app_suffix are set by the includer. #}
+{% set _brand = estavo_brand or {} %}
+<link rel="manifest" href="/api/method/estate_ops.branding.manifest?app={{ manifest_app or 'portal' }}">
 <link rel="apple-touch-icon" href="/assets/estate_ops/estate_ops/apple-touch-icon-180.png">
+<meta name="theme-color" content="{{ _brand.get('colour') or '#0e1b2c' }}">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="{{ app_name }}">
+<meta name="apple-mobile-web-app-title" content="{{ (_brand.get('estate_name') or 'ESTAVO') ~ (app_suffix or '') }}">
 <meta name="mobile-web-app-capable" content="yes">

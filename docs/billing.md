@@ -10,7 +10,7 @@ enforced for System Users and Gabriel's approval (see `roles.md`).
 `estate_ops.billing.setup.setup_billing(company)` (Estate Administrator / System Manager) creates the
 **LAWMA Fees Payable** liability account, the Items (*Monthly estate dues*, *LAWMA Fee*, *Access Code
 Service*, *Fine*; re-running repairs a missing income account) and seeds **Estate Settings → Default monthly charges**: dues ₦15,000 Standalone and
-Terrace unit / ₦10,000 Flat; LAWMA ₦7,000; access code ₦1,000 (Kingsbay now runs it at ₦0, see below). All editable. A Unit's own
+Terrace unit / ₦10,000 Flat; LAWMA ₦7,000; access code ₦1,000. All editable. A Unit's own
 **Charge Settings** (fee, billed to, amount override, "not charged", reason; who/when stamped)
 override them for that unit only.
 
@@ -23,13 +23,13 @@ Not ERPNext Subscription.
 
 ## Status, suspension, reactivation
 `utils/account_status.py`: per Unit, calendar months, LAWMA excluded. Unpaid and due
-(`due_date <= today`) charges count by distinct due month; `late_after_months` (Kingsbay: 1)
+(`due_date <= today`) charges count by distinct due month; `late_after_months` (default 3)
 months = **Suspended** (January's bill unpaid on 1 February). Only the Customer that owes counts: a landlord's owner-billed arrears
 never suspend a tenant; an owner-occupier's single account counts everything.
 The job at 00:30 on the 1st opens a **Unit Suspension**: all the unit's active access codes are
 cancelled ("Account on hold", never restored), new codes refused, Primary Resident told.
 Billing continues. Services return when payments since the suspension reach
-`reactivation_min_percent` (Kingsbay: 100%) of the balance owed then; no late fee; the rule is not
+`reactivation_min_percent` (default 100%) of the balance owed then; no late fee; the rule is not
 re-applied until the next 1st. Unallocated payments are applied oldest-first to estate charges,
 then LAWMA; a payment for a specific invoice settles that invoice.
 
@@ -69,7 +69,7 @@ ON by default. **OFF** means, from the next job run:
 Approved WhatsApp templates cannot change their wording; see `whatsapp-templates.md` for the ones that still say "(excluding LAWMA)".
 
 ## Access-code charge at ₦0
-The Access Code Service default charge can be set to ₦0 per unit type in Estate Settings > Default monthly charges (Kingsbay: ₦0 everywhere).
+The Access Code Service default charge can be set to ₦0 per unit type in Estate Settings > Default monthly charges.
 A zero-amount charge is never put on an invoice (`fee_lines` skips it), VAT settings are untouched, and raising the price again needs no code change.
 
 ## Owners with no number

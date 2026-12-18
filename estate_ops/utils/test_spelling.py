@@ -1,18 +1,24 @@
+"""Spec section 7 (generic release): nothing the app ships names the estate it was forked from. The rendered pages
+and every file under /assets are checked through a site's own Host by ops/check_generic.sh."""
+
 import os
 
 from frappe.tests import IntegrationTestCase
 
 import estate_ops
+from estate_ops.utils.forked_names import PATTERN as FORBIDDEN
 
-SKIP = {"kingsbay_estate_spelling.py", "test_spelling.py"}
-EXTENSIONS = (".py", ".html", ".js", ".json", ".md", ".txt", ".csv")
+# The two migration patches name the old values so that sites provisioned before phase 4 are renamed; forked_names
+# holds the pattern itself.
+SKIP = {"generic_service_users.py", "generic_workspace.py", "forked_names.py"}
+EXTENSIONS = (".py", ".html", ".js", ".json", ".md", ".txt", ".csv", ".css", ".svg")
 
 
-class TestEstateSpelling(IntegrationTestCase):
-	def test_the_estate_is_always_spelled_kingsbay_estate(self):
+class TestGenericRelease(IntegrationTestCase):
+	def test_no_shipped_file_names_the_forked_estate(self):
 		root = os.path.dirname(estate_ops.__file__)
 		offenders = []
-		for folder, _dirs, files in os.walk(os.path.join(root, "..")):
+		for folder, _dirs, files in os.walk(root):
 			if any(part in folder for part in (".git", "node_modules", "__pycache__")):
 				continue
 			for name in files:
@@ -23,6 +29,7 @@ class TestEstateSpelling(IntegrationTestCase):
 					text = open(path, encoding="utf-8").read()
 				except (UnicodeDecodeError, OSError):
 					continue
-				if "KingsBay" in text:
-					offenders.append(path)
+				for n, line in enumerate(text.splitlines(), 1):
+					if FORBIDDEN.search(line):
+						offenders.append(f"{os.path.relpath(path, root)}:{n}")
 		self.assertEqual(offenders, [])

@@ -1,19 +1,19 @@
 app_name = "estate_ops"
 app_title = "Estate Ops"
-app_home = "/desk/kingsbay-estate"
+app_home = "/desk/estate"
 # Shows Estate Ops on the desk's apps screen and dock (Frappe v16); the entries are in dock/estate_ops/estate_ops.json.
 add_to_apps_screen = [
 	{
 		"name": "estate_ops",
-		"title": "Kingsbay Estate",
+		"title": "ESTAVO",
 		"route": app_home,
 		"has_permission": "estate_ops.portal.workspaces.check_app_permission",
 		"sequence_id": 0,
 	}
 ]
-app_publisher = "Kingsbay Estate"
-app_description = "WhatsApp resident commands for Kingsbay Estate operations"
-app_email = "admin@kingsbayestate.com.ng"
+app_publisher = "Flexsource"
+app_description = "ESTAVO: estate management, billing and resident services"
+app_email = "support@estavo.invalid"
 app_license = "mit"
 
 after_install = "estate_ops.install.after_install"
@@ -110,11 +110,11 @@ doc_events = {
 	"Gate Guard": {"validate": "estate_ops.announcements.tags.check_and_log"},
 	# a guard's number never belongs to a resident or landlord (browser addendum §3.12)
 	"Unit": {"validate": ["estate_ops.access.guard_keys.on_unit_validate", "estate_ops.approvals.unit_validate"]},
-	"Estate Settings": {"validate": "estate_ops.approvals.estate_settings_validate"},
+	"Estate Settings": {"validate": "estate_ops.approvals.estate_settings_validate", "on_update": "estate_ops.branding.sync_site"},
 	"Building": {"validate": "estate_ops.access.guard_keys.on_building_validate"},
 	"System Settings": {"validate": "estate_ops.access.guard_keys.on_system_settings_validate"},
 	"Email Queue": {
-		"before_insert": ["estate_ops.email_filter.strip_placeholder_recipients", "estate_ops.utils.redact.flag_email", "estate_ops.licensing.enforce.email_queue_before_insert"],
+		"before_insert": ["estate_ops.email_filter.strip_placeholder_recipients", "estate_ops.utils.redact.flag_email", "estate_ops.licensing.enforce.email_queue_before_insert", "estate_ops.branding.apply_sender_name"],
 	},
 	"User": {
 		"after_insert": "estate_ops.portal.user_scoping.apply_company_user_permission",
@@ -240,7 +240,7 @@ fixtures = [
 		],
 	},
 	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Paystack Clearing balance", "Missed-payment checks switched off", "Move-outs awaiting landlord"]]]},
-	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Finance Office", "Estate Office"]]]},
+	{"doctype": "Workspace", "filters": [["name", "in", ["Estate", "Finance Office", "Estate Office"]]]},
 	# Set in the desk (list-view columns; which roles open which report). Before every deploy, production's changes are
 	# folded back into the fixtures (estate-erp gitops/scripts/config_diff.py), new records' names included here.
 	{"doctype": "Property Setter", "filters": [["name", "in", ["Activity Log-communication_date-in_list_view", "Activity Log-full_name-in_list_view", "Activity Log-ip_address-in_list_view", "Activity Log-status-in_list_view", "Activity Log-subject-in_list_view", "Bank Account-account-in_list_view", "Bank Account-account_name-in_list_view", "Bank Account-bank_account_no-in_list_view", "Bank Account-company-in_list_view", "Bank Account-iban-in_list_view", "Estate Payment Gateway-account_name-in_list_view", "Estate Payment Gateway-enabled-in_list_view", "Estate Payment Gateway-environment-in_list_view", "Estate Payment Gateway-gateway_id-in_list_view", "Estate Payment Gateway-mock_mode-in_list_view", "Item-is_fixed_asset-in_list_view", "Item-is_sales_item-in_list_view", "Item-item_group-in_list_view", "Item-item_name-in_list_view", "Item-stock_uom-in_list_view", "Unit-building-in_list_view", "Unit-company-in_list_view", "Unit-occupant-in_list_view", "Unit-owner_customer-in_list_view", "Unit-status-in_list_view", "Unit-unit_name-in_list_view", "WhatsApp Template Status-category-in_list_view", "WhatsApp Template Status-last_checked-in_list_view", "WhatsApp Template Status-status-in_list_view", "WhatsApp Template Status-template_key-in_list_view", "WhatsApp Template Status-template_name-in_list_view"]]]},

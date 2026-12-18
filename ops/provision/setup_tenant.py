@@ -56,6 +56,13 @@ try:
 		frappe.get_doc({"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
 		done.append("Estate Settings")
 
+	# the neutral ESTAVO default showing the estate's own name: Frappe's site names and email footer follow it
+	from estate_ops import branding
+
+	if frappe.db.get_single_value("Website Settings", "app_name") != branding.settings(company).portal_title:
+		branding.sync_site(frappe.get_doc("Estate Settings", company))
+		done.append("branding")
+
 	frappe.db.commit()
 	print(json.dumps({
 		"site": site,

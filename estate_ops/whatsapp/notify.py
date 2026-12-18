@@ -21,6 +21,8 @@ import re
 from contextlib import contextmanager
 
 import frappe
+
+from estate_ops import branding
 from estate_ops.utils.address import unit_address
 from estate_ops.utils.money import naira
 from frappe.utils import add_days, add_months, escape_html, formatdate, getdate, now_datetime, today
@@ -28,7 +30,6 @@ from frappe.utils import add_days, add_months, escape_html, formatdate, getdate,
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.whatsapp import client, delivery, optin
 
-PORTAL = "https://portal.kingsbayestate.com.ng"
 
 # key -> Estate Settings field holding the approved template name.
 SETTING_FIELDS = {
@@ -414,7 +415,7 @@ def send_invoice_issued(invoice):
 	return send(
 		"invoice_issued", company, contact, [inv.name, amount, due], dual=True,
 		subject=f"New invoice {inv.name}",
-		email_body=_html(f"A new invoice {inv.name} for {amount} has been issued on your account. Payment is due on {due}.", f"View and pay it here: {PORTAL}/my-estate/pay", "The invoice is attached."),
+		email_body=_html(f"A new invoice {inv.name} for {amount} has been issued on your account. Payment is due on {due}.", f"View and pay it here: {branding.portal_url()}/my-estate/pay", "The invoice is attached."),
 		attachments=lambda: [{"fname": f"{inv.name}.pdf", "fcontent": documents.invoice_pdf_bytes(inv.name)}],
 		reference=("Sales Invoice", inv.name), dedupe_days=ONCE, auto=False,
 	)
@@ -435,7 +436,7 @@ def send_payment_receipt(payment):
 	return send(
 		"payment_receipt", company, contact, [amount, date, ref], dual=True, button_params=[pe.name],
 		subject=f"Payment received: {ref}",
-		email_body=_html(f"We have recorded your payment of {amount} on {date}, reference {ref}. Thank you.", f"View your receipt: {PORTAL}/my-estate/receipt/{pe.name}", "The receipt is attached."),
+		email_body=_html(f"We have recorded your payment of {amount} on {date}, reference {ref}. Thank you.", f"View your receipt: {branding.portal_url()}/my-estate/receipt/{pe.name}", "The receipt is attached."),
 		attachments=lambda: [{"fname": f"Receipt-{pe.name}.pdf", "fcontent": documents.receipt_pdf_bytes(pe.name)}],
 		reference=("Payment Entry", pe.name), dedupe_days=ONCE, auto=False,
 	)
@@ -449,7 +450,7 @@ def issue_link(issue) -> str:
 
 
 def send_issue_update(issue):
-	"""Staff marked it Resolved/Closed. The link rides in {{2}} of kingsbay_issue_update."""
+	"""Staff marked it Resolved/Closed. The link rides in {{2}} of estavo_issue_update."""
 	doc = frappe.get_doc("Issue", issue)
 	if doc.status not in ISSUE_STATUSES or not doc.contact:
 		return None
@@ -464,7 +465,7 @@ def send_issue_update(issue):
 
 
 def send_issue_reply(issue, communication):
-	"""A staff reply from the desk: kingsbay_issue_update on WhatsApp, with the link to the
+	"""A staff reply from the desk: estavo_issue_update on WhatsApp, with the link to the
 	conversation in {{2}}. Email fallback. An automatic notice: held by the master switch."""
 	doc = frappe.get_doc("Issue", issue)
 	if not doc.contact or (doc.subject or "").startswith(OFFICE_ISSUE_PREFIX):
@@ -508,7 +509,7 @@ def send_payment_reminders():
 			send(
 				"payment_reminder", company, contact, [inv.name, amount, due], dual=True,
 				subject=f"Payment reminder: invoice {inv.name}",
-				email_body=_html(f"Invoice {inv.name} has a due date of {due} and {amount} is still unpaid.", f"Pay online: {PORTAL}/my-estate/pay", "The invoice is attached."),
+				email_body=_html(f"Invoice {inv.name} has a due date of {due} and {amount} is still unpaid.", f"Pay online: {branding.portal_url()}/my-estate/pay", "The invoice is attached."),
 				attachments=None if inv.get("doctype") == "Journal Entry" else lambda name=inv.name: [{"fname": f"{name}.pdf", "fcontent": documents.invoice_pdf_bytes(name)}],
 				reference=(inv.get("doctype") or "Sales Invoice", f"{inv.name}:{'overdue' if overdue else 'soon'}"),
 				dedupe_days=OVERDUE_REPEAT_DAYS if overdue else ONCE,
@@ -562,7 +563,7 @@ def send_monthly_statements():
 			send(
 				"monthly_statement", company, contact, [label], dual=True,
 				subject=f"Your {label} statement is available",
-				email_body=_html(f"Your statement for {label} is now available.", f"View it here: {PORTAL}/my-estate/statement", "The statement is attached."),
+				email_body=_html(f"Your statement for {label} is now available.", f"View it here: {branding.portal_url()}/my-estate/statement", "The statement is attached."),
 				attachments=lambda c=customer: [{"fname": f"Statement-{label}.pdf", "fcontent": documents.statement_pdf_bytes(c, month_start, month_end)}],
 				reference=("Customer", f"{customer}:{stamp}"), dedupe_days=ONCE,
 			)
@@ -577,12 +578,12 @@ def in_session_window(contact) -> bool:
 
 
 def role_change_text(address, role, explanation) -> str:
-	return f"Update from Kingsbay Estate: your role for {address} is now {role}. {explanation} Reply HELP to see what you can do."
+	return f"Estate update: your role for {address} is now {role}. {explanation} Reply HELP to see what you can do."
 
 
 def send_role_change(company, contact, address, role, explanation, reference=None):
 	"""Tell someone their role changed (Deputy appointed/removed, Primary Resident changed).
-	Free text only inside the 24-hour window; otherwise the kingsbay_role_change template;
+	Free text only inside the 24-hour window; otherwise the estavo_role_change template;
 	email if neither is possible. Set off by a person, so not held by the master switch."""
 	if not contact or is_former(contact):
 		return "none"
@@ -598,7 +599,7 @@ def send_role_change(company, contact, address, role, explanation, reference=Non
 			_log("role_change", "Failed", "WhatsApp", reference, contact, "free text")
 	result = send(
 		"role_change", company, contact, [address, role, explanation], auto=False,
-		subject="Your role at Kingsbay Estate has changed", email_body=_html(text), reference=reference,
+		subject=f"Your role at {branding.estate_name()} has changed", email_body=_html(text), reference=reference,
 	)
 	return "whatsapp" if result["whatsapp"] == "sent" else "email" if result["email"] == "sent" else "none"
 

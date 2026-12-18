@@ -27,7 +27,7 @@
    "fieldname": "audience_group",
    "fieldtype": "Select",
    "label": "Who",
-   "options": "All occupants\nHousehold leads\nLandlords / owners\nBlock\nBuilding\nUnit\nWillcrown Estate Community\nShort-let units\nGate guards\nStaff\nTag\nPerson",
+   "options": "All occupants\nHousehold leads\nLandlords / owners\nBlock\nBuilding\nUnit\nShort-let units\nGate guards\nStaff\nTag\nPerson",
    "reqd": 1,
    "in_list_view": 1
   },
