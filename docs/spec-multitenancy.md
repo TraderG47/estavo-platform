@@ -139,11 +139,11 @@ LAWMA becomes the generic service `garbage_collection`, with a per-site **displa
 ## 10. Decisions for Gabriel
 
 1. Confirm sequencing and end state (section 9).
-2. Rental tenant: its domain, WhatsApp number (in Flexsource's Meta business account or the client's own), and payment gateway.
-3. Payment accounts (section 5): each tenant its own gateway account (recommended), or Flexsource-held accounts with a payment router.
+2. Rental tenant: domain **decided** (`rent-portal.flexsourceltd.com`, short code RNT); still open: its WhatsApp number (in Flexsource's Meta business account or the client's own) and payment gateway.
+3. Payment accounts (section 5): **decided 18 Dec**: each tenant has its own gateway account; no shared-account router.
 4. Generic template wording (section 4): approve the renamed template set before submission to Meta.
-5. Where the tenant registry and multi-tenant ops scripts live (section 2).
-6. Platform webhook domain for the Meta app's default callback (section 4).
+5. Where the tenant registry and multi-tenant ops scripts live (section 2): **decided 18 Dec**: `ops/` in this repo (`ops/tenants/*.yaml`, `ops/provision_tenant.sh`).
+6. Platform webhook domain for the Meta app's default callback (section 4): **decided 18 Dec**: `hooks.flexsourceltd.com`.
 7. Garbage collection (section 7.2): rename the `LAWMA Defaulter` DocType to a generic `Service Defaulter` (a patch keeps every Kingsbay row), or keep it on Kingsbay only.
 8. Access codes off (section 7.1): what a Unit Suspension withdraws on a site without access codes.
 
