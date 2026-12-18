@@ -83,7 +83,9 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
 - **Forwarding**: a verified event is stored raw, then forwarded to the tenant's site over the internal network (the frontend, with the site's Host) as a request signed by estavo-hooks. An event for an unknown prefix or number is kept and reported, never dropped.
 
 ### 4.2 estavo-master
-- The **Master console**, reachable **only through Twingate**: no public DNS record and no NPM host.
+- The **Master console**, reachable **only through Twingate**: no public DNS record, no NPM host and **no published port** (decided 18 Dec).
+- It sits on a **dedicated Docker network, `estavo_master`**, with a fixed container alias. Gabriel attaches the Twingate connector container to that network himself (`docker network connect`) and defines the Twingate resource on the container alias.
+- estavo-master reaches the tenant sites and estavo-hooks' internal API over the `estavo` network.
 - Until it is built, ESTAVO Master works through ops commands on the server (section 10).
 
 ## 5. WhatsApp per tenant
@@ -184,6 +186,8 @@ Later switches are **recurring services** of the same kind as garbage collection
 - `power` and `water`: flat-rate monthly. Metered billing is a separate module.
 
 **Turning `access_codes` off on a site that has active codes** needs a confirmation that names how many are active. They are then expired: kept, with status Expired and the reason recorded.
+
+**Unit suspension** (decided 18 Dec) is a status on the unit. Each enabled service decides what it withdraws while a unit is suspended; access codes, for example, stop working. A service that is off withdraws nothing, and suspension never depends on a particular service being on.
 
 **Phase 5r**, before the rental go-live: rental defaults, with access codes, gates, fines and move-out hidden for rental tenants.
 
@@ -329,6 +333,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
 - **ESTAVO Master**: the full superuser ("god" profile).
   - **Rights**: on every tenant it has System Manager and Administrator-equivalent rights, plus licence, subscription, feature, payment, payout and export control.
   - **Impersonation**: it can **impersonate any user** (Estate Administrator or occupant) with Frappe's own impersonation (a role holding the `impersonate` permission on User). Frappe records it in the Activity Log and in document versions (`impersonated_by`).
+  - **Impersonation notices are kept** (decided 18 Dec): Frappe's in-app alert and "Security Alert" email go to the impersonated user. The **reason is mandatory and shown to the user**.
   - **Logging**: every Master action and impersonation is logged on the site, in a read-only Master Action Log that tenants cannot edit or delete, and centrally (on the ops host, later in estavo-master). Each entry records the action, the target, the reason and the link id.
   - **Never through a tenant's login page.** It opens a tenant, or a specific user, from the Master console with a **one-time, short-lived signed link**:
     - Ed25519, with its own Master key, separate from the licence key;
@@ -401,22 +406,22 @@ Decided on 18 Dec:
   - the fee basis is per charge, with pass-through charges excluded;
   - a fee is unpaid after N days (default 14);
   - phase 3a is un-parked; merchant of record and refund allocation are questions to Paystack.
-- **Accounts**: the ESTAVO Master, Administrator and Estate Administrator model of section 10.
+- **Accounts**: the ESTAVO Master, Administrator and Estate Administrator model of section 10. Impersonation notices are kept, with the mandatory reason shown to the user.
+- **estavo-master**: no published port, on its own `estavo_master` network, and Gabriel connects the Twingate connector.
+- **Unit suspension** is a status, and each enabled service decides what it withdraws (8.1).
+- **Repository**: no `upstream` remote and no sync (Gabriel updated `CLAUDE.md`).
 - **Rental go-live**: rental defaults (5r) first; email-only at launch.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
-2. **Unit suspension without access codes** (8.1): what a suspension withdraws on a site where access codes are off.
-3. **Impersonation notices** (section 10): Frappe tells the impersonated user, with an in-app alert and a "Security Alert" email that includes the reason. Keep that (transparent to residents) or suppress it for Master impersonation, which is still logged?
-4. **Rental tenant's WhatsApp** (section 5): whether phase 2 must come before go-live; Gabriel confirms with the client.
-5. **estavo-master's address for Twingate** (4.2): the console must be reachable through the Twingate connector only. Gabriel chooses the address it listens on: a port on `10.100.56.12` defined as a Twingate resource is also reachable from the LAN unless the host firewall restricts it, and the firewall is outside this work.
-6. **To ask Paystack**:
+2. **Rental tenant's WhatsApp** (section 5): whether phase 2 must come before go-live; Gabriel confirms with the client.
+3. **To ask Paystack**:
    - merchant of record for the estates' collections;
    - how a refund on a split transaction is split between Flexsource and the estate;
    - whether BVN is mandatory for DVAs in our case;
    - whether `transaction_charge: 0` is accepted.
-7. **Origin protection for estavo-hooks** (4.1): the webhook IP allowlist relies on the client IP that Cloudflare passes through NPM. If NPM's origin port is reachable from anywhere but Cloudflare, that IP can be forged. Confirm that NPM accepts only Cloudflare, or treat the signature as the only real control.
-8. **DVAs at the licence cut-off** (6, 9.2): deactivate each tenant's DVAs at the cut-off and reactivate them on renewal (transfers then bounce back to the payer), or keep them open and record what arrives.
+4. **Origin protection for estavo-hooks** (4.1): the webhook IP allowlist relies on the client IP that Cloudflare passes through NPM. If NPM's origin port is reachable from anywhere but Cloudflare, that IP can be forged. Confirm that NPM accepts only Cloudflare, or treat the signature as the only real control.
+5. **DVAs at the licence cut-off** (6, 9.2): deactivate each tenant's DVAs at the cut-off and reactivate them on renewal (transfers then bounce back to the payer), or keep them open and record what arrives.
 
 ## 14. Phases and estimates
 
