@@ -29,6 +29,7 @@ def complete_setup():
 	"""A fresh test site (CI's, or a new local one) has ERPNext installed but its setup wizard not run: no Party Types,
 	INR as the default currency. Finish it the way provisioning does, for a Nigerian estate. Test sites only."""
 	if frappe.is_setup_complete():
+		_repair_marked_complete_site()
 		return
 	from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 	from frappe.utils import getdate, nowdate
@@ -50,3 +51,19 @@ def before_insert(doc, method=None):
 	Covers ``--skip-before-tests`` and the ``CI`` environment variable, which bypass the other gates."""
 	if frappe.flags.in_test and not is_test_site():
 		frappe.throw(MESSAGE.format(site=frappe.local.site))
+
+
+def _repair_marked_complete_site():
+	"""A test site can be marked set up without ERPNext's fixtures or a Nigerian default (one was, 18 Dec: no Party
+	Type at all, INR the default currency). Put in what the suite relies on; idempotent."""
+	if not frappe.db.count("Party Type"):
+		from erpnext.setup.setup_wizard.operations import install_fixtures
+
+		install_fixtures.install("Nigeria")
+	if frappe.db.get_default("currency") != "NGN":
+		frappe.db.set_default("currency", "NGN")
+		frappe.db.set_default("country", "Nigeria")
+		frappe.db.set_single_value("Global Defaults", {"default_currency": "NGN", "country": "Nigeria"})
+	if frappe.db.get_single_value("System Settings", "currency") != "NGN":
+		frappe.db.set_single_value("System Settings", {"currency": "NGN", "country": "Nigeria", "time_zone": "Africa/Lagos"})
+	frappe.db.commit()
