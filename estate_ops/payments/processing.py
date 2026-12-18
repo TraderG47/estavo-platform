@@ -324,5 +324,16 @@ def reprocess_from_stored_event(txn_name: str) -> tuple | None:
 	)
 	if not row:
 		return None
-	norm = get_adapter(account).parse_webhook(json.loads(row.raw_payload))
+	adapter = get_adapter(account)
+	payload = json.loads(row.raw_payload)
+	if hasattr(adapter, "verify_transaction") and isinstance(payload.get("data"), dict):
+		# Paystack: the money is only ever posted from the verify answer, never from the event's own claim
+		from estate_ops.payments.providers import GatewayError
+
+		try:
+			norm = adapter.norm_from_verify(adapter.verify_transaction(txn.our_ref), txn.our_ref)
+		except GatewayError:
+			return None  # unreachable: the next retry tries again
+	else:
+		norm = adapter.parse_webhook(payload)
 	return process_event(account, norm, row.name)
