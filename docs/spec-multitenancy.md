@@ -501,6 +501,9 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 3*: the Squad-only patches, adapter and pool are deleted, not migrated: ESTAVO serves new estates only.
 - *18 Dec, 3*: estavo-hooks runs as two services from the same image: `hooks` (internal API, no published port) and `hooks-public` (only POST /paystack/webhook), published on port 8043 (free on billing-main); `ESTAVO_NPM_ADDRESS` names the proxy whose forwarded client IP is trusted.
 - *18 Dec, 3*: the reference prefix is the tenant's company abbreviation; once a tenant has taken a payment its prefix is locked (`ops/tenant.py lock-prefixes`).
+- *18 Dec, 1b*: the old roles are retired by a patch (`retire_old_roles`): their users and every stored link to them (role tables in settings, reports, workspaces) move to the new names, their permission rows and the staff roles' stray hash-named rows go, then the fixture is the whole permission set. Needed on any site built from the forked code; a new estate has nothing to retire.
+- *18 Dec, 1b*: from the role table, staff are appointed only by the Estate Administrator and above (and only below the actor's level): an Estate Office cannot appoint a Security Gate. The Estate Administrator writes Estate Settings (it switches granted services; charge changes still go to the President), and the Estate Office writes and creates Units.
+- *18 Dec, 1b*: the Master user holds every estate role except Auditor, since an Auditor account holds no other role and expires.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.

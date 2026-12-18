@@ -14,6 +14,10 @@ def make_user(roles_, user_type="System User", company=None):
 	email = f"r{frappe.generate_hash(length=8)}@example.com"
 	doc = frappe.get_doc({"doctype": "User", "email": email, "first_name": email.split("@")[0], "send_welcome_email": 0,
 	                      "user_type": user_type, "roles": [{"role": r} for r in roles_]})
+	if roles.AUDITOR in roles_:  # an Auditor account always has its expiry date (auditor/setup.py)
+		from estate_ops.auditor.setup import EXPIRY_FIELD
+
+		doc.set(EXPIRY_FIELD, frappe.utils.add_days(frappe.utils.today(), 30))
 	doc.flags.ignore_permissions = True
 	doc.insert()
 	if company:  # staff of this estate
@@ -131,11 +135,10 @@ class TestApprovals(RoleBase):
 		if not frappe.db.exists("Estate Settings", self.company):
 			frappe.get_doc({"doctype": "Estate Settings", "company": self.company}).insert(ignore_permissions=True)
 
-	def fake_doc(self, name="SINV-TEST-1"):
-		doc = frappe.new_doc("Sales Invoice")
-		doc.name, doc.company, doc.customer = name, self.company, "Test"
-		doc.is_new = lambda: False
-		return doc
+	def fake_doc(self, name=None):
+		"""A real, saved document for the request to refer to (its kind does not matter to the gate)."""
+		return frappe.get_doc({"doctype": "Building", "building_name": f"Approval Test {frappe.generate_hash(length=6)}",
+			"company": self.company, "building_type": "Standalone"}).insert(ignore_permissions=True)
 
 	def test_above_threshold_waits_for_president(self):
 		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_write_off", 1000)
@@ -161,14 +164,14 @@ class TestApprovals(RoleBase):
 		president = make_user([roles.PRESIDENT, roles.FINANCE], company=self.company)
 		frappe.set_user(president)
 		with self.assertRaises(approvals.SentForApproval):
-			approvals.gate_submit(self.fake_doc("SINV-TEST-2"), approvals.REFUND, 10, self.company, "refund")
-		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": "SINV-TEST-2"})
+			approvals.gate_submit(doc := self.fake_doc(), approvals.REFUND, 10, self.company, "refund")
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": doc.name})
 		with self.assertRaises(frappe.PermissionError):
 			approvals.approve(req.name)
 
 	def test_rejection_changes_nothing(self):
 		frappe.set_user(self.u[roles.FINANCE])
-		doc = self.fake_doc("SINV-TEST-3")
+		doc = self.fake_doc()
 		with self.assertRaises(approvals.SentForApproval):
 			approvals.gate_submit(doc, approvals.WAIVER, 10, self.company, "discount")
 		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": doc.name})
@@ -243,9 +246,9 @@ class TestApprovals(RoleBase):
 	def test_requests_are_never_deleted(self):
 		frappe.set_user(self.u[roles.FINANCE])
 		with self.assertRaises(approvals.SentForApproval):
-			approvals.gate_submit(self.fake_doc("SINV-TEST-4"), approvals.REFUND, 10, self.company, "refund")
+			approvals.gate_submit(doc := self.fake_doc(), approvals.REFUND, 10, self.company, "refund")
 		frappe.set_user("Administrator")
-		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": "SINV-TEST-4"})
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": doc.name})
 		with self.assertRaises(frappe.ValidationError):
 			frappe.delete_doc(approvals.DOCTYPE, req.name, ignore_permissions=True)
 
