@@ -44,9 +44,15 @@ text = text.replace(before, (
     "ENV PIP_CONSTRAINT=/opt/constraints.txt UV_CONSTRAINT=/opt/constraints.txt\n\n") + before)
 text = text.replace(after, (
     "# estate_ops' Python dependencies live in the base, so a release layer installs nothing but estate_ops.\n"
+    "# Only the files this install creates get group permissions (g=u, as frappe_docker gives the rest): a chmod -R of the\n"
+    "# whole env would copy every file of the previous layer into this one (overlay copy-up), over an hour on a slow disk.\n"
+    "# A marker made just before the install lets -cnewer (change time, which no archive can preserve) select exactly what\n"
+    "# the install created or changed.\n"
     "RUN cd /home/frappe/frappe-bench \\\n"
+    "  && umask 0002 && touch /tmp/.before-estate-ops-deps \\\n"
     "  && uv pip install --no-cache --python env/bin/python -r /opt/estate_ops-requirements.txt \\\n"
-    "  && chmod -R g=u env\n\n") + after)
+    "  && find env -cnewer /tmp/.before-estate-ops-deps -exec chmod g=u {} + \\\n"
+    "  && rm /tmp/.before-estate-ops-deps\n\n") + after)
 containerfile.write_text(text)
 
 print("base-" + digest.hexdigest()[:12])
