@@ -115,6 +115,7 @@ Decided 18 Dec (replaces the earlier WhatsApp design).
   - **the mapping (template key → template name) is per estate and explicit**: provisioning seeds it from a starter set for the tenant type (estate or rental), and from then on each estate's mapping is independent. A change to the starter set never changes an existing estate.
 - **No number = email-only.** A tenant without an assigned number has WhatsApp sending disabled on its site: every notice goes by email, WhatsApp commands and links are not offered, and there is **no fallback to another number**, Flexsource's included.
 - **Staging tenants use Meta's test number** from the app dashboard, never a real number (`test_number: true`, which the registry requires for a staging tenant with a number and refuses for a customer tenant).
+  - **Recorded exception**: a real number may sit on a staging tenant only with `staging_real_number: true` and a `note` saying where it goes next. Today: +234 707 000 0939 (phone_number_id 1365884419946797) on demo-estate, Flexsource's WABA, "moves to the first customer tenant at onboarding".
 - **Cost per tenant**: WhatsApp is billed per message per number. Each site's WhatsApp Status Event log gives its volume.
 - **Rental tenant at launch: email only** (open decision 2). Phase 2 comes after go-live unless the client needs it earlier.
 
@@ -428,6 +429,21 @@ Decided on 18 Dec:
 - **Unit suspension** is a status, and each enabled service decides what it withdraws (8.1).
 - **Repository**: no `upstream` remote and no sync (Gabriel updated `CLAUDE.md`).
 - **Rental go-live**: rental defaults (5r) first; email-only at launch.
+- **WhatsApp (section 5)**: one number per estate, routed by phone_number_id; Flexsource's or the estate's own WABA per tenant; no number = email-only with no fallback; staging on Meta's test number, except +234 707 000 0939 on demo-estate as a recorded temporary exception until the first customer tenant's onboarding.
+- **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
+
+Decision log (implementation choices within the spec, one line each):
+- *18 Dec, stack*: the database health check gets a 600 s start period, because first initialisation took ~3 min on billing-main's disk.
+- *18 Dec, install*: System Settings session expiry is 170:00 (Frappe's default), not 72:00, because guard sessions need at least 168 h and 72:00 failed the setup wizard.
+- *18 Dec, 1a*: a licence is valid through its expiry date (estate calendar date); the cut-off starts on E − 7; a 1-month demo from 18 Dec runs to 17 Jan, so periods are whole months/years without overlap.
+- *18 Dec, 1a*: when daily runs were missed, only the latest warning threshold crossed is sent, so residents' admins never get two warnings at once.
+- *18 Dec, 1a*: the licence document stays out of the database and DocTypes entirely, so no desk, REST or database edit can change it.
+- *18 Dec, 1a*: on hold, guests (the login page included) see the resident text; only /app and /desk show the desk text, so residents never see licence wording.
+- *18 Dec, 1a*: on hold, Meta's webhook still answers (replies are refused) so Meta does not disable the callback; Frappe's and ERPNext's own jobs keep running with e-mail muted, and only ESTAVO jobs stop.
+- *18 Dec, 1a*: manual gate entries are a write-once Manual Gate Entry record, because Access Code Use needs a code that is not checked on hold.
+- *18 Dec, 1a*: a test site with no licence runs as licensed (tests set the state they test), so the existing suite is unaffected.
+- *18 Dec, 1a*: licences for customer (non-staging) tenants need `--confirm --requested-by` and log the requester (Gabriel's rule).
+- *18 Dec, 2*: Flexsource's WABA id may be left empty until phase 2 (it is one platform value); an estate-owned WABA id is required and unique.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.

@@ -95,11 +95,15 @@ class RegistryTest(unittest.TestCase):
 	def test_whatsapp_rules(self):
 		wa = lambda text: self.change("beta", "status: suspended", "status: suspended\n" + text)  # noqa: E731
 		cases = [
-			('whatsapp: {phone_number_id: "5550001112"}', "needs its waba_id and waba"),
+			('whatsapp: {phone_number_id: "5550001112"}', "needs its waba (flexsource or estate)"),
+			('whatsapp: {phone_number_id: "5550001112", waba: estate}', "estate-owned WABA needs its waba_id"),
+			('staging: true\nwhatsapp: {phone_number_id: "5550001112", waba: flexsource, staging_real_number: true}', "needs a note"),
+			('whatsapp: {phone_number_id: "5550001112", waba: flexsource, staging_real_number: true, note: x}', "never has test_number or staging_real_number"),
+			('staging: true\nwhatsapp: {phone_number_id: "5550001112", waba: flexsource, test_number: true, staging_real_number: true, note: x}', "exclude each other"),
 			('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: shared}', "waba must be one of flexsource, estate"),
 			('whatsapp: {waba_id: "7770001112", waba: estate}', "go with a phone_number_id"),
-			('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate, test_number: true}', "never uses Meta's test number"),
-			('staging: true\nwhatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate}', "Meta's test number only"),
+			('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate, test_number: true}', "never has test_number or staging_real_number"),
+			('staging: true\nwhatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate}', "uses Meta's test number (test_number: true)"),
 			('whatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: estate}', "Flexsource's WABA, so waba must be flexsource"),
 			('whatsapp: {phone_number_id: "5550001112", waba_id: "1111222233", waba: flexsource}', "Flexsource's WABA name different waba_ids"),
 		]
@@ -110,6 +114,7 @@ class RegistryTest(unittest.TestCase):
 		for text in ('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate}',
 		             'whatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: flexsource}',
 		             'staging: true\nwhatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: flexsource, test_number: true}',
+		             'staging: true\nwhatsapp: {phone_number_id: "5550001112", waba: flexsource, staging_real_number: true, note: "moves on"}',
 		             "whatsapp: {}"):
 			with self.subTest(text=text):
 				self.registry(wa(text))

@@ -36,7 +36,8 @@ SCHEMA = {
 	"bench": "required", "site_name": "required", "extra_domains": "optional", "status": "required",
 	"staging": "optional", "notes": "optional", "prefix_locked": "optional",
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
-	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional"},
+	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional",
+	             "staging_real_number": "optional", "note": "optional"},
 	"payments": {"provider": "optional"},
 	"backup": {"r2_prefix": "optional"},
 }
@@ -178,21 +179,29 @@ def _check_whatsapp(wa: dict, staging: bool) -> list:
 	"""One number = one estate (spec 5). No number: the tenant is email-only. A staging tenant uses Meta's test
 	number from the app dashboard, never a real one; a customer tenant never uses a test number."""
 	p = []
-	waba, test = wa.get("waba"), wa.get("test_number")
+	waba, test, real = wa.get("waba"), wa.get("test_number"), wa.get("staging_real_number")
 	if waba is not None and waba not in WABA_OWNERS:
 		p.append(f"whatsapp.waba must be one of {', '.join(WABA_OWNERS)}")
-	if test is not None and not isinstance(test, bool):
-		p.append("whatsapp.test_number must be true or false")
+	for key, value in (("test_number", test), ("staging_real_number", real)):
+		if value is not None and not isinstance(value, bool):
+			p.append(f"whatsapp.{key} must be true or false")
 	if not wa.get("phone_number_id"):
-		if wa.get("waba_id") or waba or test:
+		if wa.get("waba_id") or waba or test or real:
 			p.append("whatsapp: waba_id, waba and test_number go with a phone_number_id (no number: email-only)")
 		return p
-	if not wa.get("waba_id") or waba is None:
-		p.append("whatsapp: a phone_number_id needs its waba_id and waba (flexsource or estate)")
-	if staging and test is not True:
-		p.append("whatsapp: a staging tenant uses Meta's test number only (set test_number: true)")
-	if not staging and test:
-		p.append("whatsapp: a customer tenant never uses Meta's test number")
+	if waba is None:
+		p.append("whatsapp: a phone_number_id needs its waba (flexsource or estate)")
+	if waba == "estate" and not wa.get("waba_id"):
+		p.append("whatsapp: an estate-owned WABA needs its waba_id")  # Flexsource's WABA id may follow later
+	if test and real:
+		p.append("whatsapp: test_number and staging_real_number exclude each other")
+	if staging and not (test or real):
+		p.append("whatsapp: a staging tenant uses Meta's test number (test_number: true), or a real number only as a "
+		         "recorded exception (staging_real_number: true with a note)")
+	if real and not (isinstance(wa.get("note"), str) and wa["note"].strip()):
+		p.append("whatsapp: staging_real_number needs a note saying where the number goes next")
+	if not staging and (test or real):
+		p.append("whatsapp: a customer tenant never has test_number or staging_real_number")
 	return p
 
 
