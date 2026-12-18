@@ -150,7 +150,9 @@ Decided 18 Dec (replaces the earlier WhatsApp design).
   - **Licence cut-off**: a DVA cannot be "not started". At the cut-off its money still arrives, and it is recorded (9.2). Whether DVAs are deactivated at the cut-off is open decision 5.
 - **Per-estate statement** of collections and fees (gross collected, Paystack fees, Flexsource fees, net to the estate) on each site, and the platform digest totals Flexsource's fees.
 - **Dropped**: the "Due from Flexsource (clearing)" account, the payout command and the settlement-payout report.
-- **Open with Paystack**: merchant of record for the estates' collections, and how a refund on a split transaction is allocated between the main account and the subaccount (open decision 3).
+- **Flexsource is the collector** (Gabriel, 18 Dec): every payment is taken on Flexsource's Paystack account. For a resident-paid tenant the split sends Flexsource's fee to Flexsource and the estate's share directly to the estate's subaccount, settled T+1. A company-paid tenant pays Flexsource through its term licence (typically 1 year) and its residents' payments go to its subaccount with a 0 split.
+- **Keys**: phase 3 is built and tested on Paystack **test keys**; live keys are installed only after Flexsource's Paystack approval, and live payments stay off until then.
+- **Open with Paystack**: how a refund on a split transaction is allocated between the main account and the subaccount (open decision 3).
 
 ## 7. A generic release
 
@@ -305,7 +307,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
 
 ### 9.3 Method 2: resident-paid (Technology Service Fee)
 
-**Un-parked (18 Dec)**: the split mechanics are the same path as company-paid, built in phase 3. Phase 3a adds only what is specific to the fee. Merchant of record and refund allocation stay open questions to Paystack (open decision 3).
+**Un-parked (18 Dec)**: the split mechanics are the same path as company-paid, built in phase 3. Phase 3a adds only what is specific to the fee. Flexsource is the collector (section 6); refund allocation stays an open question to Paystack (open decision 3).
 - ESTAVO is always on for the estate. The licence has no expiry, but the platform can still suspend a tenant through the registry.
 - **Invoice line** "Technology Service Fee" on every invoice for estate services:
   - a percentage of the estate contribution or a fixed sum per invoice, set in the signed licence;
@@ -424,7 +426,8 @@ Decided on 18 Dec:
   - the Master records payments during hold;
   - the fee basis is per charge, with pass-through charges excluded;
   - a fee is unpaid after N days (default 14);
-  - phase 3a is un-parked; merchant of record and refund allocation are questions to Paystack.
+  - phase 3a is un-parked; refund allocation is a question to Paystack.
+- **Business model** (18 Dec): Flexsource is the collector. Resident-paid tenants: Paystack subaccount split, Flexsource's fee to Flexsource and the estate's share directly to its subaccount, T+1. Otherwise company-paid on a term licence, typically 1 year. Phase 3 starts on Paystack test keys; live keys after Flexsource's Paystack approval.
 - **Accounts**: the ESTAVO Master, Administrator and Estate Administrator model of section 10. Impersonation notices are kept, with the mandatory reason shown to the user.
 - **estavo-master**: no published port, on its own `estavo_master` network, and Gabriel connects the Twingate connector.
 - **Unit suspension** is a status, and each enabled service decides what it withdraws (8.1).
@@ -445,13 +448,13 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 1a*: manual gate entries are a write-once Manual Gate Entry record, because Access Code Use needs a code that is not checked on hold.
 - *18 Dec, 1a*: a test site with no licence runs as licensed (tests set the state they test), so the existing suite is unaffected.
 - *18 Dec, 1a*: licences for customer (non-staging) tenants need `--confirm --requested-by` and log the requester (Gabriel's rule).
+- *18 Dec, 1a*: `ops/license.py issue --mode term` defaults to 1 year, the typical term (Gabriel's business model).
 - *18 Dec, 2*: Flexsource's WABA id may be left empty until phase 2 (it is one platform value); an estate-owned WABA id is required and unique.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
 2. **Rental tenant's WhatsApp** (section 5): whether phase 2 must come before go-live; Gabriel confirms with the client.
 3. **To ask Paystack**:
-   - merchant of record for the estates' collections;
    - how a refund on a split transaction is split between Flexsource and the estate;
    - whether BVN is mandatory for DVAs in our case;
    - whether `transaction_charge: 0` is accepted.
