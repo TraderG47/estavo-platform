@@ -10,18 +10,22 @@ from estate_ops.portal import staff_access
 from estate_ops.utils.estate_test_fixtures import make_company
 
 
-def make_user(roles_, user_type="System User"):
+def make_user(roles_, user_type="System User", company=None):
 	email = f"r{frappe.generate_hash(length=8)}@example.com"
 	doc = frappe.get_doc({"doctype": "User", "email": email, "first_name": email.split("@")[0], "send_welcome_email": 0,
 	                      "user_type": user_type, "roles": [{"role": r} for r in roles_]})
 	doc.flags.ignore_permissions = True
-	return doc.insert().name
+	doc.insert()
+	if company:  # staff of this estate
+		frappe.get_doc({"doctype": "User Permission", "user": email, "allow": "Company", "for_value": company,
+		                "apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
+	return email
 
 
 class RoleBase(IntegrationTestCase):
 	def setUp(self):
 		self.company = make_company()
-		self.u = {r: make_user([r], "Website User" if r in (roles.GATE, roles.LANDLORD, roles.RESIDENT) else "System User")
+		self.u = {r: make_user([r], "Website User" if r in (roles.GATE, roles.LANDLORD, roles.RESIDENT) else "System User", self.company)
 		          for r in roles.ESTATE_ROLES}
 
 	def tearDown(self):
@@ -50,7 +54,7 @@ class TestLevels(RoleBase):
 
 class TestStaffAccess(RoleBase):
 	def test_admin_cannot_appoint_admin_or_above(self):
-		target = make_user([roles.OFFICE])
+		target = make_user([roles.OFFICE], company=self.company)
 		frappe.set_user(self.u[roles.ADMIN])
 		for role in (roles.ADMIN, roles.PRESIDENT, roles.SYSTEM_MANAGER, roles.MASTER):
 			with self.subTest(role=role), self.assertRaises(frappe.PermissionError):
@@ -59,7 +63,7 @@ class TestStaffAccess(RoleBase):
 		self.assertIn(roles.FINANCE, roles.roles_of(target))
 
 	def test_president_appoints_admin(self):
-		target = make_user([roles.OFFICE])
+		target = make_user([roles.OFFICE], company=self.company)
 		frappe.set_user(self.u[roles.PRESIDENT])
 		staff_access.grant_role(target, roles.ADMIN, "test appointment")
 		self.assertIn(roles.ADMIN, roles.roles_of(target))
@@ -70,7 +74,7 @@ class TestStaffAccess(RoleBase):
 			staff_access.revoke_access(self.u[roles.PRESIDENT], "test revoke")
 
 	def test_lower_roles_cannot_assign(self):
-		target = make_user([roles.GATE], "Website User")
+		target = make_user([roles.GATE], "Website User", self.company)
 		for actor in (roles.OFFICE, roles.FINANCE, roles.AUDITOR):
 			frappe.set_user(self.u[actor])
 			with self.subTest(actor=actor), self.assertRaises(frappe.PermissionError):
@@ -154,7 +158,7 @@ class TestApprovals(RoleBase):
 		self.assertEqual(frappe.db.get_value(approvals.DOCTYPE, req.name, "status"), approvals.APPLIED)
 
 	def test_nobody_approves_their_own(self):
-		president = make_user([roles.PRESIDENT, roles.FINANCE])
+		president = make_user([roles.PRESIDENT, roles.FINANCE], company=self.company)
 		frappe.set_user(president)
 		with self.assertRaises(approvals.SentForApproval):
 			approvals.gate_submit(self.fake_doc("SINV-TEST-2"), approvals.REFUND, 10, self.company, "refund")
@@ -174,22 +178,67 @@ class TestApprovals(RoleBase):
 		with self.assertRaises(approvals.SentForApproval):  # still refused; a new request is raised
 			approvals.gate_submit(doc, approvals.WAIVER, 10, self.company, "discount")
 
-	def test_charge_change_always_waits_and_applies_on_approval(self):
-		settings = frappe.get_doc("Estate Settings", self.company)
-		item = frappe.get_all("Item", pluck="name", limit=1)
+	def item(self):
+		from estate_ops.billing.setup import setup_billing
+
+		setup_billing(self.company)
+		item = frappe.get_all("Item", filters={"is_stock_item": 0}, pluck="name", limit=1)
 		if not item:
-			self.skipTest("no Item on the test site")
+			self.skipTest("no service Item on the test site")
+		return item[0]
+
+	def test_initial_setup_needs_no_approval_then_schedule_changes_wait(self):
+		item = self.item()
 		frappe.set_user(self.u[roles.ADMIN])
-		settings.append("default_charges", {"item": item[0], "amount": 12345})
+		settings = frappe.get_doc("Estate Settings", self.company)
+		settings.set("default_charges", [])
+		frappe.flags.estavo_test_approvals = False
+		settings.save()  # (clear any rows; set-up below starts from none)
+		frappe.flags.estavo_test_approvals = True
+		settings = frappe.get_doc("Estate Settings", self.company)
+		settings.append("default_charges", {"item": item, "amount": 5000, "unit_type": "Standalone"})
+		settings.save()  # the first schedule at onboarding: no approval
+		self.assertFalse(frappe.db.exists(approvals.DOCTYPE, {"kind": approvals.CHARGE, "company": self.company}))
+		settings = frappe.get_doc("Estate Settings", self.company)
+		settings.default_charges[0].amount = 12345
 		with self.assertRaises(approvals.SentForApproval):
 			settings.save()
 		frappe.set_user("Administrator")
-		self.assertFalse(any(r.amount == 12345 for r in frappe.get_doc("Estate Settings", self.company).default_charges))
+		self.assertEqual(frappe.get_doc("Estate Settings", self.company).default_charges[0].amount, 5000)
 		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"kind": approvals.CHARGE})
 		frappe.set_user(self.u[roles.PRESIDENT])
 		self.assertEqual(approvals.approve(req.name), approvals.APPLIED)
 		frappe.set_user("Administrator")
-		self.assertTrue(any(r.amount == 12345 for r in frappe.get_doc("Estate Settings", self.company).default_charges))
+		self.assertEqual(frappe.get_doc("Estate Settings", self.company).default_charges[0].amount, 12345)
+
+	def test_unit_assignment_needs_no_approval_but_a_waiver_does(self):
+		from estate_ops.utils.estate_test_fixtures import make_unit
+
+		item = self.item()
+		frappe.flags.estavo_test_approvals = False
+		settings = frappe.get_doc("Estate Settings", self.company)
+		settings.set("default_charges", [{"item": item, "amount": 5000, "unit_type": "Standalone"}])
+		settings.save(ignore_permissions=True)
+		unit = make_unit(self.company, unit_type="Standalone", building_type="Standalone")
+		frappe.flags.estavo_test_approvals = True
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 1000)
+		frappe.set_user(self.u[roles.ADMIN])
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.append("charge_settings", {"fee": item, "active": 1})  # assigned to the existing charge
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.charge_settings[0].amount_override = 4500  # 500 off: under the threshold
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.charge_settings[0].waive = 1  # the whole 5,000: above it
+		with self.assertRaises(approvals.SentForApproval):
+			doc.save()
+		self.assertEqual(frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": unit.name}).kind, approvals.WAIVER)
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.charge_settings[0].amount_override = 9000  # above the schedule: a charge change, always
+		with self.assertRaises(approvals.SentForApproval):
+			doc.save()
+		self.assertEqual(frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": unit.name}).kind, approvals.CHARGE)
 
 	def test_requests_are_never_deleted(self):
 		frappe.set_user(self.u[roles.FINANCE])
