@@ -806,7 +806,7 @@ class TestWebhook(Base):
 
 	def test_endpoint_is_guest_post_only(self):
 		self.assertIn(squad.webhook, frappe.guest_methods)
-		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[squad.webhook], ["POST"])
+		self.assertEqual(list(frappe.allowed_http_methods_for_whitelisted_func[squad.webhook]), ["POST"])
 
 	def test_the_real_endpoint_needs_no_account_in_the_url(self):
 		"""One permanent URL: the account comes from the payment's own session. A stray ?account= is accepted and ignored."""

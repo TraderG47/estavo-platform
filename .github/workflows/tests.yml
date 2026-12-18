@@ -143,6 +143,8 @@ jobs:
           env/bin/python -m uv pip install --python env/bin/python -c "$GITHUB_WORKSPACE/app/ci/constraints.txt" -e apps/estate_ops
           bench --site "$SITE" install-app estate_ops
           bench --site "$SITE" set-config allow_tests true
+          bench --site "$SITE" set-config -p throttle_user_limit 100000  # the suite creates far more than 60 users a minute
+          bench --site "$SITE" set-config host_name "https://$SITE"  # links are always https (test_auth_links)
       - name: App tests
         run: |
           cd ~/frappe-bench

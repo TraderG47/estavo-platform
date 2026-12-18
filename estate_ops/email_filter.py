@@ -81,7 +81,10 @@ def install():
 			continue
 
 		def wrapper(self, _original=original, _name=name):
-			return drop_placeholders(_original(self), context=f"{_name}: {getattr(self, 'subject', '')}")
+			# Frappe v16 already leaves out every *.invalid address, so check the raw list for what to log
+			raw = list(getattr(self, _name.replace("final_", "")) or [])
+			drop_placeholders(raw, context=f"{_name}: {getattr(self, 'subject', '')}")
+			return [a for a in _original(self) if not is_placeholder_email(a)]
 
 		wrapper.__name__ = name
 		setattr(QueueBuilder, name, wrapper)
