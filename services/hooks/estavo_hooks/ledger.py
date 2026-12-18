@@ -21,6 +21,15 @@ create table if not exists dvas (
 	account_number text primary key, tenant text not null, customer_code text, customer text, bank text, at real not null);
 create table if not exists refunds (
 	id integer primary key, tenant text not null, reference text not null, amount integer, status text, at real not null, by text);
+create table if not exists wa_events (
+	id integer primary key, received_at real not null, ip text, valid integer not null, reason text, raw text,
+	signature text, tenants text, platform text, dropped text);
+create table if not exists wa_forwards (
+	event integer not null, tenant text not null, forwarded integer not null default 0, error text, at real,
+	primary key (event, tenant));
+create trigger if not exists wa_events_no_update before update on wa_events begin select raise(abort, 'append-only'); end;
+create trigger if not exists wa_events_no_delete before delete on wa_events begin select raise(abort, 'append-only'); end;
+create trigger if not exists wa_forwards_no_delete before delete on wa_forwards begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_update before update on shares begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_delete before delete on shares begin select raise(abort, 'append-only'); end;
 create trigger if not exists subaccounts_no_update before update on subaccounts begin select raise(abort, 'append-only'); end;
@@ -70,6 +79,26 @@ class Ledger:
 
 	def unrouted(self, limit=100):
 		return self.query("select id, received_at, event, reference, reason from events where valid = 1 and tenant = '' order by id desc limit ?", (limit,))
+
+	# -- WhatsApp events (spec 5) ------------------------------------------------------------------------------------
+	def add_wa_event(self, *, ip, valid, reason="", raw=None, signature="", tenants=(), platform=(), dropped=()) -> int:
+		with self._lock, self._conn() as c:
+			c.execute("begin")
+			event = c.execute("insert into wa_events (received_at, ip, valid, reason, raw, signature, tenants, platform, dropped) "
+				"values (?,?,?,?,?,?,?,?,?)", (time.time(), ip, int(valid), reason, raw, signature, dumps(list(tenants)),
+				dumps(list(platform)), dumps(list(dropped)))).lastrowid
+			for tid in tenants:
+				c.execute("insert into wa_forwards (event, tenant) values (?, ?)", (event, tid))
+			c.execute("commit")
+			return event
+
+	def mark_wa_forwarded(self, event: int, tenant: str, ok: bool, error: str = ""):
+		self._write("update wa_forwards set forwarded = ?, error = ?, at = ? where event = ? and tenant = ?",
+			(1 if ok else 0, error[:300], time.time(), event, tenant))
+
+	def pending_wa_forwards(self, limit=100):
+		return self.query("select f.event, f.tenant, e.raw, e.signature from wa_forwards f join wa_events e on e.id = f.event "
+			"where f.forwarded = 0 order by f.event limit ?", (limit,))
 
 	# -- shares ---------------------------------------------------------------------------------------------------
 	def record_shares(self, tenant: str, data: dict) -> dict | None:

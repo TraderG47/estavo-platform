@@ -22,3 +22,4 @@ estate_ops.patches.existing_notices_are_banners
 estate_ops.patches.generic_service_users
 estate_ops.patches.generic_workspace
 estate_ops.patches.service_switch_defaults
+estate_ops.patches.whatsapp_template_set
