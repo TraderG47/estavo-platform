@@ -76,6 +76,7 @@
   "service_fines",
   "services_col",
   "service_move_out",
+  "service_levies",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -298,6 +299,13 @@
    "fieldtype": "Check",
    "label": "Move-out workflow",
    "default": "1"
+  },
+  {
+   "fieldname": "service_levies",
+   "fieldtype": "Check",
+   "label": "Levies",
+   "default": "1",
+   "description": "Levy runs. Off: no levy run can be made or run; existing levy invoices stay."
   },
   {
    "fieldname": "branding_section",

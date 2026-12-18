@@ -171,7 +171,12 @@ def missing_templates(company: str) -> list:
 
 
 def lawma_enabled(company: str | None) -> bool:
-	"""Is LAWMA switched on for this estate? (Estate Settings > LAWMA enabled; ON when nothing is stored.)"""
+	"""Is LAWMA (the garbage collection service, 8.1) granted to the site and switched on for this estate?
+	(Estate Settings > LAWMA enabled; ON when nothing is stored.)"""
+	from estate_ops import services
+
+	if not services.entitled("garbage_collection"):
+		return False
 	if not company:
 		return True
 	return bool(int(get_setting(company, "lawma_enabled") or 0)) if frappe.db.exists("Estate Settings", company) else True

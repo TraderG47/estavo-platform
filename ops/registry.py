@@ -34,7 +34,7 @@ SECRET_VALUE = re.compile(r"^(EAA[A-Za-z0-9]{20,}|sk_(live|test)_|pk_(live|test)
 SCHEMA = {
 	"id": "required", "display_name": "required", "short_code": "required", "tenant_type": "required",
 	"bench": "required", "site_name": "required", "extra_domains": "optional", "status": "required",
-	"staging": "optional", "notes": "optional", "prefix_locked": "optional", "licences": "optional",
+	"staging": "optional", "notes": "optional", "prefix_locked": "optional", "licences": "optional", "entitlements": "optional",
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
 	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional",
 	             "staging_real_number": "optional", "note": "optional"},
@@ -170,6 +170,7 @@ def _check_one(t: dict, stem: str) -> list:
 	if pay.get("provider") is not None and pay["provider"] not in PROVIDERS:
 		p.append(f"payments.provider must be one of {', '.join(PROVIDERS)} (or left empty)")
 	p += _check_licences(t.get("licences"))
+	p += _check_entitlements(t.get("entitlements"))
 	prefix = (t.get("backup") or {}).get("r2_prefix")
 	if prefix is not None and not (isinstance(prefix, str) and R2_PREFIX.match(prefix)):
 		p.append(f"backup.r2_prefix {prefix!r} must be lowercase letters, digits and dashes")
@@ -179,6 +180,7 @@ def _check_one(t: dict, stem: str) -> list:
 LICENCE_KEYS = {"serial", "method", "mode", "start", "expiry", "grace_weeks", "issued_at", "issuer", "kid", "sha256",
                 "requested_by"}
 SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
+ENTITLEMENT_KEYS = {"serial", "grants", "issued_at", "issuer", "kid", "sha256", "requested_by"}
 
 
 def _check_licences(entries) -> list:
@@ -198,6 +200,50 @@ def _check_licences(entries) -> list:
 		if not SHA256.match(str(e["sha256"])):
 			p.append(f"licences[{i}]: sha256 must be 'sha256:' and 64 hex digits")
 	return p
+
+
+def _check_entitlements(entries) -> list:
+	"""The entitlements log (written by ops/license.py for ops/features.py): every document issued, oldest first."""
+	if entries is None:
+		return []
+	if not isinstance(entries, list):
+		return ["entitlements must be a list (written by ops/features.py)"]
+	p, serials = [], set()
+	for i, e in enumerate(entries):
+		if not isinstance(e, dict) or set(e) != ENTITLEMENT_KEYS:
+			p.append(f"entitlements[{i}] must have exactly the keys {sorted(ENTITLEMENT_KEYS)}")
+			continue
+		if e["serial"] in serials:
+			p.append(f"entitlements[{i}]: serial {e['serial']} is repeated")
+		serials.add(e["serial"])
+		if not isinstance(e["grants"], list) or not all(isinstance(g, str) for g in e["grants"]):
+			p.append(f"entitlements[{i}]: grants must be a list of feature keys")
+		if not SHA256.match(str(e["sha256"])):
+			p.append(f"entitlements[{i}]: sha256 must be 'sha256:' and 64 hex digits")
+	return p
+
+
+def append_entitlements(tid: str, entry: dict, tenants_dir=TENANTS):
+	"""Add one entitlements document to the tenant's log, keeping the file's layout; the registry must stay valid."""
+	path = pathlib.Path(tenants_dir) / f"{tid}.yaml"
+	before = path.read_text()
+	entry = dict(entry, sha256=entry["sha256"] if str(entry["sha256"]).startswith("sha256:") else f"sha256:{entry['sha256']}")
+	block = "  - " + "\n    ".join(f"{k}: {yaml.safe_dump(entry[k], default_flow_style=True).strip().removesuffix(chr(10) + '...')}" for k in sorted(ENTITLEMENT_KEYS)) + "\n"
+	text = before if before.endswith("\n") else before + "\n"
+	if not any(line.startswith("entitlements:") for line in text.splitlines()):
+		text += "entitlements:   # written by ops/features.py: every entitlements document issued, oldest first. Never edit by hand.\n"
+	path.write_text(text + block)
+	try:
+		load(tenants_dir, pathlib.Path(tenants_dir).parent / "platform.yaml", committed={})
+	except RegistryError:
+		path.write_text(before)
+		raise
+
+
+def current_grants(t: dict):
+	"""The grants of the tenant's newest entitlements document in the registry, or None if it has none."""
+	entries = t.get("entitlements") or []
+	return sorted(entries[-1]["grants"]) if entries else None
 
 
 def append_licence(tid: str, entry: dict, tenants_dir=TENANTS):

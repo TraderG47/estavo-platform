@@ -94,6 +94,8 @@ fi
 say "licence"
 if [ "$STATUS" != "suspended" ]; then
 	"$REPO/ops/license.py" ensure "$TENANT"  # a staging tenant gets a demo; any other tenant needs one issued first
+	say "entitlements"
+	"$REPO/ops/features.py" ensure "$TENANT"  # a staging tenant gets its base set; any other tenant is granted explicitly
 fi
 
 if [ "$STATUS" != "suspended" ] && grep -q '"staging": true' <<<"$CFG"; then

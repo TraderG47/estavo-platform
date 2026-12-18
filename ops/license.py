@@ -13,6 +13,7 @@ the requester is logged with the licence. Staging tenants are licensed without t
     ops/license.py apply <tenant> <licence.json>        (install a licence file issued earlier)
     ops/license.py ensure <tenant>     (provisioning: a staging tenant without a valid licence gets a 3-month demo;
                                         any other tenant without one is refused)
+    ops/license.py entitlements <tenant> --grants a,b,c   (sign and install entitlements; run by ops/features.py)
     ops/license.py digest              (the platform digest: one line per tenant on this bench needing attention)
 
 The private signing key lives in ~/.config/estavo/licence/<kid>.key (mode 600): outside ~/estavo-stack and every
@@ -41,7 +42,7 @@ from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 
 import registry  # noqa: E402
-from estate_ops.licensing import core  # noqa: E402
+from estate_ops.licensing import core, entitlements  # noqa: E402
 
 KEY_DIR = pathlib.Path(os.environ.get("ESTAVO_LICENCE_KEYS", pathlib.Path.home() / ".config/estavo/licence"))
 STACK = pathlib.Path(os.environ.get("ESTAVO_STACK", pathlib.Path.home() / "estavo-stack"))
@@ -232,6 +233,38 @@ def ensure(args):
 	issue(args)
 
 
+def sign_entitlements(args):
+	"""Sign and install one tenant's entitlements (spec 8.3), for ops/features.py: the grants are the complete list
+	the tenant may use. A customer tenant needs --confirm and --requested-by, like a licence."""
+	t = tenant(args.tenant)
+	guard(t, args, "entitlements")
+	grants = sorted({g.strip() for g in args.grants.split(",") if g.strip()})
+	kid, key = load_key(args.kid)
+	payload = {
+		"v": entitlements.VERSION, "type": entitlements.TYPE, "kid": kid,
+		"serial": f"E-{dt.date.today():%Y%m%d}-{t['short_code']}-{secrets.token_hex(3)}",
+		"tenant": t["id"], "site": t["site_name"], "short_code": t["short_code"], "grants": grants,
+		"issued_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "issuer": args.issuer,
+	}
+	try:
+		doc = entitlements.sign(payload, key)
+	except entitlements.EntitlementsInvalid as e:
+		die(f"REFUSED: {e}")
+	folder = STACK / "entitlements" / t["id"]
+	folder.mkdir(parents=True, exist_ok=True)
+	(folder / f"{payload['serial']}.json").write_text(json.dumps(doc, indent=1) + "\n")
+	installed = False
+	if t["bench"] == BENCH:
+		bench(t["site_name"], "set-config", "--parse", "estavo_entitlements", json.dumps(doc, separators=(",", ":")))
+		bench(t["site_name"], "execute", "estate_ops.features.clear_cache")
+		installed = True
+	digest_ = hashlib.sha256(core.canonical(payload) + doc["sig"].encode()).hexdigest()
+	registry.append_entitlements(t["id"], {"serial": payload["serial"], "grants": grants, "issued_at": payload["issued_at"],
+		"issuer": args.issuer, "kid": kid, "sha256": digest_, "requested_by": args.requested_by})
+	print(json.dumps({"tenant": t["id"], "serial": payload["serial"], "grants": grants, "installed": installed,
+		"requested_by": args.requested_by}))
+
+
 def digest(args):
 	"""One line per tenant on this bench within 30 days of expiry, in cut-off, in grace, on hold, or invalid."""
 	try:
@@ -279,6 +312,13 @@ def main(argv=None):
 	e = sub.add_parser("ensure")
 	e.add_argument("tenant")
 	e.add_argument("--kid")
+	en = sub.add_parser("entitlements", help="sign and install a tenant's entitlements (used by ops/features.py)")
+	en.add_argument("tenant")
+	en.add_argument("--grants", required=True, help="comma-separated feature keys: the complete list")
+	en.add_argument("--kid")
+	en.add_argument("--issuer", default=getpass.getuser())
+	en.add_argument("--confirm", action="store_true")
+	en.add_argument("--requested-by")
 	sub.add_parser("digest")
 	a = sub.add_parser("apply")
 	a.add_argument("tenant")
@@ -286,7 +326,7 @@ def main(argv=None):
 	args = ap.parse_args(argv)
 	try:
 		{"keygen": lambda a: keygen(a.kid), "issue": issue, "renew": renew, "show": show, "apply": apply, "ensure": ensure,
-		 "digest": digest}[args.cmd](args)
+		 "digest": digest, "entitlements": sign_entitlements}[args.cmd](args)
 	except core.LicenceInvalid as e:
 		die(f"REFUSED: {e}")
 
