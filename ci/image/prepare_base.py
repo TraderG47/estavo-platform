@@ -18,7 +18,7 @@ app, fd = (pathlib.Path(a) for a in sys.argv[1:3])
 pins = dict(
     line.split("=", 1) for line in (app / "ci/image/pins.env").read_text().splitlines()
     if line.strip() and not line.startswith("#"))
-# The dependency list is read without tomllib: the local fallback runs on docker-server's older Python.
+# The dependency list is read without tomllib, so this also runs on a host Python older than 3.11.
 block = re.search(r"^dependencies = \[\n(.*?)^\]", (app / "pyproject.toml").read_text(), re.M | re.S).group(1)
 dependencies = ast.literal_eval("[" + block + "\n]")
 requirements = "".join(dep + "\n" for dep in sorted(dependencies))

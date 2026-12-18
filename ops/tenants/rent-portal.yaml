@@ -14,7 +14,6 @@ whatsapp:
   phone_number_id: null
   waba_id: null
 payments:
-  provider: null
-  account_owner: flexsource
+  provider: paystack      # the shared Flexsource account, through estavo-hooks (spec section 6)
 backup:
   r2_prefix: rent-portal

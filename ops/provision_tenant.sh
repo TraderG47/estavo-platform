@@ -104,11 +104,9 @@ fi
 
 say "done: $TENANT"
 cat <<EOF
-Webhook URLs to register for $TENANT (phase 2 sets the per-site credentials):
-  WhatsApp (phone-number override): https://$SITE/api/method/estate_ops.whatsapp.webhook.meta_webhook
-  Squad:                            https://$SITE/api/method/estate_ops.payments.squad.webhook
-  Paystack:                         https://$SITE/api/method/estate_ops.payments.paystack.webhook
-Not done here (later phases): backups to R2 (phase 6), WhatsApp and gateway credentials (phases 2-3), tenant seed data.
+Payments and WhatsApp webhooks reach this site only through estavo-hooks (hooks.flexsourceltd.com): nothing to register
+per site. Paystack routes by the prefix $($REG get "$TENANT" short_code)- (phase 3); WhatsApp by the tenant's number (phase 2).
+Not done here (later phases): licence (1a), first Estate Administrator (1b), backups to R2 (6), seed data (7).
 The site's encryption_key is in sites/$SITE/site_config.json (volume estavo_sites): record it off-server.
 The Administrator password is in $PW.
 EOF

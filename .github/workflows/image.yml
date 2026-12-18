@@ -1,6 +1,6 @@
 # Builds the ESTAVO platform image and pushes it to ghcr.io/traderg47/estavo-platform. BUILD AND PUSH ONLY: it never deploys.
 #
-# This repo (estavo-platform) is a fork of estate_ops. It must NEVER publish into Kingsbay's package
+# This repo (estavo-platform) is a fork of estate_ops. It must NEVER publish into the estate_ops package
 # (ghcr.io/traderg47/estate-erp): the "Guard the target" step fails the job before anything is built or pushed
 # if the image or the package it would prune is not estavo-platform.
 #
@@ -37,11 +37,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - name: Guard the target (never Kingsbay's estate-erp package)
+      - name: Guard the target (never the estate-erp package)
         run: |
           set -eu
           fail() { echo "GUARD FAILED: $1. Nothing is built or pushed."; exit 1; }
-          case "$IMAGE $PACKAGE" in *estate-erp*|*estate_erp*|*estate-ops*|*estate_ops*) fail "the target names Kingsbay's package ($IMAGE, $PACKAGE)";; esac
+          case "$IMAGE $PACKAGE" in *estate-erp*|*estate_erp*|*estate-ops*|*estate_ops*) fail "the target names the estate_ops package ($IMAGE, $PACKAGE)";; esac
           [ "$IMAGE" = "ghcr.io/traderg47/estavo-platform" ] || fail "IMAGE is $IMAGE, expected ghcr.io/traderg47/estavo-platform"
           [ "$PACKAGE" = "${IMAGE##*/}" ] || fail "PACKAGE ($PACKAGE) is not the package of IMAGE ($IMAGE)"
           echo "Target: $IMAGE (package $PACKAGE)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -200,7 +200,7 @@ jobs:
           docker buildx imagetools inspect --raw "$IMAGE:${{ steps.base.outputs.tag }}" > "$RUNNER_TEMP/base.json"
           docker buildx imagetools inspect --raw "$IMAGE:${{ steps.tag.outputs.tag }}" > "$RUNNER_TEMP/release.json"
           python3 estate_ops/ci/image/check_layers.py "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/release.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "Tag: ${{ steps.tag.outputs.tag }} on ${{ steps.base.outputs.tag }}. NOT deployed. Pull and deploy by hand on docker-server." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Tag: ${{ steps.tag.outputs.tag }} on ${{ steps.base.outputs.tag }}. NOT deployed. Pull and deploy by hand on the ESTAVO host." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Prune old CI images (ci-* tags and untagged versions only)
         # Retention rule (Gabriel, 29-30 Nov): keep the two newest ci-* tags (the one just pushed and the one before it);

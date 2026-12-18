@@ -1,4 +1,4 @@
-# Staging: a Kingsbay-like estate with seeded test data only. No real residents, ever.
+# Staging: a demo estate with seeded test data only. No real residents, ever.
 id: demo-estate
 display_name: Demo Estate
 short_code: DEM
@@ -14,7 +14,6 @@ whatsapp:
   phone_number_id: null   # quoted digits once a number is assigned (phase 2)
   waba_id: null
 payments:
-  provider: null          # set when the Flexsource account is chosen (spec section 5, decision 3)
-  account_owner: flexsource
+  provider: paystack      # the shared Flexsource account, through estavo-hooks (spec section 6)
 backup:
   r2_prefix: demo-estate

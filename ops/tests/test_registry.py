@@ -19,7 +19,7 @@ GOOD = {
 		extra_domains: [www.alpha.example.com]
 		status: active
 		whatsapp: {phone_number_id: "1234567890", waba_id: "9876543210"}
-		payments: {provider: squad, account_owner: tenant}
+		payments: {provider: paystack}
 		""",
 	"beta": """
 		id: beta
@@ -115,12 +115,12 @@ class RegistryTest(unittest.TestCase):
 			("short_code: ALP", "short_code: AL1", "3-4 capital letters"),
 			("short_code: ALP", "short_code: AXE", "must relate to the company 'Alpha Estate'"),
 			("short_code: ALP", "short_code: BAE", "must relate to the company"),
-			("account_owner: tenant", "account_owner: bank", "account_owner must be 'tenant'"),
 			("tenant_type: estate", "tenant_type: hotel", "tenant_type must be one of"),
 			("status: active", "status: deleted", "status must be one of"),
 			("site_name: alpha.example.com", "site_name: http://alpha.example.com", "must be a lowercase domain"),
 			('phone_number_id: "1234567890"', "phone_number_id: 1234567890", "must be quoted"),
-			("provider: squad", "provider: stripe", "payments.provider must be one of"),
+			("provider: paystack", "provider: stripe", "payments.provider must be one of"),
+			("provider: paystack", "provider: squad", "payments.provider must be one of"),
 			("bench: billing-main\n", "", "missing bench"),
 		]
 		for old, new, expected in cases:
@@ -128,12 +128,12 @@ class RegistryTest(unittest.TestCase):
 				self.assertIn(expected, self.problems(self.change("alpha", old, new)))
 
 	def test_prefix_relates_to_company(self):
-		self.assertTrue(registry.related("KBE", "Kingsbay Estate"))
+		self.assertTrue(registry.related("LCT", "Lagoon Court"))
 		self.assertTrue(registry.related("DEM", "Demo Estate"))
 		self.assertTrue(registry.related("RNT", "Rent Portal"))
 		self.assertTrue(registry.related("ALES", "Alpha Estate"))
-		self.assertFalse(registry.related("KEB", "Kingsbay"))  # letters out of order
-		self.assertFalse(registry.related("EKB", "Kingsbay Estate"))  # wrong first letter
+		self.assertFalse(registry.related("LTC", "Lagoon Court"))  # letters out of order
+		self.assertFalse(registry.related("CLT", "Lagoon Court"))  # wrong first letter
 		# company.name, when given, is what the prefix relates to
 		files = self.change("alpha", "status: active\n", "status: active\ncompany: {name: Lagoon Court}\n")
 		self.assertIn("must relate to the company 'Lagoon Court'", self.problems(files))
@@ -162,8 +162,8 @@ class RegistryTest(unittest.TestCase):
 
 	def test_real_registry_is_valid(self):
 		t = registry.load()
-		self.assertEqual({t[k]["short_code"] for k in t}, {"KBE", "DEM", "RNT"})
-		self.assertEqual(t["kingsbay"]["bench"], "docker-server")
+		self.assertEqual({t[k]["short_code"] for k in t}, {"DEM", "RNT"})
+		self.assertEqual({t[k]["payments"].get("provider") for k in t}, {"paystack"})
 
 
 if __name__ == "__main__":

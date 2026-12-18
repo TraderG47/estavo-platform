@@ -27,7 +27,7 @@ SHORT_CODE = re.compile(r"^[A-Z]{3,4}$")  # the payment reference prefix: "DEM-.
 DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 R2_PREFIX = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 DIGITS = re.compile(r"^\d{5,20}$")
-# Values that look like credentials: Meta tokens, Paystack/Squad keys, PEM blocks, long opaque strings.
+# Values that look like credentials: Meta tokens, Paystack keys, PEM blocks, long opaque strings.
 SECRET_VALUE = re.compile(r"^(EAA[A-Za-z0-9]{20,}|sk_(live|test)_|pk_(live|test)_|sandbox_sk_|-----BEGIN)|^[A-Za-z0-9+/_=-]{40,}$")
 
 # The schema: every key a tenant file may hold. Anything else (a "token", a "password"...) is refused.
@@ -37,13 +37,12 @@ SCHEMA = {
 	"staging": "optional", "notes": "optional", "prefix_locked": "optional",
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
 	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional"},
-	"payments": {"provider": "optional", "account_owner": "optional"},
+	"payments": {"provider": "optional"},
 	"backup": {"r2_prefix": "optional"},
 }
 TENANT_TYPES = ("estate", "rental")
 STATUSES = ("active", "suspended")
-PROVIDERS = ("squad", "paystack")
-ACCOUNT_OWNERS = ("tenant", "flexsource")  # changed 18 Dec: tenant = its own account (Kingsbay); flexsource = the shared account
+PROVIDERS = ("paystack",)  # Paystack only: every tenant is on the shared Flexsource account (spec section 6)
 COMPANY_DEFAULTS = {"country": "Nigeria", "currency": "NGN", "time_zone": "Africa/Lagos"}
 
 
@@ -167,8 +166,6 @@ def _check_one(t: dict, stem: str) -> list:
 	pay = t.get("payments") or {}
 	if pay.get("provider") is not None and pay["provider"] not in PROVIDERS:
 		p.append(f"payments.provider must be one of {', '.join(PROVIDERS)} (or left empty)")
-	if pay.get("account_owner") is not None and pay["account_owner"] not in ACCOUNT_OWNERS:
-		p.append("payments.account_owner must be 'tenant' (its own gateway account) or 'flexsource' (the shared account)")
 	prefix = (t.get("backup") or {}).get("r2_prefix")
 	if prefix is not None and not (isinstance(prefix, str) and R2_PREFIX.match(prefix)):
 		p.append(f"backup.r2_prefix {prefix!r} must be lowercase letters, digits and dashes")
@@ -176,7 +173,7 @@ def _check_one(t: dict, stem: str) -> list:
 
 
 def related(code: str, company_name: str) -> bool:
-	"""A prefix relates to its company: same first letter, and every letter appears in order in the name (KBE: Kingsbay Estate)."""
+	"""A prefix relates to its company: same first letter, and every letter appears in order in the name (DEM: Demo Estate; RNT: Rent Portal)."""
 	letters = [c for c in company_name.upper() if "A" <= c <= "Z"]
 	if not letters or code[:1] != letters[0]:
 		return False
