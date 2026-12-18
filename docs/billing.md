@@ -3,11 +3,11 @@
 **Billing is OFF until go-live.** Estate Settings → *Monthly billing and suspension enabled*
 (`billing_enabled`, default off) gates the monthly invoice job, the suspension job, the
 account reminders and the LAWMA process. The notifications master switch separately holds
-back every message (including the Estate Manager's LAWMA emails). Go-live needs two-factor
+back every message (including the Estate Administrator's LAWMA emails). Go-live needs two-factor
 enforced for System Users and Gabriel's approval (see `roles.md`).
 
 ## One-off setup per estate
-`estate_ops.billing.setup.setup_billing(company)` (Estate Manager / System Manager) creates the
+`estate_ops.billing.setup.setup_billing(company)` (Estate Administrator / System Manager) creates the
 **LAWMA Fees Payable** liability account, the Items (*Monthly estate dues*, *LAWMA Fee*, *Access Code
 Service*, *Fine*; re-running repairs a missing income account) and seeds **Estate Settings → Default monthly charges**: dues ₦15,000 Standalone and
 Terrace unit / ₦10,000 Flat; LAWMA ₦7,000; access code ₦1,000 (Kingsbay now runs it at ₦0, see below). All editable. A Unit's own
@@ -41,9 +41,9 @@ Overdue reminders go to units in Grace only, so at a threshold of 1 the pre-due 
 warning before suspension.
 
 ## LAWMA (daily 08:00)
-Defaulter = unpaid LAWMA invoice on its due date. The 1st: list to the Estate Manager(s) only;
+Defaulter = unpaid LAWMA invoice on its due date. The 1st: list to the Estate Administrator(s) only;
 days 1 to 7: a reminder a day to each defaulter; days 2 to 7: "paid since" emails; the 8th:
-final list. Never contacts LAWMA. Report: **LAWMA Defaulters** (Estate Manager only).
+final list. Never contacts LAWMA. Report: **LAWMA Defaulters** (Estate Administrator only).
 
 ## Levy Run
 Desk → Levy Run → *Run levy*: one invoice per matching unit (all / block / unit type), billed to

@@ -1,4 +1,4 @@
-# Daily routine: Estate Manager
+# Daily routine: Estate Administrator
 
 You land on **Kingsbay Estate** (desk > Estate Ops). The five number cards show occupied units, units in Grace, units Suspended, active codes today and open issues.
 

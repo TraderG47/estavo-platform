@@ -49,7 +49,7 @@ template doesn't stop the others; the error is stored on its row.
 per template with status (PENDING / APPROVED / REJECTED / PAUSED…), category,
 rejection reason, previous category, Meta ID, last checked, and the Estate Settings
 field it feeds. Buttons: **Refresh from Meta** (list and form) and **Submit new
-version** (form). Both are for Estate Manager / System Manager only.
+version** (form). Both are for Estate Administrator / System Manager only.
 
 **Every 6 hours** (`sync_statuses`, cron `0 */6 * * *`):
 - fetches each template's status from Meta and updates its row;
@@ -291,7 +291,7 @@ A new levy has been approved for your estate: {{1}}, at {{2}} per unit. It will 
 - **Buttons:** none
 - **Footer:** `Kingsbay Estate`
 
-> Sent by an Estate Manager through `estate_ops.whatsapp.notify.send_levy_notice`
+> Sent by an Estate Administrator through `estate_ops.whatsapp.notify.send_levy_notice`
 > (company, levy, amount per unit, invoice date), from a Levy Run or by hand.
 > Estate Settings field: *Levy notice (template name)*.
 

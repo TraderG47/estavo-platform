@@ -104,7 +104,7 @@ replaced by `[redacted]`, and the signature header itself is never kept. At most
 - **Staff alerts** (a key, environment, mock-mode, enabled, payment-mode or active-account change; a payment that could not
   be posted after 5 tries; a burst of rejected webhooks) go to the System Managers **even when the notifications switch is off**. The key is never in them.
 - **Messages to residents** (receipts, reminders, and so on) still follow the switch.
-- The Estate Accountant's daily list of expired, wrong-amount and needs-review sessions follows the switch.
+- The Finance Office's daily list of expired, wrong-amount and needs-review sessions follows the switch.
 - If Squad's own record shows a SUCCESS with **no amount, or a different amount**, nothing is assumed or posted: the session
   becomes **NEEDS_REVIEW**, is not retried automatically, and is in the Accountant's daily list.
 
@@ -161,7 +161,7 @@ receipt, and the 10-minute query and retry jobs) runs inside `estate_ops.payment
 * **Gateway Transaction**: always linked to Customer and Unit; both references; **Status history** (every change, timestamped:
   PENDING, MISMATCH, SUCCESS, EXPIRED, FAILED, NEEDS_REVIEW). Failed and expired attempts are kept; nothing in the app deletes a Gateway Transaction.
 * **Customer** and **Unit** have a Payments connections section (Gateway Transactions and Payment Entries).
-* Desk report **Subscriber Payment Log** (customer, unit, dates, status; exportable; Estate Accountant, Estate Manager, System Manager).
+* Desk report **Subscriber Payment Log** (customer, unit, dates, status; exportable; Finance Office, Estate Administrator, System Manager).
   The receipt column is the resident's portal receipt link (it opens for that resident's login).
 * Residents: the Payments page (also lists failed and expired attempts), the receipt (web and PDF), the WhatsApp/email receipt
   (`KBE-... (Squad REF...)`) and the statement all show both references.
@@ -174,5 +174,5 @@ found by the 10-minute job always lands in NEEDS_REVIEW for a person to confirm 
 ## Reconciling with the bank
 Squad settles the next day. Record it as a transfer from **Squad Clearing (Sandbox)** / **Squad Clearing** to the bank
 account and match it in **Bank Reconciliation**. Squad's own fee is booked to **Payment Gateway Charges**
-at that point. The **Squad Clearing balance** card on the Estate Accountant workspace is what Squad still
+at that point. The **Squad Clearing balance** card on the Finance Office workspace is what Squad still
 holds for the estate.
