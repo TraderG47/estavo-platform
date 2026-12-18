@@ -1,0 +1,138 @@
+"""Tests for ops/registry.py. Run: python3 -m unittest discover -s ops/tests  (no Frappe needed)."""
+import pathlib
+import sys
+import tempfile
+import textwrap
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import registry  # noqa: E402
+
+GOOD = {
+	"alpha": """
+		id: alpha
+		display_name: Alpha Estate
+		short_code: ALP
+		tenant_type: estate
+		bench: billing-main
+		site_name: alpha.example.com
+		extra_domains: [www.alpha.example.com]
+		status: active
+		whatsapp: {phone_number_id: "1234567890", waba_id: "9876543210"}
+		payments: {provider: squad, account_owner: tenant}
+		""",
+	"beta": """
+		id: beta
+		display_name: Beta Rentals
+		short_code: BET
+		tenant_type: rental
+		bench: billing-main
+		site_name: beta.example.com
+		status: suspended
+		""",
+	"gamma": """
+		id: gamma
+		display_name: Gamma
+		short_code: GAM
+		tenant_type: estate
+		bench: other-host
+		site_name: gamma.example.com
+		status: active
+		""",
+}
+
+
+class RegistryTest(unittest.TestCase):
+	def registry(self, files: dict, platform: str = "reserved_domains: [hooks.example.com]"):
+		d = pathlib.Path(tempfile.mkdtemp())
+		(d / "tenants").mkdir()
+		for stem, text in files.items():
+			(d / "tenants" / f"{stem}.yaml").write_text(textwrap.dedent(text))
+		(d / "platform.yaml").write_text(platform)
+		return registry.load(d / "tenants", d / "platform.yaml")
+
+	def problems(self, files: dict, **kw) -> str:
+		with self.assertRaises(registry.RegistryError) as cm:
+			self.registry(files, **kw)
+		return "\n".join(cm.exception.problems)
+
+	def change(self, stem: str, old: str, new: str) -> dict:
+		files = {k: textwrap.dedent(v) for k, v in GOOD.items()}
+		assert old in files[stem], old
+		files[stem] = files[stem].replace(old, new)
+		return files
+
+	def test_valid_registry_and_defaults(self):
+		t = self.registry(GOOD)
+		self.assertEqual(sorted(t), ["alpha", "beta", "gamma"])
+		self.assertEqual(t["beta"]["company"], {"name": "Beta Rentals", "country": "Nigeria", "currency": "NGN", "time_zone": "Africa/Lagos"})
+		self.assertEqual(t["beta"]["backup"]["r2_prefix"], "beta")
+		self.assertEqual(t["beta"]["extra_domains"], [])
+
+	def test_short_code_must_be_unique(self):
+		self.assertIn("short code 'ALP' is used by both alpha and beta", self.problems(self.change("beta", "short_code: BET", "short_code: ALP")))
+
+	def test_site_name_must_be_unique(self):
+		self.assertIn("domain 'alpha.example.com' is used by both alpha and beta",
+			self.problems(self.change("beta", "site_name: beta.example.com", "site_name: alpha.example.com")))
+
+	def test_extra_domain_cannot_be_another_tenants_site(self):
+		files = self.change("beta", "status: suspended", "status: suspended\nextra_domains: [www.alpha.example.com]")
+		self.assertIn("domain 'www.alpha.example.com' is used by both alpha and beta", self.problems(files))
+
+	def test_domains_compare_case_insensitively(self):
+		files = self.change("beta", "site_name: beta.example.com", "site_name: beta.example.com\nextra_domains: [ALPHA.example.com]")
+		self.assertIn("lowercase domain", self.problems(files))
+
+	def test_reserved_platform_domain_refused(self):
+		self.assertIn("reserved for the platform", self.problems(self.change("beta", "site_name: beta.example.com", "site_name: hooks.example.com")))
+
+	def test_unique_across_benches(self):
+		self.assertIn("short code 'ALP'", self.problems(self.change("gamma", "short_code: GAM", "short_code: ALP")))
+
+	def test_whatsapp_number_and_backup_prefix_unique(self):
+		files = self.change("beta", "status: suspended", 'status: suspended\nwhatsapp: {phone_number_id: "1234567890"}\nbackup: {r2_prefix: alpha}')
+		out = self.problems(files)
+		self.assertIn("WhatsApp phone_number_id '1234567890' is used by both alpha and beta", out)
+		self.assertIn("R2 backup prefix 'alpha' is used by both alpha and beta", out)
+
+	def test_unknown_keys_and_secrets_refused(self):
+		out = self.problems(self.change("alpha", "status: active", "status: active\nwhatsapp_token: abc"))
+		self.assertIn("unknown key 'whatsapp_token'", out)
+		out = self.problems(self.change("alpha", 'waba_id: "9876543210"', 'waba_id: "9876543210", access_token: x'))
+		self.assertIn("unknown key 'whatsapp.access_token'", out)
+		out = self.problems(self.change("alpha", "display_name: Alpha Estate", "display_name: EAAGm0PX4ZCpsBAKZCZBb1234567890abcdefghij"))
+		self.assertIn("looks like a credential", out)
+
+	def test_field_rules(self):
+		cases = [
+			("id: alpha", "id: Alpha", "must match the file name"),
+			("short_code: ALP", "short_code: alp", "2-6 capital letters"),
+			("tenant_type: estate", "tenant_type: hotel", "tenant_type must be one of"),
+			("status: active", "status: deleted", "status must be one of"),
+			("site_name: alpha.example.com", "site_name: http://alpha.example.com", "must be a lowercase domain"),
+			('phone_number_id: "1234567890"', "phone_number_id: 1234567890", "must be quoted"),
+			("provider: squad", "provider: stripe", "payments.provider must be one of"),
+			("account_owner: tenant", "account_owner: flexsource", "account_owner must be 'tenant'"),
+			("bench: billing-main\n", "", "missing bench"),
+		]
+		for old, new, expected in cases:
+			with self.subTest(new=new):
+				self.assertIn(expected, self.problems(self.change("alpha", old, new)))
+
+	def test_site_map_only_this_bench_and_no_default_tenant(self):
+		text = registry.site_map(self.registry(GOOD), "billing-main")
+		self.assertIn('default "";', text)
+		self.assertIn("\talpha.example.com\talpha.example.com;", text)
+		self.assertIn("\twww.alpha.example.com\talpha.example.com;", text)
+		self.assertIn("\tbeta.example.com\tbeta.example.com;", text)
+		self.assertNotIn("gamma", text)
+
+	def test_real_registry_is_valid(self):
+		t = registry.load()
+		self.assertEqual({t[k]["short_code"] for k in t}, {"KBE", "DEM", "RNT"})
+		self.assertEqual(t["kingsbay"]["bench"], "docker-server")
+
+
+if __name__ == "__main__":
+	unittest.main()

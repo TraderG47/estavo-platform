@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""The ESTAVO tenant registry: ops/tenants/<id>.yaml, one file per tenant. No secrets, ever.
+
+    registry.py validate                      check every file; exit 1 and list the problems if any
+    registry.py list [--bench B]              one line per tenant: id, site, short code, type, bench, status
+    registry.py get <id> <field>              one value, dotted paths allowed (company.name, whatsapp.waba_id)
+    registry.py site-map --bench B [--out F]  the nginx `map $host $estavo_site` for every tenant on bench B
+
+Every command validates the whole registry first and refuses to work from an invalid one, so a duplicate short code
+or domain can never reach provisioning or routing.
+"""
+import argparse
+import os
+import pathlib
+import re
+import sys
+import tempfile
+
+import yaml
+
+OPS = pathlib.Path(__file__).resolve().parent
+TENANTS = OPS / "tenants"
+PLATFORM = OPS / "platform.yaml"
+
+ID = re.compile(r"^[a-z][a-z0-9-]{1,30}[a-z0-9]$")
+SHORT_CODE = re.compile(r"^[A-Z][A-Z0-9]{1,5}$")
+DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+R2_PREFIX = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+DIGITS = re.compile(r"^\d{5,20}$")
+# Values that look like credentials: Meta tokens, Paystack/Squad keys, PEM blocks, long opaque strings.
+SECRET_VALUE = re.compile(r"^(EAA[A-Za-z0-9]{20,}|sk_(live|test)_|pk_(live|test)_|sandbox_sk_|-----BEGIN)|^[A-Za-z0-9+/_=-]{40,}$")
+
+# The schema: every key a tenant file may hold. Anything else (a "token", a "password"...) is refused.
+SCHEMA = {
+	"id": "required", "display_name": "required", "short_code": "required", "tenant_type": "required",
+	"bench": "required", "site_name": "required", "extra_domains": "optional", "status": "required",
+	"staging": "optional", "notes": "optional",
+	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
+	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional"},
+	"payments": {"provider": "optional", "account_owner": "optional"},
+	"backup": {"r2_prefix": "optional"},
+}
+TENANT_TYPES = ("estate", "rental")
+STATUSES = ("active", "suspended")
+PROVIDERS = ("squad", "paystack")
+ACCOUNT_OWNERS = ("tenant",)  # decided 18 Dec: each tenant has its own gateway account, no shared-account router
+COMPANY_DEFAULTS = {"country": "Nigeria", "currency": "NGN", "time_zone": "Africa/Lagos"}
+
+
+class RegistryError(Exception):
+	def __init__(self, problems):
+		super().__init__("\n".join(problems))
+		self.problems = problems
+
+
+def load_platform(path=PLATFORM) -> dict:
+	data = yaml.safe_load(path.read_text()) if path.exists() else {}
+	return data or {}
+
+
+def load(tenants_dir=TENANTS, platform_path=PLATFORM) -> dict:
+	"""{id: tenant} with defaults filled in, or RegistryError listing every problem found."""
+	problems, tenants = [], {}
+	files = sorted(pathlib.Path(tenants_dir).glob("*.y*ml"))
+	if not files:
+		problems.append(f"no tenant files in {tenants_dir}")
+	for path in files:
+		where = path.name
+		if path.suffix != ".yaml":
+			problems.append(f"{where}: use the .yaml extension")
+			continue
+		try:
+			data = yaml.safe_load(path.read_text())
+		except yaml.YAMLError as e:
+			problems.append(f"{where}: not valid YAML ({e.__class__.__name__})")
+			continue
+		if not isinstance(data, dict):
+			problems.append(f"{where}: must be a mapping")
+			continue
+		problems += [f"{where}: {p}" for p in _check_one(data, path.stem)]
+		tenants[data.get("id") or path.stem] = data
+	platform = load_platform(platform_path)
+	problems += _check_across(tenants, platform)
+	if problems:
+		raise RegistryError(problems)
+	for t in tenants.values():
+		_fill_defaults(t)
+	return tenants
+
+
+def _check_keys(data: dict, schema: dict, prefix=""):
+	for key, value in data.items():
+		name = prefix + str(key)
+		if key not in schema:
+			yield f"unknown key {name!r} (the registry holds no secrets and no free-form keys)"
+		elif isinstance(schema[key], dict):
+			if value is None:
+				continue
+			if not isinstance(value, dict):
+				yield f"{name} must be a mapping"
+			else:
+				yield from _check_keys(value, schema[key], name + ".")
+	for key, rule in schema.items():
+		if rule == "required" and data.get(key) in (None, ""):
+			yield f"missing {prefix}{key}"
+
+
+def _scalars(data, prefix=""):
+	for key, value in (data or {}).items():
+		if isinstance(value, dict):
+			yield from _scalars(value, f"{prefix}{key}.")
+		elif isinstance(value, list):
+			for i, v in enumerate(value):
+				yield f"{prefix}{key}[{i}]", v
+		else:
+			yield prefix + str(key), value
+
+
+def _check_one(t: dict, stem: str) -> list:
+	p = list(_check_keys(t, SCHEMA))
+	for name, value in _scalars(t):
+		if isinstance(value, str) and SECRET_VALUE.search(value.strip()):
+			p.append(f"{name} looks like a credential: secrets never go in the registry")
+	tid = t.get("id")
+	if tid is not None and (not isinstance(tid, str) or not ID.match(tid)):
+		p.append(f"id {tid!r} must be lowercase letters, digits and dashes")
+	if tid is not None and tid != stem:
+		p.append(f"id {tid!r} must match the file name ({stem}.yaml)")
+	sc = t.get("short_code")
+	if sc is not None and (not isinstance(sc, str) or not SHORT_CODE.match(sc)):
+		p.append(f"short_code {sc!r} must be 2-6 capital letters/digits, starting with a letter")
+	if t.get("tenant_type") is not None and t["tenant_type"] not in TENANT_TYPES:
+		p.append(f"tenant_type must be one of {', '.join(TENANT_TYPES)}")
+	if t.get("status") is not None and t["status"] not in STATUSES:
+		p.append(f"status must be one of {', '.join(STATUSES)}")
+	if t.get("bench") is not None and not (isinstance(t["bench"], str) and ID.match(t["bench"])):
+		p.append("bench must be a host name such as billing-main")
+	if t.get("staging") is not None and not isinstance(t["staging"], bool):
+		p.append("staging must be true or false")
+	site = t.get("site_name")
+	if site is not None and not (isinstance(site, str) and DOMAIN.match(site)):
+		p.append(f"site_name {site!r} must be a lowercase domain name (the site is named after its primary domain)")
+	extra = t.get("extra_domains") or []
+	if not isinstance(extra, list):
+		p.append("extra_domains must be a list")
+		extra = []
+	for d in extra:
+		if not (isinstance(d, str) and DOMAIN.match(d)):
+			p.append(f"extra domain {d!r} must be a lowercase domain name")
+	names = [d for d in extra if isinstance(d, str)]
+	if len(set(names)) != len(names) or site in names:
+		p.append("extra_domains repeats a domain (or repeats site_name)")
+	wa = t.get("whatsapp") or {}
+	for key in ("phone_number_id", "waba_id"):
+		v = wa.get(key)
+		if v is not None and not DIGITS.match(str(v)):
+			p.append(f"whatsapp.{key} must be digits (Meta's numeric id), written in quotes")
+		if v is not None and not isinstance(v, str):
+			p.append(f"whatsapp.{key} must be quoted (a YAML number would lose digits)")
+	pay = t.get("payments") or {}
+	if pay.get("provider") is not None and pay["provider"] not in PROVIDERS:
+		p.append(f"payments.provider must be one of {', '.join(PROVIDERS)} (or left empty)")
+	if pay.get("account_owner") is not None and pay["account_owner"] not in ACCOUNT_OWNERS:
+		p.append("payments.account_owner must be 'tenant': every tenant has its own gateway account")
+	prefix = (t.get("backup") or {}).get("r2_prefix")
+	if prefix is not None and not (isinstance(prefix, str) and R2_PREFIX.match(prefix)):
+		p.append(f"backup.r2_prefix {prefix!r} must be lowercase letters, digits and dashes")
+	return p
+
+
+def _check_across(tenants: dict, platform: dict) -> list:
+	p = []
+	seen = {}  # value -> owner, per kind
+
+	def claim(kind, value, owner):
+		if value in (None, ""):
+			return
+		key = (kind, str(value).lower() if kind != "short code" else str(value))
+		if key in seen and seen[key] != owner:
+			p.append(f"{kind} {value!r} is used by both {seen[key]} and {owner}")
+		seen.setdefault(key, owner)
+
+	reserved = {d.lower() for d in (platform.get("reserved_domains") or [])}
+	for tid, t in sorted(tenants.items()):
+		claim("short code", t.get("short_code"), tid)
+		for d in [t.get("site_name"), *(t.get("extra_domains") or [])]:
+			claim("domain", d, tid)
+			if isinstance(d, str) and d.lower() in reserved:
+				p.append(f"{tid}: domain {d!r} is reserved for the platform")
+		wa = t.get("whatsapp") or {}
+		claim("WhatsApp phone_number_id", wa.get("phone_number_id"), tid)
+		claim("R2 backup prefix", (t.get("backup") or {}).get("r2_prefix") or tid, tid)  # the default prefix is the id
+	return p
+
+
+def _fill_defaults(t: dict):
+	t.setdefault("extra_domains", [])
+	t["extra_domains"] = t["extra_domains"] or []
+	t.setdefault("staging", False)
+	company = t.get("company") or {}
+	company.setdefault("name", t["display_name"])
+	for k, v in COMPANY_DEFAULTS.items():
+		company.setdefault(k, v)
+	t["company"] = company
+	t["whatsapp"] = t.get("whatsapp") or {}
+	t["payments"] = t.get("payments") or {}
+	t["backup"] = t.get("backup") or {}
+	t["backup"].setdefault("r2_prefix", t["id"])
+
+
+def site_map(tenants: dict, bench: str) -> str:
+	"""nginx http-level map: Host -> site folder. Unknown hosts map to "" (the frontend answers 404)."""
+	lines = [
+		"# GENERATED by ops/registry.py site-map from ops/tenants/*.yaml. Do not edit: change the registry and regenerate.",
+		f"# Bench: {bench}. An unknown Host maps to \"\" and gets a plain 404, never a default tenant.",
+		"map $host $estavo_site {",
+		'\tdefault "";',
+	]
+	for tid, t in sorted(tenants.items()):
+		if t["bench"] != bench:
+			continue
+		for d in [t["site_name"], *t["extra_domains"]]:
+			lines.append(f"\t{d}\t{t['site_name']};\t# {tid}")
+	lines.append("}")
+	return "\n".join(lines) + "\n"
+
+
+def get(t: dict, field: str):
+	value = t
+	for part in field.split("."):
+		if not isinstance(value, dict) or part not in value:
+			raise KeyError(field)
+		value = value[part]
+	return value
+
+
+def main(argv=None):
+	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+	sub = ap.add_subparsers(dest="cmd", required=True)
+	sub.add_parser("validate")
+	ls = sub.add_parser("list")
+	ls.add_argument("--bench")
+	g = sub.add_parser("get")
+	g.add_argument("tenant")
+	g.add_argument("field")
+	sm = sub.add_parser("site-map")
+	sm.add_argument("--bench", required=True)
+	sm.add_argument("--out")
+	args = ap.parse_args(argv)
+
+	try:
+		tenants = load()
+	except RegistryError as e:
+		print("Registry INVALID:", file=sys.stderr)
+		for problem in e.problems:
+			print("  - " + problem, file=sys.stderr)
+		return 1
+
+	if args.cmd == "validate":
+		print(f"Registry valid: {len(tenants)} tenants.")
+	elif args.cmd == "list":
+		for tid, t in sorted(tenants.items()):
+			if args.bench and t["bench"] != args.bench:
+				continue
+			print("\t".join([tid, t["site_name"], t["short_code"], t["tenant_type"], t["bench"], t["status"]]))
+	elif args.cmd == "get":
+		if args.tenant not in tenants:
+			print(f"unknown tenant {args.tenant!r}", file=sys.stderr)
+			return 2
+		try:
+			value = get(tenants[args.tenant], args.field)
+		except KeyError:
+			print(f"unknown field {args.field!r}", file=sys.stderr)
+			return 2
+		if isinstance(value, list):
+			print("\n".join(map(str, value)))
+		elif isinstance(value, bool):
+			print("1" if value else "0")
+		else:
+			print("" if value is None else value)
+	elif args.cmd == "site-map":
+		text = site_map(tenants, args.bench)
+		if args.out:
+			out = pathlib.Path(args.out)
+			out.parent.mkdir(parents=True, exist_ok=True)
+			fd, tmp = tempfile.mkstemp(dir=out.parent, prefix=".site-map.")
+			with os.fdopen(fd, "w") as f:
+				f.write(text)
+			os.chmod(tmp, 0o644)
+			os.replace(tmp, out)  # atomic: nginx never reads a half-written map
+			print(f"wrote {out}")
+		else:
+			sys.stdout.write(text)
+	return 0
+
+
+if __name__ == "__main__":
+	sys.exit(main())

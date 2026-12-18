@@ -1,0 +1,20 @@
+# Staging: a Kingsbay-like estate with seeded test data only. No real residents, ever.
+id: demo-estate
+display_name: Demo Estate
+short_code: DEM
+tenant_type: estate
+bench: billing-main
+site_name: demo-estate.flexsourceltd.com
+extra_domains: []
+status: active
+staging: true
+company:
+  name: Demo Estate
+whatsapp:
+  phone_number_id: null   # quoted digits once a number is assigned (phase 2)
+  waba_id: null
+payments:
+  provider: null          # squad or paystack: the tenant's own account
+  account_owner: tenant
+backup:
+  r2_prefix: demo-estate

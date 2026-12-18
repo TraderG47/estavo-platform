@@ -1,0 +1,14 @@
+# Kingsbay Estate: the existing production site on docker-server. Listed so its short code and domain stay reserved;
+# provision_tenant.sh refuses it on any other bench. Its WhatsApp ids and backup prefix are filled in when Kingsbay
+# moves to the multi-tenant release (section 9 of docs/spec-multitenancy.md).
+id: kingsbay
+display_name: Kingsbay Estate
+short_code: KBE
+tenant_type: estate
+bench: docker-server
+site_name: portal.kingsbayestate.com.ng
+extra_domains: []
+status: active
+staging: false
+payments:
+  account_owner: tenant
