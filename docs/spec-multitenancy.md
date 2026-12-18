@@ -153,6 +153,10 @@ LAWMA becomes the generic service `garbage_collection`, with a per-site **displa
 6. Platform webhook domain for the Meta app's default callback (section 4): **decided 18 Dec**: `hooks.flexsourceltd.com`.
 7. Garbage collection (section 7.2): rename the `LAWMA Defaulter` DocType to a generic `Service Defaulter` (a patch keeps every Kingsbay row), or keep it on Kingsbay only.
 8. Access codes off (section 7.1): what a Unit Suspension withdraws on a site without access codes.
+9. Licensing (section 12): a missing or broken licence fails closed (hold). Confirm, and confirm that the enforcing release waits until Kingsbay has a licence.
+10. Hold (12.2): billing keeps raising invoices while on hold, but nobody can record offline payments on the site until renewal. Confirm, or allow the platform admin to record them.
+11. Resident-paid (12.3): whether pass-through charges count in the fee's percentage base; what counts as an unpaid fee (due date, or due date plus N days).
+12. Resident-paid on Paystack (12.4): Flexsource becomes merchant of record for those estates and needs Paystack's approval to collect for them; the platform payment service holds Flexsource's key. Squad tenants cannot be resident-paid unless Squad confirms a split.
 
 ## 11. Phases and estimates
 
@@ -162,11 +166,106 @@ Working days of build and test, per phase. Each phase is reported before the nex
 |---|---|---|
 | 0 | CI guard: this repo publishes only to `ghcr.io/traderg47/estavo-platform` (done) | 0.5 d |
 | 1 | Registry and provisioning: `ops/tenants/*.yaml` with checks, the `estavo` stack with routing by Host and a 404 for unknown hosts, `provision_tenant.sh`, the domain map generator, the two staging sites | 3–4 d |
+| 1a | **Licensing, company-paid** (section 12.1–12.2): signed licence and `ops/license.py` (issue, renew, show, apply, export), registry log, verification and fail-closed guard, demo banner and warnings at 30/14/7/1 days, payment cut-off at E − 7, grace of 1–4 weeks, hold with the platform texts, record-only webhooks, gate manual verification, scheduler and notice guard, platform digest, licences for existing tenants before the release, tests (12.5) | 8–10 d |
 | 2 | WhatsApp per tenant: per-site settings, a check on each change's number, the platform router on `hooks.flexsourceltd.com`, phone-number overrides, `estavo_*` templates | 5–7 d |
 | 3 | Payments per tenant: per-site reference prefix and a prefix check on both gateways (each tenant has its own account, so no router is needed) | 2–3 d |
+| 3a | **Technology Service Fee, resident-paid** (section 12.3): Paystack split (subaccount per estate, per-transaction `transaction_charge`), platform payment service holding Flexsource's key and routing its webhooks (12.4), fee line and base, both accounting legs, fee-first allocation, offline fees owed and the monthly statement, unpaid-fee restrictions, gateway refunds reversing both legs, tests (12.5). Needs phases 2–3 and the answers in 12.4 | 13–17 d |
 | 4 | Remove Kingsbay from the code (section 6), customer-facing surfaces first: per-site branding settings and neutral ESTAVO defaults, per-site manifest, links built from the site's own URL, wording and the estate WhatsApp number from settings; the Kingsbay seed (branding, gates, Willcrown, prices, workspace); the page and `/assets` scan in CI | 8–10 d |
 | 5 | **Module and service switches** (section 7): the `service_enabled` framework and the Services & modules section; `access_codes` off everywhere (about 80 files: desk, portal, billing, notices, guest endpoints, scheduled jobs, commands; confirmation when codes are active); `garbage_collection` replacing LAWMA with a per-site label (about 25 files plus a DocType/report rename patch, Kingsbay unchanged); levies, fines, move-out, ownership change and short-let switches; defaults by tenant type at provisioning; recurring-service model for service charge, security, power and water as configuration | 9–12 d |
 | 6 | Per-site backups and operations | 2–3 d |
 | 7 | Staging tenants: seeded demo estate (no real residents) and the rental tenant | 1–2 d |
 
-Total: about 31–42 working days. Phase 4 grew from 5–7 d to 8–10 d for per-site branding on every customer-facing surface, with no Kingsbay fallback. Phase 5 grew from 3–4 d because switching access codes off touches most of the estate feature set, and garbage collection must keep Kingsbay's records and wording unchanged.
+Total: about 52–69 working days (31–42 before licensing: phase 1a adds 8–10 d, phase 3a 13–17 d, of which 2–3 d is the platform payment service that keeps Flexsource's Paystack key off the sites). Phase 4 grew from 5–7 d to 8–10 d for per-site branding on every customer-facing surface, with no Kingsbay fallback. Phase 5 grew from 3–4 d because switching access codes off touches most of the estate feature set, and garbage collection must keep Kingsbay's records and wording unchanged.
+
+## 12. Licensing and subscription
+
+Every tenant runs under exactly one of two methods, set only by the platform admin (Flexsource) with an ops command on the server. The method and its terms are in a **signed licence**; tenant users, System Managers included, can neither see nor change it in settings. Switching a tenant between methods is a new licence with an effective date. Phases 1a and 3a (section 11).
+
+### 12.1 The signed licence (both methods)
+
+- **Issued by** `ops/license.py`, for example `issue <tenant> --method company --mode term --years 2 --grace-weeks 2`, `issue <tenant> --method company --mode demo --months 1`, `issue <tenant> --method resident --fee-percent 5` (or `--fee-fixed 1500`), `renew <tenant> --years 1`, `show <tenant>`, `export <tenant>` (section 12.2). It refuses a tenant that is not in the registry.
+- **Contents**: tenant id, site name and short code (so a licence cannot be copied to another site), serial number, method, mode, start, expiry (none for perpetual and for resident-paid), grace in whole weeks, the fee terms for resident-paid, issue time, issuer and the signing key id.
+- **Signature**: Ed25519 (the `cryptography` package already in the image). The private key is kept off every site: on the ops host at `~/.config/estavo/licence/` (mode 600), outside `~/estavo-stack` and every container mount, never in git. Gabriel keeps an offline backup. The public keys (by key id, to allow rotation) ship in the release.
+- **Stored** in the site's `site_config.json` (written with `bench set-config`), not in the database and not in any DocType. A database edit cannot touch it, and an edited or copied licence fails the signature or the site check.
+- **Verified** on every request (cached per site for a few minutes and cleared when a licence is issued). A missing, forged, edited or foreign licence counts as **expired past grace** (fail closed). So the release that brings enforcement is deployed only after every existing tenant, Kingsbay first, has a licence, and `provision_tenant.sh` refuses to finish a site without one (staging sites get a demo licence).
+- **Logged in the registry**: each issue or renewal adds an entry to `licences:` in `ops/tenants/<id>.yaml` (serial, method, mode, start, expiry, grace, fee terms, issued at, issuer, SHA-256 of the licence). It is committed, so git holds the audit trail. The registry validator gains these fields.
+- **Tenants on other hosts** (Kingsbay on docker-server): `issue` writes the signed licence file, and `apply` installs it on that host's site.
+
+### 12.2 Method 1: company-paid licence
+
+- **Modes**: demo (1, 2 or 3 months, full features, a permanent "Demo until <date>" banner in desk); term (1 to 5 whole years); perpetual (never expires, and none of the dates below apply). Demo to term keeps the same site and data: only the licence changes.
+- **Grace**: set per licence, whole weeks, at least 1 and at most 4.
+- **Timeline**, with E the expiry and G the grace:
+
+| When | What happens |
+|---|---|
+| E − 30, 14, 7 and 1 days | A notice to the tenant's System Managers (email, and WhatsApp through a generic platform template), a desk banner from E − 30, and a line in the platform digest |
+| E − 7 days | **Payment cut-off**: no new payment sessions, and pay links and pay pages say online payment is unavailable. Webhooks are still recorded for sessions started before the cut-off. The E − 7 notice says so. |
+| E to E + G | Grace: warnings only; everything else works except online payment |
+| After E + G | **Hold**, until a new licence is issued |
+
+- **Hold**:
+  - **Desk and admin users** see the fixed platform text "ESTAVO licence expired. Contact Flexsource for ESTAVO renewal."
+  - **Residents on the portal and guest pages** see "This service is temporarily unavailable. Please contact your estate management."
+  - Both texts are platform-level: not settings, not translatable by the tenant, and not overridable by branding (section 6).
+  - Whitelisted and guest endpoints refuse, and so does the realtime (socket.io) connection.
+  - Billing runs, so invoices and dues stay right, but it sends no notices.
+  - Every other scheduled job stops, with each `estate_ops` job checking through one licence guard. All notices stop: WhatsApp, email and the Frappe email queue.
+  - **Exceptions**:
+    - Payment webhooks are verified and recorded, with no notices, so no money goes unrecorded. Every verified webhook is already stored raw today.
+    - The gate falls back to **manual verification**: the guard page and the gate endpoints answer "manual verification", codes are not validated, and every entry is logged as manual.
+  - All data is kept. Issuing a new licence restores everything at once: the cache is cleared, payment sessions reopen and schedulers resume.
+- **Renewal** is manual, through the ops command only.
+- **Data export after expiry** is an ops command only (`ops/license.py export`, a paid service). There is no self-service export during hold or after it.
+- **Platform digest** (new): a daily job on the ops host reads every tenant's licence state and sends Flexsource one line per tenant that is within 30 days of expiry, in its payment cut-off, in grace or on hold. The digest in the app today is a per-site WhatsApp failure digest, not this.
+
+### 12.3 Method 2: resident-paid (Technology Service Fee)
+
+- ESTAVO is always on for the estate. The licence has no expiry; the platform can still suspend a tenant through the registry status.
+- **Invoice line**: every invoice for estate services carries one line, "Technology Service Fee". It is either a percentage of the estate contribution or a fixed sum per invoice, set in the signed licence, so the tenant cannot change it. **To decide:** whether pass-through charges (garbage collection, section 7.2) count in the base for the percentage.
+- **Split at collection, Paystack only**:
+  - Flexsource's Paystack integration is the main account, and the estate is a **subaccount** (its settlement bank account) under it.
+  - Each transaction is initialised with `subaccount`, `transaction_charge` = the fee settled by this payment plus the payer's gateway surcharge (the payer already pays the gateway fee on top, `payments/fees.py`), and `bearer=account`. Flexsource then nets exactly the fee, and the estate gets the rest.
+  - A payment that settles only fee (fee first, below) goes without a subaccount, all of it to Flexsource.
+- **Accounting**, both legs:
+  - The fee line credits a liability, "Technology Service Fee Payable – Flexsource", not estate income, the way LAWMA is a pass-through today.
+  - A split payment clears that liability against the fee Flexsource received at the gateway. The estate's share is received as now.
+- **Outside the gateway** (cash, bank transfer recorded by staff): the fee stays owed by the estate to Flexsource. A monthly statement per tenant lists fees collected offline and refund adjustments, and the platform digest totals them.
+- **Part-payments**: the fee is settled first. ERPNext allocates payments to invoices, not to lines, so ESTAVO tracks how much fee each invoice has settled (a field on the invoice) and computes `transaction_charge` from it.
+- **Unpaid fee** (a fee past its invoice's due date): the resident loses portal self-service and notices, but **not** access codes. This is separate from the unit suspension rules.
+- **Refunds reverse both legs** in ESTAVO's books. Today the app stores Paystack `refund.*` events but does not act on them, so gateway refund handling is new work in this phase.
+
+### 12.4 What the gateway APIs say against this (check before phase 3a)
+
+Paystack's documentation pages refused automated reads (403). What follows comes from Paystack's public OpenAPI spec (github.com/PaystackHQ/openapi, last updated 2022) and Squad's documentation pages that loaded. Confirm each point with Paystack and Squad before building.
+
+1. **A resident-paid estate cannot use its own Paystack account.** A Paystack subaccount is a business name and a bank account under the main integration, not a separate merchant. The transaction lives on Flexsource's integration, so Flexsource is the merchant of record: its name on the payer's statement, its balance for disputes and chargebacks, its KYC and terms covering the estate's collections. Collecting for third parties may need Paystack's approval. This overrides decision 3 (own gateway account) for resident-paid tenants.
+2. **One webhook URL per Paystack integration.** All resident-paid tenants' events reach the same URL, so they need a router, which decision 3 ruled out. It can sit on `hooks.flexsourceltd.com` beside the WhatsApp router (phase 2) and dispatch by reference prefix (phase 3).
+3. **Flexsource's secret key on every site.** To initialise split transactions, a site would hold Flexsource's Paystack secret key, which can read, refund and transfer across every resident-paid tenant. **Proposed:** sites never hold it. A small platform payment service on the hooks domain holds the key and initialises transactions, refunds and verifications for a site that authenticates with its own credential. This is included in the phase 3a estimate.
+4. **Refunds have one amount and no per-leg control.** The refund call takes the transaction and an amount, and nothing says which leg is debited. The docs page that may say it was unreadable. If Paystack debits Flexsource's balance for the whole refund, the estate's share goes on the monthly statement as owed to Flexsource. ESTAVO's books reverse both legs either way.
+5. **`transaction_charge` is a flat amount per transaction.** A percentage fee is fine because ESTAVO computes the amount per payment. It is undocumented whether a charge equal to the whole amount (subaccount gets 0) is accepted, so fee-only payments skip the subaccount (section 12.3).
+6. **Squad: no split at collection is documented.** Squad's sub-merchants are separate merchants with their own settlement accounts under an aggregator, with no per-transaction share. Its virtual accounts settle to one account. Its Initiate Payment page was unreadable. So resident-paid tenants use Paystack only, unless Squad confirms a split in writing. Kingsbay is on Squad, so moving Kingsbay to resident-paid also means moving it to Paystack.
+
+### 12.5 Tests
+
+- **Licence:**
+  - demo expiry;
+  - term expiry: cut-off at E − 7, grace, then hold, with each grace length from 1 to 4 weeks;
+  - perpetual never expires;
+  - a forged, edited, missing or copied licence is rejected and the site goes on hold;
+  - a System Manager cannot see or change the licence through desk, the REST API or a database edit;
+  - renewal restores service;
+  - a payment webhook for a session started before the cut-off is recorded during grace and during hold, with no notice;
+  - no new session after the cut-off;
+  - the gate answers "manual verification" on hold;
+  - the hold texts are exact and the same on every site;
+  - the warnings go out at 30, 14, 7 and 1 days, once each.
+- **Technology Service Fee:**
+  - the fee line as a percentage and as a fixed sum;
+  - `transaction_charge` and the subaccount on initialise, with the surcharge included;
+  - a fee-only payment goes without a subaccount;
+  - part-payment settles the fee first;
+  - an offline payment leaves the fee owed and appears on the monthly statement;
+  - an unpaid fee withdraws self-service and notices but keeps access codes;
+  - a refund reverses both legs;
+  - a site never holds Flexsource's secret key.
