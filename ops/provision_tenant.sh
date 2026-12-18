@@ -90,6 +90,11 @@ else
 	bexec bench --site "$SITE" set-maintenance-mode off
 fi
 
+say "licence"
+if [ "$STATUS" != "suspended" ]; then
+	"$REPO/ops/license.py" ensure "$TENANT"  # a staging tenant gets a demo; any other tenant needs one issued first
+fi
+
 say "routing"
 "$STACK_SH" reload-map
 
@@ -106,7 +111,7 @@ say "done: $TENANT"
 cat <<EOF
 Payments and WhatsApp webhooks reach this site only through estavo-hooks (hooks.flexsourceltd.com): nothing to register
 per site. Paystack routes by the prefix $($REG get "$TENANT" short_code)- (phase 3); WhatsApp by the tenant's number (phase 2).
-Not done here (later phases): licence (1a), first Estate Administrator (1b), backups to R2 (6), seed data (7).
+Not done here (later phases): first Estate Administrator (1b), backups to R2 (6), seed data (7).
 The site's encryption_key is in sites/$SITE/site_config.json (volume estavo_sites): record it off-server.
 The Administrator password is in $PW.
 EOF

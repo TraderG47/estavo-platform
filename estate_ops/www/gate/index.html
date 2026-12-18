@@ -100,6 +100,17 @@
 	</select>
 	<p class="muted" id="gate-hint" style="display:none"></p>
 
+	{% if manual_gate %}
+	<div class="result invalid" id="manual-notice"><h2>Manual verification</h2><p>{{ manual_text|e }}</p></div>
+	<label for="m-visitor" class="muted">Visitor</label><input id="m-visitor" maxlength="140" autocomplete="off">
+	<label for="m-unit" class="muted">Unit</label><input id="m-unit" maxlength="140" autocomplete="off">
+	<label for="m-confirmed" class="muted">Confirmed with (resident's name or phone)</label><input id="m-confirmed" maxlength="140" autocomplete="off">
+	<label for="m-code" class="muted">Code the visitor gave (not checked)</label><input id="m-code" inputmode="numeric" maxlength="6" autocomplete="off">
+	<label for="m-headcount" class="muted">Headcount</label><input id="m-headcount" type="number" inputmode="numeric" min="1" max="50" value="1">
+	<label for="m-note" class="muted">Note (optional)</label><input id="m-note" maxlength="140" autocomplete="off">
+	<button id="m-record" class="ok">Record manual entry</button>
+	<div id="out"></div>
+	{% else %}
 	{% if qr_on %}<button type="button" id="scan-code" class="needs-camera">Scan QR</button>{% endif %}
 	<label for="code" class="muted">Visitor's 6-digit code</label>
 	<input id="code" class="code" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" placeholder="______">
@@ -115,6 +126,7 @@
 	<button id="exit-check" class="secondary">Check exit form</button>
 	<div id="exit-out"></div>
 	{% endif %}
+	{% endif %}{# manual_gate #}
 	{% endif %}
 </div>
 
@@ -235,7 +247,40 @@ window.EstavoGate = (function () {
 	return { signal, post, noCamera, serverMessage };
 })();
 </script>
-{% if not logged_out %}
+{% if not logged_out and manual_gate %}
+<script>
+(function () {
+	const $ = (id) => document.getElementById(id);
+	const sel = $("gate-name");
+	const remembered = () => { try { return localStorage.getItem("estate_gate_name") || ""; } catch (e) { return ""; } };
+	fetch("/api/method/estate_ops.access.gate.gate_options", { credentials: "same-origin" })
+		.then((r) => r.json()).then((b) => {
+			const o = b.message || {}, names = (o.gates || []).map((g) => g.name);
+			sel.innerHTML = "";
+			if (!names.length) { sel.innerHTML = '<option value="">No gates set up</option>'; return; }
+			names.forEach((n) => { const opt = document.createElement("option"); opt.value = n; opt.textContent = n; sel.appendChild(opt); });
+			sel.value = [remembered(), o.guard_default, o.estate_default].find((n) => n && names.includes(n)) || names[0];
+		}).catch(() => { sel.innerHTML = '<option value="">Gates unavailable</option>'; });
+	const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+	$("m-record").onclick = async () => {
+		const args = { visitor: $("m-visitor").value, unit: $("m-unit").value, confirmed_with: $("m-confirmed").value,
+			code_quoted: $("m-code").value, headcount: $("m-headcount").value, note: $("m-note").value, gate: sel.value };
+		$("m-record").disabled = true;
+		try {
+			const res = await fetch("/api/method/estate_ops.licensing.gate.manual_entry", { method: "POST", credentials: "same-origin",
+				headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": window.csrf_token || "" }, body: JSON.stringify(args) });
+			const body = await res.json().catch(() => ({}));
+			if (!res.ok) { let m = "Something went wrong"; try { m = JSON.parse(JSON.parse(body._server_messages)[0]).message; } catch (e) {} throw new Error(m); }
+			$("out").innerHTML = '<div class="result valid"><h2>Recorded</h2><p>' + esc(args.visitor) + " to " + esc(args.unit) + ", " + esc(body.message.entered_at) + "</p></div>";
+			["m-visitor", "m-unit", "m-confirmed", "m-code", "m-note"].forEach((id) => { $(id).value = ""; }); $("m-headcount").value = 1;
+		} catch (e) { $("out").innerHTML = '<div class="result invalid"><h2>Not recorded</h2><p>' + esc(e.message.replace(/<[^>]+>/g, "")) + "</p></div>"; }
+		$("m-record").disabled = false;
+	};
+	sel.addEventListener("change", () => { try { localStorage.setItem("estate_gate_name", sel.value); } catch (e) {} });
+})();
+</script>
+{% endif %}
+{% if not logged_out and not manual_gate %}
 <script>
 (function () {
 	const $ = (id) => document.getElementById(id);

@@ -1,5 +1,6 @@
 {% if gateway and gateway.available %}{% include "templates/includes/estate_pay_widget.html" %}{% else %}
 {# Shown when online payment is not offered. It never shows the estate's bank account. #}
+{% if gateway and gateway.closed %}<section class="card"><p class="muted">{{ gateway.closed|e }}</p></section>{% endif %}
 <section class="card status-card">
 	<div class="muted">{{ "Amount owed" if owed > 0 else "Nothing owed" }}</div>
 	<div class="balance">{{ naira(owed) }}</div>

@@ -221,6 +221,9 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 	The Customer row is locked so a double-click or two tabs cannot burn a second transfer account."""
 	if unit not in units_of(customer):
 		frappe.throw("That unit isn't on this account.", frappe.PermissionError)
+	from estate_ops.licensing import enforce
+
+	enforce.require_payments_open()  # payment cut-off from E - 7 (spec 9.2)
 	company = frappe.db.get_value("Unit", unit, "company")
 	who = user or frappe.session.user
 	state = gateway.availability(company, who, customer if who == "Guest" else None)

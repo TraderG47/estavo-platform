@@ -65,6 +65,11 @@ def availability(company: str, user: str | None = None, customer: str | None = N
 	out = {"available": False, "mode": mode, "banner": None, "account": None}
 	if mode == OFF:
 		return out
+	from estate_ops.licensing import core, enforce
+
+	if not enforce.payments_open():  # ESTAVO licence: payment cut-off from E - 7 (spec 9.2)
+		out.update(banner=core.PAYMENTS_CLOSED_TEXT, closed=True)
+		return out
 	account = active_account(company)
 	if not account:
 		return out

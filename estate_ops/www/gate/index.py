@@ -20,6 +20,10 @@ def get_context(context):
 		context.shift_ended_message = guard_keys.SHIFT_ENDED
 		return context
 	context.logged_out = False
+	from estate_ops.licensing import core, enforce
+
+	context.manual_gate = enforce.gate_manual()  # licence on hold: codes are not checked (spec 9.2)
+	context.manual_text = core.MANUAL_GATE_TEXT
 	roles = set(frappe.get_roles())
 	if not GATE_ROLES & roles:
 		frappe.throw("The gate page is for the Security Gate role.", frappe.PermissionError)

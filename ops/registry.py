@@ -34,7 +34,7 @@ SECRET_VALUE = re.compile(r"^(EAA[A-Za-z0-9]{20,}|sk_(live|test)_|pk_(live|test)
 SCHEMA = {
 	"id": "required", "display_name": "required", "short_code": "required", "tenant_type": "required",
 	"bench": "required", "site_name": "required", "extra_domains": "optional", "status": "required",
-	"staging": "optional", "notes": "optional", "prefix_locked": "optional",
+	"staging": "optional", "notes": "optional", "prefix_locked": "optional", "licences": "optional",
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
 	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional",
 	             "staging_real_number": "optional", "note": "optional"},
@@ -169,10 +169,53 @@ def _check_one(t: dict, stem: str) -> list:
 	pay = t.get("payments") or {}
 	if pay.get("provider") is not None and pay["provider"] not in PROVIDERS:
 		p.append(f"payments.provider must be one of {', '.join(PROVIDERS)} (or left empty)")
+	p += _check_licences(t.get("licences"))
 	prefix = (t.get("backup") or {}).get("r2_prefix")
 	if prefix is not None and not (isinstance(prefix, str) and R2_PREFIX.match(prefix)):
 		p.append(f"backup.r2_prefix {prefix!r} must be lowercase letters, digits and dashes")
 	return p
+
+
+LICENCE_KEYS = {"serial", "method", "mode", "start", "expiry", "grace_weeks", "issued_at", "issuer", "kid", "sha256",
+                "requested_by"}
+SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def _check_licences(entries) -> list:
+	"""The licence log (written by ops/license.py): a list of the licences issued, oldest first, never edited."""
+	if entries is None:
+		return []
+	if not isinstance(entries, list):
+		return ["licences must be a list (written by ops/license.py)"]
+	p, serials = [], set()
+	for i, e in enumerate(entries):
+		if not isinstance(e, dict) or set(e) != LICENCE_KEYS:
+			p.append(f"licences[{i}] must have exactly the keys {sorted(LICENCE_KEYS)}")
+			continue
+		if e["serial"] in serials:
+			p.append(f"licences[{i}]: serial {e['serial']} is repeated")
+		serials.add(e["serial"])
+		if not SHA256.match(str(e["sha256"])):
+			p.append(f"licences[{i}]: sha256 must be 'sha256:' and 64 hex digits")
+	return p
+
+
+def append_licence(tid: str, entry: dict, tenants_dir=TENANTS):
+	"""Add one licence to the tenant's log, keeping the file's comments and layout; the registry must stay valid."""
+	path = pathlib.Path(tenants_dir) / f"{tid}.yaml"
+	before = path.read_text()
+	entry = dict(entry, sha256=entry["sha256"] if str(entry["sha256"]).startswith("sha256:") else f"sha256:{entry['sha256']}")
+	block = "  - " + "\n    ".join(f"{k}: {yaml.safe_dump(entry[k], default_flow_style=True).strip().removesuffix(chr(10) + '...')}" for k in sorted(LICENCE_KEYS)) + "\n"
+	text = before if before.endswith("\n") else before + "\n"
+	if not any(line.startswith("licences:") for line in text.splitlines()):
+		text += "licences:   # written by ops/license.py: every licence issued, oldest first. Never edit by hand.\n"
+	path.write_text(text + block)
+	try:
+		load(tenants_dir, pathlib.Path(tenants_dir).parent / "platform.yaml", committed={})
+	except RegistryError:
+		path.write_text(before)
+		raise
+
 
 
 def _check_whatsapp(wa: dict, staging: bool) -> list:

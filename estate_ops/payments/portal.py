@@ -28,16 +28,18 @@ def page_state(customer: str, token: str | None = None) -> dict:
 	"""Everything the pay widget needs for one Customer: per unit, what can be paid (and none of it if
 	online payment is off or this user is not offered it)."""
 	user = "Guest" if token else frappe.session.user
-	units, mode, banner = [], gateway.OFF, None
+	units, mode, banner, closed = [], gateway.OFF, None, None
 	for unit in sessions.units_of(customer):
 		block = sessions.pay_options(customer, unit)
 		state = gateway.availability(block["company"], user, customer if token else None)
 		if not state["available"]:
+			closed = closed or (state["banner"] if state.get("closed") else None)
 			continue
 		mode, banner = state["mode"], state["banner"]
 		if block["options"]:
 			units.append(block)
-	return {"available": bool(units), "mode": mode, "banner": banner, "units": units, "token": token}
+	return {"available": bool(units), "mode": mode, "banner": banner, "units": units, "token": token,
+	        "closed": None if units else closed}  # the platform text when online payment is closed by the licence
 
 
 def _session_view(txn) -> dict:

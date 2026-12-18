@@ -20,7 +20,11 @@ def _config():
 
 def _guard(to: str, reply: bool):
 	"""Every send passes here. Only a reply to the number's own message goes to a number that
-	has not opted in (whatsapp/optin.py)."""
+	has not opted in (whatsapp/optin.py). Nothing at all is sent while the ESTAVO licence is on hold."""
+	from estate_ops.licensing import enforce
+
+	if enforce.notices_stopped():
+		raise enforce.ServiceOnHold(enforce.NOTICES_STOPPED_REASON)
 	if reply:
 		return
 	from estate_ops.whatsapp import optin
