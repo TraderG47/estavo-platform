@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Issue, renew, show and apply ESTAVO licences (spec section 9). Run on the ops host by ESTAVO Master only.
+
+    ops/license.py keygen [--kid estavo-2026-1]
+    ops/license.py issue <tenant> --mode demo --months 1|2|3 [--grace-weeks N]
+    ops/license.py issue <tenant> --mode term --years 1..5 [--grace-weeks N]
+    ops/license.py issue <tenant> --mode perpetual [--grace-weeks N]
+    ops/license.py renew <tenant> --years 1..5 [--grace-weeks N]
+    ops/license.py show <tenant>
+    ops/license.py apply <tenant> <licence.json>        (install a licence file issued earlier)
+
+The private signing key lives in ~/.config/estavo/licence/<kid>.key (mode 600): outside ~/estavo-stack and every
+container mount, never in git, never printed. Its public half must be listed in estate_ops/licensing/keys.py.
+
+`issue` / `renew` sign the licence, keep a copy in ~/estavo-stack/licences/<tenant>/<serial>.json (not secret),
+install it in the tenant's site_config.json (`estavo_licence`) when the tenant is on this bench, clear the site's
+licence cache, and log the licence in ops/tenants/<tenant>.yaml (`licences:`). Commit the registry change.
+"""
+import argparse
+import datetime as dt
+import getpass
+import hashlib
+import json
+import os
+import pathlib
+import secrets
+import subprocess
+import sys
+import zoneinfo
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "ops"))
+from cryptography.hazmat.primitives import serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
+
+import registry  # noqa: E402
+from estate_ops.licensing import core  # noqa: E402
+
+KEY_DIR = pathlib.Path(os.environ.get("ESTAVO_LICENCE_KEYS", pathlib.Path.home() / ".config/estavo/licence"))
+STACK = pathlib.Path(os.environ.get("ESTAVO_STACK", pathlib.Path.home() / "estavo-stack"))
+BENCH = os.environ.get("ESTAVO_BENCH", "billing-main")
+STACK_SH = REPO / "ops/stack.sh"
+
+
+def die(msg: str, code: int = 1):
+	print(msg, file=sys.stderr)
+	sys.exit(code)
+
+
+# --- keys ----------------------------------------------------------------------------------------------------
+
+def keygen(kid: str):
+	KEY_DIR.mkdir(parents=True, exist_ok=True)
+	os.chmod(KEY_DIR, 0o700)
+	path = KEY_DIR / f"{kid}.key"
+	if path.exists():
+		die(f"REFUSED: {path} exists (a signing key is never overwritten)")
+	key = Ed25519PrivateKey.generate()
+	pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+	fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+	with os.fdopen(fd, "wb") as f:
+		f.write(pem)
+	print(f"created {path} (mode 600). Back it up offline; it is never printed.")
+	print(f"public key, to add to estate_ops/licensing/keys.py:\n    {kid!r}: {core.public_key_b64(key)!r},")
+
+
+def load_key(kid: str | None):
+	keys = sorted(KEY_DIR.glob("*.key")) if KEY_DIR.exists() else []
+	if kid:
+		keys = [k for k in keys if k.stem == kid]
+	if len(keys) != 1:
+		die(f"need exactly one signing key{' named ' + kid if kid else ''} in {KEY_DIR} (found {len(keys)}); use --kid or keygen")
+	path = keys[0]
+	if path.stat().st_mode & 0o077:
+		die(f"REFUSED: {path} is readable by others; chmod 600 it")
+	return path.stem, serialization.load_pem_private_key(path.read_bytes(), password=None)
+
+
+# --- the tenant's site -----------------------------------------------------------------------------------------
+
+def tenant(tid: str) -> dict:
+	try:
+		tenants = registry.load()
+	except registry.RegistryError as e:
+		die("Registry INVALID:\n  - " + "\n  - ".join(e.problems))
+	if tid not in tenants:
+		die(f"unknown tenant {tid!r} (not in ops/tenants/)")
+	return tenants[tid]
+
+
+def bench(site: str, *args, capture=False) -> str:
+	cmd = [str(STACK_SH), "exec", "-T", "backend", "bench", "--site", site, *args]
+	out = subprocess.run(cmd, capture_output=True, text=True)
+	if out.returncode != 0:
+		die(f"bench {' '.join(args[:2])} failed on {site}:\n{(out.stderr or out.stdout).strip()[-800:]}")
+	return out.stdout if capture else ""
+
+
+def site_today(t: dict) -> dt.date:
+	return dt.datetime.now(zoneinfo.ZoneInfo(t["company"]["time_zone"])).date()
+
+
+def site_status(t: dict) -> dict:
+	out = bench(t["site_name"], "execute", "estate_ops.licensing.api.status_for_ops", capture=True)
+	line = [x for x in out.strip().splitlines() if x.startswith("{")]
+	return json.loads(line[-1]) if line else {}
+
+
+def install(t: dict, doc: dict):
+	if t["bench"] != BENCH:
+		print(f"{t['id']} is on bench {t['bench']}, not {BENCH}: copy the licence file there and run `apply`.")
+		return False
+	bench(t["site_name"], "set-config", "--parse", "estavo_licence", json.dumps(doc, separators=(",", ":")))
+	bench(t["site_name"], "execute", "estate_ops.licensing.api.clear_cache")
+	return True
+
+
+# --- issuing -----------------------------------------------------------------------------------------------------
+
+def build(t: dict, *, mode: str, start: dt.date, expiry: dt.date | None, grace_weeks: int, kid: str, issuer: str) -> dict:
+	return {
+		"v": core.VERSION, "kid": kid,
+		"serial": f"L-{start:%Y%m%d}-{t['short_code']}-{secrets.token_hex(3)}",
+		"tenant": t["id"], "site": t["site_name"], "short_code": t["short_code"],
+		"method": "company", "mode": mode, "start": start.isoformat(),
+		"expiry": expiry.isoformat() if expiry else None, "grace_weeks": grace_weeks,
+		"issued_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "issuer": issuer,
+	}
+
+
+def save_and_log(t: dict, doc: dict, *, installed: bool):
+	p = doc["payload"]
+	folder = STACK / "licences" / t["id"]
+	folder.mkdir(parents=True, exist_ok=True)
+	path = folder / f"{p['serial']}.json"
+	path.write_text(json.dumps(doc, indent=1) + "\n")
+	digest = hashlib.sha256(core.canonical(doc["payload"]) + doc["sig"].encode()).hexdigest()
+	entry = {k: p[k] for k in ("serial", "method", "mode", "start", "expiry", "grace_weeks", "issued_at", "issuer", "kid")}
+	entry["sha256"] = digest
+	registry.append_licence(t["id"], entry)
+	print(f"licence {p['serial']}: {p['mode']}, {p['start']} to {p['expiry'] or 'no expiry'}, grace {p['grace_weeks']} week(s)")
+	print(f"  file: {path}")
+	print(f"  installed on {t['site_name']}: {'yes' if installed else 'NO'}")
+	print(f"  logged in ops/tenants/{t['id']}.yaml: commit it (git add ops/tenants/{t['id']}.yaml && git commit)")
+
+
+def issue(args):
+	t = tenant(args.tenant)
+	kid, key = load_key(args.kid)
+	start = dt.date.fromisoformat(args.start) if args.start else site_today(t)
+	if start > site_today(t):
+		die("a licence cannot start in the future: it replaces the current one when installed")
+	if args.mode == "demo":
+		if args.months not in core.DEMO_MONTHS:
+			die("--months must be 1, 2 or 3 for a demo")
+		expiry = core.add_months(start, args.months)
+	elif args.mode == "term":
+		if args.years not in core.TERM_YEARS:
+			die("--years must be 1 to 5 for a term")
+		expiry = core.add_years(start, args.years)
+	else:
+		expiry = None
+	doc = core.sign(build(t, mode=args.mode, start=start, expiry=expiry, grace_weeks=args.grace_weeks, kid=kid,
+	                      issuer=args.issuer), key)
+	save_and_log(t, doc, installed=install(t, doc))
+
+
+def renew(args):
+	"""A term licence from today, its years counted from the day after the current expiry when that is later."""
+	t = tenant(args.tenant)
+	kid, key = load_key(args.kid)
+	today = site_today(t)
+	current = site_status(t) if t["bench"] == BENCH else {}
+	base = today
+	if current.get("valid") and current.get("expiry"):
+		base = max(today, dt.date.fromisoformat(current["expiry"]) + dt.timedelta(days=1))
+	if args.years not in core.TERM_YEARS:
+		die("--years must be 1 to 5")
+	expiry = core.add_years(base, args.years)
+	grace = args.grace_weeks or current.get("grace_weeks") or 2
+	doc = core.sign(build(t, mode="term", start=today, expiry=expiry, grace_weeks=grace, kid=kid, issuer=args.issuer), key)
+	save_and_log(t, doc, installed=install(t, doc))
+
+
+def apply(args):
+	t = tenant(args.tenant)
+	doc = json.loads(pathlib.Path(args.file).read_text())
+	from estate_ops.licensing import keys
+	core.verify(doc, keys.PUBLIC_KEYS, site=t["site_name"])
+	if not install(t, doc):
+		die("not on this bench")
+	print(f"installed {doc['payload']['serial']} on {t['site_name']}")
+
+
+def show(args):
+	t = tenant(args.tenant)
+	print(json.dumps(site_status(t), indent=1))
+
+
+def main(argv=None):
+	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+	sub = ap.add_subparsers(dest="cmd", required=True)
+	k = sub.add_parser("keygen")
+	k.add_argument("--kid", default=f"estavo-{dt.date.today():%Y}-1")
+	for name in ("issue", "renew"):
+		p = sub.add_parser(name)
+		p.add_argument("tenant")
+		p.add_argument("--kid")
+		p.add_argument("--issuer", default=getpass.getuser())
+		p.add_argument("--grace-weeks", type=int, choices=core.GRACE_WEEKS, default=None if name == "renew" else 2)
+		p.add_argument("--years", type=int)
+		if name == "issue":
+			p.add_argument("--mode", required=True, choices=core.MODES)
+			p.add_argument("--months", type=int)
+			p.add_argument("--start", help="YYYY-MM-DD, default today in the tenant's time zone")
+	s = sub.add_parser("show")
+	s.add_argument("tenant")
+	a = sub.add_parser("apply")
+	a.add_argument("tenant")
+	a.add_argument("file")
+	args = ap.parse_args(argv)
+	try:
+		{"keygen": lambda a: keygen(a.kid), "issue": issue, "renew": renew, "show": show, "apply": apply}[args.cmd](args)
+	except core.LicenceInvalid as e:
+		die(f"REFUSED: {e}")
+
+
+if __name__ == "__main__":
+	main()

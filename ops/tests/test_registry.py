@@ -152,6 +152,26 @@ class RegistryTest(unittest.TestCase):
 		finally:
 			self.committed = {}
 
+	def test_licence_log(self):
+		entry = {"serial": "L-1", "method": "company", "mode": "demo", "start": "2027-01-01", "expiry": "2027-01-31",
+		         "grace_weeks": 1, "issued_at": "2027-01-01T09:00:00Z", "issuer": "ops", "kid": "k1", "sha256": "ab" * 32}
+		d = pathlib.Path(tempfile.mkdtemp())
+		(d / "tenants").mkdir()
+		for stem, text in GOOD.items():
+			(d / "tenants" / f"{stem}.yaml").write_text(textwrap.dedent(text))
+		(d / "platform.yaml").write_text("reserved_domains: []")
+		registry.append_licence("alpha", entry, d / "tenants")
+		registry.append_licence("alpha", dict(entry, serial="L-2", mode="perpetual", expiry=None), d / "tenants")
+		log = registry.load(d / "tenants", d / "platform.yaml", committed={})["alpha"]["licences"]
+		self.assertEqual([e["serial"] for e in log], ["L-1", "L-2"])
+		self.assertEqual(log[0]["sha256"], "sha256:" + "ab" * 32)
+		before = (d / "tenants" / "alpha.yaml").read_text()
+		with self.assertRaises(registry.RegistryError):
+			registry.append_licence("alpha", dict(entry, serial="L-2"), d / "tenants")
+		self.assertEqual((d / "tenants" / "alpha.yaml").read_text(), before)  # a refused entry leaves the file as it was
+		bad = self.change("alpha", "status: active\n", "status: active\nlicences: [{serial: L-9}]\n")
+		self.assertIn("licences[0] must have exactly the keys", self.problems(bad))
+
 	def test_site_map_only_this_bench_and_no_default_tenant(self):
 		text = registry.site_map(self.registry(GOOD), "billing-main")
 		self.assertIn('default "";', text)
