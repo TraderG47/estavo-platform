@@ -288,7 +288,7 @@ def post_payment_entry(txn, account, gateway_ref: str | None, norm: dict | None 
 	return entry.name
 
 
-REFERENCE_REQUIRED_MODES = ("Bank Transfer", accounting.MODE_LIVE, accounting.MODE_SANDBOX, accounting.PAYSTACK_LIVE, accounting.PAYSTACK_TEST)
+REFERENCE_REQUIRED_MODES = ("Bank Transfer", accounting.PAYSTACK_LIVE, accounting.PAYSTACK_TEST)
 
 
 def payment_entry_reference_required(doc, method=None):
