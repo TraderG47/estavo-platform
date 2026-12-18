@@ -1,9 +1,13 @@
-# Builds the Kingsbay ERPNext image and pushes it to ghcr.io. BUILD AND PUSH ONLY: it never deploys.
+# Builds the ESTAVO platform image and pushes it to ghcr.io/traderg47/estavo-platform. BUILD AND PUSH ONLY: it never deploys.
 #
-# Two images in one package (estate-erp/docs/plan-release-delivery.md):
-#   base-<hash>   pinned frappe_docker, Frappe, ERPNext and Python packages; built only when that hash is new
-#   16-... / ci-... the base plus one small layer holding estate_ops
-# Deploys stay manual on docker-server (estate-erp/docs/deploy.md).
+# This repo (estavo-platform) is a fork of estate_ops. It must NEVER publish into Kingsbay's package
+# (ghcr.io/traderg47/estate-erp): the "Guard the target" step fails the job before anything is built or pushed
+# if the image or the package it would prune is not estavo-platform.
+#
+# Two images in one package (same layout as estate-erp/docs/plan-release-delivery.md):
+#   base-<hash>               pinned frappe_docker, Frappe, ERPNext and Python packages; built only when that hash is new
+#   estavo-16-... / ci-...    the base plus one small layer holding the ESTAVO app (estate_ops)
+# Deploys stay manual.
 #
 # Auth: only the built-in GITHUB_TOKEN (packages: write, contents: read). No other secret is used.
 # The token reaches the build as a BuildKit secret (apps.json), never an ARG/ENV, so it is not in any layer.
@@ -13,10 +17,10 @@ name: image
 on:
   push:
     branches: [ci-build]     # test runs while the workflow is under review; pushes a ci-<sha> tag only
-  workflow_dispatch:          # releases: run from main with an explicit tag, e.g. 16-2026-12-01a
+  workflow_dispatch:          # releases: run from main with an explicit tag, e.g. estavo-16-2026-12-01a
     inputs:
       tag:
-        description: "Image tag (16-YYYY-MM-DD<letter>). Only honoured on main."
+        description: "Image tag (estavo-16-YYYY-MM-DD<letter>). Only honoured on main."
         required: false
 
 permissions:
@@ -24,7 +28,8 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/traderg47/estate-erp
+  IMAGE: ghcr.io/traderg47/estavo-platform
+  PACKAGE: estavo-platform   # the ghcr package the prune step manages; must be the last part of IMAGE
   # The pins (frappe_docker, Frappe, ERPNext) are in ci/image/pins.env, shared with the local fallback build.
 
 jobs:
@@ -32,13 +37,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      - name: Guard the target (never Kingsbay's estate-erp package)
+        run: |
+          set -eu
+          fail() { echo "GUARD FAILED: $1. Nothing is built or pushed."; exit 1; }
+          case "$IMAGE $PACKAGE" in *estate-erp*|*estate_erp*|*estate-ops*|*estate_ops*) fail "the target names Kingsbay's package ($IMAGE, $PACKAGE)";; esac
+          [ "$IMAGE" = "ghcr.io/traderg47/estavo-platform" ] || fail "IMAGE is $IMAGE, expected ghcr.io/traderg47/estavo-platform"
+          [ "$PACKAGE" = "${IMAGE##*/}" ] || fail "PACKAGE ($PACKAGE) is not the package of IMAGE ($IMAGE)"
+          echo "Target: $IMAGE (package $PACKAGE)" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Decide the tag
         id: tag
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           if [ "$GITHUB_REF" = "refs/heads/main" ] && [ -n "$INPUT_TAG" ]; then
-            echo "$INPUT_TAG" | grep -Eq '^16-[0-9]{4}-[0-9]{2}-[0-9]{2}[a-z]$' || { echo "bad tag"; exit 1; }
+            echo "$INPUT_TAG" | grep -Eq '^estavo-16-[0-9]{4}-[0-9]{2}-[0-9]{2}[a-z]$' || { echo "bad tag (expected estavo-16-YYYY-MM-DD<letter>)"; exit 1; }
             echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
           elif [ "$GITHUB_REF" = "refs/heads/ci-build" ]; then
             echo "tag=ci-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
@@ -190,7 +204,8 @@ jobs:
 
       - name: Prune old CI images (ci-* tags and untagged versions only)
         # Retention rule (Gabriel, 29-30 Nov): keep the two newest ci-* tags (the one just pushed and the one before it);
-        # delete older ci-* tags and untagged versions. 16-* release tags are NEVER touched. SAFETY: if any version the
+        # delete older ci-* tags and untagged versions, in the estavo-platform package ONLY. estavo-16-* release tags
+        # (and base-* tags) are NEVER touched. SAFETY: if any version the
         # script would delete carries a tag that does not start with "ci-", it deletes NOTHING and fails the job.
         # Uses the built-in token; needs Admin on the package (Manage Actions access).
         if: github.ref == 'refs/heads/ci-build'
@@ -200,7 +215,8 @@ jobs:
           KEEP: ${{ steps.tag.outputs.tag }}
         run: |
           set -eu
-          api="/users/$OWNER/packages/container/estate-erp/versions"
+          [ "$PACKAGE" = "estavo-platform" ] || { echo "REFUSING to prune package $PACKAGE"; exit 3; }
+          api="/users/$OWNER/packages/container/$PACKAGE/versions"
           gh api --paginate "$api?per_page=100" > "$RUNNER_TEMP/versions.json"
           python3 - <<'PY' > "$RUNNER_TEMP/doomed.txt"
           import json, os, sys
@@ -221,11 +237,11 @@ jobs:
           for v in doomed:
               print(v["id"], ",".join(tags(v)) or "(untagged)")
           PY
-          echo "Keeping the two newest ci-* tags. Deleting (never a 16-* tag):" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Keeping the two newest ci-* tags in $PACKAGE. Deleting (never an estavo-16-* or base-* tag):" | tee -a "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/doomed.txt" | tee -a "$GITHUB_STEP_SUMMARY"
           while read -r id what; do
             [ -n "$id" ] || continue
-            case "$what" in 16-*) echo "REFUSING $what"; exit 3;; esac
+            case "$what" in *estavo-16-*|*16-*|*base-*) echo "REFUSING $what"; exit 3;; esac
             gh api -X DELETE --input /dev/null "$api/$id" && echo "deleted $id $what"
           done < "$RUNNER_TEMP/doomed.txt"
 
