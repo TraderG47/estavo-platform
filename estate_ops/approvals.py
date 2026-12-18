@@ -1,10 +1,14 @@
 """Estate President approvals (spec section 10): sensitive actions wait for an Estate President.
 
-* **Waivers and discounts, write-offs, refunds**: above the estate's threshold for that kind (Estate Settings,
-  default 0) they wait for approval. A submitted document (a write-off or discount on an invoice, a refund payment)
-  is refused at submit until an Approved request exists for it; the requester submits again after approval.
-* **Changes to levies and charges** (the estate's default charges, a unit's charge settings, a levy run) always wait.
-  A changed document is not saved: its new state is stored on the request and applied when the President approves.
+* **Charge and levy definitions** always wait: the estate's charge schedule (amounts, new charges, removed charges),
+  a new levy (a levy run), and a unit's own amount raised above the schedule.
+* **Waivers and discounts, write-offs, refunds** wait above the estate's threshold for that kind (Estate Settings,
+  default 0): a unit's charge waived or overridden below the schedule, a discount or credit note, a write-off, a refund.
+* **No approval** (Gabriel, 18 Dec): assigning units to existing charges (adding or removing a unit's charge row, who
+  pays it, switching it on or off), the initial set-up of an estate's charges at onboarding, and routine occupant
+  changes (move-in, move-out, deputies, household).
+A submitted document is refused at submit until an Approved request exists for it; the requester submits again. A
+changed document is not saved: its new state is stored on the request and applied when the President approves.
 * The President approves or rejects with a reason; a rejection changes nothing; nobody approves their own request;
   ESTAVO Master may approve as well. Every request and decision is kept (Approval Request, never deleted).
 """
@@ -40,7 +44,7 @@ def threshold(company: str | None, kind: str) -> float | None:
 def needs_approval(kind: str, company: str | None, amount: float | None) -> bool:
 	"""Approvals govern what a person does in desk; the platform's own rules (billing runs, settlements, jobs) and the
 	Master (bench, console, the Master user) are not held up."""
-	if frappe.flags.estavo_approved or frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_import:
+	if frappe.flags.estavo_approved or frappe.flags.estavo_onboarding or frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_import:
 		return False
 	if getattr(frappe.local, "request", None) is None and not frappe.flags.estavo_test_approvals:
 		return False
@@ -166,23 +170,53 @@ def _charge_rows(rows, fields):
 
 
 def estate_settings_validate(doc, method=None):
-	"""The estate's default charges (amounts, items, who pays) change only on approval."""
+	"""The estate's charge schedule (amounts, new or removed charges) changes only on approval; its first set-up at
+	onboarding (no charges defined yet) does not wait."""
 	before = doc.get_doc_before_save()
-	if not before:
-		return
+	if not before or not before.get("default_charges"):
+		return  # initial set-up
 	fields = ("item", "charge_kind", "unit_type", "amount", "billed_party", "if_unit_vacant")
 	if _charge_rows(before.get("default_charges"), fields) != _charge_rows(doc.get("default_charges"), fields):
-		gate_change(doc, CHARGE, None, doc.name, "change to the estate's default charges")
+		gate_change(doc, CHARGE, None, doc.name, "change to the estate's charge schedule")
+
+
+def schedule_amount(company: str | None, fee: str, unit_type: str | None) -> float | None:
+	"""The schedule's amount for a charge on a unit of this type (None: the charge is not on the schedule)."""
+	if not company or not frappe.db.exists("Estate Settings", company):
+		return None
+	rows = frappe.get_all("Estate Default Charge", filters={"parent": company, "parenttype": "Estate Settings", "item": fee},
+	                      fields=["unit_type", "amount"])
+	match = [r for r in rows if r.unit_type == unit_type] or rows
+	return flt(match[0].amount) if match else None
 
 
 def unit_validate(doc, method=None):
-	"""A unit's own charge settings (waive, amount override, who pays) are a waiver or a charge change."""
+	"""A unit's own charge rows. Assigning the unit to existing charges (adding or removing a row, who pays, on or off)
+	needs no approval. Waiving a charge or overriding it below the schedule is a waiver (threshold); an override above the
+	schedule changes the charge's amount, so it always waits."""
 	before = doc.get_doc_before_save()
-	if not before:
-		return
-	fields = ("fee", "billed_party", "amount_override", "waive", "active")
-	if _charge_rows(before.get("charge_settings"), fields) != _charge_rows(doc.get("charge_settings"), fields):
-		gate_change(doc, CHARGE, None, doc.company, f"change to the charge settings of {doc.name}")
+	old = {r.fee: r for r in (before.get("charge_settings") if before else [])}
+	reduction, raised, what = 0.0, [], []
+	for row in doc.get("charge_settings") or []:
+		prev = old.get(row.fee)
+		was_waived, was_override = (int(prev.waive or 0), flt(prev.amount_override)) if prev else (0, 0.0)
+		waive, override = int(row.waive or 0), flt(row.amount_override)
+		if (waive, override) == (was_waived, was_override):
+			continue
+		base = schedule_amount(doc.company, row.fee, doc.get("unit_type"))
+		if waive and not was_waived:
+			reduction += base if base is not None else flt(was_override)
+			what.append(f"{row.fee} waived")
+		elif override and override != was_override:
+			if base is None or override > base:
+				raised.append(f"{row.fee} at {override}")
+			else:
+				reduction += base - override
+				what.append(f"{row.fee} at {override} instead of {base}")
+	if raised:
+		gate_change(doc, CHARGE, None, doc.company, f"{doc.name}: charge raised above the schedule ({', '.join(raised)})")
+	elif what:
+		gate_change(doc, WAIVER, reduction, doc.company, f"{doc.name}: {', '.join(what)} (monthly reduction {reduction:g})")
 
 
 def levy_run_check(run):
