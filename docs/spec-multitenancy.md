@@ -537,6 +537,9 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 3a*: fee first is computed, not stored per payment: the fee settled on an invoice is min(fee, amount paid on it); a gateway session's `transaction_charge` is the outstanding fee on the invoices its allocation reaches. A fee-only payment that Paystack refuses with the whole amount as the charge goes without a subaccount and is recorded in the ledger as all Flexsource's.
 - *18 Dec, 3a*: an unpaid fee pauses portal self-service (sent to the pay page) and notices, except paying, bills, receipts, statements, access codes and the visitor-pass notices that are part of using codes; paying the fee lifts it at once (it is evaluated on each request, not stored).
 - *18 Dec, 3a*: refunds reversing both legs wait on open decision 3 (Paystack's answer on how a refund is split), since the site has no gateway refund booking yet; nothing is built for them.
+- *18 Dec, 1b*: the old roles are retired by a patch (`retire_old_roles`): their users and every stored link to them (role tables in settings, reports, workspaces) move to the new names, their permission rows and the staff roles' stray hash-named rows go, then the fixture is the whole permission set. Needed on any site built from the forked code; a new estate has nothing to retire.
+- *18 Dec, 1b*: from the role table, staff are appointed only by the Estate Administrator and above (and only below the actor's level): an Estate Office cannot appoint a Security Gate. The Estate Administrator writes Estate Settings (it switches granted services; charge changes still go to the President), and the Estate Office writes and creates Units.
+- *18 Dec, 1b*: the Master user holds every estate role except Auditor, since an Auditor account holds no other role and expires.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.

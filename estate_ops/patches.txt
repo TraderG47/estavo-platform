@@ -23,3 +23,4 @@ estate_ops.patches.generic_service_users
 estate_ops.patches.generic_workspace
 estate_ops.patches.service_switch_defaults
 estate_ops.patches.whatsapp_template_set
+estate_ops.patches.retire_old_roles #3 (renames every Role link)
