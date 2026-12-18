@@ -1,0 +1,4 @@
+# Platform-wide settings for the tenant registry (no secrets).
+# Domains no tenant may use. hooks.flexsourceltd.com receives the Meta app's default WhatsApp callback (phase 2).
+reserved_domains:
+  - hooks.flexsourceltd.com

@@ -29,8 +29,9 @@ def set_password_policy():
 
 
 def set_session_expiry():
-	# Frappe's own default is 170:00 (~7 days) — tightened to 3 days.
-	frappe.db.set_single_value("System Settings", "session_expiry", "72:00")
+	# Frappe's own default, 170:00 (~7 days), set explicitly. It must stay at or above 168 hours so a 7-day guard
+	# session is not cut short (access/guard_keys.py, docs/access-codes.md); 72:00 made the setup wizard fail.
+	frappe.db.set_single_value("System Settings", "session_expiry", "170:00")
 
 
 def enable_login_with_email_link():

@@ -1,0 +1,19 @@
+# Staging: the rent billing business (tenant type rental). Its rental module is specified separately (section 7).
+id: rent-portal
+display_name: Rent Portal
+short_code: RNT
+tenant_type: rental
+bench: billing-main
+site_name: rent-portal.flexsourceltd.com
+extra_domains: []
+status: active
+staging: true
+company:
+  name: Rent Portal
+whatsapp:                 # none: email-only at launch (spec 5)
+  phone_number_id: null   # staging: Meta's test number from the app dashboard only, with test_number: true
+  waba_id: null
+payments:
+  provider: paystack      # the shared Flexsource account, through estavo-hooks (spec section 6)
+backup:
+  r2_prefix: rent-portal

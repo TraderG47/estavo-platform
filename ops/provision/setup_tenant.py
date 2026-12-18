@@ -1,0 +1,69 @@
+"""Company and Estate Settings for one tenant site, from its registry entry. Idempotent.
+
+Run by ops/provision_tenant.sh inside the backend container, from the bench's sites/ directory:
+    ../env/bin/python - <site> '<json from the registry>'   (this file on stdin)
+
+* ERPNext's setup wizard, headless, only if the site hasn't completed it: the tenant's Company (abbreviation = short
+  code), country, currency, time zone, standard chart of accounts, the current calendar fiscal year. No user is created
+  (no email is passed); operators sign in as Administrator until named System Manager logins are added.
+* Estate Settings for that Company, if missing.
+Prints one JSON line of what it found and did. Never prints a secret.
+"""
+import json
+import sys
+
+import frappe
+
+site, cfg = sys.argv[1], json.loads(sys.argv[2])
+assert cfg["site"] == site, "registry site name and target site differ"
+
+frappe.init(site=site, sites_path=".")
+frappe.connect()
+done = []
+try:
+	frappe.set_user("Administrator")
+	from frappe.utils import getdate, nowdate
+
+	if not frappe.is_setup_complete():
+		from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
+
+		year = getdate(nowdate()).year
+		result = setup_complete({
+			"language": "English",
+			"country": cfg["country"],
+			"timezone": cfg["time_zone"],
+			"currency": cfg["currency"],
+			"company_name": cfg["company"],
+			"company_abbr": cfg["abbr"],
+			"chart_of_accounts": "Standard",
+			"fy_start_date": f"{year}-01-01",
+			"fy_end_date": f"{year}-12-31",
+			"setup_demo": 0,
+			"enable_telemetry": 0,
+		})
+		if (result or {}).get("status") != "ok" or not frappe.is_setup_complete():
+			raise SystemExit(f"setup wizard did not complete: {result}")
+		done.append("setup wizard")
+
+	company = cfg["company"]
+	if not frappe.db.exists("Company", company):
+		raise SystemExit(f"Company {company!r} is missing after setup: another company name was used on this site")
+	abbr = frappe.db.get_value("Company", company, "abbr")
+	if abbr != cfg["abbr"]:
+		raise SystemExit(f"Company {company!r} has abbreviation {abbr!r}, the registry says {cfg['abbr']!r}")
+
+	if not frappe.db.exists("Estate Settings", company):
+		frappe.get_doc({"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
+		done.append("Estate Settings")
+
+	frappe.db.commit()
+	print(json.dumps({
+		"site": site,
+		"setup_complete": bool(frappe.is_setup_complete()),
+		"companies": frappe.get_all("Company", pluck="name"),
+		"estate_settings": frappe.get_all("Estate Settings", pluck="name"),
+		"time_zone": frappe.db.get_single_value("System Settings", "time_zone"),
+		"did": done or ["nothing (already set up)"],
+	}))
+finally:
+	frappe.destroy()

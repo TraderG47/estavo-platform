@@ -1,5 +1,5 @@
-# Python pins for the Kingsbay image: exact versions from ghcr.io/traderg47/estate-erp:16-2026-11-28a (pip freeze), applied at build time as PIP_CONSTRAINT/UV_CONSTRAINT.
-# Do not edit by hand. Regenerate deliberately: see estate-erp/docs/dependency-pins.md
+# Python pins for the ESTAVO platform image, resolved from frappe v16.67.0, erpnext v16.64.0 and estate_ops (ci/resolve_constraints.sh, uv, Python 3.14), applied at build time as PIP_CONSTRAINT/UV_CONSTRAINT.
+# Do not edit by hand. Regenerate deliberately: ci/resolve_constraints.sh for a Frappe upgrade, ci/regen_constraints.sh from a tested image.
 a2wsgi==1.10.10
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
@@ -39,7 +39,7 @@ et_xmlfile==2.0.0
 executing==2.3.0
 fastapi==0.165.0
 fastuuid==0.14.0
-filelock==4.2.12
+filelock==4.3.3
 filetype==1.2.0
 flatbuffers==25.12.19
 fonttools==4.69.1
@@ -79,7 +79,6 @@ jiter==0.19.0
 jmespath==1.1.0
 jsonschema-specifications==2025.9.1
 jsonschema==4.26.0
-json_repair==0.64.9
 ldap3==2.9.1
 linkify-it-py==2.2.0
 litellm==1.103.2
@@ -184,7 +183,7 @@ six==1.17.0
 smmap==5.0.3
 sniffio==1.3.1
 soupsieve==4.1.3
-sqlglot==30.35.0
+sqlglot==30.22.0
 sqlite-vec==0.1.9
 sqlparse==0.6.1
 sql_metadata==3.0.1
