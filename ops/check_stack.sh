@@ -20,7 +20,7 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 fails=0
 ok() { echo "  ok    $*"; }
 bad() { echo "  FAIL  $*"; fails=$((fails + 1)); }
-req() { curl -s --max-time 30 -o "$W/body" -w '%{http_code}' -H "Host: $1" "${@:3}" "$BASE$2"; }
+req() { curl -s -g --max-time 30 -o "$W/body" -w '%{http_code}' -H "Host: $1" "${@:3}" "$BASE$2"; }
 
 mapfile -t SITES < <(python3 "$REPO/ops/registry.py" list --bench "$ESTAVO_BENCH" | awk -F'\t' '$6 == "active" {print $2}')
 [ "${#SITES[@]}" -ge 1 ] || { echo "no active tenants on $ESTAVO_BENCH"; exit 1; }
