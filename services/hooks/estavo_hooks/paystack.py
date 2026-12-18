@@ -1,0 +1,80 @@
+"""The Paystack API, called only from estavo-hooks with the platform's secret key. The key is never logged or returned."""
+
+import hashlib
+import hmac
+import json
+import urllib.parse
+
+import requests
+
+TIMEOUT = 20
+
+
+class PaystackError(Exception):
+	def __init__(self, message, status=None):
+		super().__init__(message)
+		self.status = status
+
+
+def signature_ok(raw: bytes, header: str, secret: str) -> bool:
+	"""x-paystack-signature: HMAC-SHA512 of the raw body with the secret key (spec 4.1)."""
+	if not secret or not header:
+		return False
+	expected = hmac.new(secret.encode(), raw, hashlib.sha512).hexdigest()
+	return hmac.compare_digest(expected, header.strip().lower())
+
+
+class Paystack:
+	def __init__(self, key_fn, base="https://api.paystack.co", session=None):
+		self._key = key_fn
+		self.base = base.rstrip("/")
+		self.http = session or requests.Session()
+
+	def call(self, method: str, path: str, body: dict | None = None, params: dict | None = None) -> dict:
+		key = self._key()
+		if not key:
+			raise PaystackError("no Paystack key is installed in estavo-hooks")
+		try:
+			r = self.http.request(method, self.base + path, params=params, timeout=TIMEOUT,
+			                      headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+			                      data=None if body is None else json.dumps(body, separators=(",", ":")))
+		except requests.RequestException as e:
+			raise PaystackError(f"Paystack unreachable: {type(e).__name__}") from None
+		try:
+			out = r.json()
+		except ValueError:
+			raise PaystackError(f"Paystack answered HTTP {r.status_code} without JSON", r.status_code) from None
+		if r.status_code >= 400 or not isinstance(out, dict) or out.get("status") is False:
+			msg = out.get("message") if isinstance(out, dict) else None
+			if r.status_code in (401, 403):  # a key refused from this IP: the whitelist (spec 4.1)
+				msg = f"key refused (HTTP {r.status_code}); check the secret key's IP whitelist"
+			raise PaystackError(str(msg or f"HTTP {r.status_code}")[:300], r.status_code)
+		return out.get("data") if "data" in out else out
+
+	# -- the calls estavo-hooks makes -----------------------------------------------------------------------------
+	def initialize(self, **body) -> dict:
+		return self.call("POST", "/transaction/initialize", body)
+
+	def verify(self, reference: str) -> dict:
+		return self.call("GET", "/transaction/verify/" + urllib.parse.quote(reference, safe=""))
+
+	def refund(self, reference: str, amount_kobo: int | None = None, note: str = "") -> dict:
+		body = {"transaction": reference}
+		if amount_kobo:
+			body["amount"] = int(amount_kobo)
+		if note:
+			body["merchant_note"] = note[:200]
+		return self.call("POST", "/refund", body)
+
+	def create_subaccount(self, business_name, settlement_bank, account_number, percentage_charge=0, **extra) -> dict:
+		return self.call("POST", "/subaccount", {"business_name": business_name, "settlement_bank": settlement_bank,
+		                                          "account_number": account_number, "percentage_charge": percentage_charge, **extra})
+
+	def subaccount(self, code: str) -> dict:
+		return self.call("GET", "/subaccount/" + urllib.parse.quote(code, safe=""))
+
+	def create_customer(self, **body) -> dict:
+		return self.call("POST", "/customer", body)
+
+	def dedicated_account(self, **body) -> dict:
+		return self.call("POST", "/dedicated_account", body)
