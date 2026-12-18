@@ -39,7 +39,8 @@ def ensure_master_user():
 			"user_type": "System User", "send_welcome_email": 0, "enabled": 1,
 		}).insert(ignore_permissions=True)
 	user = frappe.get_doc("User", MASTER_USER)
-	want = {roles.MASTER, roles.SYSTEM_MANAGER, *roles.ESTATE_ROLES}
+	# every estate role except Auditor: an Auditor holds no other role and has an expiry date (auditor/setup.py)
+	want = {roles.MASTER, roles.SYSTEM_MANAGER, *roles.ESTATE_ROLES} - {roles.AUDITOR}
 	have = {r.role for r in user.roles}
 	missing = [r for r in sorted(want - have) if frappe.db.exists("Role", r)]
 	if missing or user.user_type != "System User" or not user.enabled:

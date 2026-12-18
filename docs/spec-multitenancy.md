@@ -519,6 +519,9 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 6*: the restore test loads the database into a throwaway MariaDB container with no network and compares key row counts with the live site, so it never creates or drops a site in the estavo stack. On billing-main's busy disk it takes about 40 minutes for a small site; first run (rent-portal, 18 Dec) passed.
 - *18 Dec, 6*: releases go site by site with `ops/migrate_all.sh` (maintenance on, pre-migrate backup, migrate, ping through the site's Host, maintenance off); the first failure stops the rollout with that site left in maintenance mode.
 - *18 Dec, 6*: the nightly backup schedule is a user crontab line on the host, waiting for Gabriel's OK because it sits outside the estavo stack (QUESTIONS.md).
+- *18 Dec, 1b*: the old roles are retired by a patch (`retire_old_roles`): their users and every stored link to them (role tables in settings, reports, workspaces) move to the new names, their permission rows and the staff roles' stray hash-named rows go, then the fixture is the whole permission set. Needed on any site built from the forked code; a new estate has nothing to retire.
+- *18 Dec, 1b*: from the role table, staff are appointed only by the Estate Administrator and above (and only below the actor's level): an Estate Office cannot appoint a Security Gate. The Estate Administrator writes Estate Settings (it switches granted services; charge changes still go to the President), and the Estate Office writes and creates Units.
+- *18 Dec, 1b*: the Master user holds every estate role except Auditor, since an Auditor account holds no other role and expires.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
