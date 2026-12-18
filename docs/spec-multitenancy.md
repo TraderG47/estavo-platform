@@ -221,6 +221,7 @@ The LAWMA-specific service becomes the generic service `garbage_collection`, wit
 ### 8.3 Features and entitlements (rule for every feature)
 
 - **One release for everyone, off by default.** New features ship to every tenant in the same release, disabled. Each feature is declared once in code (`features.py`): a key, a description, and the release it came in.
+- **No customer-specific code** (Gabriel, 18 Dec). Every feature is built generically and ships to every tenant, new or already configured, in the same release. A request from one customer becomes a generic feature any tenant can use, enabled per tenant by the Master, never a one-off.
 - **Only ESTAVO Master grants or withdraws a feature or service for a tenant** (`ops/features.py grant|revoke <tenant> <key>`, later the Master console).
   - The result is a signed **entitlements** document: the same signing, storage in `site_config.json` and verification as the licence (9.1).
   - Every change is logged in the registry (`entitlements:` history).
@@ -430,6 +431,7 @@ Decided on 18 Dec:
 - **Repository**: no `upstream` remote and no sync (Gabriel updated `CLAUDE.md`).
 - **Rental go-live**: rental defaults (5r) first; email-only at launch.
 - **WhatsApp (section 5)**: one number per estate, routed by phone_number_id; Flexsource's or the estate's own WABA per tenant; no number = email-only with no fallback; staging on Meta's test number, except +234 707 000 0939 on demo-estate as a recorded temporary exception until the first customer tenant's onboarding.
+- **No customer-specific code** (8.3): a customer's request becomes a generic, Master-enabled feature for every tenant.
 - **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
 
 Decision log (implementation choices within the spec, one line each):
