@@ -107,7 +107,8 @@ services:
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      start_period: 5s
+      start_period: 600s          # first initialisation takes ~3 min on this disk
+      start_interval: 5s
       interval: 5s
       timeout: 5s
       retries: 10
