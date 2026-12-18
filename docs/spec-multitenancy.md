@@ -284,7 +284,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
 
 | When | What happens |
 |---|---|
-| E − 30, 14, 7 and 1 days | A notice to the tenant's Estate Administrators (email, and WhatsApp through a generic platform template), a desk banner from E − 30, a line in the platform digest |
+| E − 30, 14, 7 and 1 days | A notice to the tenant's Estate Presidents and Estate Administrators (email, and WhatsApp through a generic platform template), a desk banner from E − 30, a line in the platform digest |
 | E − 7 days | **Payment cut-off**: no new payment sessions (the site and estavo-hooks both refuse them). Pay links and pay pages say online payment is unavailable. Webhooks are still recorded for sessions started before the cut-off, and for any transfer that still reaches a DVA (open decision 5). |
 | E to E + G | Grace: warnings only; everything else works except online payment |
 | After E + G | **Hold**, until a new licence is issued |
@@ -375,23 +375,37 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - **Creates staff only with roles up to its own**, enforced by a guard on user creation and role changes.
   - **Sees licence, subscription and granted features** read-only on the **Subscription page** (mode, expiry, grace or hold status, payment cut-off date, granted features and services), and switches only granted services on or off.
   - **The hold applies to it.**
-  - Provisioning creates the **first Estate Administrator** (a `first_admin` email in the registry; the password is set by an emailed link).
+  - The Master creates the **first Estate President and Estate Administrator at onboarding** (their passwords are set by emailed links).
   - No tenant user gets System Manager.
-- **Estate-level roles** (Gabriel, 18 Dec; built in 1b). Roles are per estate (per site): the role definitions and their permissions ship in the code, identical for every estate; provisioning creates the standard set on every new site; **assignments live only in each estate's own site**, so a user on one estate does not exist on another.
+- **Estate-level roles** (Gabriel, 18 Dec, corrected the same day; built in 1b). Roles are per estate (per site): the role definitions and their permissions ship in the code, identical for every estate; **provisioning creates the full set on every estate**; **assignments live only in each estate's own site**, so a user on one estate does not exist on another.
 
   | Role | Does | Never |
   |---|---|---|
-  | **Estate Administrator** | full estate operations; creates staff and assigns roles up to its own level; switches granted services | System Manager rights |
+  | **Estate President** | estate governance: reads all estate reports, finances, documents and history; approves sensitive actions (below); the only estate role that appoints or removes an Estate Administrator; receives estate digests and licence notices | day-to-day data entry; System Manager rights |
+  | **Estate Administrator** | full estate operations; creates staff and assigns roles below its own level; switches granted services | appointing another Estate Administrator; System Manager rights |
   | **Estate Office** | units, occupants, move-in/out, notices, issues, access-code administration | billing, estate settings |
   | **Finance Office** | billing, invoices, payments, receipts, statements, finance reports | estate settings |
   | **Auditor** | reads finance and operations: reports, history, documents | create, edit, delete, submit or cancel anything |
   | **Security Gate** | gate check-in and check-out, code verification, manual gate entries | anything else |
-  | **Resident** | its own portal only | desk |
+  | **Landlord** (portal) | owns units: sees its units' occupants and tenants, gets statements for its units, can pay on a tenant's behalf | desk |
+  | **Resident** (portal) | its own portal only | desk |
 
-  - **Old role names are removed** and every permission check moves to this set: Estate President and Estate Manager → Estate Administrator; Estate Accountant → Finance Office; Estate Auditor → Auditor; Security Gate stays Security Gate; the portal roles → Resident (landlords included, their portal views decided by their data, not a role).
-  - **Levels** for "up to its own": Estate Administrator > Estate Office = Finance Office > Auditor = Security Gate > Resident. The Estate Administrator may grant any role in the set except System Manager and the Master role.
+  - **Levels**: ESTAVO Master > Estate President > Estate Administrator > Estate Office = Finance Office > Auditor = Security Gate > Landlord = Resident. **A role assigns only roles below its own level**; nobody on the estate can assign System Manager or the Master role. A person can hold both Landlord and Resident.
+  - **Old role names are removed** and every permission check moves to this set: Estate President → Estate President; Estate Manager → Estate Office; Estate Accountant → Finance Office; Estate Auditor → Auditor; Security Gate stays Security Gate; the portal roles → Resident and Landlord. Rental tenants rely on Landlord.
   - **ESTAVO Master is created on every site at provisioning**, from inception: the site's Master user with every role and System Manager-equivalent rights, entered only through the signed Master link, never through the login page.
-  - **Tests per role**: each role can do its own job and is refused outside it; the Auditor can read, and every write (create, edit, delete, submit, cancel) is refused; an Estate Administrator cannot grant a role above its own; a user created on one estate does not exist on another.
+  - **The first Estate President and Estate Administrator are created at onboarding by the Master** (`ops/tenant.py create-estate-president | create-estate-admin`), not by provisioning, which only creates the role set and the Master user.
+  - **Approvals (Estate President)**:
+    - **waivers and discounts, write-offs, and refunds** above the estate's threshold for that kind (Estate Settings; default 0, so every one needs approval) are created as *pending approval* and take effect only when an Estate President approves them;
+    - **changes to levies and charges** (rates, new or removed charges) always wait for approval;
+    - the requester sees the request pending; the President approves or rejects with a reason; both are logged; a rejected request changes nothing; nobody approves their own request.
+  - **Tests per role**:
+    - each role can do its own job and is refused outside it;
+    - the Auditor can read, and every write (create, edit, delete, submit, cancel) is refused;
+    - no role can assign a role at or above its own level, and nobody on the estate can assign System Manager or the Master role;
+    - an Estate Administrator cannot appoint another Estate Administrator; an Estate President can;
+    - a waiver, write-off or refund above the threshold, or a levy change, waits for the President and takes effect only on approval; below the threshold it takes effect at once; a rejection changes nothing;
+    - a Landlord sees its units' occupants and statements and can pay for a tenant, and sees nothing of other units; a person holding Landlord and Resident gets both views;
+    - a user created on one estate does not exist on another.
 - **The code today** relies on System Manager in 108 places across 58 Python files. System Manager also has permissions on 35 of 52 DocTypes, on 19 reports, in 19 JavaScript checks and in the fixtures.
   - Each becomes "Estate Administrator" (or ESTAVO Master) through one helper and matching DocPerms.
   - ERPNext's DocTypes (Customer, Sales Invoice, Payment Entry, Journal Entry and the like) get Estate Administrator permissions through fixtures.
@@ -404,7 +418,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - an Estate Administrator cannot reach System Settings, Role Permissions, Customize Form or Server Scripts, and cannot grant a role above its own;
   - an Estate Administrator cannot change the licence or features, and is locked out during hold;
   - a scripted walk-through of the main desk pages as an Estate Administrator succeeds;
-  - provisioning creates exactly one first Estate Administrator.
+  - onboarding creates exactly one first Estate President and one first Estate Administrator.
 
 ## 11. Operations
 
@@ -464,8 +478,11 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 1a*: a test site with no licence runs as licensed (tests set the state they test), so the existing suite is unaffected.
 - *18 Dec, 1a*: licences for customer (non-staging) tenants need `--confirm --requested-by` and log the requester (Gabriel's rule).
 - *18 Dec, 1a*: `ops/license.py issue --mode term` defaults to 1 year, the typical term (Gabriel's business model).
-- *18 Dec, 1b*: the gate role keeps the name "Security Gate" (a slash is awkward in a role name); Estate Manager merges into Estate Administrator, being the operational head; landlords use the Resident role.
-- *18 Dec, 1b*: 1b grows from 10–13 to 13–16 days for the role remap (about 800 references to the old role names across code, DocPerms and fixtures).
+- *18 Dec, 1b*: the gate role keeps the name "Security Gate" (a slash is awkward in a role name). (Superseded by Gabriel's correction: Estate President stays a governance role, Estate Manager maps to Estate Office, Landlord stays a portal role.)
+- *18 Dec, 1b*: the per-estate threshold applies to waivers/discounts, write-offs and refunds, each with its own amount, default 0 (every one needs approval until the estate raises it); levy and charge changes always need approval, since they have no single amount.
+- *18 Dec, 1b*: nobody approves their own request, so a President who raises a waiver needs another President (or the Master).
+- *18 Dec, 1b*: licence notices (9.2) go to Estate Presidents and Estate Administrators.
+- *18 Dec, 1b*: 1b grows from 10–13 to 15–18 days for the role remap (about 800 references across code, DocPerms and fixtures) and the approval workflows.
 - *18 Dec, 2*: Flexsource's WABA id may be left empty until phase 2 (it is one platform value); an estate-owned WABA id is required and unique.
 
 Open:
@@ -487,7 +504,7 @@ Working days of build and test. Phases are built one after another without pausi
 | 1 | 0 | CI guard: publishes only to `ghcr.io/traderg47/estavo-platform` (done) | 0.5 d |
 | 2 | 1 | Registry and provisioning: `ops/tenants/*.yaml` with checks (prefix rules), the `estavo` stack with routing by Host and a 404 for unknown hosts, `provision_tenant.sh`, the domain map, the two staging sites; Frappe v16.67.0 / ERPNext v16.64.0 and a click-through of desk and portal | 3–4 d |
 | 3 | 1a | **Licensing** (9.1–9.2): signed licence and `ops/license.py`, registry log, verification, missing/invalid licence → alert and grace, demo banner and warnings, payment cut-off, grace of 1–4 weeks, hold with the platform texts and silent invoicing, record-only webhooks, gate manual verification, scheduler and notice guard, platform digest, tests (9.4) | 7–9 d |
-| 4 | 1b | **Accounts and roles** (section 10): Estate Administrator across the code, DocTypes, reports, JS and fixtures, and on ERPNext DocTypes; the estate role set (Estate Administrator, Estate Office, Finance Office, Auditor, Security Gate, Resident) with every old role name mapped and removed; guarded user creation; Administrator refused on tenant domains; the site's Master user and role, the signed one-time Master link (key, nonce, expiry, audience), impersonation and the Master Action Log, `ops/master.py` and `ops/tenant.py`; the Master user and the role set created at provisioning; first Estate Administrator at provisioning; Subscription page; `check_stack.sh` without Administrator over HTTP; tests per role | 13–16 d |
+| 4 | 1b | **Accounts and roles** (section 10): Estate Administrator across the code, DocTypes, reports, JS and fixtures, and on ERPNext DocTypes; the estate role set (Estate President, Estate Administrator, Estate Office, Finance Office, Auditor, Security Gate, Landlord, Resident) with levels and every old role name mapped and removed; President approvals with per-estate thresholds; guarded user creation; Administrator refused on tenant domains; the site's Master user and role, the signed one-time Master link (key, nonce, expiry, audience), impersonation and the Master Action Log, `ops/master.py` and `ops/tenant.py`; the Master user and the role set created at provisioning; first Estate President and Estate Administrator created by the Master at onboarding; Subscription page; `check_stack.sh` without Administrator over HTTP; tests per role and for approvals | 15–18 d |
 | 5 | 3 | **Payments, Paystack only, split at collection** (sections 4.1, 6): **estavo-hooks** (public webhook-only listener behind NPM with the Paystack IP allowlist and signature check, internal API on the Docker network only, the IP-whitelisted Paystack key, forwarding by prefix and by DVA, licence cut-off, the platform ledger); subaccount per tenant (`paystack-subaccount` command, verification gate); initialise with subaccount and `transaction_charge`; both shares recorded from `fees_split`; DVAs with the tenant's split (if BVN isn't required); sites calling estavo-hooks and rejecting foreign prefixes; prefix lock after the first payment; per-estate statement of collections and fees; deleting all Squad code; tests | 9–12 d |
 | 6 | 4 | **Generic release** (section 7), customer-facing first: delete everything specific to the forked estate; per-site branding and neutral ESTAVO defaults, per-site manifest, links from the site's URL, wording and WhatsApp number from settings; generic fixtures; the page and `/assets` scan | 6–8 d |
 | 7 | 5r | **Rental defaults** (8.1): the `service_enabled` framework; for rental tenants, access codes, gates, fines and move-out hidden, endpoints refusing, jobs skipping; defaults at provisioning; tests | 5–7 d |
@@ -498,7 +515,7 @@ Working days of build and test. Phases are built one after another without pausi
 | 12 | 3a | **Technology Service Fee** (9.3), on the split path built in phase 3: fee line and per-charge basis, fee-first allocation per invoice, fee as `transaction_charge`, offline fees owed and the monthly statement, unpaid-fee restrictions, refunds reversing both legs; tests. Refund allocation waits on Paystack's answer | 7–9 d |
 | — | 8 | estavo-master console (4.2): not yet scheduled; until then ops commands | about 6–8 d |
 
-Total: about 66–87 working days, or 59–78 without 3a, plus the Master console.
+Total: about 68–89 working days, or 61–80 without 3a, plus the Master console.
 - **Phase 4** is 6–8 d, down from 8–10: delete, don't relocate, and no seed that keeps an old look.
 - **Phase 5** is 7–9 d, down from 9–12: no grandfathering, and garbage collection is a straight rename with no data to carry over.
 - **Phase 1a** is 7–9 d, down from 8–10: no existing tenants to license before the release, and no other host.
@@ -506,7 +523,7 @@ Total: about 66–87 working days, or 59–78 without 3a, plus the Master consol
 - **Phase 3** is 9–12 d, up from 8–10: subaccounts, the split, recording both shares, DVA routing, the IP checks and the platform ledger replace the simpler clearing and payout path.
 - **Phase 3a** is 7–9 d, down from 13–17: the split mechanics move into phase 3, and it is no longer parked.
 
-**When the rental tenant could go live**: after phase 7, about 44–58 working days from Monday 21 Dec 2026. That is **between 23 February and 17 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
+**When the rental tenant could go live**: after phase 7, about 46–60 working days from Monday 21 Dec 2026. That is **between 25 February and 19 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
 - the DNS and NPM entries for the tenant domains and `hooks.flexsourceltd.com`;
 - Flexsource's Paystack account, with test keys before phase 3 testing and live keys before go-live, its secret key IP-whitelisted to billing-main;
 - the rental tenant's Paystack subaccount, created and verified on the dashboard before its first live payment.
