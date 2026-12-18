@@ -492,6 +492,15 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 1b*: estate configuration that was "System Manager only" (announcement limits, landlord clearance per block, archive/purge) becomes the Estate Administrator's, since no estate user holds System Manager; the payment gateway and missed-payment checks stay the Master's.
 - *18 Dec, 1b*: check_stack.sh and the click-through enter through a Master link; they also check that Administrator is refused exactly like an unknown user.
 - *18 Dec, 1b (Gabriel)*: the President approves changes to charge and levy definitions (amounts, new levies, removing levies; a unit's amount raised above the schedule counts as one) and, above the estate's thresholds, waivers and discounts (a unit's charge waived or set below the schedule), write-offs and refunds. Assigning units to existing charges (adding or removing a unit's charge, who pays it, on or off), the estate's first charge set-up at onboarding (no schedule yet, or the `estavo_onboarding` flag) and routine occupant changes need no approval.
+- *18 Dec, 3*: payments use Paystack's hosted checkout (transaction/initialize, redirect to `authorization_url`, bank transfer among its channels) with the estate's subaccount, `transaction_charge` and `bearer=subaccount`; the old per-payment transfer account is gone. Checkout needs no BVN or DVA approval, so phase 3 works on test keys today.
+- *18 Dec, 3*: dedicated virtual accounts are built but off (`HOOKS_DVA_ENABLED=0`) until Paystack answers the BVN question (QUESTIONS.md).
+- *18 Dec, 3*: each site gets its own estavo-hooks credential (`ops/tenant.py hooks-credential`); calls and forwarded events are signed HMAC-SHA256 over timestamp and body, refused outside 5 minutes. A site never holds a Paystack key, so a compromised site cannot move money for another estate.
+- *18 Dec, 3*: the estavo-hooks ledger is SQLite on its own volume, append-only by triggers: one writer, small volume, nothing to run beside it; it can move to MariaDB later without changing the API.
+- *18 Dec, 3*: estavo-hooks reads the licence copies in `~/estavo-stack/licences/<tenant>/` (newest valid) to refuse new payment sessions after the cut-off, so it needs no call into the site.
+- *18 Dec, 3*: the Gateway Transaction field `squad_transaction_ref` keeps its name (relabelled "Paystack reference") to avoid a column rename in reports and data.
+- *18 Dec, 3*: the Squad-only patches, adapter and pool are deleted, not migrated: ESTAVO serves new estates only.
+- *18 Dec, 3*: estavo-hooks runs as two services from the same image: `hooks` (internal API, no published port) and `hooks-public` (only POST /paystack/webhook), published on port 8043 (free on billing-main); `ESTAVO_NPM_ADDRESS` names the proxy whose forwarded client IP is trusted.
+- *18 Dec, 3*: the reference prefix is the tenant's company abbreviation; once a tenant has taken a payment its prefix is locked (`ops/tenant.py lock-prefixes`).
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
