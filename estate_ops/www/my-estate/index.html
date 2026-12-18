@@ -48,7 +48,7 @@
 <section class="card"><h2>Issues</h2>
 	{% if issues %}<table class="simple-table">{% for issue in issues %}
 		<tr><td>{{ issue.opening_date }}</td><td>{{ issue.subject }}</td><td>{{ issue.status }}</td></tr>{% endfor %}</table>
-	{% else %}<p class="muted">No issues reported. Reply REPORT on WhatsApp to log one.</p>{% endif %}
+	{% else %}<p class="muted">No issues reported. {% if whatsapp_on is not defined or whatsapp_on %}Reply REPORT on WhatsApp to log one.{% else %}Contact the estate office to log one.{% endif %}</p>{% endif %}
 </section>
 <script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/assets/estate_ops/estate_ops/service-worker.js"); }</script>
 {% endblock %}

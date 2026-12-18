@@ -139,3 +139,22 @@ class TestTemplateSets(ChannelBase):
 				template_api.delete_remote("estavo_invoice_issued")
 		post.assert_not_called()
 		delete.assert_not_called()
+
+
+class TestPortalWording(ChannelBase):
+	def test_an_email_only_portal_never_tells_a_resident_to_use_whatsapp(self):
+		from estate_ops.portal import brand
+
+		self.conf(estavo_whatsapp=0)
+		context = frappe._dict()
+		brand.website_icons(context)
+		self.assertIs(context["whatsapp_on"], False)
+		root = frappe.get_app_path("estate_ops", "www")
+		for page in ("my-estate/profile.html", "my-estate/paylink.html", "gate/index.html"):
+			with open(f"{root}/{page}") as f:
+				source = f.read()
+			start = source.index("{% if whatsapp_on is not defined or whatsapp_on %}")
+			end = source.index("{% endif %}", start) + len("{% endif %}")
+			snippet = source[start:end]
+			self.assertNotIn("WhatsApp", frappe.render_template(snippet, {"whatsapp_on": False}), page)
+			self.assertIn("WhatsApp", frappe.render_template(snippet, {"whatsapp_on": True}), page)

@@ -8,6 +8,6 @@
 <p class="muted">{{ frappe.utils.format_datetime(notice.posted_on, "d MMM yyyy") }}</p>
 {% set hidden = '<input type="hidden" name="token" value="' ~ (token | e) ~ '">' %}
 {% include "templates/includes/notice_body.html" %}
-<p class="muted">This link opens this notice only. <a href="/my-estate/notices">See all your notices</a> (log in, or send LOGIN on WhatsApp).</p>
+<p class="muted">This link opens this notice only. <a href="/my-estate/notices">See all your notices</a> {% if whatsapp_on is not defined or whatsapp_on %}(log in, or send LOGIN on WhatsApp){% else %}(log in){% endif %}.</p>
 {% endif %}
 {% endblock %}
