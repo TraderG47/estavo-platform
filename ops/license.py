@@ -177,6 +177,7 @@ def issue(args):
 			die("--months must be 1, 2 or 3 for a demo")
 		expiry = core.add_months(start, args.months)
 	elif args.mode == "term":
+		args.years = args.years or 1  # the typical term
 		if args.years not in core.TERM_YEARS:
 			die("--years must be 1 to 5 for a term")
 		expiry = core.add_years(start, args.years)
