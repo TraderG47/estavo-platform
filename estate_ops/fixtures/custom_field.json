@@ -27,7 +27,7 @@
   "label": "Virtual Account Number",
   "fieldtype": "Data",
   "insert_after": "estate_status_reason",
-  "description": "Squad (or other) virtual account for this customer. If blank, PAY falls back to the estate's bank account."
+  "description": "Dedicated virtual account (Paystack DVA, when offered) for this customer. If blank, PAY falls back to the estate's bank account."
  },
  {
   "doctype": "Custom Field",
@@ -56,7 +56,7 @@
   "fieldtype": "Check",
   "default": "0",
   "insert_after": "virtual_account_name",
-  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` — a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
+  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` \u2014 a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
  },
  {
   "doctype": "Custom Field",
@@ -78,7 +78,7 @@
   "fieldtype": "Link",
   "options": "Unit",
   "insert_after": "party",
-  "description": "Which Unit this recurring billing is for — used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
+  "description": "Which Unit this recurring billing is for \u2014 used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
  },
  {
   "doctype": "Custom Field",
@@ -374,7 +374,7 @@
  {
   "dt": "Payment Entry",
   "fieldname": "gateway_reference",
-  "label": "Squad transaction reference",
+  "label": "Paystack reference",
   "fieldtype": "Data",
   "insert_after": "gateway_payment_mode",
   "read_only": 1,

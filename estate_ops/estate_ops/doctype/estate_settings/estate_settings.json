@@ -505,7 +505,7 @@
    "fieldtype": "Link",
    "options": "Estate Payment Gateway",
    "label": "Active payment gateway account",
-   "description": "The Squad account new transfer sessions use. Switching to Kingsbay's live account is a settings change, not a code change.",
+   "description": "The gateway account new payment sessions use (Paystack through estavo-hooks). Switching between the test and live account is a settings change.",
    "permlevel": 1
   },
   {
@@ -530,7 +530,7 @@
    "fieldtype": "Data",
    "options": "Email",
    "label": "Payments email (fallback)",
-   "description": "Squad needs an email for each transfer account. Used when the payer has no real email (placeholder resident emails are never sent to Squad).",
+   "description": "Paystack needs an email for each payment. Used when the payer has no real email (placeholder resident emails are never sent to Paystack).",
    "permlevel": 1
   },
   {
@@ -554,7 +554,7 @@
    "fieldtype": "Int",
    "default": "40",
    "label": "Transfer window (minutes, 15 to 1440)",
-   "description": "How long a transfer account stays open, in minutes (15 to 1440; Squad's minimum is 15).",
+   "description": "How long a payment session stays open, in minutes (15 to 480).",
    "permlevel": 1
   },
   {
@@ -567,7 +567,7 @@
    "fieldtype": "Float",
    "default": "1",
    "label": "Processing fee (% the payer adds on top)",
-   "description": "The processing fee the payer adds on top, as a percentage, grossed up so the estate receives the full amount after Squad's fee. 0 turns it off.",
+   "description": "The processing fee the payer adds on top, as a percentage, grossed up so the estate receives the full amount after Paystack's fee. 0 turns it off.",
    "permlevel": 1
   },
   {
@@ -695,7 +695,7 @@
    "fieldtype": "Section Break",
    "label": "Missed-payment checks",
    "permlevel": 2,
-   "description": "Asks Squad which payments it could not tell us about (its webhook error log) and records the ones that pass every check. Only System Manager and Estate Administrator can change these."
+   "description": "Verifies, through estavo-hooks, open sessions whose webhook may have been missed, and records the ones that pass every check. Only System Manager and Estate Administrator can change these."
   },
   {
    "fieldname": "reconcile_enabled",

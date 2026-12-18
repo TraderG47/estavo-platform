@@ -13,7 +13,9 @@ import hmac
 import ipaddress
 import json
 import logging
+import os
 import re
+import threading
 import time
 
 import requests
@@ -322,7 +324,19 @@ class ApiError(Exception):
 
 def build():
 	logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-	return Hooks(Config.from_env())
+	hooks = Hooks(Config.from_env())
+	every = int(os.environ.get("HOOKS_RETRY_SECONDS", "0") or 0)
+	if every > 0:  # only the internal service retries, in one process, so an event is never sent twice at once
+		def loop():
+			while True:
+				time.sleep(every)
+				try:
+					hooks.retry_forwards()
+				except Exception:
+					log.exception("retrying forwards failed")
+
+		threading.Thread(target=loop, name="retry-forwards", daemon=True).start()
+	return hooks
 
 
 _hooks = None

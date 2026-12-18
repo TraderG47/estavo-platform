@@ -22,7 +22,7 @@ CANCEL_REASON = "Account on hold"
 
 def run_monthly_check():
 	"""Scheduled on the 1st (hooks.py)."""
-	try:  # first record any payment Squad is still holding, so nobody is judged on a payment we have not recorded yet
+	try:  # first record any payment still unconfirmed, so nobody is judged on a payment we have not recorded yet
 		from estate_ops.payments.jobs import reconcile_before_suspension
 
 		reconcile_before_suspension()

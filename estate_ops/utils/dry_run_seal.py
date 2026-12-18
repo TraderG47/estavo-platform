@@ -4,7 +4,7 @@ own short-lived process (utils/message_dry_run.py main), never in a web worker o
   * database: no statement that commits, starts or ends a transaction, or changes the schema can run; writes to tables that
     cannot be rolled back (MyISAM: Error Log and others) are dropped;
   * Redis (cache and job queues): reads only; writes, deletes, publishes and pipelines are dropped;
-  * network: no new socket connection except to this site's own Redis servers (so no Meta, Squad, SMTP or R2 call);
+  * network: no new socket connection except to this site's own Redis servers (so no Meta, Paystack, estavo-hooks, SMTP or R2 call);
   * files: nothing under the sites folder can be written, renamed or removed (logs excepted);
   * no program can be started;
   * background jobs are recorded, never queued; errors are collected, never written to the Error Log;

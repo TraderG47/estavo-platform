@@ -8,7 +8,7 @@ class GatewayTransaction(Document):
 	both references and the time of every status change (PENDING, MISMATCH, SUCCESS, EXPIRED, FAILED, NEEDS_REVIEW)."""
 
 	def validate(self):
-		# the Squad profiling check ("Off (profiling check)") is the only attempt that belongs to nobody
+		# a profiling check ("Off (profiling check)") is the only attempt that belongs to nobody
 		if not str(self.payment_mode or "").startswith("Off") and not (self.customer and self.unit):
 			frappe.throw("A gateway transaction must be linked to a Customer and a Unit.")
 

@@ -25,7 +25,13 @@
   "dva_account_number",
   "dva_account_name",
   "dva_bank",
+  "checkout_url",
   "expires_at",
+  "section_shares",
+  "paystack_fee",
+  "flexsource_fee",
+  "estate_share",
+  "fees_journal",
   "section_result",
   "squad_transaction_ref",
   "sender_name",
@@ -156,7 +162,7 @@
   {
    "fieldname": "section_dva",
    "fieldtype": "Section Break",
-   "label": "Transfer account"
+   "label": "Payment session"
   },
   {
    "fieldname": "dva_account_number",
@@ -190,7 +196,7 @@
   {
    "fieldname": "squad_transaction_ref",
    "fieldtype": "Data",
-   "label": "Gateway reference (Squad's or Paystack's own id)",
+   "label": "Paystack reference",
    "read_only": 1
   },
   {
@@ -253,6 +259,43 @@
    "fieldname": "gateway_reason",
    "fieldtype": "Small Text",
    "label": "Reason the gateway gave (rejected payment)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "checkout_url",
+   "fieldtype": "Data",
+   "label": "Paystack checkout link",
+   "read_only": 1,
+   "length": 500
+  },
+  {
+   "fieldname": "section_shares",
+   "fieldtype": "Section Break",
+   "label": "Shares (from Paystack's fees_split)"
+  },
+  {
+   "fieldname": "paystack_fee",
+   "fieldtype": "Currency",
+   "label": "Paystack fee",
+   "read_only": 1
+  },
+  {
+   "fieldname": "flexsource_fee",
+   "fieldtype": "Currency",
+   "label": "Flexsource share",
+   "read_only": 1
+  },
+  {
+   "fieldname": "estate_share",
+   "fieldtype": "Currency",
+   "label": "Net to the estate",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fees_journal",
+   "fieldtype": "Link",
+   "label": "Fees journal entry",
+   "options": "Journal Entry",
    "read_only": 1
   }
  ],

@@ -1,1 +1,1 @@
-"""Phase 5: online payment by bank transfer (Squad Dynamic Virtual Accounts). See docs/phase5-squad-payments.md."""
+"""Online payment through Paystack, via estavo-hooks (spec sections 4.1 and 6)."""

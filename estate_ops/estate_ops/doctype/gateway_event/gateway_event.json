@@ -42,7 +42,7 @@
   {
    "fieldname": "squad_transaction_ref",
    "fieldtype": "Data",
-   "label": "Squad transaction reference",
+   "label": "Paystack reference",
    "read_only": 1,
    "search_index": 1
   },

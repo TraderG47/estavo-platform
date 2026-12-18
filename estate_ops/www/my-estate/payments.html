@@ -4,7 +4,7 @@
 <h1>Payments &amp; Receipts</h1>
 <section class="card">
 	{% if rows %}<table class="simple-table">{% for r in rows %}
-		<tr><td>{{ r.posting_date }}</td><td><a href="/my-estate/receipt/{{ r.name }}">{{ r.name }}</a>{% if r.refs.ours %}<br><span class="muted">{{ r.refs.ours }}{% if r.refs.squad %}<br>Squad: {{ r.refs.squad }}{% endif %}</span>{% elif r.refs.reference != r.name %}<br><span class="muted">Ref: {{ r.refs.reference }}</span>{% endif %}</td><td>{{ naira(r.paid_amount) }}{% if r.unallocated_amount %}<br><span class="muted">{{ naira(r.unallocated_amount) }} held as credit</span>{% endif %}</td></tr>{% endfor %}</table>
+		<tr><td>{{ r.posting_date }}</td><td><a href="/my-estate/receipt/{{ r.name }}">{{ r.name }}</a>{% if r.refs.ours %}<br><span class="muted">{{ r.refs.ours }}{% if r.refs.gateway %}<br>Paystack: {{ r.refs.gateway }}{% endif %}</span>{% elif r.refs.reference != r.name %}<br><span class="muted">Ref: {{ r.refs.reference }}</span>{% endif %}</td><td>{{ naira(r.paid_amount) }}{% if r.unallocated_amount %}<br><span class="muted">{{ naira(r.unallocated_amount) }} held as credit</span>{% endif %}</td></tr>{% endfor %}</table>
 	{% else %}<p class="muted">No payments yet.</p>{% endif %}
 </section>
 {% if attempts %}<h2>Other attempts</h2>

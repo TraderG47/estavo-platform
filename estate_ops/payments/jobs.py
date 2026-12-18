@@ -64,19 +64,15 @@ def reconcile_after_deploy():
 
 
 def reconcile_before_suspension():
-	"""Called at the start of the 1st-of-month suspension job, so a payment Squad is still holding is recorded before units are judged."""
+	"""Called at the start of the 1st-of-month suspension job, so a payment still unconfirmed is recorded before units are judged."""
 	for company in estates():
 		if _on(company, "reconcile_enabled") and _on(company, "reconcile_before_suspension_run"):
 			reconcile(company, everything=True, trigger="before the suspension run")
 
 
 def reconcile(company: str, everything: bool = False, trigger: str = "scheduled") -> dict:
-	"""One estate: read Squad's webhook error log first, then the open sessions (the re-query fallback)."""
-	stats = {"posted": 0, "flagged": 0, "cleared": 0, "reversed": 0, "errors": 0, "squad": True, "truncated": 0}
-	account_name = frappe.db.get_value("Estate Settings", company, "active_gateway_account")
-	account = frappe.get_doc("Estate Payment Gateway", account_name) if account_name and frappe.db.get_value("Estate Payment Gateway", account_name, "enabled") else None
-	if account:
-		process_webhook_log([account], stats)
+	"""One estate: verify every open session that has expired (all open ones after an outage) through estavo-hooks."""
+	stats = {"posted": 0, "flagged": 0, "cleared": 0, "errors": 0, "reachable": True}
 	cutoff = add_to_date(now_datetime(), minutes=-GRACE_MINUTES)
 	filters = {"status": ["in", ["PENDING", "MISMATCH"]], "company": company}
 	if not everything:
@@ -85,199 +81,33 @@ def reconcile(company: str, everything: bool = False, trigger: str = "scheduled"
 		frappe.db.savepoint("gateway_job")
 		try:
 			with as_gateway():  # the scheduler runs as Administrator; posting money runs as "Payment Gateway"
-				_check(name)
+				outcome = _check(name)
+			if outcome == "unreachable":
+				stats["reachable"] = False
+			elif outcome in stats:
+				stats[outcome] += 1
 			frappe.db.commit()
 		except Exception:
 			stats["errors"] += 1
 			frappe.db.rollback(save_point="gateway_job")
 			frappe.log_error(title="Gateway expiry check failed", message=f"{name}\n{frappe.get_traceback()}")
-	from estate_ops.payments.squad import SquadAdapter
-
-	result = f"{trigger}: {stats['posted']} posted, {stats['cleared']} already recorded, {stats['flagged']} flagged" + (f", {stats['reversed']} reversed, not re-posted" if stats["reversed"] else "") + (f", Squad's log has more than {SquadAdapter.LOG_MAX_PAGES * SquadAdapter.LOG_PAGE_SIZE} entries: only the first part was read" if stats.get("truncated") else "") + ("" if stats["squad"] else ", the payment gateway could not be reached") + (f", {stats['errors']} errors" if stats["errors"] else "")
+	result = f"{trigger}: {stats['posted']} posted, {stats['cleared']} already recorded, {stats['flagged']} flagged" + ("" if stats["reachable"] else ", the payment gateway could not be reached") + (f", {stats['errors']} errors" if stats["errors"] else "")
 	frappe.db.set_value("Estate Settings", company, {"last_reconcile_run": now_datetime(), "last_reconcile_result": result[:140]}, update_modified=False)
 	frappe.db.commit()
 	return stats
 
 
-# -- primary: Squad's webhook error log ---------------------------------------------------------------------------
-
-import re
-
-KBE_REF = re.compile(r"KBE-[A-Z0-9]{1,16}-\d{14}-[a-z0-9]{5}")
-LOG_SOURCE = "webhook log"
-
-
-def _log_facts(entry: dict) -> dict:
-	"""What a log entry says: Squad's reference, the KBE reference(s) found in the payload, amount (Decimal naira), status, sender."""
-	payload = entry.get("payload") or {}
-	refs = set()
-	for key in ("merchant_reference", "customer_identifier", "transaction_reference", "remarks"):
-		refs.update(KBE_REF.findall(str(payload.get(key) or "")))
-	status = str(payload.get("transaction_status") or "").upper() or None  # not always present in an error-log payload
-	amount = processing._amount(payload.get("principal_amount") if payload.get("principal_amount") not in (None, "") else payload.get("amount_received"))
-	from estate_ops.payments.squad import _local_time
-
-	return {"squad_ref": entry.get("squad_ref"), "kbe": sorted(refs), "amount": amount, "status": status,
-		"sender_name": payload.get("sender_name") or None, "paid_at": _local_time(payload.get("transaction_date") or payload.get("date")), "payload": payload}
-
-
-def process_webhook_log(accounts: list, stats: dict | None = None) -> dict:
-	"""Read Squad's webhook error log. For each entry apply the rule (Gabriel, 29 Nov): post ONLY if Squad confirms
-	success, the amount matches the session's expected amount exactly, the KBE reference matches exactly and nothing is already
-	recorded for it; post through the same code path as the live webhook, then delete the entry from Squad's log (also when the
-	duplicate check shows it is already recorded). Anything else: record nothing, KEEP the entry, tell the Finance Office (once)
-	with both references."""
-	stats = stats if stats is not None else {"posted": 0, "flagged": 0, "cleared": 0, "reversed": 0, "errors": 0, "squad": True, "truncated": 0}
-	for account in accounts:
-		adapter = get_adapter(account)
-		try:
-			entries = adapter.webhook_logs()
-		except GatewayError:
-			stats["squad"] = False
-			continue  # Squad unreachable: the next run tries again; the entries stay in Squad's log
-		if getattr(adapter, "log_truncated", False):
-			stats["truncated"] = 1
-			_warn_log_too_long(account)
-		for entry in entries:
-			frappe.db.savepoint("gateway_log")
-			try:
-				with as_gateway():
-					outcome = _handle_log_entry(account, adapter, entry)
-				frappe.db.commit()
-				if outcome in stats:
-					stats[outcome] += 1
-			except Exception:
-				stats["errors"] += 1
-				frappe.db.rollback(save_point="gateway_log")
-				frappe.log_error(title="Gateway webhook-log entry failed", message=f"{entry.get('squad_ref')}\n{frappe.get_traceback()}")
-	return stats
-
-
-def _handle_log_entry(account, adapter, entry: dict):
-	facts = _log_facts(entry)
-	squad_ref = facts["squad_ref"]
-	if not squad_ref:
-		return None
-	reasons, txn = [], None
-	if len(facts["kbe"]) != 1:
-		reasons.append("no single KBE reference could be read from Squad's entry" if not facts["kbe"] else f"several KBE references in one entry ({', '.join(facts['kbe'])})")
-	else:
-		name = frappe.db.get_value("Gateway Transaction", {"our_ref": facts["kbe"][0], "gateway_account": account.name}, "name")
-		if not name:
-			reasons.append(f"no session with the KBE reference {facts['kbe'][0]}")
-		else:
-			txn = frappe.get_doc("Gateway Transaction", name)
-
-	# Same payment already recorded (the webhook did get through): nothing to post, take it off Squad's list.
-	if frappe.db.exists("Payment Entry", {"gateway_account": account.name, "gateway_reference": squad_ref, "docstatus": 1}):
-		adapter.delete_webhook_log(squad_ref)
-		return "cleared"
-	if txn and txn.status not in processing.OPEN and not _already_recorded(txn):
-		cancelled = _cancelled_entry(account, squad_ref)
-		if cancelled:  # this very payment was posted and then cancelled on purpose (e.g. a sandbox test): never post it again, no alarm
-			_note_reversed(account, adapter, txn, facts, cancelled)
-			return "reversed"
-	if txn:
-		recorded = _already_recorded(txn)
-		if recorded:
-			reasons.append(f"a different payment for this transaction is already recorded ({recorded})")
-		elif txn.status not in processing.OPEN:
-			reasons.append(f"the session is already {txn.status}, so nothing was posted")
-		if facts["status"] and facts["status"] != "SUCCESS":
-			reasons.append(f"Squad's status is {facts['status']}, not SUCCESS")
-		if facts["amount"] is None:
-			reasons.append("Squad's entry carries no amount")
-		elif abs(facts["amount"] - Decimal(str(txn.gross_amount))) >= Decimal("0.01"):
-			reasons.append(f"the amount is ₦{facts['amount']} (expected ₦{txn.gross_amount})")
-		if not reasons and not facts["status"]:
-			# Squad success: the entry itself carries no status, so Squad's own verify call must show SUCCESS for this KBE reference
-			try:
-				rows = adapter.query_reference(txn.our_ref)
-			except GatewayError:
-				return None  # cannot confirm now: leave it, try again next run
-			if not any(r["status"] == "SUCCESS" for r in rows):
-				reasons.append("Squad's verify call does not show SUCCESS for this reference")
-	if reasons:
-		return "flagged" if _flag_log_entry(account, txn, facts, reasons) else None
-
-	norm = {"reference": txn.our_ref, "gateway_ref": squad_ref, "status": "SUCCESS", "amount": facts["amount"], "sender_name": facts["sender_name"], "sender_bank": None, "paid_at": facts["paid_at"]}
-	event = processing.record_event(account.name, norm, json.dumps({"source": LOG_SOURCE, "entry": entry}, default=str), LOG_SOURCE)
-	processing.process_event(account, norm, event)  # the SAME path as the live webhook (commits the Payment Entry itself)
-	if frappe.db.exists("Payment Entry", {"gateway_account": account.name, "gateway_reference": squad_ref, "docstatus": 1}):
-		adapter.delete_webhook_log(squad_ref)  # only after the payment is posted and committed
-		return "posted"
-	return None
-
-
-def _flag_log_entry(account, txn, facts: dict, reasons: list):
-	"""Record nothing, keep Squad's entry, email the Finance Office once per entry (the Gateway Event is the memory)."""
-	squad_ref = facts["squad_ref"]
-	if frappe.db.exists("Gateway Event", {"source": LOG_SOURCE, "squad_transaction_ref": squad_ref, "process_result": ["like", "flagged%"]}):
-		return False
-	ours = txn.our_ref if txn else (", ".join(facts["kbe"]) or "none found")
-	norm = {"reference": ours[:140], "gateway_ref": squad_ref, "status": facts["status"] or "UNKNOWN", "amount": facts["amount"]}
-	event = processing.record_event(account.name, norm, json.dumps({"source": LOG_SOURCE, "payload": facts["payload"]}, default=str), LOG_SOURCE)
-	frappe.db.set_value("Gateway Event", event, "process_result", ("flagged: " + "; ".join(dict.fromkeys(reasons)))[:140])
-	if txn and txn.status in ("PENDING", "MISMATCH"):
-		note = "Squad's webhook log shows a payment but nothing was posted: " + "; ".join(dict.fromkeys(reasons)) + "."
-		processing.set_status(txn.name, "NEEDS_REVIEW", note[:140], retry_count=processing.MAX_RETRIES, last_error=note)
-	esc = frappe.utils.escape_html
-	amount = "no amount" if facts["amount"] is None else f"₦{facts['amount']}"
-	body = (
-		"<p>Squad's list of undelivered payments has an entry that was <b>not posted</b>. The entry is still on Squad's list. Please check it in the Squad dashboard.</p>"
-		f"<p>Our reference (KBE): <b>{esc(ours)}</b><br>Squad's reference: <b>{esc(squad_ref)}</b><br>Squad's amount: {esc(amount)}"
-		+ (f"; expected ₦{txn.gross_amount:,.2f} (session {esc(txn.name)}, unit {esc(str(txn.unit))})" if txn else "") + "</p>"
-		f"<p>Why: {esc('; '.join(dict.fromkeys(reasons)))}.</p>"
-	)
-	recipients = accountant_emails()
-	if recipients:
-		frappe.sendmail(recipients=recipients, subject=f"Payment not posted, please check: {squad_ref}", message=body)
-	else:
-		gateway.email_system_managers(None, f"Payment not posted, please check: {squad_ref} (no Finance Office has an email)", body)
-	return True
-
-
 def _judge(txn, row: dict) -> list:
-	"""Why a SUCCESS row from Squad may NOT be posted (empty list = every check passed)."""
+	"""Why a SUCCESS row from Paystack may NOT be posted (empty list = every check passed)."""
 	expected, amount = Decimal(str(txn.gross_amount)), row.get("amount")
 	why = []
 	if (row.get("reference") or "") != txn.our_ref:
-		why.append(f"the KBE reference does not match (Squad returned {row.get('reference') or 'none'})")
+		why.append(f"the reference does not match (Paystack returned {row.get('reference') or 'none'})")
 	if amount is None:
-		why.append("Squad's answer carries no amount to check")
+		why.append("Paystack's answer carries no amount to check")
 	elif abs(amount - expected) >= Decimal("0.01"):
 		why.append(f"the amount is ₦{amount} (expected ₦{expected})")
 	return why
-
-
-def _cancelled_entry(account, squad_ref):
-	"""A cancelled Payment Entry that was posted for this Squad reference (and no live one)."""
-	return frappe.db.get_value("Payment Entry", {"gateway_account": account.name, "gateway_reference": squad_ref, "docstatus": 2}, "name")
-
-
-def _note_reversed(account, adapter, txn, facts: dict, cancelled: str):
-	"""Quiet outcome: one Gateway Event as the memory ("reversed, not re-posted", with the full payload), no email, nothing posted;
-	then Squad's entry is deleted so that reversed entries cannot fill the first page of the log and hide real missed payments."""
-	squad_ref = facts["squad_ref"]
-	if not frappe.db.exists("Gateway Event", {"source": LOG_SOURCE, "squad_transaction_ref": squad_ref, "process_result": ["like", "reversed%"]}):
-		norm = {"reference": txn.our_ref, "gateway_ref": squad_ref, "status": facts["status"] or "UNKNOWN", "amount": facts["amount"]}
-		event = processing.record_event(account.name, norm, json.dumps({"source": LOG_SOURCE, "payload": facts["payload"]}, default=str), LOG_SOURCE)  # commits
-		frappe.db.set_value("Gateway Event", event, "process_result", f"reversed, not re-posted (cancelled {cancelled})"[:140])
-		frappe.db.commit()  # the memory is safe before anything is deleted at Squad
-	try:
-		adapter.delete_webhook_log(squad_ref)
-	except GatewayError:
-		pass  # the next run tries again; the event above already exists
-
-
-def _warn_log_too_long(account):
-	"""Squad's log is longer than we are willing to read: tell the System Managers (at most once a day)."""
-	key = f"gateway_log_too_long:{account.name}"
-	if frappe.cache().get_value(key):
-		return
-	frappe.cache().set_value(key, 1, expires_in_sec=86400)
-	gateway.email_system_managers(None, "Squad's webhook error log is very long",
-		"<p>Squad's list of undelivered payments has more entries than the missed-payment check reads. Please clear it in the Squad dashboard.</p>")
 
 
 def _already_recorded(txn):
@@ -288,33 +118,32 @@ def _already_recorded(txn):
 	) or frappe.db.get_value("Payment Entry", {"docstatus": ["!=", 2], "gateway_our_reference": txn.our_ref}, "name")
 
 
-def _check(name: str):
+def _check(name: str) -> str | None:
+	"""Verify one open session. Paystack's verify answer carries the amount, so a missed webhook IS posted, under strict rules:
+	confirmed success (status success, NGN, our reference), the exact amount, nothing already recorded; the same posting path
+	as the webhook. Anything else is flagged for a person, never posted."""
 	txn = frappe.get_doc("Gateway Transaction", name)
 	account = frappe.get_doc("Estate Payment Gateway", txn.gateway_account)
 	try:
 		rows = get_adapter(account).query_reference(txn.our_ref)
 	except GatewayError:
-		return  # Squad unreachable: leave it for the next run rather than wrongly expiring a paid session
+		return "unreachable"  # unreachable: leave it for the next run rather than wrongly expiring a paid session
 	successes = [r for r in rows if r["status"] == "SUCCESS"]
 	if successes:
-		# Fallback for a session that is not in Squad's webhook log: flag it, post nothing.
 		recorded = _already_recorded(txn)
-		if account.provider == "Paystack" and not recorded and len(successes) == 1 and not _judge(txn, successes[0]):
-			# Paystack's verify answer carries the amount, so a missed webhook IS posted, under the same strict rules as Squad's webhook log:
-			# confirmed success (status success, NGN, our reference), the exact amount, nothing already recorded; the same posting path.
+		if not recorded and len(successes) == 1 and not _judge(txn, successes[0]):
 			row = successes[0]
 			norm = {"reference": txn.our_ref, "gateway_ref": row.get("gateway_ref"), "status": "SUCCESS", "amount": row.get("amount"), "sender_name": row.get("sender_name"), "sender_bank": None, "paid_at": row.get("paid_at")}
 			event = processing.record_event(account.name, norm, json.dumps({"source": "query", "verify": {k: str(v) for k, v in row.items()}}), "query job")
 			processing.process_event(account, norm, event)
-			return
-		# the Squad re-query NEVER posts (Gabriel, 29 Nov): its rows carry no amount. Only Squad's webhook log can post.
+			return "posted"
+		if recorded and len(successes) == 1:
+			return "cleared"
 		reasons = []
 		if recorded:
 			reasons.append(f"a payment for this transaction is already recorded ({recorded})")
 		if len(successes) > 1:
 			reasons.append(f"{gateway_name(account)} shows {len(successes)} separate successful payments for this reference (possible double payment)")
-		if account.provider != "Paystack":
-			reasons.append("the re-query is not used to post automatically (no amount in its answer; waiting for the estate's decision)")
 		for row in successes:
 			reasons += _judge(txn, row)
 		first = successes[0]
@@ -322,16 +151,17 @@ def _check(name: str):
 		event = processing.record_event(account.name, {"reference": txn.our_ref, "gateway_ref": first.get("gateway_ref"), "status": "SUCCESS", "amount": first.get("amount")},
 			json.dumps({"source": "query", "rows": [{k: str(v) for k, v in r.items()} for r in successes]}), "query job")
 		frappe.db.set_value("Gateway Event", event, "process_result", ("flagged: " + "; ".join(dict.fromkeys(reasons)))[:140])
-		note = "Squad shows a SUCCESS for this reference but nothing was posted: " + "; ".join(dict.fromkeys(reasons)) + ". Check it in the Squad dashboard."
-		processing.set_status(name, "NEEDS_REVIEW", note[:140], retry_count=processing.MAX_RETRIES, last_error=note)  # not retried automatically: a person checks it in Squad
-		if not already_told:  # one email per Squad entry / reference, however often the check runs
+		note = "Paystack shows a SUCCESS for this reference but nothing was posted: " + "; ".join(dict.fromkeys(reasons)) + ". Check it in the Paystack dashboard."
+		processing.set_status(name, "NEEDS_REVIEW", note[:140], retry_count=processing.MAX_RETRIES, last_error=note)  # a person checks it
+		if not already_told:  # one email per reference, however often the check runs
 			_flag_accountant(txn, successes, reasons)
-		return
+		return "flagged"
 	if get_datetime(frappe.db.get_value("Gateway Transaction", name, "expires_at")) >= add_to_date(now_datetime(), minutes=-GRACE_MINUTES):
-		return  # not expired yet (a catch-up run): nothing found, leave it open
+		return None  # not expired yet (a catch-up run): nothing found, leave it open
 	frappe.db.sql("select status from `tabGateway Transaction` where name = %s for update", name)
 	if frappe.db.get_value("Gateway Transaction", name, "status") in processing.OPEN[:2]:
 		processing.set_status(name, "EXPIRED", "no payment found by the expiry check", resolved_on=now_datetime())
+	return None
 
 
 def gateway_name(account) -> str:
@@ -353,9 +183,9 @@ def _flag_accountant(txn, rows: list, reasons: list):
 	seen = ", ".join(dict.fromkeys(r.get("reference") or "none" for r in rows))
 	amounts = ", ".join(dict.fromkeys("no amount" if r.get("amount") is None else f"₦{r['amount']}" for r in rows))
 	body = (
-		"<p>Squad says a payment was made for this session, but it was <b>not posted</b>. Please check it in the Squad dashboard.</p>"
-		f"<p>Our reference (KBE): <b>{esc(txn.our_ref)}</b><br>Reference Squad returned: <b>{esc(seen)}</b><br>"
-		f"Session: {esc(txn.name)}, unit {esc(str(txn.unit))}<br>Expected: ₦{txn.gross_amount:,.2f}; Squad's amount: {esc(amounts)}</p>"
+		"<p>Paystack says a payment was made for this session, but it was <b>not posted</b>. Please check it in the Paystack dashboard.</p>"
+		f"<p>Our reference: <b>{esc(txn.our_ref)}</b><br>Reference Paystack returned: <b>{esc(seen)}</b><br>"
+		f"Session: {esc(txn.name)}, unit {esc(str(txn.unit))}<br>Expected: ₦{txn.gross_amount:,.2f}; Paystack's amount: {esc(amounts)}</p>"
 		f"<p>Why: {esc('; '.join(dict.fromkeys(reasons)))}.</p>"
 	)
 	recipients = accountant_emails()
@@ -366,7 +196,7 @@ def _flag_accountant(txn, rows: list, reasons: list):
 
 
 def retry_unposted():
-	"""Payments Squad confirmed but we could not post: retry from the stored event (dead-letter after 5 tries)."""
+	"""Payments Paystack confirmed but we could not post: retry from the stored event (dead-letter after 5 tries)."""
 	for name in frappe.get_all("Gateway Transaction", filters={"status": "NEEDS_REVIEW", "retry_count": ["<", processing.MAX_RETRIES]}, pluck="name"):
 		frappe.db.savepoint("gateway_job")
 		try:

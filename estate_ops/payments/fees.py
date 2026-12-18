@@ -1,6 +1,6 @@
 """The payment processing fee (surcharge) the payer adds on top, ported from v1's wsp_compute_fee.
 
-Squad charges its fee on the GROSS amount actually transferred, so to receive exactly the
+The gateway charges its fee on the GROSS amount actually paid, so to receive exactly the
 net amount the payer transfers
 
     gross = net / (1 - rate * (1 + vat))
@@ -28,7 +28,7 @@ def _round_kobo(value: Decimal) -> int:
 
 def compute(net_kobo: int, percent=1, cap_kobo: int = 100_000, vat_enabled: bool = True, vat_percent=7.5) -> dict:
 	"""{net, base_fee, vat, fee, gross} in kobo. `fee` = base_fee + vat. The estate receives
-	`net` after Squad takes `fee`; only `net` ever reduces what the unit owes."""
+	`net` after the gateway takes `fee`; only `net` ever reduces what the unit owes."""
 	net = int(net_kobo)
 	percent = Decimal(str(percent if percent not in (None, "") else 1))
 	vat_rate = Decimal(str(vat_percent if vat_percent not in (None, "") else 7.5)) / HUNDRED if vat_enabled else Decimal(0)
@@ -88,7 +88,7 @@ def compute_paystack(net_kobo: int, percent=1.5, flat_kobo: int = 10_000, waiver
 
 
 def _estate_surcharge(company: str) -> dict:
-	"""The old home of the fee schedule: Estate Settings (still used by a Squad account that has none of its own)."""
+	"""The old home of the fee schedule: Estate Settings (used by an account that has none of its own)."""
 	from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 
 	return {
@@ -114,7 +114,7 @@ def snapshot_for_account(row) -> dict | None:
 
 def settings_for(company: str) -> dict:
 	"""The surcharge settings that apply to a new session (and a session snapshots): the ACTIVE gateway account's own fee schedule,
-	because Squad and Paystack charge differently. A Squad account with no schedule of its own falls back to Estate Settings."""
+	an account with no schedule of its own falls back to Estate Settings."""
 	import frappe
 
 	name = frappe.db.get_value("Estate Settings", company, "active_gateway_account")
