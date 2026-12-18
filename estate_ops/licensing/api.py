@@ -131,5 +131,11 @@ def get_status() -> dict:
 	st = state()
 	out = {k: v for k, v in st.as_dict().items() if k != "serial"}
 	out["banner"] = banner_text(st)
-	out["features"] = []  # granted features arrive with entitlements (phase 5)
+	from estate_ops import branding, features, services
+
+	grants = features.granted()
+	company = branding.estate_company()
+	out["features"] = [{"key": key, "label": (services.SERVICES[key].label if key in services.SERVICES else f.description),
+		"service": bool(f.service), "on": services.service_enabled(company, key) if key in services.SERVICES else True}
+		for key, f in features.FEATURES.items() if key in grants]
 	return out

@@ -108,3 +108,15 @@ class TestEntitlements(FeaturesBase):
 		self.assertTrue(frappe.db.exists("Infraction Type", kind.name))  # kept
 		self.install(sorted(features.base_set("estate")))
 		self.assertIsNone(services.has_permission(kind))
+
+
+class TestSubscriptionPage(FeaturesBase):
+	def test_the_subscription_page_lists_the_grants_read_only(self):
+		from estate_ops.licensing import api
+
+		self.install(["fines", "levies"])
+		frappe.db.set_value("Estate Settings", COMPANY, {"service_fines": 0, "service_levies": 1})
+		with patch("estate_ops.branding.estate_company", return_value=COMPANY):
+			status = api.get_status()
+		self.assertEqual([(f["key"], f["on"]) for f in status["features"]], [("levies", True), ("fines", False)])
+		self.assertNotIn(features.CONF, status)
