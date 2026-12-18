@@ -1,0 +1,223 @@
+"""Phase 1b (spec section 10): the estate role set, levels, who assigns whom, the Auditor, President approvals and the
+Master user. One estate per site: a user of one estate not existing on another is checked across sites by
+ops/check_stack.sh (sessions and users are per site database)."""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from estate_ops import approvals, master, roles
+from estate_ops.portal import staff_access
+from estate_ops.utils.estate_test_fixtures import make_company
+
+
+def make_user(roles_, user_type="System User"):
+	email = f"r{frappe.generate_hash(length=8)}@example.com"
+	doc = frappe.get_doc({"doctype": "User", "email": email, "first_name": email.split("@")[0], "send_welcome_email": 0,
+	                      "user_type": user_type, "roles": [{"role": r} for r in roles_]})
+	doc.flags.ignore_permissions = True
+	return doc.insert().name
+
+
+class RoleBase(IntegrationTestCase):
+	def setUp(self):
+		self.company = make_company()
+		self.u = {r: make_user([r], "Website User" if r in (roles.GATE, roles.LANDLORD, roles.RESIDENT) else "System User")
+		          for r in roles.ESTATE_ROLES}
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.flags.estavo_test_approvals = False
+		frappe.db.rollback()
+
+
+class TestLevels(RoleBase):
+	def test_level_order(self):
+		L = roles.LEVEL
+		self.assertTrue(L[roles.MASTER] > L[roles.PRESIDENT] > L[roles.ADMIN] > L[roles.OFFICE] == L[roles.FINANCE]
+		                > L[roles.AUDITOR] == L[roles.GATE] > L[roles.LANDLORD] == L[roles.RESIDENT])
+
+	def test_assign_only_below_own_level(self):
+		admin, president = self.u[roles.ADMIN], self.u[roles.PRESIDENT]
+		for role in (roles.OFFICE, roles.FINANCE, roles.AUDITOR, roles.GATE):
+			self.assertTrue(roles.may_assign(role, admin), role)
+		for role in (roles.ADMIN, roles.PRESIDENT, roles.MASTER, roles.SYSTEM_MANAGER):
+			self.assertFalse(roles.may_assign(role, admin), role)
+		self.assertTrue(roles.may_assign(roles.ADMIN, president))
+		for role in (roles.PRESIDENT, roles.MASTER, roles.SYSTEM_MANAGER):
+			self.assertFalse(roles.may_assign(role, president), role)
+		self.assertFalse(roles.may_assign(roles.GATE, self.u[roles.OFFICE]))
+
+
+class TestStaffAccess(RoleBase):
+	def test_admin_cannot_appoint_admin_or_above(self):
+		target = make_user([roles.OFFICE])
+		frappe.set_user(self.u[roles.ADMIN])
+		for role in (roles.ADMIN, roles.PRESIDENT, roles.SYSTEM_MANAGER, roles.MASTER):
+			with self.subTest(role=role), self.assertRaises(frappe.PermissionError):
+				staff_access.grant_role(target, role, "test grant")
+		staff_access.grant_role(target, roles.FINANCE, "test grant")
+		self.assertIn(roles.FINANCE, roles.roles_of(target))
+
+	def test_president_appoints_admin(self):
+		target = make_user([roles.OFFICE])
+		frappe.set_user(self.u[roles.PRESIDENT])
+		staff_access.grant_role(target, roles.ADMIN, "test appointment")
+		self.assertIn(roles.ADMIN, roles.roles_of(target))
+
+	def test_admin_cannot_touch_president(self):
+		frappe.set_user(self.u[roles.ADMIN])
+		with self.assertRaises(frappe.PermissionError):
+			staff_access.revoke_access(self.u[roles.PRESIDENT], "test revoke")
+
+	def test_lower_roles_cannot_assign(self):
+		target = make_user([roles.GATE], "Website User")
+		for actor in (roles.OFFICE, roles.FINANCE, roles.AUDITOR):
+			frappe.set_user(self.u[actor])
+			with self.subTest(actor=actor), self.assertRaises(frappe.PermissionError):
+				staff_access.grant_role(target, roles.GATE, "test grant")
+
+
+class TestJobs(RoleBase):
+	"""Each role can do its own job and is refused outside it (DocType permissions)."""
+
+	def can(self, role, doctype, ptype):
+		return frappe.has_permission(doctype, ptype, user=self.u[role])
+
+	def test_office(self):
+		self.assertTrue(self.can(roles.OFFICE, "Unit", "write"))
+		self.assertFalse(self.can(roles.OFFICE, "Sales Invoice", "create"))
+		self.assertFalse(self.can(roles.OFFICE, "Payment Entry", "create"))
+
+	def test_finance(self):
+		self.assertTrue(self.can(roles.FINANCE, "Sales Invoice", "create"))
+		self.assertTrue(self.can(roles.FINANCE, "Payment Entry", "create"))
+		self.assertFalse(self.can(roles.FINANCE, "Estate Settings", "write"))
+		self.assertFalse(self.can(roles.FINANCE, "Unit", "create"))
+
+	def test_admin(self):
+		for dt in ("Unit", "Estate Settings", "Sales Invoice"):
+			self.assertTrue(self.can(roles.ADMIN, dt, "write"), dt)
+
+	def test_president_reads_but_does_not_operate(self):
+		for dt in ("Unit", "Sales Invoice", "Payment Entry", "Estate Settings"):
+			self.assertTrue(self.can(roles.PRESIDENT, dt, "read"), dt)
+		for dt in ("Unit", "Sales Invoice", "Payment Entry"):
+			self.assertFalse(self.can(roles.PRESIDENT, dt, "create"), dt)
+
+	def test_auditor_reads_and_every_write_is_refused(self):
+		perms = frappe.get_all("Custom DocPerm", filters={"role": roles.AUDITOR}, fields=["parent", "write", "create", "delete", "submit", "cancel", "amend"])
+		self.assertTrue(perms, "the Auditor has read rules")
+		for p in perms:
+			self.assertFalse(any(p[k] for k in ("write", "create", "delete", "submit", "cancel", "amend")), p["parent"])
+		self.assertTrue(self.can(roles.AUDITOR, "Unit", "read"))
+		frappe.set_user(self.u[roles.AUDITOR])
+		with self.assertRaises(frappe.PermissionError):
+			frappe.get_doc({"doctype": "Building", "building_name": "Auditor Test", "company": self.company}).insert()
+
+	def test_gate_and_portal_roles_have_no_desk_writes(self):
+		for role in (roles.GATE, roles.LANDLORD, roles.RESIDENT):
+			for dt in ("Unit", "Sales Invoice", "Estate Settings"):
+				self.assertFalse(self.can(role, dt, "write"), (role, dt))
+
+
+class TestApprovals(RoleBase):
+	def setUp(self):
+		super().setUp()
+		frappe.flags.estavo_test_approvals = True
+		if not frappe.db.exists("Estate Settings", self.company):
+			frappe.get_doc({"doctype": "Estate Settings", "company": self.company}).insert(ignore_permissions=True)
+
+	def fake_doc(self, name="SINV-TEST-1"):
+		doc = frappe.new_doc("Sales Invoice")
+		doc.name, doc.company, doc.customer = name, self.company, "Test"
+		doc.is_new = lambda: False
+		return doc
+
+	def test_above_threshold_waits_for_president(self):
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_write_off", 1000)
+		doc = self.fake_doc()
+		frappe.set_user(self.u[roles.FINANCE])
+		approvals.gate_submit(doc, approvals.WRITE_OFF, 500, self.company, "small write-off")  # under: passes
+		with self.assertRaises(approvals.SentForApproval):
+			approvals.gate_submit(doc, approvals.WRITE_OFF, 5000, self.company, "big write-off")
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": doc.name})
+		self.assertEqual((req.status, req.requested_by), (approvals.PENDING, self.u[roles.FINANCE]))
+		with self.assertRaises(frappe.PermissionError):  # not a President, and not their own to approve
+			approvals.approve(req.name)
+		frappe.set_user(self.u[roles.ADMIN])
+		with self.assertRaises(frappe.PermissionError):
+			approvals.approve(req.name)
+		frappe.set_user(self.u[roles.PRESIDENT])
+		self.assertEqual(approvals.approve(req.name, "ok"), approvals.APPROVED)
+		frappe.set_user(self.u[roles.FINANCE])
+		approvals.gate_submit(doc, approvals.WRITE_OFF, 5000, self.company, "big write-off")  # now passes
+		self.assertEqual(frappe.db.get_value(approvals.DOCTYPE, req.name, "status"), approvals.APPLIED)
+
+	def test_nobody_approves_their_own(self):
+		president = make_user([roles.PRESIDENT, roles.FINANCE])
+		frappe.set_user(president)
+		with self.assertRaises(approvals.SentForApproval):
+			approvals.gate_submit(self.fake_doc("SINV-TEST-2"), approvals.REFUND, 10, self.company, "refund")
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": "SINV-TEST-2"})
+		with self.assertRaises(frappe.PermissionError):
+			approvals.approve(req.name)
+
+	def test_rejection_changes_nothing(self):
+		frappe.set_user(self.u[roles.FINANCE])
+		doc = self.fake_doc("SINV-TEST-3")
+		with self.assertRaises(approvals.SentForApproval):
+			approvals.gate_submit(doc, approvals.WAIVER, 10, self.company, "discount")
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": doc.name})
+		frappe.set_user(self.u[roles.PRESIDENT])
+		approvals.reject(req.name, "not justified")
+		frappe.set_user(self.u[roles.FINANCE])
+		with self.assertRaises(approvals.SentForApproval):  # still refused; a new request is raised
+			approvals.gate_submit(doc, approvals.WAIVER, 10, self.company, "discount")
+
+	def test_charge_change_always_waits_and_applies_on_approval(self):
+		settings = frappe.get_doc("Estate Settings", self.company)
+		item = frappe.get_all("Item", pluck="name", limit=1)
+		if not item:
+			self.skipTest("no Item on the test site")
+		frappe.set_user(self.u[roles.ADMIN])
+		settings.append("default_charges", {"item": item[0], "amount": 12345})
+		with self.assertRaises(approvals.SentForApproval):
+			settings.save()
+		frappe.set_user("Administrator")
+		self.assertFalse(any(r.amount == 12345 for r in frappe.get_doc("Estate Settings", self.company).default_charges))
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"kind": approvals.CHARGE})
+		frappe.set_user(self.u[roles.PRESIDENT])
+		self.assertEqual(approvals.approve(req.name), approvals.APPLIED)
+		frappe.set_user("Administrator")
+		self.assertTrue(any(r.amount == 12345 for r in frappe.get_doc("Estate Settings", self.company).default_charges))
+
+	def test_requests_are_never_deleted(self):
+		frappe.set_user(self.u[roles.FINANCE])
+		with self.assertRaises(approvals.SentForApproval):
+			approvals.gate_submit(self.fake_doc("SINV-TEST-4"), approvals.REFUND, 10, self.company, "refund")
+		frappe.set_user("Administrator")
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": "SINV-TEST-4"})
+		with self.assertRaises(frappe.ValidationError):
+			frappe.delete_doc(approvals.DOCTYPE, req.name, ignore_permissions=True)
+
+
+class TestMaster(IntegrationTestCase):
+	def test_master_user_has_every_role_and_no_password(self):
+		master.ensure_master_user()
+		user_roles = set(frappe.get_roles(master.MASTER_USER))
+		self.assertTrue({roles.MASTER, roles.SYSTEM_MANAGER, *roles.STAFF} <= user_roles)
+		self.assertFalse(frappe.db.exists("__Auth", {"doctype": "User", "name": master.MASTER_USER, "fieldname": "password"}))
+
+	def test_master_role_may_impersonate(self):
+		master.ensure_master_user()
+		self.assertTrue(frappe.has_permission("User", "impersonate", user=master.MASTER_USER))
+		admin = make_user([roles.ADMIN])
+		self.assertFalse(frappe.has_permission("User", "impersonate", user=admin))
+
+	def test_hidden_from_estate_users(self):
+		master.ensure_master_user()
+		frappe.set_user(make_user([roles.ADMIN]))
+		try:
+			self.assertNotIn(master.MASTER_USER, frappe.get_list("User", pluck="name"))
+		finally:
+			frappe.set_user("Administrator")

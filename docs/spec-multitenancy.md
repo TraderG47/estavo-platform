@@ -484,6 +484,13 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 1b*: licence notices (9.2) go to Estate Presidents and Estate Administrators.
 - *18 Dec, 1b*: 1b grows from 10–13 to 15–18 days for the role remap (about 800 references across code, DocPerms and fixtures) and the approval workflows.
 - *18 Dec, 2*: Flexsource's WABA id may be left empty until phase 2 (it is one platform value); an estate-owned WABA id is required and unique.
+- *18 Dec, 1b*: approvals hold what a person does in desk; the platform's own automated runs (billing, settlements, jobs) and the Master are not held, so a missing President never stops billing.
+- *18 Dec, 1b*: a changed charge (default charges, a unit's charge settings) is not saved: its new state waits on the Approval Request and is applied on approval, so nothing half-applies; a write-off, discount, credit note or refund is refused at submit until approved, then submitted again.
+- *18 Dec, 1b*: changes to a unit's own charge settings (waive, override, who pays) count as charge changes and always wait, the same as levy changes.
+- *18 Dec, 1b*: the Auditor is ERPNext's existing "Auditor" role, so ERPNext's read rules for it apply without copies.
+- *18 Dec, 1b*: the Master link is signed with its own key (master-2026-1 in ~/.config/estavo/master/), separate from the licence key, so either can be rotated alone; links live 60 s and are used once.
+- *18 Dec, 1b*: estate configuration that was "System Manager only" (announcement limits, landlord clearance per block, archive/purge) becomes the Estate Administrator's, since no estate user holds System Manager; the payment gateway and missed-payment checks stay the Master's.
+- *18 Dec, 1b*: check_stack.sh and the click-through enter through a Master link; they also check that Administrator is refused exactly like an unknown user.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.

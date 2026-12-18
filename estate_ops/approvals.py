@@ -63,7 +63,8 @@ def _create(kind, company, doc, amount, summary, payload=None) -> str:
 		frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "document_type": DOCTYPE,
 		                "document_name": req.name, "subject": f"Approval needed: {kind}, {summary[:120]}"}).insert(ignore_permissions=True)
 	# The request must survive the refusal that follows: nothing of the refused document has been written yet.
-	frappe.db.commit()
+	if not frappe.flags.in_test:
+		frappe.db.commit()
 	return req.name
 
 
