@@ -24,7 +24,7 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
 | Permissions per tenant | Separate database and user table per site. A user, role or permission in one tenant does not exist in another. |
 | Domain identification and routing | Each site is named after its primary domain; extra domains map to it in the frontend nginx (section 3). |
 | WhatsApp per tenant | Credentials and number live in each site's settings; events are routed by number through estavo-hooks (sections 4, 5). |
-| Payments per tenant | One shared Flexsource Paystack account, tenants told apart by reference prefix, through estavo-hooks (section 6). |
+| Payments per tenant | One shared Flexsource Paystack account; each estate is a Paystack subaccount paid directly at each payment; tenants told apart by reference prefix, through estavo-hooks (section 6). |
 | Backups, restore, retention | Per site, with its own R2 prefix. Restoring one tenant never touches another. |
 
 **Not chosen:** one ERPNext Company per tenant on a single site. It would need routing and isolation code throughout, and one permission mistake could expose one tenant's residents to another.
@@ -68,13 +68,18 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
 ### 4.1 estavo-hooks
 - **Public only through Cloudflare → NPM → `hooks.flexsourceltd.com`**, because Paystack and Meta call it from the internet.
   - Its public listener exposes **only the webhook paths**: Paystack, and Meta from phase 2. Everything else returns 404.
-  - **Every signature is verified**: Paystack's HMAC-SHA512 with the secret key, and Meta's `X-Hub-Signature-256` with the app secret.
+  - **Every signature is verified**: Paystack's `x-paystack-signature` (HMAC-SHA512 of the raw body with the secret key), and Meta's `X-Hub-Signature-256` with the app secret.
+  - **Paystack webhooks are also limited to Paystack's webhook IPs**: `52.31.139.75`, `52.49.173.169`, `52.214.14.220`. Any other source gets the same 404.
+    - The request reaches estavo-hooks through Cloudflare and NPM, so the client IP is read from the header NPM sets from Cloudflare's `CF-Connecting-IP`, and only on requests that come from NPM's own address.
+    - That header can be trusted only if the origin accepts Cloudflare alone. If NPM can be reached directly from the internet, the header can be forged, and the signature is then the only real control (decision 7).
   - The public listener is published on `10.100.56.12` at a free port chosen with `ss -tlnp` when it is built. It is the NPM target for `hooks.flexsourceltd.com` only.
 - **Internal API**: start, verify and refund payments, and routing by prefix and by WhatsApp number.
   - It is reachable **only on the `estavo` Docker network, with no published port**.
   - Each site authenticates with its own credential.
   - The service refuses a reference outside the calling site's prefix, and refuses new sessions for a tenant past its licence payment cut-off (9.2).
 - **It alone holds the Paystack secret key**, mounted from `~/estavo-stack/secrets/hooks/` into this container only. Sites never hold it.
+  - **Paystack's secret-key IP whitelisting** is enabled for billing-main's public IP, so the key works only from this host's egress address. Gabriel sets this in the Paystack dashboard. If the egress IP changes, every Paystack call fails until the whitelist is updated; the hooks health check reports it.
+- **Platform ledger**: estavo-hooks keeps its own small append-only store (a database volume of its own, not a tenant site). It records Flexsource's share and Paystack's fee for every payment, the subaccount and DVA map per tenant, and the raw events.
 - **Forwarding**: a verified event is stored raw, then forwarded to the tenant's site over the internal network (the frontend, with the site's Host) as a request signed by estavo-hooks. An event for an unknown prefix or number is kept and reported, never dropped.
 
 ### 4.2 estavo-master
@@ -104,16 +109,28 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
 - **Related to the estate company**: the first letter is the company name's first letter, and every letter appears in order in the company name (DEM: Demo Estate; RNT: Rent Portal).
 - **Permanent once the tenant has received a payment**: the registry marks the tenant `prefix_locked: true`. From then on the validator refuses changing the prefix, removing the lock or deleting the tenant, checked against the committed registry.
 
-**Flow**:
-- A site asks estavo-hooks' internal API to start a session, verify a payment or refund one.
-- Paystack's webhook reaches estavo-hooks, which verifies it and forwards it to the site by prefix.
-- **Every site still rejects a foreign prefix** (logged, 200 returned).
-
-**Interim settlement**, until a gateway that pays Flexsource and the estate at once is found (phase 3a):
-- Payments land in Flexsource's account.
-- The estate's site records each payment immediately, against **"Due from Flexsource (clearing)"**, an asset account, not the bank.
-- A **payout entry** moves the amount to the estate's bank when Flexsource pays out. It records the bank reference and date and is made by ESTAVO Master.
-- A per-estate **settlement report** shows collected, fees (gateway fees and any platform fee), payouts, and the balance still due from Flexsource. The platform digest lists each estate's balance.
+**Split at collection, for every tenant** (decided 18 Dec; replaces the interim clearing and payout settlement):
+- **Each estate company is a Paystack subaccount**: its own settlement bank account under Flexsource's integration.
+  - ESTAVO Master creates it at onboarding (`ops/tenant.py paystack-subaccount create <tenant>`, later the Master console), and estavo-hooks stores the subaccount code.
+  - Paystack holds the **first payout to a new subaccount** until it is verified on Flexsource's dashboard, so verification is part of the onboarding checklist.
+  - The tenant's live payments stay off until then. The Subscription page and the Master digest show "subaccount awaiting verification".
+- **Every payment is initialised** by estavo-hooks with the tenant's `subaccount` and a per-payment **`transaction_charge` = Flexsource's share**:
+  - **company-paid tenants: 0**, with `bearer=subaccount`, so the subaccount bears Paystack's fee. The payer's existing surcharge (`payments/fees.py`) still covers that fee, so the estate nets its charges.
+  - **resident-paid tenants**: the Technology Service Fee settled by that payment (9.3), with `bearer=subaccount`.
+  - It is undocumented whether Paystack accepts `transaction_charge: 0`. If it refuses, a company-paid tenant's subaccount is created with `percentage_charge: 0` and no `transaction_charge` is sent.
+- **Recording**: on verify or webhook, both shares are taken from Paystack's `fees_split` on the transaction.
+  - **The estate's books** record the full receipt against the invoices, Paystack's fee where the subaccount bore it, and the estate's net share to a "Paystack settlement" account, which is matched in Bank Reconciliation when Paystack settles.
+  - **The platform ledger** (estavo-hooks) records Flexsource's fee and Paystack's fee.
+- **Flow**:
+  - A site asks estavo-hooks' internal API to start a session, verify a payment or refund one.
+  - Paystack's webhook reaches estavo-hooks, which checks the IP and signature and forwards it to the site.
+  - **Every site still rejects a foreign prefix** (logged, 200 returned).
+- **Bank transfers: dedicated virtual accounts (DVA)**, one per paying customer, assigned with the tenant's subaccount (or a split code). This applies **if Paystack confirms that BVN validation is not mandatory for our case**; until then, bank transfer is not offered.
+  - **Routing**: DVA payments carry Paystack's own reference, not our prefix. estavo-hooks therefore routes them by the DVA account number or customer code, from the map it keeps when it assigns them, and still checks the subaccount on the event.
+  - **Licence cut-off**: a DVA cannot be "not started". At the cut-off its money still arrives, and it is recorded (9.2). Whether DVAs are deactivated at the cut-off is decision 8.
+- **Per-estate statement** of collections and fees (gross collected, Paystack fees, Flexsource fees, net to the estate) on each site, and the platform digest totals Flexsource's fees.
+- **Dropped**: the "Due from Flexsource (clearing)" account, the payout command and the settlement-payout report.
+- **Open with Paystack**: merchant of record for the estates' collections, and how a refund on a split transaction is allocated between the main account and the subaccount (decision 6).
 
 ## 7. A generic release
 
@@ -243,7 +260,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
 | When | What happens |
 |---|---|
 | E − 30, 14, 7 and 1 days | A notice to the tenant's Estate Administrators (email, and WhatsApp through a generic platform template), a desk banner from E − 30, a line in the platform digest |
-| E − 7 days | **Payment cut-off**: no new payment sessions (the site and estavo-hooks both refuse them). Pay links and pay pages say online payment is unavailable. Webhooks are still recorded for sessions started before the cut-off. |
+| E − 7 days | **Payment cut-off**: no new payment sessions (the site and estavo-hooks both refuse them). Pay links and pay pages say online payment is unavailable. Webhooks are still recorded for sessions started before the cut-off, and for any transfer that still reaches a DVA (decision 8). |
 | E to E + G | Grace: warnings only; everything else works except online payment |
 | After E + G | **Hold**, until a new licence is issued |
 
@@ -261,28 +278,21 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - All data is kept. A new licence restores everything at once.
 - **Renewal** is manual, by ESTAVO Master only.
 - **Data export after expiry** is done by ESTAVO Master only, as a paid service. There is never self-service export.
-- **Platform digest**: a daily job on the ops host reads every tenant's licence state. It sends Flexsource one line per tenant within 30 days of expiry, in cut-off, in grace or on hold, plus each estate's settlement balance (section 6).
+- **Platform digest**: a daily job on the ops host reads every tenant's licence state. It sends Flexsource one line per tenant within 30 days of expiry, in cut-off, in grace or on hold, plus Flexsource's fees per estate (section 6).
 
-### 9.3 Method 2: resident-paid (Technology Service Fee): parked
+### 9.3 Method 2: resident-paid (Technology Service Fee)
 
-**Phase 3a is parked** while Gabriel looks for a gateway that pays Flexsource and the estate at once, and checks the merchant-of-record question. Until then every tenant is company-paid, on the shared account with interim settlement (section 6). The design as recorded:
+**Un-parked (18 Dec)**: the split mechanics are the same path as company-paid, built in phase 3. Phase 3a adds only what is specific to the fee. Merchant of record and refund allocation stay open questions to Paystack (decision 6).
 - ESTAVO is always on for the estate. The licence has no expiry, but the platform can still suspend a tenant through the registry.
 - **Invoice line** "Technology Service Fee" on every invoice for estate services:
   - a percentage of the estate contribution or a fixed sum per invoice, set in the signed licence;
   - whether a charge counts toward the percentage is set per charge, and pass-through charges are excluded by default.
-- **Split at collection** (if Paystack is kept): Flexsource's integration is the main account, and the estate is a subaccount.
-  - Each transaction carries `subaccount`, `transaction_charge` = the fee settled by this payment plus the payer's gateway surcharge, and `bearer=account`.
-  - A payment that settles only fee goes without a subaccount.
-- **Accounting, both legs**: the fee credits "Technology Service Fee Payable – Flexsource", and a split payment clears it.
-- **Payments outside the gateway**: the fee is owed by the estate to Flexsource, on a monthly statement.
+- **Collection**: `transaction_charge` = the fee settled by this payment, with `bearer=subaccount` (section 6). A payment that settles only fee sends the whole amount as `transaction_charge`. If Paystack refuses a charge equal to the amount, the payment goes without a subaccount.
+- **Accounting, both legs**: the fee credits "Technology Service Fee Payable – Flexsource" on the estate's books, and the `fees_split` of each payment clears it. Flexsource's fee goes to the platform ledger.
+- **Payments outside the gateway** (cash, transfer recorded by staff): the fee is owed by the estate to Flexsource, on a monthly statement.
 - **Part-payments**: the fee is settled first, tracked per invoice.
 - **Unpaid fee**: a fee still outstanding N days after its invoice's due date (configurable, default 14). The resident then loses portal self-service and notices, but not access codes.
-- **Refunds** reverse both legs in ESTAVO's books.
-- **Paystack facts to confirm** (from Paystack's public OpenAPI spec; its docs refused automated reads):
-  - a subaccount is a bank account under the main integration, so Flexsource is merchant of record;
-  - one webhook URL per integration, which is now handled by estavo-hooks;
-  - the refund call takes one amount with no per-leg control;
-  - `transaction_charge` is a flat amount per transaction.
+- **Refunds** reverse both legs in ESTAVO's books. The money split of a refund follows Paystack's answer (decision 6).
 
 ### 9.4 Tests
 
@@ -300,6 +310,19 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - the gate answers "manual verification" on hold;
   - the hold texts are exact and the same on every site;
   - warnings go out at 30, 14, 7 and 1 days, once each.
+- **Payments (phase 3):**
+  - every initialise carries the tenant's subaccount and the right `transaction_charge` (0 for company-paid);
+  - both shares are recorded from `fees_split`;
+  - a webhook from a non-Paystack IP or with a bad signature gets 404 and nothing is stored as valid;
+  - a DVA payment is routed by account number;
+  - a tenant whose subaccount is unverified cannot take live payments;
+  - a site never holds the Paystack key.
+- **Technology Service Fee (phase 3a):**
+  - the fee line as a percentage and as a fixed sum, with the per-charge basis;
+  - part-payment settles the fee first;
+  - an offline payment leaves the fee owed and appears on the monthly statement;
+  - an unpaid fee withdraws self-service and notices but keeps access codes;
+  - a refund reverses both legs.
 
 ## 10. Accounts and roles
 
@@ -314,7 +337,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
     - an optional "as user" target, and a mandatory reason.
   - **The link opens a session** as the site's own Master user, a system user with no password, hidden from tenant user lists and out of the Estate Administrator's reach, then impersonates the target if one was given.
   - **Master credentials typed on a tenant domain fail like an unknown user.**
-  - **Until estavo-master exists**: `ops/master.py open <tenant> [--as <user>] --reason "…"` mints the link on the server. Other actions are ops commands: `ops/license.py`, `ops/features.py`, and `ops/tenant.py record-payment | payout | export | create-estate-admin`.
+  - **Until estavo-master exists**: `ops/master.py open <tenant> [--as <user>] --reason "…"` mints the link on the server. Other actions are ops commands: `ops/license.py`, `ops/features.py`, and `ops/tenant.py record-payment | paystack-subaccount | export | create-estate-admin`.
 - **Frappe's built-in Administrator** on each site:
   - Its password is random, stored only in `~/estavo-stack/secrets/sites/<site>.admin`, never printed.
   - **Login as Administrator is refused on tenant domains** (password, login link, reset, API keys), with the same response as an unknown user.
@@ -367,16 +390,17 @@ Decided on 18 Dec:
   - platform webhooks on `hooks.flexsourceltd.com`.
 - **Payments**:
   - one shared Flexsource **Paystack** account;
+  - each estate a subaccount, with a per-payment split (0 for company-paid);
   - prefixes as in section 6;
-  - interim settlement through clearing and payouts;
-  - the key only in estavo-hooks.
+  - the key only in estavo-hooks, IP-whitelisted to billing-main;
+  - Paystack webhooks limited to Paystack's IPs.
 - **Licensing (section 9)**:
   - a missing or invalid licence alerts Flexsource and starts grace;
   - hold invoices silently;
   - the Master records payments during hold;
   - the fee basis is per charge, with pass-through charges excluded;
   - a fee is unpaid after N days (default 14);
-  - phase 3a is parked, pending the merchant-of-record check.
+  - phase 3a is un-parked; merchant of record and refund allocation are questions to Paystack.
 - **Accounts**: the ESTAVO Master, Administrator and Estate Administrator model of section 10.
 - **Rental go-live**: rental defaults (5r) first; email-only at launch.
 
@@ -386,7 +410,13 @@ Open:
 3. **Impersonation notices** (section 10): Frappe tells the impersonated user, with an in-app alert and a "Security Alert" email that includes the reason. Keep that (transparent to residents) or suppress it for Master impersonation, which is still logged?
 4. **Rental tenant's WhatsApp** (section 5): whether phase 2 must come before go-live; Gabriel confirms with the client.
 5. **estavo-master's address for Twingate** (4.2): the console must be reachable through the Twingate connector only. Gabriel chooses the address it listens on: a port on `10.100.56.12` defined as a Twingate resource is also reachable from the LAN unless the host firewall restricts it, and the firewall is outside this work.
-6. **Merchant of record** for phase 3a (9.3).
+6. **To ask Paystack**:
+   - merchant of record for the estates' collections;
+   - how a refund on a split transaction is split between Flexsource and the estate;
+   - whether BVN is mandatory for DVAs in our case;
+   - whether `transaction_charge: 0` is accepted.
+7. **Origin protection for estavo-hooks** (4.1): the webhook IP allowlist relies on the client IP that Cloudflare passes through NPM. If NPM's origin port is reachable from anywhere but Cloudflare, that IP can be forged. Confirm that NPM accepts only Cloudflare, or treat the signature as the only real control.
+8. **DVAs at the licence cut-off** (6, 9.2): deactivate each tenant's DVAs at the cut-off and reactivate them on renewal (transfers then bounce back to the payer), or keep them open and record what arrives.
 
 ## 14. Phases and estimates
 
@@ -398,23 +428,25 @@ Working days of build and test. Each phase is reported before the next starts. *
 | 2 | 1 | Registry and provisioning: `ops/tenants/*.yaml` with checks (prefix rules), the `estavo` stack with routing by Host and a 404 for unknown hosts, `provision_tenant.sh`, the domain map, the two staging sites; Frappe v16.67.0 / ERPNext v16.64.0 and a click-through of desk and portal | 3–4 d |
 | 3 | 1a | **Licensing** (9.1–9.2): signed licence and `ops/license.py`, registry log, verification, missing/invalid licence → alert and grace, demo banner and warnings, payment cut-off, grace of 1–4 weeks, hold with the platform texts and silent invoicing, record-only webhooks, gate manual verification, scheduler and notice guard, platform digest, tests (9.4) | 7–9 d |
 | 4 | 1b | **Accounts and roles** (section 10): Estate Administrator across the code, DocTypes, reports, JS and fixtures, and on ERPNext DocTypes; guarded user creation; Administrator refused on tenant domains; the site's Master user and role, the signed one-time Master link (key, nonce, expiry, audience), impersonation and the Master Action Log, `ops/master.py` and `ops/tenant.py`; first Estate Administrator at provisioning; Subscription page; `check_stack.sh` without Administrator over HTTP; tests | 10–13 d |
-| 5 | 3 | **Payments, Paystack only** (sections 4.1, 6): **estavo-hooks** (public webhook-only listener behind NPM, internal API on the Docker network only, the Paystack key, signature checks, forwarding by prefix, licence cut-off); sites calling estavo-hooks and rejecting foreign prefixes; prefix lock after the first payment; clearing account, payout entries and the settlement report; deleting all Squad code; tests | 8–10 d |
+| 5 | 3 | **Payments, Paystack only, split at collection** (sections 4.1, 6): **estavo-hooks** (public webhook-only listener behind NPM with the Paystack IP allowlist and signature check, internal API on the Docker network only, the IP-whitelisted Paystack key, forwarding by prefix and by DVA, licence cut-off, the platform ledger); subaccount per tenant (`paystack-subaccount` command, verification gate); initialise with subaccount and `transaction_charge`; both shares recorded from `fees_split`; DVAs with the tenant's split (if BVN isn't required); sites calling estavo-hooks and rejecting foreign prefixes; prefix lock after the first payment; per-estate statement of collections and fees; deleting all Squad code; tests | 9–12 d |
 | 6 | 4 | **Generic release** (section 7), customer-facing first: delete everything specific to the forked estate; per-site branding and neutral ESTAVO defaults, per-site manifest, links from the site's URL, wording and WhatsApp number from settings; generic fixtures; the page and `/assets` scan | 6–8 d |
 | 7 | 5r | **Rental defaults** (8.1): the `service_enabled` framework; for rental tenants, access codes, gates, fines and move-out hidden, endpoints refusing, jobs skipping; defaults at provisioning; tests | 5–7 d |
 | 8 | 6 | Per-site backups and operations | 2–3 d |
 | 9 | 7 | Staging tenants: seeded demo estate (no real residents) and the rental tenant | 1–2 d |
 | 10 | 2 | WhatsApp per tenant (section 5) on estavo-hooks: per-site settings, routing by number and WABA, per-change filtering, `estavo_*` templates | 4–6 d |
 | 11 | 5 | **The rest of the switches, features and entitlements** (8.1–8.3): signed entitlements and `ops/features.py`, feature declarations and guards, `on_enable` hooks, estate switches within entitlements, `access_codes` switchable on estates, `garbage_collection`, levies, fines, move-out, ownership change and short-let switches, recurring-service model, tests | 7–9 d |
-| 12 | 3a | Technology Service Fee (9.3): **parked** | 13–17 d |
+| 12 | 3a | **Technology Service Fee** (9.3), on the split path built in phase 3: fee line and per-charge basis, fee-first allocation per invoice, fee as `transaction_charge`, offline fees owed and the monthly statement, unpaid-fee restrictions, refunds reversing both legs; tests. Refund allocation waits on Paystack's answer | 7–9 d |
 | — | 8 | estavo-master console (4.2): not yet scheduled; until then ops commands | about 6–8 d |
 
-Total: about 67–89 working days with 3a, or 54–72 without it, plus the Master console.
+Total: about 62–83 working days, or 55–74 without 3a, plus the Master console.
 - **Phase 4** is 6–8 d, down from 8–10: delete, don't relocate, and no seed that keeps an old look.
 - **Phase 5** is 7–9 d, down from 9–12: no grandfathering, and garbage collection is a straight rename with no data to carry over.
 - **Phase 1a** is 7–9 d, down from 8–10: no existing tenants to license before the release, and no other host.
 - **Phase 1b** is 10–13 d, up from 9–12: the signed Master links, impersonation and the Master Action Log, with no migration of existing admins.
-- **Phase 3** is 8–10 d, down from 8–11: Paystack only, and deleting the Squad code.
+- **Phase 3** is 9–12 d, up from 8–10: subaccounts, the split, recording both shares, DVA routing, the IP checks and the platform ledger replace the simpler clearing and payout path.
+- **Phase 3a** is 7–9 d, down from 13–17: the split mechanics move into phase 3, and it is no longer parked.
 
-**When the rental tenant could go live**: after phase 7, about 40–53 working days from Monday 21 Dec 2026. That is **between 17 February and 8 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan) but no waiting between phases for review. It also needs:
+**When the rental tenant could go live**: after phase 7, about 41–55 working days from Monday 21 Dec 2026. That is **between 18 February and 12 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
 - the DNS and NPM entries for the tenant domains and `hooks.flexsourceltd.com`;
-- Flexsource's Paystack account, with test keys before phase 3 testing and live keys before go-live.
+- Flexsource's Paystack account, with test keys before phase 3 testing and live keys before go-live, its secret key IP-whitelisted to billing-main;
+- the rental tenant's Paystack subaccount, created and verified on the dashboard before its first live payment.
