@@ -7,6 +7,9 @@
     ops/license.py issue <tenant> --mode perpetual [--grace-weeks N]
     ops/license.py renew <tenant> --years 1..5 [--grace-weeks N]
     ops/license.py show <tenant>
+
+A customer tenant (not `staging: true` in the registry) needs --confirm --requested-by "<name>" on issue and renew;
+the requester is logged with the licence. Staging tenants are licensed without them.
     ops/license.py apply <tenant> <licence.json>        (install a licence file issued earlier)
     ops/license.py ensure <tenant>     (provisioning: a staging tenant without a valid licence gets a 3-month demo;
                                         any other tenant without one is refused)
@@ -132,7 +135,19 @@ def build(t: dict, *, mode: str, start: dt.date, expiry: dt.date | None, grace_w
 	}
 
 
-def save_and_log(t: dict, doc: dict, *, installed: bool):
+def guard(t: dict, args, command: str):
+	"""A real customer tenant (not `staging: true` in the registry) is licensed only on Gabriel's explicit request:
+	--confirm and --requested-by are required, and the requester is logged with the licence."""
+	if t.get("staging"):
+		args.requested_by = args.requested_by or "staging (automatic)"
+		return
+	missing = [flag for flag, value in (("--confirm", args.confirm), ("--requested-by", args.requested_by)) if not value]
+	if missing:
+		die(f"REFUSED: {t['id']} is a customer tenant (not staging): {command} needs {' and '.join(missing)}. "
+		    f"Only on an explicit request naming the tenant, mode and period.", 2)
+
+
+def save_and_log(t: dict, doc: dict, *, installed: bool, requested_by: str):
 	p = doc["payload"]
 	folder = STACK / "licences" / t["id"]
 	folder.mkdir(parents=True, exist_ok=True)
@@ -141,15 +156,18 @@ def save_and_log(t: dict, doc: dict, *, installed: bool):
 	digest = hashlib.sha256(core.canonical(doc["payload"]) + doc["sig"].encode()).hexdigest()
 	entry = {k: p[k] for k in ("serial", "method", "mode", "start", "expiry", "grace_weeks", "issued_at", "issuer", "kid")}
 	entry["sha256"] = digest
+	entry["requested_by"] = requested_by
 	registry.append_licence(t["id"], entry)
 	print(f"licence {p['serial']}: {p['mode']}, {p['start']} to {p['expiry'] or 'no expiry'}, grace {p['grace_weeks']} week(s)")
 	print(f"  file: {path}")
 	print(f"  installed on {t['site_name']}: {'yes' if installed else 'NO'}")
+	print(f"  requested by: {requested_by}")
 	print(f"  logged in ops/tenants/{t['id']}.yaml: commit it (git add ops/tenants/{t['id']}.yaml && git commit)")
 
 
 def issue(args):
 	t = tenant(args.tenant)
+	guard(t, args, "issue")
 	kid, key = load_key(args.kid)
 	start = dt.date.fromisoformat(args.start) if args.start else site_today(t)
 	if start > site_today(t):
@@ -166,12 +184,13 @@ def issue(args):
 		expiry = None
 	doc = core.sign(build(t, mode=args.mode, start=start, expiry=expiry, grace_weeks=args.grace_weeks, kid=kid,
 	                      issuer=args.issuer), key)
-	save_and_log(t, doc, installed=install(t, doc))
+	save_and_log(t, doc, installed=install(t, doc), requested_by=args.requested_by)
 
 
 def renew(args):
 	"""A term licence from today, its years counted from the day after the current expiry when that is later."""
 	t = tenant(args.tenant)
+	guard(t, args, "renew")
 	kid, key = load_key(args.kid)
 	today = site_today(t)
 	current = site_status(t) if t["bench"] == BENCH else {}
@@ -183,7 +202,7 @@ def renew(args):
 	expiry = core.add_years(base, args.years)
 	grace = args.grace_weeks or current.get("grace_weeks") or 2
 	doc = core.sign(build(t, mode="term", start=today, expiry=expiry, grace_weeks=grace, kid=kid, issuer=args.issuer), key)
-	save_and_log(t, doc, installed=install(t, doc))
+	save_and_log(t, doc, installed=install(t, doc), requested_by=args.requested_by)
 
 
 def apply(args):
@@ -207,6 +226,7 @@ def ensure(args):
 		    f"  ops/license.py issue {t['id']} --mode term --years N --grace-weeks N", 2)
 	args.mode, args.months, args.years, args.start, args.grace_weeks = "demo", 3, None, None, 1
 	args.kid, args.issuer = getattr(args, "kid", None), getattr(args, "issuer", None) or getpass.getuser()
+	args.confirm, args.requested_by = False, "provisioning (staging demo)"
 	print(f"{t['id']} is a staging tenant without a valid licence: issuing a 3-month demo")
 	issue(args)
 
@@ -246,6 +266,8 @@ def main(argv=None):
 		p.add_argument("--issuer", default=getpass.getuser())
 		p.add_argument("--grace-weeks", type=int, choices=core.GRACE_WEEKS, default=None if name == "renew" else 2)
 		p.add_argument("--method", choices=core.METHODS, default="company")
+		p.add_argument("--confirm", action="store_true", help="required for a customer (non-staging) tenant")
+		p.add_argument("--requested-by", help="who asked for it; required for a customer (non-staging) tenant")
 		p.add_argument("--years", type=int)
 		if name == "issue":
 			p.add_argument("--mode", required=True, choices=core.MODES)

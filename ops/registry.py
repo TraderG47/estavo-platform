@@ -173,7 +173,8 @@ def _check_one(t: dict, stem: str) -> list:
 	return p
 
 
-LICENCE_KEYS = {"serial", "method", "mode", "start", "expiry", "grace_weeks", "issued_at", "issuer", "kid", "sha256"}
+LICENCE_KEYS = {"serial", "method", "mode", "start", "expiry", "grace_weeks", "issued_at", "issuer", "kid", "sha256",
+                "requested_by"}
 SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 

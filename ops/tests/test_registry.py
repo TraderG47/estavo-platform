@@ -154,7 +154,8 @@ class RegistryTest(unittest.TestCase):
 
 	def test_licence_log(self):
 		entry = {"serial": "L-1", "method": "company", "mode": "demo", "start": "2027-01-01", "expiry": "2027-01-31",
-		         "grace_weeks": 1, "issued_at": "2027-01-01T09:00:00Z", "issuer": "ops", "kid": "k1", "sha256": "ab" * 32}
+		         "grace_weeks": 1, "issued_at": "2027-01-01T09:00:00Z", "issuer": "ops", "kid": "k1", "sha256": "ab" * 32,
+		         "requested_by": "Gabriel"}
 		d = pathlib.Path(tempfile.mkdtemp())
 		(d / "tenants").mkdir()
 		for stem, text in GOOD.items():
