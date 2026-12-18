@@ -1,0 +1,145 @@
+# The ESTAVO bench: ONE set of containers, one Frappe site per tenant (docs/spec-multitenancy.md section 1).
+# Always run through ops/stack.sh, which passes `-p estavo` and the runtime directory (~/estavo-stack).
+# Based on frappe_docker at the pinned commit (ci/image/pins.env): compose.yaml + overrides mariadb, redis, noproxy.
+#
+# Routing: the frontend maps Host -> site with the generated map (generated/site-map.conf, from ops/tenants/*.yaml).
+# An unknown Host gets a plain 404. The site name is sent to the backend and to socket.io as X-Frappe-Site-Name.
+
+x-image: &image
+  image: ${ESTAVO_IMAGE:-estavo-platform:dev}
+  pull_policy: never            # built locally by ops/build_image.sh; never pulled from any registry
+  restart: unless-stopped
+  platform: linux/amd64
+
+x-backend: &backend
+  <<: *image
+  depends_on:
+    configurator:
+      condition: service_completed_successfully
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+    - logs:/home/frappe/frappe-bench/logs
+
+services:
+  configurator:
+    <<: *image
+    restart: on-failure
+    entrypoint: [bash, -c]
+    command:
+      - >
+        ls -1 apps > sites/apps.txt;
+        bench set-config -g db_host db;
+        bench set-config -gp db_port 3306;
+        bench set-config -g redis_cache "redis://redis-cache:6379";
+        bench set-config -g redis_queue "redis://redis-queue:6379";
+        bench set-config -g redis_socketio "redis://redis-queue:6379";
+        bench set-config -gp socketio_port 9000;
+        bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell;
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_started
+      redis-queue:
+        condition: service_started
+
+  backend:
+    <<: *backend
+    environment:
+      GUNICORN_THREADS: 4
+      GUNICORN_WORKERS: 2
+      GUNICORN_TIMEOUT: 120
+    secrets:
+      - db_root_password
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+      - ${ESTAVO_STACK}/secrets/sites:/run/estavo-secrets:ro   # per-site admin passwords for provisioning (never printed)
+
+  frontend:
+    <<: *image
+    command: [nginx-entrypoint.sh]
+    environment:
+      BACKEND: backend:8000
+      SOCKETIO: websocket:9000
+      NGINX_LISTEN_PORT: 8080
+      FRAPPE_SITE_NAME_HEADER: $$estavo_site          # set per request by the generated map
+      UPSTREAM_REAL_IP_ADDRESS: ${UPSTREAM_REAL_IP_ADDRESS:-127.0.0.1}
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: 120
+      CLIENT_MAX_BODY_SIZE: 50m
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - ./nginx/frappe.conf.template:/templates/nginx/frappe.conf.template:ro
+      - ./generated:/etc/nginx/estavo:ro          # a directory, so an atomic rewrite of site-map.conf is seen on reload
+    ports:
+      - ${ESTAVO_BIND:-10.100.56.12}:${ESTAVO_HTTP_PORT:?set ESTAVO_HTTP_PORT in .env}:8080
+    depends_on:
+      - backend
+      - websocket
+
+  websocket:
+    <<: *image
+    command: [node, /home/frappe/frappe-bench/apps/frappe/socketio.js]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+
+  queue-short:
+    <<: *backend
+    command: bench worker --queue short,default
+
+  queue-long:
+    <<: *backend
+    command: bench worker --queue long,default,short
+
+  scheduler:
+    <<: *backend
+    command: bench schedule
+
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 5s
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --innodb-snapshot-isolation=OFF
+    environment:
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+      MARIADB_AUTO_UPGRADE: 1
+    secrets:
+      - db_root_password
+    volumes:
+      - db-data:/var/lib/mysql
+
+  redis-cache:
+    image: redis:8.6-alpine
+    restart: unless-stopped
+
+  redis-queue:
+    image: redis:8.6-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-queue-data:/data
+
+secrets:
+  db_root_password:
+    file: ${ESTAVO_STACK}/secrets/db_root_password
+
+volumes:
+  sites:
+  logs:
+  db-data:
+  redis-queue-data:
