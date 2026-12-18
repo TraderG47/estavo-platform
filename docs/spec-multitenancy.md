@@ -510,6 +510,9 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 4*: the starter charge schedule (dues, LAWMA, access code by unit type) stays as a neutral starting point a new estate edits at onboarding (no approval needed then); it names nobody.
 - *18 Dec, 4*: the sign-in page keeps Frappe's template; the estate's sign-in text replaces its heading with a small script, and `app_name` (Website and System Settings) follows the estate when Estate Settings is saved and at provisioning. The web app manifest is served per site at `/api/method/estate_ops.branding.manifest`.
 - *18 Dec, 4*: the acceptance test is two parts: `utils/test_spelling.py` fails on any shipped file naming the forked estate (the pattern lives in `utils/forked_names.py`, exempt with the two migration patches), and `ops/check_generic.sh` fetches the rendered pages and every `/assets` file through each site's Host and scans the site's settings records.
+- *18 Dec, 1b*: the old roles are retired by a patch (`retire_old_roles`): their users and every stored link to them (role tables in settings, reports, workspaces) move to the new names, their permission rows and the staff roles' stray hash-named rows go, then the fixture is the whole permission set. Needed on any site built from the forked code; a new estate has nothing to retire.
+- *18 Dec, 1b*: from the role table, staff are appointed only by the Estate Administrator and above (and only below the actor's level): an Estate Office cannot appoint a Security Gate. The Estate Administrator writes Estate Settings (it switches granted services; charge changes still go to the President), and the Estate Office writes and creates Units.
+- *18 Dec, 1b*: the Master user holds every estate role except Auditor, since an Auditor account holds no other role and expires.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
