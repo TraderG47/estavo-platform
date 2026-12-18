@@ -515,6 +515,9 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 5r*: desk visibility rebuilds our workspaces from their fixtures without a switched-off service's shortcuts and number cards, and hides its links (Frappe's workspace links have a hidden flag, shortcuts and cards don't); deterministic, so switching back on restores exactly the release.
 - *18 Dec, 5r*: switching access codes off while codes are active is refused on a plain save; the "Switch off access codes" action shows the count and must be confirmed with it, then expires them (kept, status Expired, reason recorded).
 - *18 Dec, 5r*: phase 5r enforces access codes (gate included), fines and move-out; the other switches in 8.1 (garbage collection, levies, ownership change, short-let) and the recurring-service model come with entitlements in phase 5.
+- *18 Dec, 1b*: the old roles are retired by a patch (`retire_old_roles`): their users and every stored link to them (role tables in settings, reports, workspaces) move to the new names, their permission rows and the staff roles' stray hash-named rows go, then the fixture is the whole permission set. Needed on any site built from the forked code; a new estate has nothing to retire.
+- *18 Dec, 1b*: from the role table, staff are appointed only by the Estate Administrator and above (and only below the actor's level): an Estate Office cannot appoint a Security Gate. The Estate Administrator writes Estate Settings (it switches granted services; charge changes still go to the President), and the Estate Office writes and creates Units.
+- *18 Dec, 1b*: the Master user holds every estate role except Auditor, since an Auditor account holds no other role and expires.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
