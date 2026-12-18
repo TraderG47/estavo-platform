@@ -1,0 +1,123 @@
+"""What the licence state does to requests, jobs and notices (spec 9.2).
+
+Hold: every request is answered with the platform's hold page (HTML) or a 503 JSON error, except the few paths
+that must keep working: payment webhooks (recorded, no notices), the gate in manual-verification mode, ping and
+logout. Notices stop: e-mail is muted and new Email Queue rows are marked as not sent; WhatsApp refuses in its
+guard. Scheduled jobs stop except billing and payment recording (scheduler.py)."""
+
+import html
+
+import frappe
+from werkzeug.exceptions import ServiceUnavailable
+from werkzeug.wrappers import Response
+
+from estate_ops.licensing import api, core
+
+# What still answers on hold (spec 9.2). Exact paths only: anything else is refused.
+HOLD_ALLOWED_METHODS = frozenset({
+	"ping",
+	"logout",
+	# payment webhooks: verified and recorded with no notices, so no money goes unrecorded
+	"estate_ops.payments.paystack.webhook",
+	"estate_ops.payments.squad.webhook",  # until phase 3 removes Squad
+	# Meta's webhook keeps answering so Meta does not disable it; every reply is refused by the WhatsApp guard
+	"estate_ops.whatsapp.webhook.meta_webhook",
+	# the gate in manual verification
+	"estate_ops.access.gate.gate_options",
+	"estate_ops.licensing.gate.manual_entry",
+	"estate_ops.gate.redeem_key",
+	"estate_ops.gate.end_shift",
+})
+HOLD_ALLOWED_PAGES = frozenset({"/gate"})
+DESK_PREFIXES = ("/app", "/desk")  # a signed-out visitor elsewhere (/login included) may be a resident
+
+
+def _allowed(path: str) -> bool:
+	path = path.rstrip("/") or "/"
+	if path in HOLD_ALLOWED_PAGES:
+		return True
+	prefix = "/api/method/"
+	return path.startswith(prefix) and path[len(prefix):] in HOLD_ALLOWED_METHODS
+
+
+def _is_desk_user() -> bool:
+	user = frappe.session.user
+	return user != "Guest" and frappe.get_cached_value("User", user, "user_type") == "System User"
+
+
+def hold_text(path: str) -> str:
+	if _is_desk_user() or (frappe.session.user == "Guest" and path.startswith(DESK_PREFIXES)):
+		return core.HOLD_TEXT_DESK
+	return core.HOLD_TEXT_RESIDENT
+
+
+HOLD_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Service on hold</title>
+<style>body{{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f7f9;color:#1f2937;
+display:flex;min-height:100vh;align-items:center;justify-content:center}}main{{max-width:30rem;margin:1.5rem;padding:2rem;
+background:#fff;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08);text-align:center}}h1{{font-size:1.1rem;
+margin:0 0 .75rem}}p{{line-height:1.5;margin:0}}small{{display:block;margin-top:1.5rem;color:#9ca3af}}</style></head>
+<body><main><h1>Service on hold</h1><p>{text}</p><small>ESTAVO</small></main></body></html>"""
+
+
+def hold_response(path: str) -> Response:
+	text = hold_text(path)
+	if path.startswith("/api/"):
+		resp = Response(frappe.as_json({"exc_type": "ServiceOnHold", "message": text, "estavo_hold": True}),
+		                status=503, content_type="application/json")
+	else:
+		resp = Response(HOLD_PAGE.format(text=html.escape(text)), status=503, content_type="text/html; charset=utf-8")
+	resp.headers["Cache-Control"] = "no-store"
+	resp.headers["Retry-After"] = "3600"
+	return resp
+
+
+def before_request():
+	request = getattr(frappe.local, "request", None)
+	if request is None:
+		return
+	st = api.state()
+	if not st.on_hold:
+		return
+	frappe.flags.mute_emails = True
+	if _allowed(request.path):
+		return
+	raise ServiceUnavailable(response=hold_response(request.path))
+
+
+def before_job(method=None, kwargs=None, transaction_type=None):
+	if api.state().on_hold:
+		frappe.flags.mute_emails = True
+
+
+def email_queue_before_insert(doc, method=None):
+	"""Notices stop on hold: an e-mail queued now is marked as not sent, so it never goes out after a renewal."""
+	if api.state().on_hold:
+		doc.status = "Error"
+		doc.error = "Not sent: ESTAVO licence on hold."
+
+
+class ServiceOnHold(Exception):
+	"""Raised by the WhatsApp guard on hold: nothing is sent."""
+
+
+NOTICES_STOPPED_REASON = "ESTAVO licence on hold"
+
+
+def notices_stopped() -> bool:
+	return api.state().on_hold
+
+
+def payments_open() -> bool:
+	return api.state().payments_open
+
+
+def require_payments_open():
+	"""Before a new payment session (and in the platform payment service, phase 3): closed from the cut-off."""
+	if not payments_open():
+		frappe.throw(core.PAYMENTS_CLOSED_TEXT, title="Online payment unavailable")
+
+
+def gate_manual() -> bool:
+	return api.state().on_hold

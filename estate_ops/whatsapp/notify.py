@@ -207,6 +207,11 @@ def send(
 	if never_send():
 		_log(key, SUPPRESSED, None, reference, contact, "data import")
 		return {"whatsapp": "suppressed", "email": "suppressed"}
+	from estate_ops.licensing import enforce
+
+	if enforce.notices_stopped():  # ESTAVO licence on hold: no notices at all (spec 9.2)
+		_log(key, SUPPRESSED, None, reference, contact, enforce.NOTICES_STOPPED_REASON)
+		return {"whatsapp": "suppressed", "email": "suppressed"}
 	auto = auto or is_bulk()
 	if auto and not enabled(company):
 		if template_missing(company, key):  # whatever the switch says, a missing template is always on record, with its reason

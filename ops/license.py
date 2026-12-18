@@ -8,6 +8,9 @@
     ops/license.py renew <tenant> --years 1..5 [--grace-weeks N]
     ops/license.py show <tenant>
     ops/license.py apply <tenant> <licence.json>        (install a licence file issued earlier)
+    ops/license.py ensure <tenant>     (provisioning: a staging tenant without a valid licence gets a 3-month demo;
+                                        any other tenant without one is refused)
+    ops/license.py digest              (the platform digest: one line per tenant on this bench needing attention)
 
 The private signing key lives in ~/.config/estavo/licence/<kid>.key (mode 600): outside ~/estavo-stack and every
 container mount, never in git, never printed. Its public half must be listed in estate_ops/licensing/keys.py.
@@ -193,6 +196,39 @@ def apply(args):
 	print(f"installed {doc['payload']['serial']} on {t['site_name']}")
 
 
+def ensure(args):
+	t = tenant(args.tenant)
+	current = site_status(t)
+	if current.get("valid"):
+		print(f"licence OK: {current.get('mode')}, status {current.get('status')}, expiry {current.get('expiry') or 'none'}")
+		return
+	if not t.get("staging"):
+		die(f"REFUSED: {t['id']} has no valid licence ({current.get('reason', 'unknown')}). Issue one first:\n"
+		    f"  ops/license.py issue {t['id']} --mode term --years N --grace-weeks N", 2)
+	args.mode, args.months, args.years, args.start, args.grace_weeks = "demo", 3, None, None, 1
+	args.kid, args.issuer = getattr(args, "kid", None), getattr(args, "issuer", None) or getpass.getuser()
+	print(f"{t['id']} is a staging tenant without a valid licence: issuing a 3-month demo")
+	issue(args)
+
+
+def digest(args):
+	"""One line per tenant on this bench within 30 days of expiry, in cut-off, in grace, on hold, or invalid."""
+	try:
+		tenants = registry.load()
+	except registry.RegistryError as e:
+		die("Registry INVALID:\n  - " + "\n  - ".join(e.problems))
+	lines = []
+	for t in tenants.values():
+		if t["bench"] != BENCH or t.get("status") != "active":
+			continue
+		s = site_status(t)
+		if not s.get("valid"):
+			lines.append(f"{t['id']}: INVALID licence ({s.get('reason')}); hold from {s.get('hold_from')}")
+		elif s.get("status") != "active":
+			lines.append(f"{t['id']}: {s['status']}, {s.get('mode')} expiry {s.get('expiry')}, hold from {s.get('hold_from')}")
+	print("\n".join(lines) or "all licences active")
+
+
 def show(args):
 	t = tenant(args.tenant)
 	print(json.dumps(site_status(t), indent=1))
@@ -209,6 +245,7 @@ def main(argv=None):
 		p.add_argument("--kid")
 		p.add_argument("--issuer", default=getpass.getuser())
 		p.add_argument("--grace-weeks", type=int, choices=core.GRACE_WEEKS, default=None if name == "renew" else 2)
+		p.add_argument("--method", choices=core.METHODS, default="company")
 		p.add_argument("--years", type=int)
 		if name == "issue":
 			p.add_argument("--mode", required=True, choices=core.MODES)
@@ -216,12 +253,17 @@ def main(argv=None):
 			p.add_argument("--start", help="YYYY-MM-DD, default today in the tenant's time zone")
 	s = sub.add_parser("show")
 	s.add_argument("tenant")
+	e = sub.add_parser("ensure")
+	e.add_argument("tenant")
+	e.add_argument("--kid")
+	sub.add_parser("digest")
 	a = sub.add_parser("apply")
 	a.add_argument("tenant")
 	a.add_argument("file")
 	args = ap.parse_args(argv)
 	try:
-		{"keygen": lambda a: keygen(a.kid), "issue": issue, "renew": renew, "show": show, "apply": apply}[args.cmd](args)
+		{"keygen": lambda a: keygen(a.kid), "issue": issue, "renew": renew, "show": show, "apply": apply, "ensure": ensure,
+		 "digest": digest}[args.cmd](args)
 	except core.LicenceInvalid as e:
 		die(f"REFUSED: {e}")
 

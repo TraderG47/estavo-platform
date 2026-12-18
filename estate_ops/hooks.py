@@ -30,6 +30,7 @@ scheduler_events = {
 		"estate_ops.whatsapp.verification.check_verification_timeouts",
 	],
 	"daily": [
+		"estate_ops.licensing.jobs.daily",
 		"estate_ops.portal.escalation.notify_owners_of_suspensions",
 		"estate_ops.retention.jobs.flag_retention_due",
 		"estate_ops.whatsapp.notify.send_payment_reminders",
@@ -112,7 +113,7 @@ doc_events = {
 	"Building": {"validate": "estate_ops.access.guard_keys.on_building_validate"},
 	"System Settings": {"validate": "estate_ops.access.guard_keys.on_system_settings_validate"},
 	"Email Queue": {
-		"before_insert": ["estate_ops.email_filter.strip_placeholder_recipients", "estate_ops.utils.redact.flag_email"],
+		"before_insert": ["estate_ops.email_filter.strip_placeholder_recipients", "estate_ops.utils.redact.flag_email", "estate_ops.licensing.enforce.email_queue_before_insert"],
 	},
 	"User": {
 		"after_insert": "estate_ops.portal.user_scoping.apply_company_user_permission",
@@ -323,7 +324,12 @@ fixtures = [
 # ₦ amounts without kobo for whole naira, available in every portal/print template.
 jinja = {"methods": ["estate_ops.utils.money.naira", "estate_ops.portal.credit_view.credit_line"]}
 
-before_request = ["estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request"]
+# The ESTAVO licence (spec 9): hold first, before anything else answers; jobs, desk banner, Email Queue on hold.
+before_job = ["estate_ops.licensing.enforce.before_job"]
+boot_session = "estate_ops.licensing.api.boot_session"
+app_include_js = ["/assets/estate_ops/js/estavo_licence.js"]
+override_doctype_class = {"Scheduled Job Type": "estate_ops.licensing.scheduler.LicensedScheduledJobType"}
+before_request = ["estate_ops.licensing.enforce.before_request", "estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request"]
 permission_query_conditions = {
 	"Contact": "estate_ops.auditor.setup.contact_permission_query",
 	"User": "estate_ops.auditor.setup.user_permission_query",
