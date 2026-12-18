@@ -521,6 +521,9 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 6*: the nightly backup schedule is a user crontab line on the host, waiting for Gabriel's OK because it sits outside the estavo stack (QUESTIONS.md).
 - *18 Dec, 7*: demo data is `estate_ops/demo_seed.py`, run by provisioning on staging tenants only (the registry's `staging` flag becomes site config `estavo_staging`; the seed refuses without it), once per site. An estate gets 20 units (standalone, terrace, flats, some owner-occupied); a rental tenant gets 12 with one landlord per block. This month's bills are raised by the real billing run.
 - *18 Dec, 7*: demo people are fictional ("Demo-" surnames), with no phone numbers and email addresses under `demo.estavo.invalid` (never delivered), not verified and not opted in, so demo-estate's real WhatsApp number (the recorded exception in section 5) can never message them. Gate and WhatsApp walk-throughs use the test recipients Gabriel registers.
+- *18 Dec, 1b*: the old roles are retired by a patch (`retire_old_roles`): their users and every stored link to them (role tables in settings, reports, workspaces) move to the new names, their permission rows and the staff roles' stray hash-named rows go, then the fixture is the whole permission set. Needed on any site built from the forked code; a new estate has nothing to retire.
+- *18 Dec, 1b*: from the role table, staff are appointed only by the Estate Administrator and above (and only below the actor's level): an Estate Office cannot appoint a Security Gate. The Estate Administrator writes Estate Settings (it switches granted services; charge changes still go to the President), and the Estate Office writes and creates Units.
+- *18 Dec, 1b*: the Master user holds every estate role except Auditor, since an Auditor account holds no other role and expires.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.

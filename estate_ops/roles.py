@@ -73,7 +73,8 @@ def may_assign(role: str, actor: str | None = None) -> bool:
 		return level_of(actor) >= LEVEL[MASTER] and role != "Administrator"
 	if role not in LEVEL:
 		return level_of(actor) >= LEVEL[MASTER]  # ERPNext/Frappe roles: platform only
-	return LEVEL[role] < level_of(actor)
+	# staff are appointed by the Estate Administrator and above (spec 10), and only below the actor's own level
+	return level_of(actor) >= LEVEL[ADMIN] and LEVEL[role] < level_of(actor)
 
 
 def users_with(roles, enabled_only: bool = True) -> list:
