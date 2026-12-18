@@ -60,6 +60,10 @@ try:
 		frappe.local.conf.estavo_tenant_type = cfg["tenant_type"]
 		done.append(f"tenant type {cfg['tenant_type']}")
 
+	if bool(frappe.conf.get("estavo_staging")) != bool(cfg.get("staging")):  # demo data goes only where this is set
+		update_site_config("estavo_staging", 1 if cfg.get("staging") else 0)
+		done.append(f"staging {bool(cfg.get('staging'))}")
+
 	if not frappe.db.exists("Estate Settings", company):
 		frappe.get_doc({"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
 		from estate_ops import services

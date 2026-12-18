@@ -519,6 +519,8 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 6*: the restore test loads the database into a throwaway MariaDB container with no network and compares key row counts with the live site, so it never creates or drops a site in the estavo stack. On billing-main's busy disk it takes about 40 minutes for a small site; first run (rent-portal, 18 Dec) passed.
 - *18 Dec, 6*: releases go site by site with `ops/migrate_all.sh` (maintenance on, pre-migrate backup, migrate, ping through the site's Host, maintenance off); the first failure stops the rollout with that site left in maintenance mode.
 - *18 Dec, 6*: the nightly backup schedule is a user crontab line on the host, waiting for Gabriel's OK because it sits outside the estavo stack (QUESTIONS.md).
+- *18 Dec, 7*: demo data is `estate_ops/demo_seed.py`, run by provisioning on staging tenants only (the registry's `staging` flag becomes site config `estavo_staging`; the seed refuses without it), once per site. An estate gets 20 units (standalone, terrace, flats, some owner-occupied); a rental tenant gets 12 with one landlord per block. This month's bills are raised by the real billing run.
+- *18 Dec, 7*: demo people are fictional ("Demo-" surnames), with no phone numbers and email addresses under `demo.estavo.invalid` (never delivered), not verified and not opted in, so demo-estate's real WhatsApp number (the recorded exception in section 5) can never message them. Gate and WhatsApp walk-throughs use the test recipients Gabriel registers.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
