@@ -66,6 +66,7 @@ EXCLUDED = {
 	"estate_ops.payments.jobs.scheduled_reconcile": "verifies open sessions through estavo-hooks",
 	"estate_ops.payments.jobs.retry_unposted": "posts payments",
 	"estate_ops.utils.redact.scrub_sent_email": "rewrites sent mail",
+	"estate_ops.licensing.jobs.daily": "licence warnings to staff and the platform; records them in site_config, which a dry run cannot undo",
 }
 
 SAVEPOINT = "message_dry_run_job"
