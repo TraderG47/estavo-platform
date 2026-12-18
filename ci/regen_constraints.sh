@@ -1,8 +1,8 @@
 #!/bin/bash
 # Regenerate the Python pins DELIBERATELY, from an image you have tested and trust (normally the running release).
 # Usage:  ci/regen_constraints.sh <image-ref> > ci/constraints.txt     then review the diff and commit.
-# The image is normally ghcr.io/traderg47/estavo-platform:estavo-16-...; the current pins still come from Kingsbay's
-# estate-erp:16-2026-11-28a (see the header of ci/constraints.txt) until they are regenerated from the first ESTAVO release.
+# The image is normally ghcr.io/traderg47/estavo-platform:estavo-16-.... For a Frappe/ERPNext upgrade, before any image
+# exists, use ci/resolve_constraints.sh (resolves from the tags in ci/image/pins.env) instead.
 # Skips the editable apps (frappe, erpnext, estate_ops, frappe-flow): those come from their own source.
 set -eu
 IMG=${1:?usage: regen_constraints.sh <image-ref>}
