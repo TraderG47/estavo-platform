@@ -20,6 +20,29 @@ def before_tests():
 	"""Hook: runs before any test run (``bench run-tests``) on any app."""
 	if not is_test_site():
 		raise RuntimeError(MESSAGE.format(site=frappe.local.site))
+	# the suite creates far more than Frappe's 60 users a minute
+	frappe.local.conf.throttle_user_limit = max(int(frappe.local.conf.get("throttle_user_limit") or 0), 100000)
+	complete_setup()
+
+
+def complete_setup():
+	"""A fresh test site (CI's, or a new local one) has ERPNext installed but its setup wizard not run: no Party Types,
+	INR as the default currency. Finish it the way provisioning does, for a Nigerian estate. Test sites only."""
+	if frappe.is_setup_complete():
+		return
+	from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
+	from frappe.utils import getdate, nowdate
+
+	year = getdate(nowdate()).year
+	frappe.set_user("Administrator")
+	result = setup_complete({
+		"language": "English", "country": "Nigeria", "timezone": "Africa/Lagos", "currency": "NGN",
+		"company_name": "ESTAVO Test Estate", "company_abbr": "ETE", "chart_of_accounts": "Standard",
+		"fy_start_date": f"{year}-01-01", "fy_end_date": f"{year}-12-31", "setup_demo": 0, "enable_telemetry": 0,
+	})
+	if (result or {}).get("status") != "ok" or not frappe.is_setup_complete():
+		raise RuntimeError(f"the test site's setup did not complete: {result}")
+	frappe.db.commit()
 
 
 def before_insert(doc, method=None):
