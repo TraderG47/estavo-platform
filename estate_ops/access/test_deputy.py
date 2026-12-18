@@ -102,7 +102,7 @@ class TestAppointing(DeputyBase):
 		self.assertTrue(self.row(self.ada).role_changed_by)
 		deputy.remove_from_desk(self.unit.name)
 		self.assertEqual(self.role(self.ada), "Household")
-		frappe.set_user(self._user("Estate Accountant"))
+		frappe.set_user(self._user("Finance Office"))
 		with self.assertRaises(frappe.PermissionError):
 			deputy.appoint_from_desk(self.unit.name, self.row(self.ada).name)
 
@@ -174,7 +174,7 @@ class TestDeputyPowers(DeputyBase):
 		self.assertEqual(frappe.db.get_value("User", ada_user, "enabled"), 1)  # comes back if re-appointed
 
 	def test_self_dealing_guard_treats_the_deputy_like_the_primary(self):
-		staff = self._user("Estate Manager")
+		staff = self._user("Estate Administrator")
 		frappe.db.set_value("Contact", self.ada.name, "staff_user", staff)  # the manager lives here, as the Deputy
 		frappe.set_user(staff)
 		with self.assertRaises(frappe.PermissionError):
@@ -228,7 +228,7 @@ class TestMoveOut(DeputyBase):
 		from estate_ops.portal.archive import archive_occupant
 
 		set_estate_setting(self, self.company, enable_two_step_moveout=0)
-		frappe.set_user(self._user("Estate Manager"))
+		frappe.set_user(self._user("Estate Administrator"))
 		try:
 			return archive_occupant(self.unit.name, self.row(contact).name)
 		finally:
@@ -264,7 +264,7 @@ class TestMoveOut(DeputyBase):
 
 
 class TestChangePrimary(DeputyBase):
-	def change(self, contact, reason="Rita is abroad", roles=("Estate Manager",)):
+	def change(self, contact, reason="Rita is abroad", roles=("Estate Administrator",)):
 		frappe.set_user(self._user(*roles))
 		try:
 			return deputy.change_primary_resident(self.unit.name, self.row(contact).name, reason)
@@ -308,7 +308,7 @@ class TestChangePrimary(DeputyBase):
 		self.assertIn("Removed", send(self.ada, self.customer, "YES"))
 
 	def test_estate_manager_only_with_a_reason_and_a_verified_member(self):
-		for roles in (("Estate Office",), ("Estate Accountant",)):
+		for roles in (("Estate Office",), ("Finance Office",)):
 			with self.assertRaises(frappe.PermissionError):
 				self.change(self.ada, roles=roles)
 		with self.assertRaises(frappe.ValidationError):
@@ -321,7 +321,7 @@ class TestChangePrimary(DeputyBase):
 			self.change(self.rita)  # already Primary
 
 	def test_a_manager_cannot_do_it_on_their_own_household(self):
-		staff = self._user("Estate Manager")
+		staff = self._user("Estate Administrator")
 		frappe.db.set_value("Contact", self.sam.name, "staff_user", staff)
 		frappe.set_user(staff)
 		with self.assertRaises(frappe.PermissionError):

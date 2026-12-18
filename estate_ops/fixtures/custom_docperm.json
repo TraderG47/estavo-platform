@@ -1,11 +1,11 @@
 [
  {
-  "name": "Access Code-Estate Accountant-0",
+  "name": "Access Code-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Access Code",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -24,12 +24,12 @@
   "if_owner": 0
  },
  {
-  "name": "Access Code-Estate Manager-0",
+  "name": "Access Code-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Access Code",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -72,7 +72,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbhrq6hqc2",
+  "name": "Access Code-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Access Code",
   "parenttype": "DocType",
@@ -80,8 +80,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -120,7 +120,7 @@
   "if_owner": 0
  },
  {
-  "name": "an0ttenvv4",
+  "name": "Account-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -144,7 +144,7 @@
   "if_owner": 0
  },
  {
-  "name": "amvgep02fs",
+  "name": "Account-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -168,7 +168,7 @@
   "if_owner": 0
  },
  {
-  "name": "an00rqangk",
+  "name": "Account-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -186,13 +186,13 @@
   "email": 1,
   "report": 1,
   "import": 0,
-  "export": 0,
+  "export": 1,
   "share": 0,
   "select": 0,
   "if_owner": 0
  },
  {
-  "name": "an04u48gml",
+  "name": "Account-Delivery Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -216,7 +216,7 @@
   "if_owner": 0
  },
  {
-  "name": "amr68eor2m",
+  "name": "Account-Delivery User-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -240,31 +240,7 @@
   "if_owner": 0
  },
  {
-  "name": "bah3hcmpv4",
-  "doctype": "Custom DocPerm",
-  "parent": "Account",
-  "parenttype": "DocType",
-  "parentfield": "permissions",
-  "role": "Estate Auditor",
-  "permlevel": 0,
-  "read": 1,
-  "write": 0,
-  "create": 0,
-  "delete": 0,
-  "submit": 0,
-  "cancel": 0,
-  "amend": 0,
-  "print": 1,
-  "email": 0,
-  "report": 1,
-  "import": 0,
-  "export": 1,
-  "share": 0,
-  "select": 0,
-  "if_owner": 0
- },
- {
-  "name": "ubdsu4eut5",
+  "name": "Account-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -272,8 +248,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -288,7 +264,7 @@
   "if_owner": 0
  },
  {
-  "name": "an0e9as9bi",
+  "name": "Account-HR Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -312,7 +288,7 @@
   "if_owner": 0
  },
  {
-  "name": "an07d8g67v",
+  "name": "Account-HR User-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -336,7 +312,7 @@
   "if_owner": 0
  },
  {
-  "name": "amvnbde232",
+  "name": "Account-Maintenance Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -360,7 +336,7 @@
   "if_owner": 0
  },
  {
-  "name": "amvc4vgbb2",
+  "name": "Account-Maintenance User-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -384,7 +360,7 @@
   "if_owner": 0
  },
  {
-  "name": "amtn76kt8o",
+  "name": "Account-Manufacturing Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -408,7 +384,7 @@
   "if_owner": 0
  },
  {
-  "name": "an16ticeu9",
+  "name": "Account-Manufacturing User-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -432,7 +408,7 @@
   "if_owner": 0
  },
  {
-  "name": "an1vbj422j",
+  "name": "Account-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -456,7 +432,7 @@
   "if_owner": 0
  },
  {
-  "name": "amv655vb5r",
+  "name": "Account-Purchase Master Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -480,7 +456,7 @@
   "if_owner": 0
  },
  {
-  "name": "an02alhujl",
+  "name": "Account-Purchase User-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -504,7 +480,7 @@
   "if_owner": 0
  },
  {
-  "name": "amv4ak6f1e",
+  "name": "Account-Quality Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -528,7 +504,7 @@
   "if_owner": 0
  },
  {
-  "name": "an02apg19e",
+  "name": "Account-Sales Master Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -552,7 +528,7 @@
   "if_owner": 0
  },
  {
-  "name": "amvik76qeb",
+  "name": "Account-Sales User-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -576,7 +552,7 @@
   "if_owner": 0
  },
  {
-  "name": "amtm4q08sg",
+  "name": "Account-Stock Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -600,7 +576,7 @@
   "if_owner": 0
  },
  {
-  "name": "bk42dmruka",
+  "name": "Account-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
@@ -624,7 +600,7 @@
   "if_owner": 0
  },
  {
-  "name": "blrj7l4stp",
+  "name": "Bank Account-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Account",
   "parenttype": "DocType",
@@ -648,7 +624,7 @@
   "if_owner": 0
  },
  {
-  "name": "blsbd7rost",
+  "name": "Bank Account-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Account",
   "parenttype": "DocType",
@@ -672,7 +648,7 @@
   "if_owner": 0
  },
  {
-  "name": "3icm2g2huv",
+  "name": "Bank Account-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Account",
   "parenttype": "DocType",
@@ -680,8 +656,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -696,7 +672,7 @@
   "if_owner": 0
  },
  {
-  "name": "blsbriia0p",
+  "name": "Bank Account-Purchase Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Account",
   "parenttype": "DocType",
@@ -720,7 +696,7 @@
   "if_owner": 0
  },
  {
-  "name": "blqa5kjgor",
+  "name": "Bank Account-Purchase Master Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Account",
   "parenttype": "DocType",
@@ -744,7 +720,7 @@
   "if_owner": 0
  },
  {
-  "name": "blrb5l0f9r",
+  "name": "Bank Account-Sales Master Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Account",
   "parenttype": "DocType",
@@ -768,7 +744,7 @@
   "if_owner": 0
  },
  {
-  "name": "blrrks4bp1",
+  "name": "Bank Account-Sales User-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Account",
   "parenttype": "DocType",
@@ -792,7 +768,7 @@
   "if_owner": 0
  },
  {
-  "name": "bls9clhc4i",
+  "name": "Bank Account-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Account",
   "parenttype": "DocType",
@@ -816,7 +792,7 @@
   "if_owner": 0
  },
  {
-  "name": "b5bn5enr0i",
+  "name": "Bank Transaction-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Transaction",
   "parenttype": "DocType",
@@ -840,7 +816,7 @@
   "if_owner": 0
  },
  {
-  "name": "b596o5fotv",
+  "name": "Bank Transaction-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Transaction",
   "parenttype": "DocType",
@@ -864,12 +840,12 @@
   "if_owner": 0
  },
  {
-  "name": "b5bdrbl49o",
+  "name": "Bank Transaction-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Transaction",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -888,7 +864,7 @@
   "if_owner": 0
  },
  {
-  "name": "437u69e5sf",
+  "name": "Bank Transaction-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Transaction",
   "parenttype": "DocType",
@@ -896,12 +872,12 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
-  "submit": 1,
-  "cancel": 1,
-  "amend": 1,
+  "submit": 0,
+  "cancel": 0,
+  "amend": 0,
   "print": 1,
   "email": 1,
   "report": 1,
@@ -912,7 +888,7 @@
   "if_owner": 0
  },
  {
-  "name": "b5bp8eois4",
+  "name": "Bank Transaction-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Bank Transaction",
   "parenttype": "DocType",
@@ -936,12 +912,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc6c3rktii",
+  "name": "Billing Run-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Billing Run",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -960,12 +936,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc6f34u0j4",
+  "name": "Billing Run-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Billing Run",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -984,7 +960,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc700mk8p1",
+  "name": "Billing Run-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Billing Run",
   "parenttype": "DocType",
@@ -1008,7 +984,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc6nbb8496",
+  "name": "Billing Run-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Billing Run",
   "parenttype": "DocType",
@@ -1032,12 +1008,12 @@
   "if_owner": 0
  },
  {
-  "name": "Block-Estate Accountant-0",
+  "name": "Block-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Block",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -1056,12 +1032,12 @@
   "if_owner": 0
  },
  {
-  "name": "bgvhe8nijs",
+  "name": "Block-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Block",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -1080,12 +1056,12 @@
   "if_owner": 0
  },
  {
-  "name": "Block-Estate Manager-0",
+  "name": "Block-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Block",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -1128,7 +1104,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbjiujfe9f",
+  "name": "Block-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Block",
   "parenttype": "DocType",
@@ -1136,8 +1112,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -1145,7 +1121,7 @@
   "print": 0,
   "email": 0,
   "report": 1,
-  "import": 1,
+  "import": 0,
   "export": 1,
   "share": 0,
   "select": 0,
@@ -1176,12 +1152,12 @@
   "if_owner": 0
  },
  {
-  "name": "Building-Estate Accountant-0",
+  "name": "Building-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Building",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -1200,12 +1176,12 @@
   "if_owner": 0
  },
  {
-  "name": "bfmc1av80a",
+  "name": "Building-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Building",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -1224,12 +1200,12 @@
   "if_owner": 0
  },
  {
-  "name": "Building-Estate Manager-0",
+  "name": "Building-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Building",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -1272,7 +1248,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbl4sdk046",
+  "name": "Building-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Building",
   "parenttype": "DocType",
@@ -1280,8 +1256,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -1289,7 +1265,7 @@
   "print": 0,
   "email": 0,
   "report": 1,
-  "import": 1,
+  "import": 0,
   "export": 1,
   "share": 0,
   "select": 0,
@@ -1320,7 +1296,7 @@
   "if_owner": 0
  },
  {
-  "name": "anioemrhhi",
+  "name": "Company-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1344,7 +1320,7 @@
   "if_owner": 0
  },
  {
-  "name": "anh0faafra",
+  "name": "Company-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1368,31 +1344,31 @@
   "if_owner": 0
  },
  {
-  "name": "anh1adc7jd",
+  "name": "Company-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
   "parentfield": "permissions",
   "role": "Auditor",
   "permlevel": 0,
-  "read": 0,
+  "read": 1,
   "write": 0,
   "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
   "amend": 0,
-  "print": 0,
+  "print": 1,
   "email": 0,
-  "report": 0,
+  "report": 1,
   "import": 0,
-  "export": 0,
+  "export": 1,
   "share": 0,
   "select": 1,
   "if_owner": 0
  },
  {
-  "name": "angiu5t8jj",
+  "name": "Company-Desk User-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1416,7 +1392,7 @@
   "if_owner": 0
  },
  {
-  "name": "anh3hmvoa0",
+  "name": "Company-Employee-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1440,12 +1416,12 @@
   "if_owner": 0
  },
  {
-  "name": "b96b94mu4r",
+  "name": "Company-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Estate President",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -1454,33 +1430,9 @@
   "submit": 0,
   "cancel": 0,
   "amend": 0,
-  "print": 1,
-  "email": 0,
-  "report": 1,
-  "import": 0,
-  "export": 1,
-  "share": 0,
-  "select": 0,
-  "if_owner": 0
- },
- {
-  "name": "1ui3gg3ihn",
-  "doctype": "Custom DocPerm",
-  "parent": "Company",
-  "parenttype": "DocType",
-  "parentfield": "permissions",
-  "role": "Estate President",
-  "permlevel": 0,
-  "read": 1,
-  "write": 1,
-  "create": 1,
-  "delete": 0,
-  "submit": 0,
-  "cancel": 0,
-  "amend": 0,
   "print": 0,
   "email": 0,
-  "report": 0,
+  "report": 1,
   "import": 0,
   "export": 0,
   "share": 0,
@@ -1488,7 +1440,7 @@
   "if_owner": 0
  },
  {
-  "name": "angn03j7of",
+  "name": "Company-HR Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1512,7 +1464,7 @@
   "if_owner": 0
  },
  {
-  "name": "angi89hm73",
+  "name": "Company-HR User-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1536,7 +1488,7 @@
   "if_owner": 0
  },
  {
-  "name": "anigtm2m9s",
+  "name": "Company-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1560,7 +1512,7 @@
   "if_owner": 0
  },
  {
-  "name": "anh3pq6ntg",
+  "name": "Company-Projects User-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1584,7 +1536,7 @@
   "if_owner": 0
  },
  {
-  "name": "anghv9o82u",
+  "name": "Company-Purchase User-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1608,7 +1560,7 @@
   "if_owner": 0
  },
  {
-  "name": "anh402t9h3",
+  "name": "Company-Sales Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1632,7 +1584,7 @@
   "if_owner": 0
  },
  {
-  "name": "anhippvevt",
+  "name": "Company-Sales User-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1656,7 +1608,7 @@
   "if_owner": 0
  },
  {
-  "name": "anf5593s6o",
+  "name": "Company-Stock User-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1680,7 +1632,7 @@
   "if_owner": 0
  },
  {
-  "name": "anhkg481l0",
+  "name": "Company-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
@@ -1776,12 +1728,12 @@
   "if_owner": 1
  },
  {
-  "name": "Contact-Estate Accountant-0",
+  "name": "Contact-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Contact",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -1800,12 +1752,12 @@
   "if_owner": 0
  },
  {
-  "name": "Contact-Estate Manager-0",
+  "name": "Contact-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Contact",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -1848,7 +1800,7 @@
   "if_owner": 0
  },
  {
-  "name": "rblanfiops",
+  "name": "Contact-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Contact",
   "parenttype": "DocType",
@@ -1856,8 +1808,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -2088,7 +2040,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao1re7agf5",
+  "name": "Cost Center-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2112,7 +2064,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao3l20proc",
+  "name": "Cost Center-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2136,7 +2088,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao39003508",
+  "name": "Cost Center-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2150,7 +2102,7 @@
   "submit": 0,
   "cancel": 0,
   "amend": 0,
-  "print": 0,
+  "print": 1,
   "email": 0,
   "report": 1,
   "import": 0,
@@ -2160,7 +2112,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao30ncq0si",
+  "name": "Cost Center-Delivery Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2184,7 +2136,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao3qk3v4oo",
+  "name": "Cost Center-Delivery User-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2208,7 +2160,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao3922gsqp",
+  "name": "Cost Center-Employee-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2232,31 +2184,7 @@
   "if_owner": 0
  },
  {
-  "name": "bbssps72vt",
-  "doctype": "Custom DocPerm",
-  "parent": "Cost Center",
-  "parenttype": "DocType",
-  "parentfield": "permissions",
-  "role": "Estate Auditor",
-  "permlevel": 0,
-  "read": 1,
-  "write": 0,
-  "create": 0,
-  "delete": 0,
-  "submit": 0,
-  "cancel": 0,
-  "amend": 0,
-  "print": 1,
-  "email": 0,
-  "report": 1,
-  "import": 0,
-  "export": 1,
-  "share": 0,
-  "select": 0,
-  "if_owner": 0
- },
- {
-  "name": "2mr8ad11r3",
+  "name": "Cost Center-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2264,8 +2192,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -2280,7 +2208,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao2tagn9kf",
+  "name": "Cost Center-HR Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2304,7 +2232,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao2thdjjle",
+  "name": "Cost Center-HR User-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2328,7 +2256,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao20jbqder",
+  "name": "Cost Center-Maintenance Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2352,7 +2280,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao4pn28bnp",
+  "name": "Cost Center-Maintenance User-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2376,7 +2304,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao38lsk9e9",
+  "name": "Cost Center-Manufacturing Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2400,7 +2328,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao2e3f5rak",
+  "name": "Cost Center-Manufacturing User-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2424,7 +2352,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao41lq888v",
+  "name": "Cost Center-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2448,7 +2376,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao2trmbh4p",
+  "name": "Cost Center-Projects Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2472,7 +2400,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao2tvjabj3",
+  "name": "Cost Center-Projects User-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2496,7 +2424,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao2e0tnlvc",
+  "name": "Cost Center-Purchase Master Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2520,7 +2448,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao0j8qmqjq",
+  "name": "Cost Center-Purchase User-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2544,7 +2472,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao2tcrj8et",
+  "name": "Cost Center-Quality Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2568,7 +2496,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao4kar8988",
+  "name": "Cost Center-Sales Master Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2592,7 +2520,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao3ncbqjos",
+  "name": "Cost Center-Sales User-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2616,7 +2544,7 @@
   "if_owner": 0
  },
  {
-  "name": "ao4blddh3e",
+  "name": "Cost Center-Stock Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2640,7 +2568,7 @@
   "if_owner": 0
  },
  {
-  "name": "bkc5q67dc3",
+  "name": "Cost Center-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
@@ -2688,7 +2616,7 @@
   "if_owner": 0
  },
  {
-  "name": "asnsbpjdva",
+  "name": "Customer-Accounts Manager-1",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -2736,7 +2664,7 @@
   "if_owner": 0
  },
  {
-  "name": "astetig1cp",
+  "name": "Customer-Accounts User-1",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -2832,12 +2760,12 @@
   "if_owner": 0
  },
  {
-  "name": "Customer-Estate Accountant-0",
+  "name": "Customer-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -2856,12 +2784,12 @@
   "if_owner": 0
  },
  {
-  "name": "at4jddfrli",
+  "name": "Customer-Finance Office-1",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 1,
   "read": 1,
   "write": 0,
@@ -2880,12 +2808,12 @@
   "if_owner": 0
  },
  {
-  "name": "b7qvofj00j",
+  "name": "Customer-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -2904,12 +2832,12 @@
   "if_owner": 0
  },
  {
-  "name": "Customer-Estate Manager-0",
+  "name": "Customer-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -2928,12 +2856,12 @@
   "if_owner": 0
  },
  {
-  "name": "atb9heum5i",
+  "name": "Customer-Estate Administrator-1",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 1,
   "read": 1,
   "write": 0,
@@ -2952,7 +2880,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbl9l243lf",
+  "name": "Customer-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -2960,8 +2888,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -2976,7 +2904,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbpn77bc42",
+  "name": "Customer-Estate President-1",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -2984,7 +2912,7 @@
   "role": "Estate President",
   "permlevel": 1,
   "read": 1,
-  "write": 1,
+  "write": 0,
   "create": 0,
   "delete": 0,
   "submit": 0,
@@ -3120,7 +3048,7 @@
   "if_owner": 0
  },
  {
-  "name": "ambv402hhd",
+  "name": "Customer-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -3264,7 +3192,7 @@
   "if_owner": 0
  },
  {
-  "name": "ati1gc281s",
+  "name": "Customer-Sales Manager-1",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -3408,7 +3336,7 @@
   "if_owner": 0
  },
  {
-  "name": "au0i8t7s6j",
+  "name": "Customer-Stock Manager-1",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -3456,7 +3384,7 @@
   "if_owner": 0
  },
  {
-  "name": "au70p9ab5u",
+  "name": "Customer-Stock User-1",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -3504,7 +3432,7 @@
   "if_owner": 0
  },
  {
-  "name": "biau30l6rp",
+  "name": "Customer-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -3528,7 +3456,7 @@
   "if_owner": 0
  },
  {
-  "name": "bijbavimgd",
+  "name": "Customer-System Manager-1",
   "doctype": "Custom DocPerm",
   "parent": "Customer",
   "parenttype": "DocType",
@@ -3576,12 +3504,12 @@
   "if_owner": 0
  },
  {
-  "name": "1csd10dqga",
+  "name": "Data Import-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Data Import",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -3608,15 +3536,15 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
-  "delete": 1,
+  "write": 0,
+  "create": 0,
+  "delete": 0,
   "submit": 0,
   "cancel": 0,
   "amend": 0,
   "print": 1,
   "email": 1,
-  "report": 0,
+  "report": 1,
   "import": 0,
   "export": 1,
   "share": 1,
@@ -3624,7 +3552,7 @@
   "if_owner": 1
  },
  {
-  "name": "1crjglp38h",
+  "name": "Data Import-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Data Import",
   "parenttype": "DocType",
@@ -3648,12 +3576,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc888j2flo",
+  "name": "Estate Notice-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Estate Notice",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -3672,7 +3600,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc8b4vau5e",
+  "name": "Estate Notice-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Estate Notice",
   "parenttype": "DocType",
@@ -3680,8 +3608,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -3696,7 +3624,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc8lsl3hu4",
+  "name": "Estate Notice-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Estate Notice",
   "parenttype": "DocType",
@@ -3720,12 +3648,12 @@
   "if_owner": 0
  },
  {
-  "name": "Estate Settings-Estate Accountant-0",
+  "name": "Estate Settings-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Estate Settings",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -3744,12 +3672,12 @@
   "if_owner": 0
  },
  {
-  "name": "Estate Settings-Estate Manager-0",
+  "name": "Estate Settings-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Estate Settings",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -3768,12 +3696,12 @@
   "if_owner": 0
  },
  {
-  "name": "Estate Settings-Estate Manager-2",
+  "name": "Estate Settings-Estate Administrator-2",
   "doctype": "Custom DocPerm",
   "parent": "Estate Settings",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 2,
   "read": 1,
   "write": 0,
@@ -3792,7 +3720,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbl5dskbma",
+  "name": "Estate Settings-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Estate Settings",
   "parenttype": "DocType",
@@ -3816,7 +3744,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbm4pops91",
+  "name": "Estate Settings-Estate President-2",
   "doctype": "Custom DocPerm",
   "parent": "Estate Settings",
   "parenttype": "DocType",
@@ -3840,7 +3768,7 @@
   "if_owner": 0
  },
  {
-  "name": "8itg2smokp",
+  "name": "Estate Settings-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Estate Settings",
   "parenttype": "DocType",
@@ -3936,7 +3864,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap86hv709s",
+  "name": "Fiscal Year-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -3960,7 +3888,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap8j7avbbb",
+  "name": "Fiscal Year-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -3984,7 +3912,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap7ngh2j5b",
+  "name": "Fiscal Year-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -3998,17 +3926,17 @@
   "submit": 0,
   "cancel": 0,
   "amend": 0,
-  "print": 0,
+  "print": 1,
   "email": 0,
-  "report": 0,
+  "report": 1,
   "import": 0,
-  "export": 0,
+  "export": 1,
   "share": 0,
   "select": 0,
   "if_owner": 0
  },
  {
-  "name": "ap7rtkfl5m",
+  "name": "Fiscal Year-Employee-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -4032,31 +3960,7 @@
   "if_owner": 0
  },
  {
-  "name": "bd6petifdn",
-  "doctype": "Custom DocPerm",
-  "parent": "Fiscal Year",
-  "parenttype": "DocType",
-  "parentfield": "permissions",
-  "role": "Estate Auditor",
-  "permlevel": 0,
-  "read": 1,
-  "write": 0,
-  "create": 0,
-  "delete": 0,
-  "submit": 0,
-  "cancel": 0,
-  "amend": 0,
-  "print": 1,
-  "email": 0,
-  "report": 1,
-  "import": 0,
-  "export": 1,
-  "share": 0,
-  "select": 0,
-  "if_owner": 0
- },
- {
-  "name": "2afna85kd3",
+  "name": "Fiscal Year-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -4064,8 +3968,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -4080,7 +3984,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap8it20hil",
+  "name": "Fiscal Year-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -4104,7 +4008,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap8bpq7u4e",
+  "name": "Fiscal Year-Purchase User-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -4128,7 +4032,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap7fo9ea7n",
+  "name": "Fiscal Year-Sales Master Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -4152,7 +4056,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap4kb34s0s",
+  "name": "Fiscal Year-Sales User-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -4176,7 +4080,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap7u0o6fqm",
+  "name": "Fiscal Year-Stock Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -4200,7 +4104,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap8gcn4h01",
+  "name": "Fiscal Year-Stock User-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -4224,7 +4128,7 @@
   "if_owner": 0
  },
  {
-  "name": "ap8oghfbu7",
+  "name": "Fiscal Year-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
@@ -4248,7 +4152,7 @@
   "if_owner": 0
  },
  {
-  "name": "auef4c27ur",
+  "name": "GL Entry-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "GL Entry",
   "parenttype": "DocType",
@@ -4272,7 +4176,7 @@
   "if_owner": 0
  },
  {
-  "name": "auftthbq2l",
+  "name": "GL Entry-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "GL Entry",
   "parenttype": "DocType",
@@ -4296,36 +4200,12 @@
   "if_owner": 0
  },
  {
-  "name": "aufr8i3d4t",
+  "name": "GL Entry-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "GL Entry",
   "parenttype": "DocType",
   "parentfield": "permissions",
   "role": "Auditor",
-  "permlevel": 0,
-  "read": 1,
-  "write": 0,
-  "create": 0,
-  "delete": 0,
-  "submit": 0,
-  "cancel": 0,
-  "amend": 0,
-  "print": 0,
-  "email": 0,
-  "report": 1,
-  "import": 0,
-  "export": 1,
-  "share": 0,
-  "select": 0,
-  "if_owner": 0
- },
- {
-  "name": "auguim6sju",
-  "doctype": "Custom DocPerm",
-  "parent": "GL Entry",
-  "parenttype": "DocType",
-  "parentfield": "permissions",
-  "role": "Estate Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -4344,7 +4224,7 @@
   "if_owner": 0
  },
  {
-  "name": "tdiealfnfl",
+  "name": "GL Entry-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "GL Entry",
   "parenttype": "DocType",
@@ -4368,7 +4248,7 @@
   "if_owner": 0
  },
  {
-  "name": "bmmibg9169",
+  "name": "GL Entry-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "GL Entry",
   "parenttype": "DocType",
@@ -4392,12 +4272,12 @@
   "if_owner": 0
  },
  {
-  "name": "rbrlov7ntn",
+  "name": "Gate-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Gate",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -4416,7 +4296,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbrkv3gqrq",
+  "name": "Gate-Estate Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Gate",
   "parenttype": "DocType",
@@ -4440,7 +4320,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbr6qdc5p9",
+  "name": "Gate-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Gate",
   "parenttype": "DocType",
@@ -4448,8 +4328,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -4464,7 +4344,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbr9tkv4kf",
+  "name": "Gate-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Gate",
   "parenttype": "DocType",
@@ -4488,12 +4368,12 @@
   "if_owner": 0
  },
  {
-  "name": "rbs49a3gtj",
+  "name": "Gateway Transaction-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Gateway Transaction",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -4512,12 +4392,12 @@
   "if_owner": 0
  },
  {
-  "name": "rbsbf65kqa",
+  "name": "Gateway Transaction-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Gateway Transaction",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -4536,12 +4416,12 @@
   "if_owner": 0
  },
  {
-  "name": "rbsiklhvhi",
+  "name": "Gateway Transaction-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Gateway Transaction",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -4560,7 +4440,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbtjip71cn",
+  "name": "Gateway Transaction-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Gateway Transaction",
   "parenttype": "DocType",
@@ -4584,7 +4464,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbscu4fr3a",
+  "name": "Gateway Transaction-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Gateway Transaction",
   "parenttype": "DocType",
@@ -4608,7 +4488,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbs3i5gldq",
+  "name": "Gateway Transaction-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Gateway Transaction",
   "parenttype": "DocType",
@@ -4632,12 +4512,12 @@
   "if_owner": 0
  },
  {
-  "name": "rbt440h4nk",
+  "name": "Infraction-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -4656,12 +4536,12 @@
   "if_owner": 0
  },
  {
-  "name": "rbuc6iqqqa",
+  "name": "Infraction-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -4680,12 +4560,12 @@
   "if_owner": 0
  },
  {
-  "name": "rbtmideqqj",
+  "name": "Infraction-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -4704,7 +4584,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbtsarciuo",
+  "name": "Infraction-Estate Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction",
   "parenttype": "DocType",
@@ -4728,7 +4608,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbup72goqn",
+  "name": "Infraction-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction",
   "parenttype": "DocType",
@@ -4736,8 +4616,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -4752,7 +4632,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbt7bqkkvs",
+  "name": "Infraction-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction",
   "parenttype": "DocType",
@@ -4776,12 +4656,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc0ehupps1",
+  "name": "Infraction Type-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction Type",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -4800,12 +4680,12 @@
   "if_owner": 0
  },
  {
-  "name": "rbum6ahp34",
+  "name": "Infraction Type-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction Type",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -4824,7 +4704,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbu8a85vci",
+  "name": "Infraction Type-Estate Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction Type",
   "parenttype": "DocType",
@@ -4848,7 +4728,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc0369snb9",
+  "name": "Infraction Type-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction Type",
   "parenttype": "DocType",
@@ -4856,15 +4736,15 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
-  "delete": 1,
+  "write": 0,
+  "create": 0,
+  "delete": 0,
   "submit": 0,
   "cancel": 0,
   "amend": 0,
   "print": 0,
   "email": 0,
-  "report": 0,
+  "report": 1,
   "import": 0,
   "export": 0,
   "share": 0,
@@ -4872,7 +4752,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc0h95prcb",
+  "name": "Infraction Type-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Infraction Type",
   "parenttype": "DocType",
@@ -5016,7 +4896,7 @@
   "if_owner": 0
  },
  {
-  "name": "bit2o88jbj",
+  "name": "Issue-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Issue",
   "parenttype": "DocType",
@@ -5040,7 +4920,7 @@
   "if_owner": 0
  },
  {
-  "name": "b043tceu1a",
+  "name": "Journal Entry-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry",
   "parenttype": "DocType",
@@ -5064,7 +4944,7 @@
   "if_owner": 0
  },
  {
-  "name": "b04ghctetu",
+  "name": "Journal Entry-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry",
   "parenttype": "DocType",
@@ -5088,7 +4968,7 @@
   "if_owner": 0
  },
  {
-  "name": "b02upjpti7",
+  "name": "Journal Entry-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry",
   "parenttype": "DocType",
@@ -5106,37 +4986,13 @@
   "email": 1,
   "report": 1,
   "import": 0,
-  "export": 0,
-  "share": 0,
-  "select": 0,
-  "if_owner": 0
- },
- {
-  "name": "b041a98ni0",
-  "doctype": "Custom DocPerm",
-  "parent": "Journal Entry",
-  "parenttype": "DocType",
-  "parentfield": "permissions",
-  "role": "Estate Auditor",
-  "permlevel": 0,
-  "read": 1,
-  "write": 0,
-  "create": 0,
-  "delete": 0,
-  "submit": 0,
-  "cancel": 0,
-  "amend": 0,
-  "print": 1,
-  "email": 0,
-  "report": 1,
-  "import": 0,
   "export": 1,
   "share": 0,
   "select": 0,
   "if_owner": 0
  },
  {
-  "name": "0fd8bp7rmh",
+  "name": "Journal Entry-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry",
   "parenttype": "DocType",
@@ -5144,11 +5000,11 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
-  "submit": 1,
-  "cancel": 1,
+  "submit": 0,
+  "cancel": 0,
   "amend": 0,
   "print": 1,
   "email": 1,
@@ -5160,7 +5016,7 @@
   "if_owner": 0
  },
  {
-  "name": "bjrg3fd2h2",
+  "name": "Journal Entry-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry",
   "parenttype": "DocType",
@@ -5184,12 +5040,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc7q08o31i",
+  "name": "LAWMA Defaulter-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "LAWMA Defaulter",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -5208,7 +5064,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc7tamp0ft",
+  "name": "LAWMA Defaulter-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "LAWMA Defaulter",
   "parenttype": "DocType",
@@ -5232,7 +5088,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc7fobc9ve",
+  "name": "LAWMA Defaulter-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "LAWMA Defaulter",
   "parenttype": "DocType",
@@ -5256,12 +5112,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc49425nk1",
+  "name": "Levy Run-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Levy Run",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -5280,12 +5136,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc4sirflvu",
+  "name": "Levy Run-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Levy Run",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -5304,12 +5160,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc3pg2cuhb",
+  "name": "Levy Run-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Levy Run",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -5328,7 +5184,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc6qh2hqab",
+  "name": "Levy Run-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Levy Run",
   "parenttype": "DocType",
@@ -5336,8 +5192,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -5352,7 +5208,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc31n6tdub",
+  "name": "Levy Run-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Levy Run",
   "parenttype": "DocType",
@@ -5376,7 +5232,7 @@
   "if_owner": 0
  },
  {
-  "name": "aomjmj8un1",
+  "name": "Mode of Payment-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5400,7 +5256,7 @@
   "if_owner": 0
  },
  {
-  "name": "aolnuttfld",
+  "name": "Mode of Payment-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5424,7 +5280,7 @@
   "if_owner": 0
  },
  {
-  "name": "4cb52tuari",
+  "name": "Mode of Payment-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5432,8 +5288,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -5448,7 +5304,7 @@
   "if_owner": 0
  },
  {
-  "name": "aomlei5an0",
+  "name": "Mode of Payment-HR Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5472,7 +5328,7 @@
   "if_owner": 0
  },
  {
-  "name": "aoldlgmoa2",
+  "name": "Mode of Payment-HR User-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5496,7 +5352,7 @@
   "if_owner": 0
  },
  {
-  "name": "aojpolff8o",
+  "name": "Mode of Payment-Maintenance Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5520,7 +5376,7 @@
   "if_owner": 0
  },
  {
-  "name": "aol0ojqv1n",
+  "name": "Mode of Payment-Maintenance User-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5544,7 +5400,7 @@
   "if_owner": 0
  },
  {
-  "name": "aomo52vphg",
+  "name": "Mode of Payment-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5568,7 +5424,7 @@
   "if_owner": 0
  },
  {
-  "name": "aolubdiiqf",
+  "name": "Mode of Payment-Purchase Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5592,7 +5448,7 @@
   "if_owner": 0
  },
  {
-  "name": "aolrg9h40n",
+  "name": "Mode of Payment-Purchase User-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5616,7 +5472,7 @@
   "if_owner": 0
  },
  {
-  "name": "aol19ni7ro",
+  "name": "Mode of Payment-Sales Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5640,7 +5496,7 @@
   "if_owner": 0
  },
  {
-  "name": "aola6elp8d",
+  "name": "Mode of Payment-Sales User-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5664,7 +5520,7 @@
   "if_owner": 0
  },
  {
-  "name": "bklkdft8m5",
+  "name": "Mode of Payment-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Mode of Payment",
   "parenttype": "DocType",
@@ -5736,12 +5592,12 @@
   "if_owner": 0
  },
  {
-  "name": "Payment Entry-Estate Accountant-0",
+  "name": "Payment Entry-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Entry",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -5760,12 +5616,12 @@
   "if_owner": 0
  },
  {
-  "name": "b3nkp2kbro",
+  "name": "Payment Entry-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Entry",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -5784,12 +5640,12 @@
   "if_owner": 0
  },
  {
-  "name": "Payment Entry-Estate Manager-0",
+  "name": "Payment Entry-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Entry",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -5808,7 +5664,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbm0p0glg5",
+  "name": "Payment Entry-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Entry",
   "parenttype": "DocType",
@@ -5816,11 +5672,11 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
-  "submit": 1,
-  "cancel": 1,
+  "submit": 0,
+  "cancel": 0,
   "amend": 0,
   "print": 1,
   "email": 1,
@@ -5832,7 +5688,7 @@
   "if_owner": 0
  },
  {
-  "name": "aldljj5q08",
+  "name": "Payment Entry-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Entry",
   "parenttype": "DocType",
@@ -5856,7 +5712,7 @@
   "if_owner": 0
  },
  {
-  "name": "bj6cdjdpl4",
+  "name": "Payment Entry-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Entry",
   "parenttype": "DocType",
@@ -5880,7 +5736,7 @@
   "if_owner": 0
  },
  {
-  "name": "uqfjjpp1mc",
+  "name": "Payment Ledger Entry-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Ledger Entry",
   "parenttype": "DocType",
@@ -5904,7 +5760,7 @@
   "if_owner": 0
  },
  {
-  "name": "uqc3u90up7",
+  "name": "Payment Ledger Entry-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Ledger Entry",
   "parenttype": "DocType",
@@ -5928,7 +5784,7 @@
   "if_owner": 0
  },
  {
-  "name": "uqd2h0uulf",
+  "name": "Payment Ledger Entry-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Ledger Entry",
   "parenttype": "DocType",
@@ -5952,7 +5808,7 @@
   "if_owner": 0
  },
  {
-  "name": "uqf1e1c47v",
+  "name": "Payment Ledger Entry-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Payment Ledger Entry",
   "parenttype": "DocType",
@@ -5976,7 +5832,7 @@
   "if_owner": 0
  },
  {
-  "name": "0o78bgluj3",
+  "name": "Purchase Invoice-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
@@ -6000,7 +5856,7 @@
   "if_owner": 0
  },
  {
-  "name": "0o8m86e4tv",
+  "name": "Purchase Invoice-Accounts Manager-1",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
@@ -6024,7 +5880,7 @@
   "if_owner": 0
  },
  {
-  "name": "0o9m7lmj0b",
+  "name": "Purchase Invoice-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
@@ -6048,7 +5904,7 @@
   "if_owner": 0
  },
  {
-  "name": "0o8mkos5ql",
+  "name": "Purchase Invoice-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
@@ -6072,7 +5928,7 @@
   "if_owner": 0
  },
  {
-  "name": "0o97v20628",
+  "name": "Purchase Invoice-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
@@ -6080,11 +5936,11 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
-  "submit": 1,
-  "cancel": 1,
+  "submit": 0,
+  "cancel": 0,
   "amend": 0,
   "print": 1,
   "email": 1,
@@ -6096,7 +5952,7 @@
   "if_owner": 0
  },
  {
-  "name": "0o83ampeip",
+  "name": "Purchase Invoice-Manufacturing Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
@@ -6120,7 +5976,7 @@
   "if_owner": 0
  },
  {
-  "name": "0o8bm221ck",
+  "name": "Purchase Invoice-Purchase User-0",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
@@ -6144,7 +6000,7 @@
   "if_owner": 0
  },
  {
-  "name": "0o9g927rd9",
+  "name": "Purchase Invoice-Quality Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
@@ -6168,7 +6024,7 @@
   "if_owner": 0
  },
  {
-  "name": "0o8mc15cj4",
+  "name": "Purchase Invoice-Stock Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
@@ -6288,12 +6144,12 @@
   "if_owner": 0
  },
  {
-  "name": "Sales Invoice-Estate Accountant-0",
+  "name": "Sales Invoice-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Sales Invoice",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -6312,12 +6168,12 @@
   "if_owner": 0
  },
  {
-  "name": "b23j2bcv66",
+  "name": "Sales Invoice-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Sales Invoice",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6336,12 +6192,12 @@
   "if_owner": 0
  },
  {
-  "name": "Sales Invoice-Estate Manager-0",
+  "name": "Sales Invoice-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Sales Invoice",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -6360,7 +6216,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbnojlk1kt",
+  "name": "Sales Invoice-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Sales Invoice",
   "parenttype": "DocType",
@@ -6368,11 +6224,11 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
-  "submit": 1,
-  "cancel": 1,
+  "submit": 0,
+  "cancel": 0,
   "amend": 0,
   "print": 1,
   "email": 1,
@@ -6384,7 +6240,7 @@
   "if_owner": 0
  },
  {
-  "name": "alrme4n893",
+  "name": "Sales Invoice-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Sales Invoice",
   "parenttype": "DocType",
@@ -6408,7 +6264,7 @@
   "if_owner": 0
  },
  {
-  "name": "bjhpemc04g",
+  "name": "Sales Invoice-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Sales Invoice",
   "parenttype": "DocType",
@@ -6432,12 +6288,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc1i2rco2e",
+  "name": "Staff Action Log-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Staff Action Log",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6456,7 +6312,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc1ksqfjjq",
+  "name": "Staff Action Log-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Staff Action Log",
   "parenttype": "DocType",
@@ -6480,7 +6336,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc1sctko61",
+  "name": "Staff Action Log-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Staff Action Log",
   "parenttype": "DocType",
@@ -6504,12 +6360,12 @@
   "if_owner": 0
  },
  {
-  "name": "Unit-Estate Accountant-0",
+  "name": "Unit-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6528,12 +6384,12 @@
   "if_owner": 0
  },
  {
-  "name": "befdseipes",
+  "name": "Unit-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Auditor",
+  "role": "Auditor",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6552,12 +6408,12 @@
   "if_owner": 0
  },
  {
-  "name": "Unit-Estate Manager-0",
+  "name": "Unit-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -6600,7 +6456,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbn0dschbu",
+  "name": "Unit-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit",
   "parenttype": "DocType",
@@ -6608,8 +6464,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -6617,14 +6473,14 @@
   "print": 0,
   "email": 0,
   "report": 1,
-  "import": 1,
+  "import": 0,
   "export": 1,
   "share": 0,
   "select": 0,
   "if_owner": 0
  },
  {
-  "name": "8ihnu1mgk5",
+  "name": "Unit-Payment Gateway Service-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit",
   "parenttype": "DocType",
@@ -6672,12 +6528,12 @@
   "if_owner": 0
  },
  {
-  "name": "Unit Occupant-Estate Accountant-0",
+  "name": "Unit Occupant-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit Occupant",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6696,12 +6552,12 @@
   "if_owner": 0
  },
  {
-  "name": "Unit Occupant-Estate Manager-0",
+  "name": "Unit Occupant-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit Occupant",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -6744,7 +6600,7 @@
   "if_owner": 0
  },
  {
-  "name": "rbpsd92k2j",
+  "name": "Unit Occupant-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit Occupant",
   "parenttype": "DocType",
@@ -6752,8 +6608,8 @@
   "role": "Estate President",
   "permlevel": 0,
   "read": 1,
-  "write": 1,
-  "create": 1,
+  "write": 0,
+  "create": 0,
   "delete": 0,
   "submit": 0,
   "cancel": 0,
@@ -6768,12 +6624,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc1cbenjsg",
+  "name": "Unit Suspension-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit Suspension",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6792,12 +6648,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc1so7ticn",
+  "name": "Unit Suspension-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit Suspension",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6816,7 +6672,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc3q7h9rcm",
+  "name": "Unit Suspension-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit Suspension",
   "parenttype": "DocType",
@@ -6840,7 +6696,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc2duvbqqj",
+  "name": "Unit Suspension-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Unit Suspension",
   "parenttype": "DocType",
@@ -6864,12 +6720,12 @@
   "if_owner": 0
  },
  {
-  "name": "rc8lshn483",
+  "name": "WhatsApp Template Status-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "WhatsApp Template Status",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6888,7 +6744,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc81g3qlfj",
+  "name": "WhatsApp Template Status-Estate President-0",
   "doctype": "Custom DocPerm",
   "parent": "WhatsApp Template Status",
   "parenttype": "DocType",
@@ -6912,7 +6768,7 @@
   "if_owner": 0
  },
  {
-  "name": "rc79o28u5h",
+  "name": "WhatsApp Template Status-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "WhatsApp Template Status",
   "parenttype": "DocType",
@@ -6936,12 +6792,12 @@
   "if_owner": 0
  },
  {
-  "name": "je948932ng",
+  "name": "GL Entry-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "GL Entry",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6960,12 +6816,12 @@
   "if_owner": 0
  },
  {
-  "name": "jehcql9o8m",
+  "name": "GL Entry-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "GL Entry",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -6984,12 +6840,12 @@
   "if_owner": 0
  },
  {
-  "name": "jelrn3gljf",
+  "name": "Account-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7008,12 +6864,12 @@
   "if_owner": 0
  },
  {
-  "name": "jepglvrs9i",
+  "name": "Account-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Account",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7032,12 +6888,12 @@
   "if_owner": 0
  },
  {
-  "name": "jf0h46lim0",
+  "name": "Company-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7056,12 +6912,12 @@
   "if_owner": 0
  },
  {
-  "name": "jf6i2ost2a",
+  "name": "Company-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Company",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7080,12 +6936,12 @@
   "if_owner": 0
  },
  {
-  "name": "jffd2gbjnt",
+  "name": "Fiscal Year-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7104,12 +6960,12 @@
   "if_owner": 0
  },
  {
-  "name": "jfj85c3sli",
+  "name": "Fiscal Year-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Fiscal Year",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7128,12 +6984,12 @@
   "if_owner": 0
  },
  {
-  "name": "jfrsbv65lh",
+  "name": "Cost Center-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7152,12 +7008,12 @@
   "if_owner": 0
  },
  {
-  "name": "jfud6a3tbq",
+  "name": "Cost Center-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Cost Center",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7176,36 +7032,12 @@
   "if_owner": 0
  },
  {
-  "name": "jupgd4j9rr",
+  "name": "Journal Entry-Estate Administrator-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
-  "permlevel": 0,
-  "read": 1,
-  "write": 0,
-  "create": 0,
-  "delete": 0,
-  "submit": 0,
-  "cancel": 0,
-  "amend": 0,
-  "print": 1,
-  "email": 0,
-  "report": 1,
-  "import": 0,
-  "export": 1,
-  "share": 0,
-  "select": 0,
-  "if_owner": 0
- },
- {
-  "name": "juuku67apt",
-  "doctype": "Custom DocPerm",
-  "parent": "Journal Entry",
-  "parenttype": "DocType",
-  "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Estate Administrator",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -7224,7 +7056,31 @@
   "if_owner": 0
  },
  {
-  "name": "bl6bkpmq38",
+  "name": "Journal Entry-Finance Office-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Journal Entry",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Finance Office",
+  "permlevel": 0,
+  "read": 1,
+  "write": 1,
+  "create": 1,
+  "delete": 0,
+  "submit": 1,
+  "cancel": 1,
+  "amend": 0,
+  "print": 1,
+  "email": 0,
+  "report": 1,
+  "import": 0,
+  "export": 1,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Item-System Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7248,7 +7104,7 @@
   "if_owner": 0
  },
  {
-  "name": "blfgcbu2ud",
+  "name": "Item-System Manager-1",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7272,12 +7128,12 @@
   "if_owner": 0
  },
  {
-  "name": "nu0ndksg9l",
+  "name": "Supplier-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -7296,12 +7152,12 @@
   "if_owner": 0
  },
  {
-  "name": "nuhfmaa0on",
+  "name": "Purchase Invoice-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Purchase Invoice",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 1,
@@ -7320,12 +7176,12 @@
   "if_owner": 0
  },
  {
-  "name": "39qfr290rs",
+  "name": "Item-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7344,7 +7200,7 @@
   "if_owner": 0
  },
  {
-  "name": "bl4ttiftv4",
+  "name": "Item-Item Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7368,7 +7224,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntt4aph52v",
+  "name": "Supplier-Purchase User-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7392,7 +7248,7 @@
   "if_owner": 0
  },
  {
-  "name": "bl1m9fd3o4",
+  "name": "Item-Stock Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7416,7 +7272,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntvh4qg9pq",
+  "name": "Supplier-Purchase Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7440,7 +7296,7 @@
   "if_owner": 0
  },
  {
-  "name": "bl6qr92k2r",
+  "name": "Item-Stock User-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7464,7 +7320,7 @@
   "if_owner": 0
  },
  {
-  "name": "nttjg7krq3",
+  "name": "Supplier-Purchase Master Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7488,7 +7344,7 @@
   "if_owner": 0
  },
  {
-  "name": "bkurq4u7gk",
+  "name": "Item-Sales User-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7512,7 +7368,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntvap8m9s9",
+  "name": "Supplier-Stock User-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7536,7 +7392,7 @@
   "if_owner": 0
  },
  {
-  "name": "bl1mmu01kc",
+  "name": "Item-Purchase User-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7560,7 +7416,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntv26cc6dp",
+  "name": "Supplier-Stock Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7584,7 +7440,7 @@
   "if_owner": 0
  },
  {
-  "name": "bl31b29i16",
+  "name": "Item-Maintenance User-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7608,7 +7464,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntu7u04h6n",
+  "name": "Supplier-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7632,7 +7488,7 @@
   "if_owner": 0
  },
  {
-  "name": "bl2ii5iqhf",
+  "name": "Item-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7656,7 +7512,7 @@
   "if_owner": 0
  },
  {
-  "name": "nttanrltbg",
+  "name": "Supplier-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7680,7 +7536,7 @@
   "if_owner": 0
  },
  {
-  "name": "bl0gitftcc",
+  "name": "Item-Manufacturing User-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7704,7 +7560,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntu7fvkui9",
+  "name": "Supplier-Delivery Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7728,7 +7584,7 @@
   "if_owner": 0
  },
  {
-  "name": "bl5233c1p0",
+  "name": "Item-Desk User-0",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7752,7 +7608,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntuq01nu8b",
+  "name": "Supplier-Delivery User-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7776,7 +7632,7 @@
   "if_owner": 0
  },
  {
-  "name": "bl4tieorr5",
+  "name": "Item-Item Manager-1",
   "doctype": "Custom DocPerm",
   "parent": "Item",
   "parenttype": "DocType",
@@ -7800,7 +7656,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntv8vp3pp6",
+  "name": "Supplier-Maintenance User-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7824,7 +7680,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntpksknetj",
+  "name": "Supplier-Quality Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7848,7 +7704,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntvp42cgkj",
+  "name": "Supplier-Sales Master Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7872,7 +7728,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntuue6e578",
+  "name": "Supplier-Website Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7896,7 +7752,7 @@
   "if_owner": 0
  },
  {
-  "name": "ntu7s8ajjr",
+  "name": "Supplier-Purchase Master Manager-1",
   "doctype": "Custom DocPerm",
   "parent": "Supplier",
   "parenttype": "DocType",
@@ -7920,12 +7776,12 @@
   "if_owner": 0
  },
  {
-  "name": "b2jg57537h",
+  "name": "Journal Entry Template-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry Template",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -7944,7 +7800,7 @@
   "if_owner": 0
  },
  {
-  "name": "b2hgv8s05a",
+  "name": "Journal Entry Template-Accounts User-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry Template",
   "parenttype": "DocType",
@@ -7968,7 +7824,7 @@
   "if_owner": 0
  },
  {
-  "name": "b2jel0o1dd",
+  "name": "Journal Entry Template-Accounts Manager-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry Template",
   "parenttype": "DocType",
@@ -7992,7 +7848,7 @@
   "if_owner": 0
  },
  {
-  "name": "b2jagbes3c",
+  "name": "Journal Entry Template-Auditor-0",
   "doctype": "Custom DocPerm",
   "parent": "Journal Entry Template",
   "parenttype": "DocType",
@@ -8016,7 +7872,7 @@
   "if_owner": 0
  },
  {
-  "name": "estnotice0a1",
+  "name": "Estate Notice-Estate Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Estate Notice",
   "parenttype": "DocType",
@@ -8040,12 +7896,12 @@
   "if_owner": 0
  },
  {
-  "name": "estnotice1a1",
+  "name": "Estate Notice-Finance Office-0",
   "doctype": "Custom DocPerm",
   "parent": "Estate Notice",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Accountant",
+  "role": "Finance Office",
   "permlevel": 0,
   "read": 1,
   "write": 0,
@@ -8064,7 +7920,7 @@
   "if_owner": 0
  },
  {
-  "name": "estnoticelvl0",
+  "name": "Estate Notice-System Manager-1",
   "doctype": "Custom DocPerm",
   "parent": "Estate Notice",
   "parenttype": "DocType",
@@ -8088,12 +7944,12 @@
   "if_owner": 0
  },
  {
-  "name": "estnoticelvl1",
+  "name": "Estate Notice-Estate Administrator-1",
   "doctype": "Custom DocPerm",
   "parent": "Estate Notice",
   "parenttype": "DocType",
   "parentfield": "permissions",
-  "role": "Estate Manager",
+  "role": "Estate Administrator",
   "permlevel": 1,
   "read": 1,
   "write": 1,
@@ -8112,7 +7968,7 @@
   "if_owner": 0
  },
  {
-  "name": "estnoticelvl2",
+  "name": "Estate Notice-Estate President-1",
   "doctype": "Custom DocPerm",
   "parent": "Estate Notice",
   "parenttype": "DocType",
@@ -8120,7 +7976,7 @@
   "role": "Estate President",
   "permlevel": 1,
   "read": 1,
-  "write": 1,
+  "write": 0,
   "create": 0,
   "delete": 0,
   "submit": 0,
@@ -8136,7 +7992,7 @@
   "if_owner": 0
  },
  {
-  "name": "estnoticelvl3",
+  "name": "Estate Notice-Estate Office-1",
   "doctype": "Custom DocPerm",
   "parent": "Estate Notice",
   "parenttype": "DocType",
@@ -8155,6 +8011,222 @@
   "report": 0,
   "import": 0,
   "export": 0,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Issue-Estate Administrator-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Issue",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Estate Administrator",
+  "permlevel": 0,
+  "read": 1,
+  "write": 1,
+  "create": 1,
+  "delete": 0,
+  "submit": 0,
+  "cancel": 0,
+  "amend": 0,
+  "print": 0,
+  "email": 0,
+  "report": 1,
+  "import": 0,
+  "export": 0,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Supplier-Estate Administrator-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Supplier",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Estate Administrator",
+  "permlevel": 0,
+  "read": 1,
+  "write": 1,
+  "create": 1,
+  "delete": 0,
+  "submit": 0,
+  "cancel": 0,
+  "amend": 0,
+  "print": 0,
+  "email": 0,
+  "report": 0,
+  "import": 0,
+  "export": 1,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Purchase Invoice-Estate Administrator-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Purchase Invoice",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Estate Administrator",
+  "permlevel": 0,
+  "read": 1,
+  "write": 1,
+  "create": 1,
+  "delete": 0,
+  "submit": 1,
+  "cancel": 1,
+  "amend": 0,
+  "print": 0,
+  "email": 0,
+  "report": 0,
+  "import": 0,
+  "export": 1,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Item-Estate Administrator-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Item",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Estate Administrator",
+  "permlevel": 0,
+  "read": 1,
+  "write": 0,
+  "create": 0,
+  "delete": 0,
+  "submit": 0,
+  "cancel": 0,
+  "amend": 0,
+  "print": 0,
+  "email": 0,
+  "report": 0,
+  "import": 0,
+  "export": 1,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Journal Entry Template-Estate Administrator-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Journal Entry Template",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Estate Administrator",
+  "permlevel": 0,
+  "read": 1,
+  "write": 0,
+  "create": 0,
+  "delete": 0,
+  "submit": 0,
+  "cancel": 0,
+  "amend": 0,
+  "print": 0,
+  "email": 0,
+  "report": 0,
+  "import": 0,
+  "export": 1,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Issue-Estate President-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Issue",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Estate President",
+  "permlevel": 0,
+  "read": 1,
+  "write": 0,
+  "create": 0,
+  "delete": 0,
+  "submit": 0,
+  "cancel": 0,
+  "amend": 0,
+  "print": 0,
+  "email": 0,
+  "report": 1,
+  "import": 0,
+  "export": 0,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Supplier-Estate President-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Supplier",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Estate President",
+  "permlevel": 0,
+  "read": 1,
+  "write": 0,
+  "create": 0,
+  "delete": 0,
+  "submit": 0,
+  "cancel": 0,
+  "amend": 0,
+  "print": 0,
+  "email": 0,
+  "report": 1,
+  "import": 0,
+  "export": 1,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Item-Estate President-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Item",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Estate President",
+  "permlevel": 0,
+  "read": 1,
+  "write": 0,
+  "create": 0,
+  "delete": 0,
+  "submit": 0,
+  "cancel": 0,
+  "amend": 0,
+  "print": 0,
+  "email": 0,
+  "report": 1,
+  "import": 0,
+  "export": 1,
+  "share": 0,
+  "select": 0,
+  "if_owner": 0
+ },
+ {
+  "name": "Journal Entry Template-Estate President-0",
+  "doctype": "Custom DocPerm",
+  "parent": "Journal Entry Template",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Estate President",
+  "permlevel": 0,
+  "read": 1,
+  "write": 0,
+  "create": 0,
+  "delete": 0,
+  "submit": 0,
+  "cancel": 0,
+  "amend": 0,
+  "print": 0,
+  "email": 0,
+  "report": 1,
+  "import": 0,
+  "export": 1,
   "share": 0,
   "select": 0,
   "if_owner": 0

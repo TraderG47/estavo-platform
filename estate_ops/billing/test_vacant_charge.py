@@ -73,7 +73,7 @@ class TestVacantCharge(VacantBase):
 		self.assertEqual(log, [(0, 5000, "Owner away", "Administrator"), (5000, 7000, "Raised", "Administrator")])
 
 	def test_vb05_estate_office_and_accountant_cannot_set_it_but_the_estate_manager_can(self):  # VB-05
-		for role in ("Estate Office", "Estate Accountant"):
+		for role in ("Estate Office", "Finance Office"):
 			frappe.set_user(self.user(role))
 			with self.assertRaises(frappe.PermissionError):
 				doc = frappe.get_doc("Unit", self.vacant.name)
@@ -81,7 +81,7 @@ class TestVacantCharge(VacantBase):
 				doc.flags.ignore_permissions = True  # even where the desk would let them save the unit
 				doc.save()
 			frappe.set_user("Administrator")
-		frappe.set_user(self.user("Estate Manager"))
+		frappe.set_user(self.user("Estate Administrator"))
 		self.charge()
 		frappe.set_user("Administrator")
 		self.assertEqual(frappe.db.get_value("Unit", self.vacant.name, "vacant_charge"), 5000)
@@ -152,7 +152,7 @@ class TestVacantCharge(VacantBase):
 		_columns, rows = vacant_units.execute()
 		row = [r for r in rows if r["unit"] == self.vacant.name][0]
 		self.assertEqual((row["owner"], row["vacant_charge"], row["last_billed"], row["result"]), (self.owner.name, 5000, get_first_day(today()).strftime("%B %Y"), "Vacant – billed to owner"))
-		self.assertEqual({r.role for r in frappe.get_doc("Report", "Vacant units").roles}, {"Estate Manager", "Estate President", "System Manager", "Estate Accountant"})
+		self.assertEqual({r.role for r in frappe.get_doc("Report", "Vacant units").roles}, {"Estate Administrator", "Estate President", "System Manager", "Finance Office"})
 
 	def test_a_flagged_building_is_never_charged(self):
 		flagged = make_unit(self.company, unit_type="Flat", building_type="Flats")

@@ -10,7 +10,14 @@
  "name": "staff-access",
  "owner": "Administrator",
  "page_name": "staff-access",
- "roles": [{"role": "Estate President"}],
+ "roles": [
+  {
+   "role": "Estate President"
+  },
+  {
+   "role": "Estate Administrator"
+  }
+ ],
  "script": null,
  "standard": "Yes",
  "style": null,

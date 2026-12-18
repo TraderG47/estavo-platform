@@ -16,7 +16,7 @@ CONF_INVALID_SINCE = "estavo_licence_invalid_since"     # the day a missing/inva
 CONF_LAST_GRACE = "estavo_licence_last_grace_weeks"     # the last valid licence's grace, for that case
 CACHE_KEY = "estavo_licence_state"
 CACHE_SECONDS = 300
-VIEW_ROLES = ("System Manager", "Estate Administrator")
+VIEW_ROLES = ("System Manager", "Estate Administrator", "Estate President")
 _DATE_FIELDS = ("start", "expiry", "cutoff_on", "grace_until", "hold_from")
 
 

@@ -10,7 +10,7 @@ from frappe.utils import add_days, cint, date_diff, format_datetime, get_datetim
 from estate_ops.access import guard_keys, qr
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 
-OFFICE_ROLES = {"System Manager", "Estate Manager", "Estate President", "Estate Office"}
+OFFICE_ROLES = {"System Manager", "Estate Administrator", "Estate Office"}
 WINDOW_CLOSED = "window closed"
 RESET_NOTE = "The estate office has reset your gate key limit. You can request up to 3 keys today."
 

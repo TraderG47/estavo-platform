@@ -157,7 +157,7 @@
    "fieldtype": "Button",
    "label": "Unblock number",
    "depends_on": "eval:!doc.__islocal && !doc.whatsapp_verified",
-   "description": "Estate Office / Estate Manager: lifts the block after a NO or no reply. Sends nothing."
+   "description": "Estate Office / Estate Administrator: lifts the block after a NO or no reply. Sends nothing."
   },
   {
    "fieldname": "verification_resent_by",
@@ -187,7 +187,7 @@
   },
   {
    "default": "0",
-   "description": "Only an Estate Manager can set this.",
+   "description": "Only an Estate Administrator can set this.",
    "fieldname": "can_generate_special_codes",
    "fieldtype": "Check",
    "label": "Can Generate Special Codes"

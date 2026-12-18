@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_url, getdate
 
-ALLOWED = {"Estate Accountant", "Estate Manager", "Estate President", "System Manager"}
+ALLOWED = {"Finance Office", "Estate Administrator", "Estate President", "System Manager", "Auditor"}
 
 
 def execute(filters=None):

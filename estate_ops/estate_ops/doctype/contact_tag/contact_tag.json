@@ -60,7 +60,7 @@
    "report": 1
   },
   {
-   "role": "Estate Manager",
+   "role": "Estate Administrator",
    "read": 1,
    "write": 1,
    "create": 1,
@@ -69,8 +69,6 @@
   {
    "role": "Estate President",
    "read": 1,
-   "write": 1,
-   "create": 1,
    "report": 1
   },
   {

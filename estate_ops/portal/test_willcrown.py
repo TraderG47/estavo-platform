@@ -75,7 +75,7 @@ class TestWillcrown(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Building", "WCB5", "display_name"), "Lemon (renamed)")
 
 	def test_only_a_system_manager_can_load(self):
-		with as_user(make_user("Estate Manager")), self.assertRaises(frappe.PermissionError):
+		with as_user(make_user("Estate Administrator")), self.assertRaises(frappe.PermissionError):
 			willcrown.load(dry_run=1)
 
 	def test_flat_13_is_refused_in_willcrown_only(self):

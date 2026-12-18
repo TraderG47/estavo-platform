@@ -18,8 +18,8 @@
  "report_name": "Subscriber Payment Log",
  "report_type": "Script Report",
  "roles": [
-  {"role": "Estate Accountant"},
-  {"role": "Estate Manager"},
+  {"role": "Finance Office"},
+  {"role": "Estate Administrator"},
   {"role": "Estate President"},
   {"role": "System Manager"}
  ]

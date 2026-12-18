@@ -125,7 +125,7 @@ def process_webhook_log(accounts: list, stats: dict | None = None) -> dict:
 	"""Read Squad's webhook error log. For each entry apply the rule (Gabriel, 29 Nov): post ONLY if Squad confirms
 	success, the amount matches the session's expected amount exactly, the KBE reference matches exactly and nothing is already
 	recorded for it; post through the same code path as the live webhook, then delete the entry from Squad's log (also when the
-	duplicate check shows it is already recorded). Anything else: record nothing, KEEP the entry, tell the Estate Accountant (once)
+	duplicate check shows it is already recorded). Anything else: record nothing, KEEP the entry, tell the Finance Office (once)
 	with both references."""
 	stats = stats if stats is not None else {"posted": 0, "flagged": 0, "cleared": 0, "reversed": 0, "errors": 0, "squad": True, "truncated": 0}
 	for account in accounts:
@@ -210,7 +210,7 @@ def _handle_log_entry(account, adapter, entry: dict):
 
 
 def _flag_log_entry(account, txn, facts: dict, reasons: list):
-	"""Record nothing, keep Squad's entry, email the Estate Accountant once per entry (the Gateway Event is the memory)."""
+	"""Record nothing, keep Squad's entry, email the Finance Office once per entry (the Gateway Event is the memory)."""
 	squad_ref = facts["squad_ref"]
 	if frappe.db.exists("Gateway Event", {"source": LOG_SOURCE, "squad_transaction_ref": squad_ref, "process_result": ["like", "flagged%"]}):
 		return False
@@ -233,7 +233,7 @@ def _flag_log_entry(account, txn, facts: dict, reasons: list):
 	if recipients:
 		frappe.sendmail(recipients=recipients, subject=f"Payment not posted, please check: {squad_ref}", message=body)
 	else:
-		gateway.email_system_managers(None, f"Payment not posted, please check: {squad_ref} (no Estate Accountant has an email)", body)
+		gateway.email_system_managers(None, f"Payment not posted, please check: {squad_ref} (no Finance Office has an email)", body)
 	return True
 
 
@@ -342,13 +342,13 @@ def gateway_name(account) -> str:
 
 def accountant_emails() -> list:
 	return frappe.db.sql_list(
-		"""select distinct u.email from tabUser u join `tabHas Role` hr on hr.parent = u.name where hr.role = 'Estate Accountant'
+		"""select distinct u.email from tabUser u join `tabHas Role` hr on hr.parent = u.name where hr.role = 'Finance Office'
 		and hr.parenttype = 'User' and u.enabled = 1 and ifnull(u.email, '') != ''"""
 	)
 
 
 def _flag_accountant(txn, rows: list, reasons: list):
-	"""One email, at once, to every Estate Accountant (a staff alert: it goes out whatever the notifications switch says)."""
+	"""One email, at once, to every Finance Office (a staff alert: it goes out whatever the notifications switch says)."""
 	esc = frappe.utils.escape_html
 	seen = ", ".join(dict.fromkeys(r.get("reference") or "none" for r in rows))
 	amounts = ", ".join(dict.fromkeys("no amount" if r.get("amount") is None else f"₦{r['amount']}" for r in rows))
@@ -362,7 +362,7 @@ def _flag_accountant(txn, rows: list, reasons: list):
 	if recipients:
 		frappe.sendmail(recipients=recipients, subject=f"Payment not posted, please check: {txn.our_ref}", message=body)
 	else:
-		gateway.email_system_managers(txn.company, f"Payment not posted, please check: {txn.our_ref} (no Estate Accountant has an email)", body)
+		gateway.email_system_managers(txn.company, f"Payment not posted, please check: {txn.our_ref} (no Finance Office has an email)", body)
 
 
 def retry_unposted():
@@ -378,7 +378,7 @@ def retry_unposted():
 
 
 def daily_report():
-	"""Estate Accountant: sessions that expired unpaid in the last 24 hours and any open MISMATCH/NEEDS_REVIEW."""
+	"""Finance Office: sessions that expired unpaid in the last 24 hours and any open MISMATCH/NEEDS_REVIEW."""
 	for company in frappe.get_all("Gateway Transaction", pluck="company", distinct=True):
 		if not company or not int(frappe.db.get_value("Estate Settings", company, "notifications_enabled") or 0):
 			continue
@@ -399,7 +399,7 @@ def daily_report():
 
 @frappe.whitelist()
 def update_reconcile_settings(company: str, reconcile_enabled, reconcile_interval_minutes, reconcile_on_startup_and_deploy, reconcile_before_suspension_run):
-	"""The four missed-payment check switches, changed by a System Manager only (an Estate Manager can see them but not change them). Validated, saved and logged like any other change:
+	"""The four missed-payment check switches, changed by a System Manager only (an Estate Administrator can see them but not change them). Validated, saved and logged like any other change:
 	the Gateway Change Log row carries who and when."""
 	if "System Manager" not in frappe.get_roles():
 		frappe.throw("Only a System Manager can change the missed-payment checks.", frappe.PermissionError)

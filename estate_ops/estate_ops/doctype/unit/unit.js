@@ -32,7 +32,7 @@ function lifecycle_actions(frm, active_rows) {
 				[{ fieldname: "row_name", fieldtype: "Select", label: __("Occupant"), reqd: 1, options }],
 				__("Archive"), "estate_ops.portal.archive.archive_occupant", { unit_name: frm.doc.name }), __("Actions"));
 		}
-		const managers = ["Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r));
+		const managers = ["Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r));
 		if (managers && (state.short_let || frm.doc.is_short_let)) {
 			const on = !frm.doc.is_short_let;
 			frm.add_custom_button(on ? __("Declare short-let") : __("End short-let"), () => frappe.confirm(
@@ -67,7 +67,7 @@ function lifecycle_actions(frm, active_rows) {
 frappe.ui.form.on("Unit", {
 	refresh(frm) {
 		if (frm.is_new()) return;
-		if (!["Estate Office", "Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r))) return;
+		if (!["Estate Office", "Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r))) return;
 
 		frm.add_custom_button(__("Onboard Resident"), () => {
 			const dialog = new frappe.ui.Dialog({
@@ -108,7 +108,7 @@ frappe.ui.form.on("Unit", {
 		});
 
 		if (!frm.doc.occupants || !frm.doc.occupants.length) {
-			if (["Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r))) lifecycle_actions(frm, () => []);
+			if (["Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r))) lifecycle_actions(frm, () => []);
 			return;
 		}
 
@@ -140,7 +140,7 @@ frappe.ui.form.on("Unit", {
 			), __("Deputy"));
 		}
 
-		if (!["Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r))) return;
+		if (!["Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r))) return;
 
 		frm.add_custom_button(__("Change Primary Resident"), () => {
 			const members = active_rows().filter((r) => r.role !== "Primary Resident" && r.whatsapp_verified);

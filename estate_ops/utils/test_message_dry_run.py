@@ -173,7 +173,7 @@ class TestMessageDryRun(MessagingBase):
 
 	def test_the_report_is_for_the_system_manager_and_the_estate_manager_and_president(self):
 		report = frappe.get_doc("Report", "Message dry run")
-		self.assertEqual({r.role for r in report.roles}, {"System Manager", "Estate Manager", "Estate President"})
+		self.assertEqual({r.role for r in report.roles}, {"System Manager", "Estate Administrator", "Estate President"})
 		self.assertEqual(report.report_type, "Script Report")
 
 

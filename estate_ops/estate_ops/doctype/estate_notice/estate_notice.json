@@ -239,7 +239,7 @@
    "write": 1
   },
   {
-   "role": "Estate Manager",
+   "role": "Estate Administrator",
    "read": 1,
    "write": 1,
    "create": 1,
@@ -248,8 +248,6 @@
   {
    "role": "Estate President",
    "read": 1,
-   "write": 1,
-   "create": 1,
    "report": 1
   },
   {
@@ -260,7 +258,7 @@
    "report": 1
   },
   {
-   "role": "Estate Accountant",
+   "role": "Finance Office",
    "read": 1,
    "report": 1
   },
@@ -274,12 +272,11 @@
    "permlevel": 1,
    "read": 1,
    "write": 1,
-   "role": "Estate Manager"
+   "role": "Estate Administrator"
   },
   {
    "permlevel": 1,
    "read": 1,
-   "write": 1,
    "role": "Estate President"
   },
   {

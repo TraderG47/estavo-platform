@@ -44,7 +44,7 @@ class Unit(Document):
 		shortlet.apply_rules(self)
 
 	def apply_vacant_charge(self):
-		"""The monthly "Vacant charge to owner" (spec §8, decision 41): set or changed only by the Estate Manager, Estate
+		"""The monthly "Vacant charge to owner" (spec §8, decision 41): set or changed only by the Estate Administrator, Estate
 		President or System Manager, always with a reason, and every change is written to the log (who, when, old, new, reason).
 		The log rows cannot be edited by hand."""
 		before = self.get_doc_before_save()
@@ -57,8 +57,8 @@ class Unit(Document):
 			frappe.throw(_("The vacant charge cannot be negative."))
 		if amount == old_amount and note == old_note:
 			return
-		if not ({"Estate Manager", "Estate President", "System Manager"} & set(frappe.get_roles())):
-			frappe.throw(_("Only the Estate Manager, Estate President or System Manager can set the vacant charge."), frappe.PermissionError)
+		if not ({"Estate Administrator", "System Manager"} & set(frappe.get_roles())):
+			frappe.throw(_("Only the Estate Administrator, Estate President or System Manager can set the vacant charge."), frappe.PermissionError)
 		if amount != old_amount:
 			if not note or note == old_note:
 				frappe.throw(_("Give the reason for this change to the vacant charge."))
@@ -190,7 +190,7 @@ class Unit(Document):
 			)
 
 	def validate_special_code_rights(self):
-		is_manager = bool({"Estate Manager", "Estate President"} & set(frappe.get_roles())) or frappe.session.user == "Administrator"
+		is_manager = bool({"Estate Administrator", "System Manager"} & set(frappe.get_roles())) or frappe.session.user == "Administrator"
 		is_manager = is_manager or bool(self.flags.short_let_action)  # the action has its own role check
 		before = self.get_doc_before_save()
 		previous = (
@@ -204,7 +204,7 @@ class Unit(Document):
 			if row.can_generate_special_codes and not was_set:
 				if not is_manager:
 					frappe.throw(
-						_("Only an Estate Manager can grant special-code rights."),
+						_("Only an Estate Administrator can grant special-code rights."),
 						frappe.PermissionError,
 					)
 				row.special_codes_granted_by = frappe.session.user

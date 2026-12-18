@@ -28,12 +28,12 @@
   "roles": [
    {
     "modified": "2026-12-03 08:08:05.443303",
-    "role": "Estate Accountant",
+    "role": "Finance Office",
     "doctype": "Has Role"
    },
    {
     "modified": "2026-12-03 08:08:05.443303",
-    "role": "Estate Manager",
+    "role": "Estate Administrator",
     "doctype": "Has Role"
    },
    {
@@ -48,7 +48,7 @@
    },
    {
     "modified": "2026-12-03 08:08:05.443303",
-    "role": "Estate Auditor",
+    "role": "Auditor",
     "doctype": "Has Role"
    },
    {

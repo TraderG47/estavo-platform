@@ -135,7 +135,7 @@
    "fieldname": "declared_by",
    "fieldtype": "Link",
    "options": "User",
-   "label": "Declared by (Estate Manager)",
+   "label": "Declared by (Estate Administrator)",
    "read_only": 1,
    "no_copy": 1
   },
@@ -170,7 +170,7 @@
    "fieldname": "reversed_by",
    "fieldtype": "Link",
    "options": "User",
-   "label": "Reversed by (Estate Manager)",
+   "label": "Reversed by (Estate Administrator)",
    "read_only": 1,
    "no_copy": 1
   },
@@ -206,15 +206,13 @@
    "create": 1,
    "read": 1,
    "report": 1,
-   "role": "Estate Manager",
+   "role": "Estate Administrator",
    "write": 1
   },
   {
-   "create": 1,
    "read": 1,
    "report": 1,
-   "role": "Estate President",
-   "write": 1
+   "role": "Estate President"
   },
   {
    "create": 1,
@@ -233,10 +231,10 @@
   {
    "read": 1,
    "report": 1,
-   "role": "Estate Accountant"
+   "role": "Finance Office"
   },
   {
-   "role": "Estate Auditor",
+   "role": "Auditor",
    "read": 1,
    "print": 1,
    "export": 1,

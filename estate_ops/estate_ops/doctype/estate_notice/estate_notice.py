@@ -45,7 +45,7 @@ class EstateNotice(Document):
 		before = self.get_doc_before_save()
 		was_banner = before and before.type == "Banner"
 		if (self.type == "Banner" or was_banner) and not rules.is_approver():
-			frappe.throw("Only the Estate Manager, Estate President or System Manager can create or change a banner.", frappe.PermissionError)
+			frappe.throw("Only the Estate Administrator, Estate President or System Manager can create or change a banner.", frappe.PermissionError)
 		if not before:
 			return
 		if self.status != before.status:

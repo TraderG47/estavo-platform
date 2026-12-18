@@ -8,6 +8,9 @@ def after_install():
 	set_password_policy()
 	set_session_expiry()
 	enable_login_with_email_link()
+	from estate_ops.master import ensure_master_user
+
+	ensure_master_user()  # completed by after_migrate once the fixtures' roles exist
 
 
 def enable_two_factor_auth():

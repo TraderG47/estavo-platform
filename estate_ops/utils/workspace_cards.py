@@ -40,7 +40,7 @@ def units_suspended():
 	return {"value": _count("Suspended"), "fieldtype": "Int", "route": ["List", "Unit Suspension"]}
 
 
-# --- Estate Accountant cards (money; whole-estate totals, LAWMA kept apart) -------------
+# --- Finance Office cards (money; whole-estate totals, LAWMA kept apart) -------------
 
 from frappe.utils import flt, get_first_day, get_last_day, today  # noqa: E402
 

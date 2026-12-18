@@ -2,7 +2,7 @@
 frappe.ui.form.on("Estate Notice", {
 	refresh(frm) {
 		if (frm.is_new()) return;
-		const approver = ["Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r));
+		const approver = ["Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r));
 		const writer = approver || frappe.user.has_role("Estate Office");
 		const run = (method, args) => frappe.call({ method: "estate_ops.announcements.service." + method, args: Object.assign({ name: frm.doc.name }, args), freeze: true })
 			.then((r) => { frm.reload_doc(); return r; });

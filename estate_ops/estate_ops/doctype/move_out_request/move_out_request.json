@@ -414,7 +414,7 @@
    "export": 1
   },
   {
-   "role": "Estate Manager",
+   "role": "Estate Administrator",
    "read": 1,
    "report": 1,
    "print": 1,
@@ -435,7 +435,7 @@
    "export": 1
   },
   {
-   "role": "Estate Accountant",
+   "role": "Finance Office",
    "read": 1,
    "report": 1,
    "print": 1

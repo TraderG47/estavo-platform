@@ -72,7 +72,7 @@
   {
    "read": 1,
    "report": 1,
-   "role": "Estate Manager"
+   "role": "Estate Administrator"
   },
   {
    "read": 1,
@@ -82,7 +82,7 @@
   {
    "read": 1,
    "report": 1,
-   "role": "Estate Accountant"
+   "role": "Finance Office"
   }
  ],
  "sort_field": "creation",

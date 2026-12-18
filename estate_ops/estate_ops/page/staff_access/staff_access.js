@@ -33,7 +33,7 @@ frappe.pages["staff-access"].on_page_load = function (wrapper) {
 				button(__("Grant a role"), () =>
 					act(__("Grant a role"), "grant_role", { user: s.user }, [
 						{ fieldname: "role", fieldtype: "Select", label: __("Role"), options: message.roles.filter((r) => !s.roles.includes(r)).join("\n"), reqd: 1 },
-						{ fieldname: "expires_on", fieldtype: "Date", label: __("Expires on"), depends_on: 'eval:doc.role=="Estate Auditor"' },
+						{ fieldname: "expires_on", fieldtype: "Date", label: __("Expires on"), depends_on: 'eval:doc.role=="Auditor"' },
 					])
 				);
 				table.find("tbody").append(row);

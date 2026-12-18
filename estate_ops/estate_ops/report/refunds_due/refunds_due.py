@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import getdate, today
 
-ROLES = {"Estate Accountant", "Estate Manager", "Estate President", "Estate Auditor", "System Manager"}
+ROLES = {"Finance Office", "Estate Administrator", "Estate President", "Auditor", "System Manager"}
 
 
 def execute(filters=None):

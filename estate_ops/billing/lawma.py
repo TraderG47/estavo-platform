@@ -3,9 +3,9 @@ of the following month, on its own invoice, and never affects estate status.
 
 Daily at 08:00:
 * the 1st: record every LAWMA defaulter (unpaid LAWMA invoice already due) and email the
-  Estate Manager(s) of that estate the list;
+  Estate Administrator(s) of that estate the list;
 * days 1..N (`lawma_reminder_days`, 7): one reminder a day to each defaulter's Primary Resident;
-* days 2..N: a short email to the Estate Manager(s) when defaulters have paid since the last one;
+* days 2..N: a short email to the Estate Administrator(s) when defaulters have paid since the last one;
 * day N+1: the final list of units still unpaid.
 The system never contacts LAWMA. All of it needs billing enabled and the master switch on."""
 
@@ -33,8 +33,8 @@ def run_daily(day=None):
 		frappe.db.commit()
 
 
-def estate_managers(company, roles=("Estate Manager", "Estate President")):
-	"""Emails of the enabled Estate Managers of this estate: those scoped to the Company,
+def estate_managers(company, roles=("Estate Administrator", "Estate President")):
+	"""Emails of the enabled Estate Administrators of this estate: those scoped to the Company,
 	else (single-estate sites) the unscoped ones."""
 	users = frappe.db.sql(
 		"""select distinct u.name, u.email, u.estate_company from tabUser u join `tabHas Role` hr on hr.parent = u.name

@@ -460,7 +460,7 @@ class TestEscalation(OccupancyBase):
 
 
 class TestMoveOutAndRegroup(OccupancyBase):
-	def _move_out(self, contact, as_roles=("Estate Manager",)):
+	def _move_out(self, contact, as_roles=("Estate Administrator",)):
 		from estate_ops.portal.archive import archive_occupant
 
 		unit = frappe.get_doc("Unit", self.unit.name)
@@ -473,10 +473,10 @@ class TestMoveOutAndRegroup(OccupancyBase):
 			frappe.set_user("Administrator")
 
 	def test_move_out_is_an_estate_manager_action_only(self):
-		for roles in (("Estate Office",), ("Estate Accountant",), ("Security Gate",)):
+		for roles in (("Estate Office",), ("Finance Office",), ("Security Gate",)):
 			with self.assertRaises(frappe.PermissionError):
 				self._move_out(self.ada, roles)
-		self._move_out(self.ada, ("Estate Manager",))
+		self._move_out(self.ada, ("Estate Administrator",))
 		self._move_out(self.sam, ("System Manager",))
 
 	def test_former_resident_loses_everything_at_once(self):
@@ -698,7 +698,7 @@ class TestArchiveThenAnonymise(OccupancyBase):
 		from estate_ops.retention import archive
 
 		p = archive.preview(self.ada.name)
-		frappe.set_user(self._user("Estate Manager"))
+		frappe.set_user(self._user("Estate Administrator"))
 		with self.assertRaises(frappe.PermissionError):
 			archive.preview(self.ada.name)
 		with self.assertRaises(frappe.PermissionError):

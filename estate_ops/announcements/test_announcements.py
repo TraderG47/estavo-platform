@@ -82,7 +82,7 @@ class Base(IntegrationTestCase):
 		return email
 
 	def as_user(self, role):
-		extra = {"auditor_expires_on": add_days(today(), 30)} if role == "Estate Auditor" else {}
+		extra = {"auditor_expires_on": add_days(today(), 30)} if role == "Auditor" else {}
 		email = self.user(role, **extra)
 		frappe.set_user(email)
 		return email
@@ -118,7 +118,7 @@ class TestAudience(Base):
 		for name in people:
 			self.assertEqual([r.tag for r in frappe.get_doc("Contact", name).estate_tags], [tag])
 			self.assertTrue(frappe.db.exists("Comment", {"reference_doctype": "Contact", "reference_name": name, "content": ["like", f"%added {tag}%"]}))
-		self.as_user("Estate Accountant")
+		self.as_user("Finance Office")
 		with self.assertRaises(frappe.PermissionError):
 			tags.bulk_tag(frappe.as_json(people[:1]), tag, 1)
 
@@ -176,7 +176,7 @@ class TestLifecycle(Base):
 		with self.assertRaises(frappe.PermissionError):
 			service.approve(doc.name)
 		frappe.set_user("Administrator")
-		self.as_user("Estate Manager")
+		self.as_user("Estate Administrator")
 		self.assertEqual(service.approve(doc.name), "Scheduled")
 		frappe.set_user("Administrator")
 		service.process_due()
@@ -523,7 +523,7 @@ class TestBannersAndRoles(Base):
 	def test_n22_accountant_and_auditor_read_sent_announcements_and_counts_only(self):
 		doc = self.send()
 		draft = self.notice(subject="Draft")
-		for role in ("Estate Accountant", "Estate Auditor"):
+		for role in ("Finance Office", "Auditor"):
 			email = self.as_user(role)
 			self.assertFalse(frappe.has_permission("Estate Notice", "create", user=email), role)
 			self.assertFalse(frappe.has_permission("Announcement Recipient", "read", user=email), role)
@@ -542,7 +542,7 @@ class TestBannersAndRoles(Base):
 			frappe.set_user("Administrator")
 
 	def test_only_the_system_manager_changes_the_announcement_settings(self):
-		self.as_user("Estate Manager")
+		self.as_user("Estate Administrator")
 		doc = frappe.get_doc("Estate Settings", COMPANY)
 		doc.announcement_requires_approval = 0
 		with self.assertRaises(frappe.PermissionError):

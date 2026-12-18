@@ -16,7 +16,7 @@ from estate_ops.utils.money import naira
 from estate_ops.utils import ownership
 
 ACTIVE, AWAITING, CLOSED = "Active", "Lifted – awaiting payment", "Closed"
-MANAGERS = {"Estate Manager", "Estate President", "System Manager"}
+MANAGERS = {"Estate Administrator", "System Manager"}
 SWITCH = "enable_access_hold"
 CANCEL_REASON = "Access hold"
 
@@ -108,7 +108,7 @@ def _month_invoices(name: str) -> list:
 
 def _require_manager(unit_doc, action):
 	if not MANAGERS & set(frappe.get_roles()):
-		frappe.throw(_("Access holds are an Estate Manager action."), frappe.PermissionError)
+		frappe.throw(_("Access holds are an Estate Administrator action."), frappe.PermissionError)
 	lifecycle.require(unit_doc.company, SWITCH)
 	self_dealing.check(action, [unit_doc.occupant, ownership.effective_of(unit_doc)[0]], "Unit", unit_doc.name)
 

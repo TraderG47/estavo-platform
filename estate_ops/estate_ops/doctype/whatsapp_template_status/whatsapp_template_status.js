@@ -2,7 +2,7 @@ frappe.ui.form.on("WhatsApp Template Status", {
 	refresh(frm) {
 		if (frm.is_new()) return;
 		const api = "estate_ops.whatsapp.template_api.";
-		const allowed = frappe.user.has_role("Estate Manager") || frappe.user.has_role("Estate President") || frappe.user.has_role("System Manager");
+		const allowed = frappe.user.has_role("Estate Administrator") || frappe.user.has_role("System Manager");
 		if (!allowed) return;
 		frm.add_custom_button(__("Refresh from Meta"), () => {
 			frappe.call({ method: api + "refresh_statuses", freeze: true }).then(() => frm.reload_doc());

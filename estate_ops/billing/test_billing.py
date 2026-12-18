@@ -303,7 +303,7 @@ class TestMonthlyJob(Base):
 class TestLawma(Base):
 	def setUp(self):
 		super().setUp()
-		self.manager = frappe.get_doc({"doctype": "User", "email": f"em.{frappe.generate_hash(length=5)}@example.com", "first_name": "Em", "send_welcome_email": 0, "roles": [{"role": "Estate Manager"}]}).insert(ignore_permissions=True)
+		self.manager = frappe.get_doc({"doctype": "User", "email": f"em.{frappe.generate_hash(length=5)}@example.com", "first_name": "Em", "send_welcome_email": 0, "roles": [{"role": "Estate Administrator"}]}).insert(ignore_permissions=True)
 
 	def day(self, n):
 		return get_first_day(today()).replace(day=n)
@@ -595,7 +595,7 @@ class TestInfraction(Base):
 		return frappe.get_doc({"doctype": "User", "email": f"i.{frappe.generate_hash(length=6)}@example.com", "first_name": "I", "send_welcome_email": 0, "roles": [{"role": role}]}).insert(ignore_permissions=True).name
 
 	def declare_as_manager(self, doc):
-		frappe.set_user(self.user("Estate Manager"))
+		frappe.set_user(self.user("Estate Administrator"))
 		try:
 			return self.infraction.declare(doc.name)
 		finally:
@@ -640,7 +640,7 @@ class TestInfraction(Base):
 
 	def test_declaring_raises_a_fine_invoice_with_what_happened_as_the_line(self):
 		doc = self.propose(self.owner)
-		manager = self.user("Estate Manager")
+		manager = self.user("Estate Administrator")
 		frappe.set_user(manager)
 		name = self.infraction.declare(doc.name)
 		frappe.set_user("Administrator")
@@ -679,7 +679,7 @@ class TestInfraction(Base):
 	def test_reversal_needs_a_reason_and_issues_a_credit_note(self):
 		doc = self.propose()
 		self.declare_as_manager(doc)
-		manager = self.user("Estate Manager")
+		manager = self.user("Estate Administrator")
 		frappe.set_user(manager)
 		with self.assertRaises(frappe.ValidationError):
 			self.infraction.reverse(doc.name, " ")
@@ -695,7 +695,7 @@ class TestInfraction(Base):
 
 	def test_an_undeclared_fine_cannot_be_reversed(self):
 		doc = self.propose()
-		frappe.set_user(self.user("Estate Manager"))
+		frappe.set_user(self.user("Estate Administrator"))
 		with self.assertRaises(frappe.ValidationError):
 			self.infraction.reverse(doc.name, "x")
 		frappe.set_user("Administrator")
@@ -709,7 +709,7 @@ class TestInfraction(Base):
 
 	def test_self_dealing_guard_refuses_staff_acting_on_their_own_household(self):
 		doc = self.propose()
-		manager = self.user("Estate Manager")
+		manager = self.user("Estate Administrator")
 		frappe.db.set_value("Contact", self.contact.name, "staff_user", manager)
 		frappe.set_user(manager)
 		with self.assertRaises(frappe.PermissionError):
@@ -725,7 +725,7 @@ class TestInfraction(Base):
 
 	def test_estate_manager_can_run_a_levy_too(self):
 		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "Gate", "item": "Monthly estate dues", "amount": 100, "due_date": add_days(today(), 30), "billed_party": "Occupant", "target": "All units"}).insert(ignore_permissions=True)
-		frappe.set_user(self.user("Estate Manager"))
+		frappe.set_user(self.user("Estate Administrator"))
 		out = levy.run_levy(run.name)
 		self.assertGreaterEqual(out["created"], 1)
 		self.assertNotEqual(frappe.session.user, "Administrator")  # the elevation is undone
@@ -961,7 +961,7 @@ class TestLawmaSwitchAndZeroAccessCharge(Base):
 		tag = frappe.generate_hash(length=6).lower()
 		staff_email, resident_email = f"sec.{tag}@example.com", f"resident.{tag}@example.org"
 		staff = frappe.get_doc({"doctype": "User", "email": staff_email, "first_name": "Sec", "send_welcome_email": 0, "user_type": "System User",
-			"roles": [{"role": "Estate Manager"}]}).insert(ignore_permissions=True)
+			"roles": [{"role": "Estate Administrator"}]}).insert(ignore_permissions=True)
 		before = (staff.user_type, sorted(r.role for r in staff.roles), staff.enabled)
 		resident = frappe.get_doc({"doctype": "Contact", "first_name": "Sec", "last_name": tag, "email_ids": [{"email_id": resident_email, "is_primary": 1}],
 			"phone_nos": [{"phone": unique_phone(), "is_primary_mobile_no": 1}], "staff_user": staff_email}).insert(ignore_permissions=True)

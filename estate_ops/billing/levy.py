@@ -11,7 +11,7 @@ from estate_ops.billing.monthly import make_invoice
 from estate_ops.utils import billing
 from estate_ops.utils.address import unit_address
 
-ROLES = {"Estate Manager", "Estate President", "System Manager"}
+ROLES = {"Estate Administrator", "System Manager"}  # a levy change waits for the Estate President (approvals.py)
 
 
 def _bulk_run(fn):
@@ -41,10 +41,13 @@ def target_units(run):
 @_bulk_run
 def run_levy(name: str) -> dict:
 	if not ROLES & set(frappe.get_roles()):
-		frappe.throw("Only an Estate Manager can run a levy.", frappe.PermissionError)
+		frappe.throw("Only an Estate Administrator can run a levy.", frappe.PermissionError)
 	run = frappe.get_doc("Levy Run", name)
 	if run.status == "Run":
 		frappe.throw("This levy has already been run.")
+	from estate_ops import approvals
+
+	approvals.levy_run_check(run)  # a levy is a new charge: it waits for the Estate President
 	created, exceptions = 0, []
 	for unit_name in target_units(run):
 		unit = frappe.get_doc("Unit", unit_name)

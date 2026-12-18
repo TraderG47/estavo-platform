@@ -3,14 +3,14 @@
 import frappe
 from frappe import _
 
-DESK_ROLES = {"Estate Manager", "Estate President", "Estate Office", "Estate Accountant", "System Manager"}
+DESK_ROLES = {"Estate Administrator", "Estate President", "Estate Office", "Finance Office", "System Manager"}
 AUTOMATIC_ROLES = {"All", "Guest", "Desk User"}
 
 
 def validate_user(doc, method=None):
 	"""Hook on User.validate.
 
-	- Estate Manager / Office / Accountant and System Manager are System Users (desk).
+	- Estate Administrator / Office / Accountant and System Manager are System Users (desk).
 	- A user whose only role is Security Gate is a Website User (no desk).
 	- A staff or guard login never also holds the resident (Customer) role: staff who
 	  live in the estate get a separate resident login (spec 7a).

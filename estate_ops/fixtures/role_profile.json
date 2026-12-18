@@ -1,12 +1,23 @@
 [
  {
   "doctype": "Role Profile",
-  "name": "Estate Manager",
-  "role_profile": "Estate Manager",
+  "name": "Estate President",
+  "role_profile": "Estate President",
   "roles": [
    {
     "doctype": "Has Role",
-    "role": "Estate Manager"
+    "role": "Estate President"
+   }
+  ]
+ },
+ {
+  "doctype": "Role Profile",
+  "name": "Estate Administrator",
+  "role_profile": "Estate Administrator",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Estate Administrator"
    },
    {
     "doctype": "Has Role",
@@ -19,21 +30,6 @@
    {
     "doctype": "Has Role",
     "role": "Support Team"
-   }
-  ]
- },
- {
-  "doctype": "Role Profile",
-  "name": "Estate Accountant",
-  "role_profile": "Estate Accountant",
-  "roles": [
-   {
-    "doctype": "Has Role",
-    "role": "Estate Accountant"
-   },
-   {
-    "doctype": "Has Role",
-    "role": "Accounts User"
    }
   ]
  },
@@ -50,35 +46,38 @@
  },
  {
   "doctype": "Role Profile",
+  "name": "Finance Office",
+  "role_profile": "Finance Office",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Finance Office"
+   },
+   {
+    "doctype": "Has Role",
+    "role": "Accounts User"
+   }
+  ]
+ },
+ {
+  "doctype": "Role Profile",
+  "name": "Auditor",
+  "role_profile": "Auditor",
+  "roles": [
+   {
+    "doctype": "Has Role",
+    "role": "Auditor"
+   }
+  ]
+ },
+ {
+  "doctype": "Role Profile",
   "name": "Security Gate",
   "role_profile": "Security Gate",
   "roles": [
    {
     "doctype": "Has Role",
     "role": "Security Gate"
-   }
-  ]
- },
- {
-  "doctype": "Role Profile",
-  "name": "Estate President",
-  "role_profile": "Estate President",
-  "roles": [
-   {
-    "doctype": "Has Role",
-    "role": "Estate President"
-   },
-   {
-    "doctype": "Has Role",
-    "role": "Accounts Manager"
-   },
-   {
-    "doctype": "Has Role",
-    "role": "Sales Manager"
-   },
-   {
-    "doctype": "Has Role",
-    "role": "Support Team"
    }
   ]
  }

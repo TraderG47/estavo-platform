@@ -137,7 +137,7 @@ class TestSwitches(LifecycleBase):
 		self.save(enable_exit_form=0, exit_form_email_all_staff=0, enable_gate_exit_check=0)
 
 	def test_excluded_roles_cannot_be_listed(self):
-		for role in ("Estate Auditor", "Security Gate", "Payment Gateway Service"):
+		for role in ("Auditor", "Security Gate", "Payment Gateway Service"):
 			doc = self.doc()
 			doc.append("exit_form_email_roles", {"role": role})
 			doc.lifecycle_change_reason = "x"
@@ -283,8 +283,8 @@ class TestMoveOut(LifecycleBase):
 
 	def test_exit_form_content_and_recipients(self):
 		wanted = [self.staff(role) for role in lifecycle.DEFAULT_EXIT_ROLES]
-		auditor = self.staff("Estate Auditor")
-		both = self.staff("Estate Manager", "Estate Auditor")
+		auditor = self.staff("Auditor")
+		both = self.staff("Estate Administrator", "Auditor")
 		service_user = self.staff("Payment Gateway Service")
 		guard = self.staff("Security Gate", user_type="Website User")
 		name = self.start()
@@ -297,7 +297,7 @@ class TestMoveOut(LifecycleBase):
 			self.assertIn(text, html)
 
 	def test_all_staff_off_emails_manager_and_president_only(self):
-		accountant, manager = self.staff("Estate Accountant"), self.staff("Estate Manager")
+		accountant, manager = self.staff("Finance Office"), self.staff("Estate Administrator")
 		self.settings(exit_form_email_all_staff=0)
 		recipients = moveout.exit_form_recipients(self.company)
 		self.assertIn(manager, recipients)

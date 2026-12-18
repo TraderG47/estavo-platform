@@ -1,5 +1,5 @@
 // Estate Settings: warn when the missed-payment checks are off. The checks live in their own section (permission
-// level 2): a System Manager edits them in the form, an Estate Manager can read them but not change them. A user who
+// level 2): a System Manager edits them in the form, an Estate Administrator can read them but not change them. A user who
 // cannot read the section is sent the switch as empty, which the browser turns into 0, so the warning is only shown to
 // a user who can actually read it.
 frappe.ui.form.on("Estate Settings", {

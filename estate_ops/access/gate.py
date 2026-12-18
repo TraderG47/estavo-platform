@@ -23,7 +23,7 @@ from estate_ops.access.service import time_left_text
 from estate_ops.utils import lifecycle
 from estate_ops.whatsapp.ratelimit import check_rate_limit
 
-GATE_ROLES = {"Security Gate", "Estate Manager", "Estate President", "Estate Office", "System Manager"}
+GATE_ROLES = {"Security Gate", "Estate Administrator", "Estate Office", "System Manager"}
 MAX_BAD_CODES = 10  # invalid-code attempts per guard per 5 minutes
 
 
@@ -268,7 +268,7 @@ def _tell_office_of_departure(row, left, gate: str):
 	"""Follows one person's action, so it goes with the notifications switch off (§8)."""
 	users = frappe.db.sql(
 		"""select distinct u.name, u.estate_company from `tabUser` u join `tabHas Role` r on r.parent = u.name and r.parenttype = 'User'
-		where u.enabled = 1 and u.user_type = 'System User' and u.name != 'Administrator' and r.role in ('Estate Manager', 'Estate President', 'Estate Office')""",
+		where u.enabled = 1 and u.user_type = 'System User' and u.name != 'Administrator' and r.role in ('Estate Administrator', 'Estate President', 'Estate Office')""",
 		as_dict=True,
 	)
 	recipients = [u.name for u in users if not u.estate_company or u.estate_company == row.company]

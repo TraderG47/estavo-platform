@@ -94,12 +94,12 @@ def _block(row: dict, reason: str):
 	frappe.db.set_value("Unit Occupant", row.name, "verification_prompt_sent_on", None)
 
 
-OFFICE_ROLES = {"Estate Office", "Estate Manager", "Estate President", "System Manager"}
+OFFICE_ROLES = {"Estate Office", "Estate Administrator", "System Manager"}
 
 
 @frappe.whitelist()
 def office_unblock_number(unit_occupant: str = None, contact: str = None):
-	"""Estate Office / Estate Manager: lift the block after a NO or no reply. Sends nothing: the
+	"""Estate Office / Estate Administrator: lift the block after a NO or no reply. Sends nothing: the
 	person's next message gets the prompt."""
 	if frappe.session.user != "Administrator" and not (OFFICE_ROLES & set(frappe.get_roles())):
 		frappe.throw("Only the estate office can do this", frappe.PermissionError)

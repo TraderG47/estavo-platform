@@ -1,8 +1,8 @@
-"""The Estate Auditor role must exist before the DocType JSON files that name it are synced."""
+"""The Auditor role must exist before the DocType JSON files that name it are synced."""
 
 import frappe
 
 
 def execute():
-	if not frappe.db.exists("Role", "Estate Auditor"):
-		frappe.get_doc({"doctype": "Role", "role_name": "Estate Auditor", "desk_access": 1, "two_factor_auth": 1}).insert(ignore_permissions=True)
+	if not frappe.db.exists("Role", "Auditor"):
+		frappe.get_doc({"doctype": "Role", "role_name": "Auditor", "desk_access": 1, "two_factor_auth": 1}).insert(ignore_permissions=True)

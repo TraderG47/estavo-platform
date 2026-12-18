@@ -8,21 +8,13 @@ from frappe.installer import update_site_config
 from estate_ops.licensing import api, core
 
 CONF_SENT = "estavo_licence_warnings_sent"  # {serial: [30, 14, ...]}
-RECIPIENT_ROLES = ("Estate Administrator",)
-FALLBACK_ROLES = ("System Manager",)  # until phase 1b creates the Estate Administrator role
+RECIPIENT_ROLES = ("Estate President", "Estate Administrator")
 
 
 def recipients() -> list:
-	for roles in (RECIPIENT_ROLES, FALLBACK_ROLES):
-		if not frappe.db.exists("Role", roles[0]):
-			continue
-		users = frappe.db.sql_list(
-			"""select distinct u.name from tabUser u join `tabHas Role` r on r.parent = u.name and r.parenttype = 'User'
-			where r.role in %(roles)s and u.enabled = 1 and u.user_type = 'System User'
-			and u.name not in ('Administrator', 'Guest')""", {"roles": roles})
-		if users:
-			return users
-	return []
+	from estate_ops import roles
+
+	return roles.users_with(RECIPIENT_ROLES)
 
 
 def daily():

@@ -375,7 +375,7 @@ class TestHelpIsEligibilityAware(AccessTestBase):
 class TestGate(AccessTestBase):
 	def test_only_gate_staff_roles_can_use_the_endpoints(self):
 		code = service.create_code(self.unit.name, "V", issued_by="Administrator")
-		frappe.set_user(self._user("Estate Accountant"))
+		frappe.set_user(self._user("Finance Office"))
 		with self.assertRaises(frappe.PermissionError):
 			gate.lookup(code.code)
 		with self.assertRaises(frappe.PermissionError):
@@ -418,6 +418,6 @@ class TestGate(AccessTestBase):
 		result = service.issue_code_as_staff(self.unit.name, "Event caterers", "Special", "2d", 6)
 		self.assertEqual(result["max_uses"], 6)
 		self.assertRegex(result["code"], r"^\d{6}$")
-		frappe.set_user(self._user("Estate Accountant"))
+		frappe.set_user(self._user("Finance Office"))
 		with self.assertRaises(frappe.PermissionError):
 			service.issue_code_as_staff(self.unit.name, "x")

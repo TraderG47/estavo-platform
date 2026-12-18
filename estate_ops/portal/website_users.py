@@ -34,7 +34,7 @@ def revoke_portal_login(contact_name: str):
 		frappe.cache.hdel("home_page", user)
 
 
-def ensure_website_user(contact_name: str, customer_name: str):
+def ensure_website_user(contact_name: str, customer_name: str, portal_role: str = "Resident"):
 	"""Creates (if missing) a Website User with the Customer role, linked to
 	this Contact/Customer, so the resident can eventually log in to the
 	portal. Idempotent — safe to call repeatedly."""
@@ -44,6 +44,7 @@ def ensure_website_user(contact_name: str, customer_name: str):
 	if existing_user and not is_staff_user(existing_user):
 		if not frappe.db.get_value("User", existing_user, "enabled"):
 			frappe.db.set_value("User", existing_user, "enabled", 1)  # re-promoted: the login comes back
+		add_portal_role(existing_user, portal_role)
 		return existing_user
 	if existing_user and not frappe.db.get_value("Contact", contact_name, "staff_user"):
 		# The Contact was linked to a staff login: remember it as the staff login
@@ -85,7 +86,21 @@ def ensure_website_user(contact_name: str, customer_name: str):
 		user_name = user.name
 
 	frappe.db.set_value("Contact", contact_name, "user", user_name)
+	add_portal_role(user_name, portal_role)
 	return user_name
+
+
+def add_portal_role(user: str, role: str):
+	"""Resident and Landlord are portal roles (spec 10); one person may hold both. Never on a staff login."""
+	from estate_ops import roles
+
+	if role not in roles.PORTAL_ROLES or is_staff_user(user) or not frappe.db.exists("Role", role):
+		return
+	if not frappe.db.exists("Has Role", {"parent": user, "parenttype": "User", "role": role}):
+		doc = frappe.get_doc("User", user)
+		doc.append("roles", {"role": role})
+		doc.flags.ignore_permissions = True
+		doc.save()
 
 
 def is_staff_user(user: str) -> bool:
@@ -94,7 +109,7 @@ def is_staff_user(user: str) -> bool:
 		return False
 	if frappe.db.get_value("User", user, "user_type") == "System User":
 		return True
-	staff = ("Estate Manager", "Estate President", "Estate Office", "Estate Accountant", "System Manager")
+	staff = ("Estate Administrator", "Estate President", "Estate Office", "Finance Office", "System Manager")
 	return bool(frappe.db.exists("Has Role", {"parent": user, "parenttype": "User", "role": ["in", staff]}))
 
 

@@ -17,7 +17,7 @@ from estate_ops.portal.website_users import ensure_website_user
 from estate_ops.utils.estate_test_fixtures import add_occupant, make_company, make_contact, make_customer, make_unit, unique_phone
 from estate_ops.utils.role_users import as_user
 
-PRESIDENT, MANAGER = "Estate President", "Estate Manager"
+PRESIDENT, MANAGER = "Estate President", "Estate Administrator"
 RIGHTS = ("select", "read", "write", "create", "delete", "submit", "cancel", "amend", "print", "email", "report", "import", "export", "share")
 COMPANY = "President Test Estate"
 
@@ -129,7 +129,7 @@ class TestPresidentIsASupersetOfTheManager(Base):
 
 	def test_no_role_check_names_the_manager_without_the_president(self):
 		root = pathlib.Path(frappe.get_app_path("estate_ops"))
-		check = re.compile(r"""[\{\(\[][^\{\(\[\n]*["']Estate Manager["']|role\s*=\s*'Estate Manager'|has_role\(["']Estate Manager""")
+		check = re.compile(r"""[\{\(\[][^\{\(\[\n]*["']Estate Administrator["']|role\s*=\s*'Estate Administrator'|has_role\(["']Estate Administrator""")
 		missed = []
 		for path in [*root.rglob("*.py"), *root.rglob("*.js")]:
 			name = path.relative_to(root).as_posix()
@@ -203,9 +203,9 @@ class TestStaffAccess(Base):
 		self.assertIn("Estate Office", self.roles(self.manager))
 		self.assertNotIn(MANAGER, self.roles(self.manager))
 		with as_user(self.president):
-			staff_access.grant_role(self.manager, "Estate Accountant", "also keeps the books")
-			staff_access.remove_role(self.manager, "Estate Accountant", "books moved")
-		self.assertEqual(self.roles(self.manager) & {"Estate Office", "Estate Accountant", "Accounts User"}, {"Estate Office"})
+			staff_access.grant_role(self.manager, "Finance Office", "also keeps the books")
+			staff_access.remove_role(self.manager, "Finance Office", "books moved")
+		self.assertEqual(self.roles(self.manager) & {"Estate Office", "Finance Office", "Accounts User"}, {"Estate Office"})
 		self.assertEqual([r.action for r in self.logs(self.manager)], ["Revoke access", "Grant role", "Grant role", "Remove role"])
 
 	def test_a_gate_login_is_revoked_too(self):
@@ -250,7 +250,7 @@ class TestStaffAccess(Base):
 		office = self.person(profile="Estate Office")
 		frappe.db.set_value("User", office, "enabled", 0)
 		with as_user(self.president), self.assertRaises(frappe.PermissionError):
-			staff_access.grant_role(office, "Estate Accountant", "should be refused")
+			staff_access.grant_role(office, "Finance Office", "should be refused")
 
 	def test_nobody_else_can_use_the_actions(self):
 		office = self.person(profile="Estate Office")

@@ -12,6 +12,12 @@
  "page_name": "subscription",
  "roles": [
   {
+   "role": "Estate President"
+  },
+  {
+   "role": "Estate Administrator"
+  },
+  {
    "role": "System Manager"
   }
  ],

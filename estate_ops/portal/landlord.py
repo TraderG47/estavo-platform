@@ -80,15 +80,16 @@ def units_for_user(user: str | None = None) -> list:
 
 def ensure_login(contact: str) -> str | None:
 	"""The landlord's portal login, created (or re-enabled) when they ask for it."""
-	from estate_ops.portal.website_users import ensure_website_user, is_staff_user
+	from estate_ops.portal.website_users import add_portal_role, ensure_website_user, is_staff_user
 
 	units = owned_units(contact)
 	user = frappe.db.get_value("Contact", contact, "user")
 	if not units:
 		return None
 	if user and not is_staff_user(user) and frappe.db.get_value("User", user, "enabled"):
+		add_portal_role(user, "Landlord")
 		return user
-	return ensure_website_user(contact, units[0].customer)
+	return ensure_website_user(contact, units[0].customer, portal_role="Landlord")
 
 
 def properties(user: str | None = None) -> list:

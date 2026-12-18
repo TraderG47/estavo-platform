@@ -19,7 +19,7 @@
    "role": "System Manager"
   },
   {
-   "role": "Estate Manager"
+   "role": "Estate Administrator"
   },
   {
    "role": "Estate President"
@@ -28,10 +28,10 @@
    "role": "Estate Office"
   },
   {
-   "role": "Estate Accountant"
+   "role": "Finance Office"
   },
   {
-   "role": "Estate Auditor"
+   "role": "Auditor"
   }
  ]
 }

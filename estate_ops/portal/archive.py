@@ -4,12 +4,12 @@ from frappe.utils import add_days, today
 from estate_ops.billing.credit import credit
 from estate_ops.utils import lifecycle
 
-MOVE_OUT_ROLES = {"Estate Manager", "Estate President", "System Manager"}
+MOVE_OUT_ROLES = {"Estate Administrator", "Estate Office", "System Manager"}
 
 
 @frappe.whitelist()
 def archive_occupant(unit_name: str, row_name: str):
-	"""One-step Archive / Move Out, used only while the two-step move-out is switched off. Estate Manager only.
+	"""One-step Archive / Move Out, used only while the two-step move-out is switched off. Estate Administrator only.
 
 	The person becomes a **Former Resident** (archived, nothing deleted) and
 	immediately loses WhatsApp (their number is treated as unregistered), portal
@@ -22,7 +22,7 @@ def archive_occupant(unit_name: str, row_name: str):
 	and Staff) on the same date. Moving out a Deputy, Household or Staff member alone
 	affects only them."""
 	if not MOVE_OUT_ROLES & set(frappe.get_roles()):
-		frappe.throw("Move-out is an Estate Manager action.", frappe.PermissionError)
+		frappe.throw("Move-out is an Estate Administrator action.", frappe.PermissionError)
 
 	unit = frappe.get_doc("Unit", unit_name)
 	if lifecycle.is_enabled(unit.company, "enable_two_step_moveout"):

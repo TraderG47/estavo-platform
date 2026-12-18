@@ -29,7 +29,7 @@ class GateBase(AccessTestBase):
 		self.guard = self._user("Security Gate")
 
 	def _code(self, **kw):
-		if kw.get("kind") == "Special":  # the issuer needs the Estate Manager's special-code right
+		if kw.get("kind") == "Special":  # the issuer needs the Estate Administrator's special-code right
 			frappe.db.set_value("Unit Occupant", {"parent": self.unit.name, "contact": self.primary.name}, "can_generate_special_codes", 1)
 		return service.create_code(self.unit.name, kw.pop("visitor", "Tunde"), kw.pop("kind", "Standard"), kw.pop("minutes", 60), kw.pop("uses", 1), requested_by=kw.pop("requested_by", self.primary.name), **kw)
 
@@ -123,7 +123,7 @@ class TestGates(GateBase):
 	def test_estate_manager_can_create_gates_and_seed_makes_main_and_back_only(self):
 		from estate_ops.utils.role_users import as_user, make_user
 
-		with as_user(make_user("Estate Manager")):  # a real Estate Manager, not Administrator
+		with as_user(make_user("Estate Administrator")):  # a real Estate Administrator, not Administrator
 			self.assertTrue(frappe.has_permission("Gate", "create"))
 			self.assertTrue(frappe.has_permission("Gate", "write"))
 		with as_user(make_user("Security Gate")):

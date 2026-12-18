@@ -10,7 +10,7 @@ from estate_ops.whatsapp import optin
 from estate_ops.whatsapp.contacts import normalize_phone
 
 COMMUNITY_BLOCK = "Willcrown Estate Community"
-STAFF_ROLES = ("Estate Manager", "Estate President", "Estate Office", "Estate Accountant")
+STAFF_ROLES = ("Estate Administrator", "Estate President", "Estate Office", "Finance Office")
 LEADS = ("Primary Resident", "Deputy")
 OCCUPANT, OWNER, GUARD, STAFF = "occupant", "owner", "guard", "staff"
 

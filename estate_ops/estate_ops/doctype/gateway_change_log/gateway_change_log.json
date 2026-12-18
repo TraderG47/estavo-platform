@@ -67,7 +67,17 @@
    "report": 1
   },
   {
-   "role": "Estate Accountant",
+   "role": "Finance Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate President",
    "read": 1,
    "report": 1
   }

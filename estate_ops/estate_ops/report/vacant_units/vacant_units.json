@@ -15,9 +15,9 @@
  "report_name": "Vacant units",
  "report_type": "Script Report",
  "roles": [
-  {"role": "Estate Manager"},
+  {"role": "Estate Administrator"},
   {"role": "Estate President"},
   {"role": "System Manager"},
-  {"role": "Estate Accountant"}
+  {"role": "Finance Office"}
  ]
 }

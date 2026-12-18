@@ -1,21 +1,43 @@
 [
  {
   "doctype": "Role",
-  "name": "Estate Manager",
-  "role_name": "Estate Manager",
-  "desk_access": 1
+  "name": "ESTAVO Master",
+  "role_name": "ESTAVO Master",
+  "desk_access": 1,
+  "two_factor_auth": 0
  },
  {
   "doctype": "Role",
-  "name": "Estate Accountant",
-  "role_name": "Estate Accountant",
-  "desk_access": 1
+  "name": "Estate President",
+  "role_name": "Estate President",
+  "desk_access": 1,
+  "two_factor_auth": 0
+ },
+ {
+  "doctype": "Role",
+  "name": "Estate Administrator",
+  "role_name": "Estate Administrator",
+  "desk_access": 1,
+  "two_factor_auth": 0
  },
  {
   "doctype": "Role",
   "name": "Estate Office",
   "role_name": "Estate Office",
   "desk_access": 1
+ },
+ {
+  "doctype": "Role",
+  "name": "Finance Office",
+  "role_name": "Finance Office",
+  "desk_access": 1
+ },
+ {
+  "doctype": "Role",
+  "name": "Auditor",
+  "role_name": "Auditor",
+  "desk_access": 1,
+  "two_factor_auth": 1
  },
  {
   "doctype": "Role",
@@ -26,15 +48,14 @@
  },
  {
   "doctype": "Role",
-  "name": "Estate Auditor",
-  "role_name": "Estate Auditor",
-  "desk_access": 1,
-  "two_factor_auth": 1
+  "name": "Landlord",
+  "role_name": "Landlord",
+  "desk_access": 0
  },
  {
   "doctype": "Role",
-  "name": "Estate President",
-  "role_name": "Estate President",
-  "desk_access": 1
+  "name": "Resident",
+  "role_name": "Resident",
+  "desk_access": 0
  }
 ]

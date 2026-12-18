@@ -77,11 +77,11 @@ def resolve(user: str, company: str | None, requested: str | None) -> dict:
 
 
 # The role staff are named with when they clear someone in (§2.1): the first of these they hold.
-STAFF_LABEL_ROLES = ("Estate President", "Estate Manager", "Estate Office", "System Manager")
+STAFF_LABEL_ROLES = ("Estate President", "Estate Administrator", "Estate Office", "System Manager")
 
 
 def guard_label(user: str | None) -> str:
-	"""A guard: "Musa A." (the Gate Guard's name). Staff: "Ada O. (Estate Manager)"."""
+	"""A guard: "Musa A." (the Gate Guard's name). Staff: "Ada O. (Estate Administrator)"."""
 	from estate_ops.access import guard_keys
 
 	if not user:

@@ -37,7 +37,7 @@
  "owner": "Administrator",
  "permissions": [
   {"read": 1, "report": 1, "role": "System Manager", "write": 1, "create": 1, "delete": 1},
-  {"read": 1, "report": 1, "role": "Estate Manager"},
+  {"read": 1, "report": 1, "role": "Estate Administrator"},
   {"read": 1, "report": 1, "role": "Estate President"}
  ],
  "sort_field": "creation",

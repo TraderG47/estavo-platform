@@ -1,20 +1,23 @@
-"""Staff access, managed by the Estate President.
+"""Staff access on an estate, by level (spec section 10).
 
-The President has no write permission on User or Role. These actions are the only way a President changes another
-person's access, and they can only add or remove the estate staff roles below, on staff of the President's own estate,
-and disable such an account. They refuse Administrator, anyone who is a System Manager or an Estate President, and the
-President's own account. Every change needs a reason, is written to the append-only Staff Access Log and is emailed to
-the System Managers.
+An Estate President or Estate Administrator manages the estate's staff here, and only with roles **below their own
+level** (roles.py): the Estate President appoints and removes Estate Administrators; an Estate Administrator manages
+Estate Office, Finance Office, Auditor and Security Gate, and cannot appoint another Estate Administrator. Nobody on the
+estate assigns System Manager or the Master role. They refuse Administrator, the Master user, anyone at or above the
+actor's level, and the actor's own account. Every change needs a reason, is written to the append-only Staff Access Log
+and is emailed to the estate's System Managers.
 
-An estate role comes with the other roles of its Role Profile (the Estate Manager's include Accounts Manager): removing
+An estate role comes with the other roles of its Role Profile (the Estate Administrator's include Accounts Manager): removing
 the estate role removes those too, unless another role the person keeps provides them."""
 
 import frappe
 from frappe import _
 from frappe.utils import escape_html, getdate, nowdate
 
-PRESIDENT = "Estate President"
-STAFF_ROLES = ("Estate Manager", "Estate Office", "Estate Accountant", "Security Gate", "Estate Auditor")
+from estate_ops import roles as R
+
+PRESIDENT = R.PRESIDENT
+STAFF_ROLES = (R.ADMIN, R.OFFICE, R.FINANCE, R.GATE, R.AUDITOR)  # what the estate's staff pages assign
 AUTOMATIC = {"All", "Guest", "Desk User"}
 LOG = "Staff Access Log"
 
@@ -22,8 +25,8 @@ LOG = "Staff Access Log"
 # --- who may do what ------------------------------------------------------------------------------------------------
 def _actor() -> str:
 	user = frappe.session.user
-	if user in ("Administrator", "Guest") or PRESIDENT not in frappe.get_roles(user):
-		frappe.throw(_("Managing staff access is an Estate President action."), frappe.PermissionError)
+	if user in ("Administrator", "Guest") or not ({R.PRESIDENT, R.ADMIN} & set(frappe.get_roles(user))):
+		frappe.throw(_("Managing staff access is an Estate President or Estate Administrator action."), frappe.PermissionError)
 	return user
 
 
@@ -44,10 +47,10 @@ def _refusal(actor: str, user: str) -> str | None:
 	if user == actor:
 		return _("You cannot change your own access.")
 	roles = _held(user)
-	if "System Manager" in roles:
+	if "System Manager" in roles or R.MASTER in roles:
 		return _("A System Manager's access can only be changed by a System Manager.")
-	if PRESIDENT in roles:
-		return _("An Estate President's access can only be changed by a System Manager.")
+	if R.level_of(user) >= R.level_of(actor):
+		return _("You can only change the access of staff below your own level.")
 	if "Customer" in roles:
 		return _("This is a resident login, not a staff account.")
 	theirs = _companies(user)
@@ -143,7 +146,7 @@ def revoke_access(user: str, reason: str):
 
 	actor = _actor()
 	doc, reason = _target(actor, user, reason)
-	held = {r.role for r in doc.roles} & set(STAFF_ROLES)
+	held = {r.role for r in doc.roles} & {r for r in STAFF_ROLES if R.may_assign(r, actor)}
 	if not held:
 		frappe.throw(_("This account holds no estate staff role."))
 	removed = _remove_roles(doc, held)
@@ -160,8 +163,8 @@ def remove_role(user: str, role: str, reason: str):
 	"""Remove one estate role; the account stays as it is otherwise."""
 	actor = _actor()
 	doc, reason = _target(actor, user, reason)
-	if role not in STAFF_ROLES:
-		frappe.throw(_("Only these roles can be removed: {0}.").format(", ".join(STAFF_ROLES)), frappe.PermissionError)
+	if role not in STAFF_ROLES or not R.may_assign(role, actor):
+		frappe.throw(_("You can only remove roles below your own level."), frappe.PermissionError)
 	if role not in {r.role for r in doc.roles}:
 		frappe.throw(_("This account does not hold {0}.").format(role))
 	removed = _remove_roles(doc, {role})
@@ -177,8 +180,8 @@ def grant_role(user: str, role: str, reason: str, expires_on: str = None):
 	again; one disabled any other way stays for a System Manager."""
 	actor = _actor()
 	doc, reason = _target(actor, user, reason)
-	if role not in STAFF_ROLES:
-		frappe.throw(_("Only these roles can be given: {0}.").format(", ".join(STAFF_ROLES)), frappe.PermissionError)
+	if role not in STAFF_ROLES or not R.may_assign(role, actor):
+		frappe.throw(_("You can only give roles below your own level."), frappe.PermissionError)
 	if role in {r.role for r in doc.roles}:
 		frappe.throw(_("This account already holds {0}.").format(role))
 	if not doc.enabled:
@@ -188,9 +191,9 @@ def grant_role(user: str, role: str, reason: str, expires_on: str = None):
 		doc.enabled = 1
 	elif doc.user_type != "System User" and not ({r.role for r in doc.roles} & set(STAFF_ROLES)):
 		frappe.throw(_("This is not a staff account: ask a System Manager."), frappe.PermissionError)
-	if role == "Estate Auditor":
+	if role == "Auditor":
 		if not expires_on or getdate(expires_on) < getdate(nowdate()):
-			frappe.throw(_("An Estate Auditor needs an expiry date that has not passed."))
+			frappe.throw(_("An Auditor needs an expiry date that has not passed."))
 		doc.auditor_expires_on = expires_on
 	added = _add_role(doc, role)
 	_fit_user_type(doc)
@@ -211,4 +214,4 @@ def list_staff():
 			continue
 		info = frappe.db.get_value("User", name, ["full_name", "enabled"], as_dict=True)
 		rows.append({"user": name, "full_name": info.full_name, "enabled": info.enabled, "roles": sorted(_held(name) & set(STAFF_ROLES))})
-	return {"staff": rows, "roles": list(STAFF_ROLES)}
+	return {"staff": rows, "roles": [r for r in STAFF_ROLES if R.may_assign(r, actor)]}

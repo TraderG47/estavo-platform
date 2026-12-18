@@ -212,15 +212,15 @@ class TestAccessCodeHistoryDeskReport(AccessTestBase):
 		self.assertTrue(all("••" in r["masked_code"] for r in data))
 
 	def test_manager_and_system_manager_allowed_others_not(self):
-		for role in ("Estate Manager", "System Manager"):
+		for role in ("Estate Administrator", "System Manager"):
 			self._run(self._user(role))
-		for role in ("Estate Accountant", "Security Gate"):
+		for role in ("Finance Office", "Security Gate"):
 			with self.assertRaises(frappe.PermissionError):
 				self._run(self._user(role))
 
 	def test_report_is_registered_for_the_right_roles(self):
 		roles = {r.role for r in frappe.get_doc("Report", "Access Code History").roles}
-		self.assertEqual(roles, {"Estate Manager", "Estate President", "Estate Office", "System Manager"})
+		self.assertEqual(roles, {"Estate Administrator", "Estate President", "Estate Office", "System Manager"})
 		self.assertEqual(frappe.db.get_value("Report", "Access Code History", "ref_doctype"), "Access Code")
 
 

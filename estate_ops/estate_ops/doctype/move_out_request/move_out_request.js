@@ -5,7 +5,7 @@ frappe.ui.form.on("Move Out Request", {
 		if (frm.doc.exit_form) {
 			frm.add_custom_button(__("Print exit form"), () => window.open(frm.doc.exit_form));
 		}
-		if (frm.doc.refund_status === "Due" && ["Estate Accountant", "System Manager"].some((r) => frappe.user.has_role(r))) {
+		if (frm.doc.refund_status === "Due" && ["Finance Office", "Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r))) {
 			frm.add_custom_button(__("Record refund paid"), () => frappe.prompt([
 				{ fieldname: "reference_no", fieldtype: "Data", label: __("Bank transfer reference"), reqd: 1 },
 				{ fieldname: "paid_on", fieldtype: "Date", label: __("Date paid"), reqd: 1, default: frappe.datetime.get_today() },
@@ -21,7 +21,7 @@ frappe.ui.form.on("Move Out Request", {
 				(values) => frappe.call({ method: "estate_ops.portal.moveout.override", args: { name: frm.doc.name, ...values },
 					freeze: true, callback: () => frm.reload_doc() }), __("Override landlord clearance")));
 		}
-		if (!["Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r))) return;
+		if (!["Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r))) return;
 		const call = (method, args) => frappe.call({ method: `estate_ops.portal.moveout.${method}`, args: { name: frm.doc.name, ...args },
 			freeze: true, callback: () => frm.reload_doc() });
 		if (["Cleared", "Cleared by override"].includes(frm.doc.status)) {

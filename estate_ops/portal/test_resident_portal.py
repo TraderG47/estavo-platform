@@ -193,7 +193,7 @@ class TestResidentLockdown(RulesBase):
 	def setUp(self):
 		super().setUp()
 		self.rita_user = self.portal_user(self.rita)
-		self.staff = self._user("Estate Manager")
+		self.staff = self._user("Estate Administrator")
 
 	def tearDown(self):
 		frappe.set_user("Administrator")

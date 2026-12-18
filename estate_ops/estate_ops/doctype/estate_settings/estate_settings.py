@@ -65,7 +65,7 @@ class EstateSettings(Document):
 	def validate_announcement_settings(self):
 		"""Approval and the limits are the System Manager's alone (spec addendum §6)."""
 		before = self.get_doc_before_save()
-		if not before or "System Manager" in frappe.get_roles():
+		if not before or {"Estate Administrator", "System Manager"} & set(frappe.get_roles()):
 			return
 		for field in ("announcement_requires_approval", "announcement_default_visible_days", "announcement_max_attachments",
 				"announcement_reminder_max_days", "announcement_batch_per_minute", "announcement_retention_days"):

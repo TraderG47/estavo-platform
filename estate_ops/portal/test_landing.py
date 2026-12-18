@@ -27,8 +27,8 @@ class TestLoginLanding(IntegrationTestCase):
 
 	# Staff land inside the desk, on their own workspace (portal/workspaces.py sets it from their roles).
 	DESK = {
-		"System Manager": "/desk/kingsbay-estate", "Estate Manager": "/desk/kingsbay-estate",
-		"Estate Office": "/desk/estate-office", "Estate Accountant": "/desk/estate-accountant",
+		"System Manager": "/desk/kingsbay-estate", "Estate Administrator": "/desk/kingsbay-estate",
+		"Estate Office": "/desk/estate-office", "Finance Office": "/desk/estate-accountant",
 	}
 
 	def test_every_staff_role_lands_on_desk(self):
@@ -41,7 +41,7 @@ class TestLoginLanding(IntegrationTestCase):
 
 	def test_site_owner_with_every_estate_role_including_security_gate_lands_on_desk(self):
 		# The Customer (resident) role lives on a separate resident login (spec 7a).
-		everything = ("System Manager", "Estate Manager", "Estate Office", "Estate Accountant", "Security Gate")
+		everything = ("System Manager", "Estate Administrator", "Estate Office", "Finance Office", "Security Gate")
 		self.assertEqual(self._landing(*everything), "/desk/kingsbay-estate")
 
 	def test_security_gate_plus_any_staff_role_lands_on_desk(self):

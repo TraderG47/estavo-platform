@@ -1,4 +1,4 @@
-"""Desk workspaces: Kingsbay Estate, Estate Accountant, Estate Office."""
+"""Desk workspaces: Kingsbay Estate, Finance Office, Estate Office."""
 
 import json
 
@@ -36,9 +36,9 @@ class TestWorkspaces(IntegrationTestCase):
 
 	def test_three_public_workspaces_with_their_role_restrictions(self):
 		expected = {
-			"Kingsbay Estate": {"Estate President", "Estate Manager", "System Manager", "Estate Office"},
-			"Estate Accountant": {"Estate Accountant", "System Manager"},
-			"Estate Office": {"Estate Office", "Estate President", "Estate Manager", "System Manager"},
+			"Kingsbay Estate": {"Estate President", "Estate Administrator", "System Manager", "Estate Office"},
+			"Finance Office": {"Finance Office", "System Manager"},
+			"Estate Office": {"Estate Office", "Estate President", "Estate Administrator", "System Manager"},
 		}
 		for name, roles in expected.items():
 			doc = frappe.get_doc("Workspace", name)
@@ -71,15 +71,15 @@ class TestWorkspaces(IntegrationTestCase):
 		self.assertEqual(frappe.db.count("Number Card", {"name": ["in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", *ACCOUNTANT_CARDS]]}), 11)
 
 	def test_each_role_sees_its_own_workspaces(self):
-		manager, office, accountant, sysman = make_user("Estate Manager"), make_user("Estate Office"), make_user("Estate Accountant"), make_user("System Manager")
-		ours = {"Kingsbay Estate", "Estate Accountant", "Estate Office"}
+		manager, office, accountant, sysman = make_user("Estate Administrator"), make_user("Estate Office"), make_user("Finance Office"), make_user("System Manager")
+		ours = {"Kingsbay Estate", "Finance Office", "Estate Office"}
 		self.assertEqual(visible_workspaces(manager) & ours, {"Kingsbay Estate", "Estate Office"})
 		self.assertEqual(visible_workspaces(office) & ours, {"Kingsbay Estate", "Estate Office"})
-		self.assertEqual(visible_workspaces(accountant) & ours, {"Estate Accountant"})
+		self.assertEqual(visible_workspaces(accountant) & ours, {"Finance Office"})
 		self.assertEqual(visible_workspaces(sysman) & ours, ours)
 
 	def test_default_workspace_follows_the_role_and_a_personal_choice_is_kept(self):
-		for roles, expected in ((("Estate Manager",), "Kingsbay Estate"), (("System Manager",), "Kingsbay Estate"), (("Estate Office",), "Estate Office"), (("Estate Accountant",), "Estate Accountant")):
+		for roles, expected in ((("Estate Administrator",), "Kingsbay Estate"), (("System Manager",), "Kingsbay Estate"), (("Estate Office",), "Estate Office"), (("Finance Office",), "Finance Office")):
 			self.assertEqual(frappe.db.get_value("User", make_user(*roles), "default_workspace"), expected, roles)
 		user = make_user("Estate Office")
 		frappe.db.set_value("User", user, "default_workspace", "Home")
@@ -87,7 +87,7 @@ class TestWorkspaces(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("User", user, "default_workspace"), "Home")
 
 	def test_the_accountant_has_stock_manufacturing_hr_and_the_rest_hidden_but_keeps_buying(self):
-		accountant, manager = make_user("Estate Accountant"), make_user("Estate Manager")
+		accountant, manager = make_user("Finance Office"), make_user("Estate Administrator")
 		blocked = set(frappe.get_all("Block Module", filters={"parent": accountant}, pluck="module"))
 		for module in ("Stock", "Manufacturing", "CRM", "Projects", "Assets", "Support"):
 			if frappe.db.exists("Module Def", module):
@@ -101,7 +101,7 @@ class TestWorkspaces(IntegrationTestCase):
 	def test_estate_ops_is_on_the_apps_screen_and_dock_for_staff_only(self):
 		hook = frappe.get_hooks("add_to_apps_screen", app_name="estate_ops")[0]
 		self.assertEqual((hook["name"], hook["sequence_id"]), ("estate_ops", 0))
-		for roles, allowed in ((("Estate Office",), True), (("Estate Accountant",), True), (("Customer",), False)):
+		for roles, allowed in ((("Estate Office",), True), (("Finance Office",), True), (("Customer",), False)):
 			user = make_user(*roles, user_type="System User" if allowed else "Website User")
 			frappe.set_user(user)
 			self.assertEqual(workspaces.check_app_permission(), allowed, roles)
@@ -110,7 +110,7 @@ class TestWorkspaces(IntegrationTestCase):
 		self.assertEqual([(i.link_type, i.link_to) for i in dock.items], [("Sidebar", "Estate Ops")])
 
 	def test_accountant_workspace_matches_the_brief(self):
-		doc = frappe.get_doc("Workspace", "Estate Accountant")
+		doc = frappe.get_doc("Workspace", "Finance Office")
 		self.assertEqual(
 			[s.label for s in doc.shortcuts],
 			["Record a payment", "Bank Reconciliation", "Unallocated payments / credit", "Gateway Transactions", "Billing Run (this month's exceptions)", "LAWMA Defaulters",
@@ -181,7 +181,7 @@ class TestWorkspaces(IntegrationTestCase):
 			je.insert(ignore_permissions=True)
 			je.submit()
 		self.assertEqual(workspace_cards.paystack_clearing_balance()["value"] - before, 420)
-		self.assertIn("Paystack Clearing balance", [c.number_card_name for c in frappe.get_doc("Workspace", "Estate Accountant").number_cards])
+		self.assertIn("Paystack Clearing balance", [c.number_card_name for c in frappe.get_doc("Workspace", "Finance Office").number_cards])
 		self.assertEqual(frappe.db.get_value("Number Card", "Paystack Clearing balance", "method"), "estate_ops.utils.workspace_cards.paystack_clearing_balance")
 
 	def test_month_end_reports_run(self):
