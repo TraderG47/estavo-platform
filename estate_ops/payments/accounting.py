@@ -118,7 +118,13 @@ def book_shares(txn_name: str) -> str | None:
 	if fee > 0:
 		accounts.append({"account": fee_accounts(txn.company)["charges"], "debit_in_account_currency": fee})
 	if flex > 0:
-		accounts.append({"account": _ensure_account(txn.company, TECH_FEE, ["Indirect Expenses", "Expenses"], "Expense"), "debit_in_account_currency": flex})
+		from estate_ops import tech_fee
+
+		abbr = frappe.db.get_value("Company", txn.company, "abbr")
+		payable = f"{tech_fee.PAYABLE} - {abbr}"
+		# resident-paid (9.3): the fee was credited to the payable on the invoice, and Paystack's split clears it
+		target = payable if frappe.db.exists("Account", payable) else _ensure_account(txn.company, TECH_FEE, ["Indirect Expenses", "Expenses"], "Expense")
+		accounts.append({"account": target, "debit_in_account_currency": flex})
 	accounts.append({"account": clearing, "credit_in_account_currency": fee + flex})
 	je = frappe.get_doc({
 		"doctype": "Journal Entry", "voucher_type": "Bank Entry", "company": txn.company, "posting_date": frappe.utils.today(),

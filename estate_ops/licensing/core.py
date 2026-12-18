@@ -32,7 +32,11 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 VERSION = 1
-METHODS = ("company",)  # "resident" arrives with phase 3a
+METHODS = ("company", "resident")  # resident-paid: the Technology Service Fee (9.3)
+FEE_BASES = ("percent", "fixed")
+FEE_KEYS = {"basis", "value", "unpaid_days"}
+FEE_MAX_PERCENT = 20
+UNPAID_DAYS = 14
 MODES = ("demo", "term", "perpetual")
 DEMO_MONTHS = (1, 2, 3)
 TERM_YEARS = (1, 2, 3, 4, 5)
@@ -111,8 +115,9 @@ def _date(value, name) -> dt.date:
 
 
 def validate_payload(p: dict) -> None:
-	if set(p) != PAYLOAD_KEYS:
-		raise LicenceInvalid(f"payload keys differ: missing {sorted(PAYLOAD_KEYS - set(p))}, extra {sorted(set(p) - PAYLOAD_KEYS)}")
+	expected = PAYLOAD_KEYS | ({"fee"} if p.get("method") == "resident" else set())
+	if set(p) != expected:
+		raise LicenceInvalid(f"payload keys differ: missing {sorted(expected - set(p))}, extra {sorted(set(p) - expected)}")
 	if p["v"] != VERSION:
 		raise LicenceInvalid(f"unsupported licence version {p['v']!r}")
 	if p["method"] not in METHODS:
@@ -124,6 +129,10 @@ def validate_payload(p: dict) -> None:
 	for key in ("serial", "tenant", "site", "short_code", "kid", "issued_at", "issuer"):
 		if not isinstance(p[key], str) or not p[key]:
 			raise LicenceInvalid(f"{key} must be a non-empty string")
+	if p["method"] == "resident":
+		_validate_fee(p["fee"])
+		if p["mode"] != "perpetual":
+			raise LicenceInvalid("a resident-paid licence has no expiry (mode perpetual)")
 	start = _date(p["start"], "start")
 	if p["mode"] == "perpetual":
 		if p["expiry"] is not None:
@@ -136,6 +145,25 @@ def validate_payload(p: dict) -> None:
 		raise LicenceInvalid("a demo lasts at most 3 months")
 	if p["mode"] == "term" and expiry > add_years(start, max(TERM_YEARS)):
 		raise LicenceInvalid("a term lasts at most 5 years")
+
+
+def _validate_fee(fee) -> None:
+	"""The Technology Service Fee terms (9.3): a percentage of the estate contribution, or a fixed sum per invoice in
+	kobo, and the days after an invoice's due date before an unpaid fee restricts the resident."""
+	if not isinstance(fee, dict) or set(fee) != FEE_KEYS:
+		raise LicenceInvalid(f"fee must have exactly the keys {sorted(FEE_KEYS)}")
+	if fee["basis"] not in FEE_BASES:
+		raise LicenceInvalid(f"fee basis must be one of {FEE_BASES}")
+	value = fee["value"]
+	if isinstance(value, bool) or not isinstance(value, (int, float)):
+		raise LicenceInvalid("fee value must be a number")
+	if fee["basis"] == "percent" and not 0 < value <= FEE_MAX_PERCENT:
+		raise LicenceInvalid(f"a percentage fee is above 0 and at most {FEE_MAX_PERCENT}")
+	if fee["basis"] == "fixed" and (not isinstance(value, int) or value <= 0):
+		raise LicenceInvalid("a fixed fee is a whole number of kobo above 0")
+	days = fee["unpaid_days"]
+	if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 90:
+		raise LicenceInvalid("unpaid_days is a whole number of days from 1 to 90")
 
 
 def add_months(d: dt.date, months: int) -> dt.date:
@@ -171,6 +199,7 @@ class State:
 	grace_until: dt.date | None = None  # last day of grace
 	hold_from: dt.date | None = None
 	days_left: int | None = None        # to expiry (negative after it)
+	fee: dict | None = None             # resident-paid: the Technology Service Fee terms (9.3)
 
 	@property
 	def payments_open(self) -> bool:
@@ -205,7 +234,7 @@ def evaluate(payload: dict | None, *, today: dt.date, invalid_reason: str = "", 
 		)
 	start = dt.date.fromisoformat(payload["start"])
 	common = dict(valid=True, serial=payload["serial"], method=payload["method"], mode=payload["mode"], start=start,
-	              grace_weeks=payload["grace_weeks"])
+	              grace_weeks=payload["grace_weeks"], fee=payload.get("fee"))
 	if payload["mode"] == "perpetual":
 		return State(status="active", **common)
 	expiry = dt.date.fromisoformat(payload["expiry"])

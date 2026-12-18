@@ -5,6 +5,7 @@
     ops/license.py issue <tenant> --mode demo --months 1|2|3 [--grace-weeks N]
     ops/license.py issue <tenant> --mode term --years 1..5 [--grace-weeks N]
     ops/license.py issue <tenant> --mode perpetual [--grace-weeks N]
+    ops/license.py issue <tenant> --mode perpetual --method resident --fee-percent P | --fee-fixed-naira N [--unpaid-days 14]
     ops/license.py renew <tenant> --years 1..5 [--grace-weeks N]
     ops/license.py show <tenant>
 
@@ -125,12 +126,14 @@ def install(t: dict, doc: dict):
 
 # --- issuing -----------------------------------------------------------------------------------------------------
 
-def build(t: dict, *, mode: str, start: dt.date, expiry: dt.date | None, grace_weeks: int, kid: str, issuer: str) -> dict:
-	return {
+def build(t: dict, *, mode: str, start: dt.date, expiry: dt.date | None, grace_weeks: int, kid: str, issuer: str,
+          method: str = "company", fee: dict | None = None) -> dict:
+	extra = {"fee": fee} if method == "resident" else {}
+	return {**extra,
 		"v": core.VERSION, "kid": kid,
 		"serial": f"L-{start:%Y%m%d}-{t['short_code']}-{secrets.token_hex(3)}",
 		"tenant": t["id"], "site": t["site_name"], "short_code": t["short_code"],
-		"method": "company", "mode": mode, "start": start.isoformat(),
+		"method": method, "mode": mode, "start": start.isoformat(),
 		"expiry": expiry.isoformat() if expiry else None, "grace_weeks": grace_weeks,
 		"issued_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "issuer": issuer,
 	}
@@ -184,8 +187,17 @@ def issue(args):
 		expiry = core.add_years(start, args.years)
 	else:
 		expiry = None
+	fee = None
+	if args.method == "resident":
+		if args.mode != "perpetual":
+			die("a resident-paid licence has no expiry: use --mode perpetual")
+		if (args.fee_percent is None) == (args.fee_fixed_naira is None):
+			die("a resident-paid licence needs exactly one of --fee-percent or --fee-fixed-naira")
+		fee = {"basis": "percent", "value": args.fee_percent} if args.fee_percent is not None else \
+			{"basis": "fixed", "value": int(round(args.fee_fixed_naira * 100))}
+		fee["unpaid_days"] = args.unpaid_days
 	doc = core.sign(build(t, mode=args.mode, start=start, expiry=expiry, grace_weeks=args.grace_weeks, kid=kid,
-	                      issuer=args.issuer), key)
+	                      issuer=args.issuer, method=args.method, fee=fee), key)
 	save_and_log(t, doc, installed=install(t, doc), requested_by=args.requested_by)
 
 
@@ -304,6 +316,9 @@ def main(argv=None):
 		p.add_argument("--requested-by", help="who asked for it; required for a customer (non-staging) tenant")
 		p.add_argument("--years", type=int)
 		if name == "issue":
+			p.add_argument("--fee-percent", type=float, help="resident-paid: the fee as a percentage of the estate contribution")
+			p.add_argument("--fee-fixed-naira", type=float, help="resident-paid: a fixed fee per invoice, in naira")
+			p.add_argument("--unpaid-days", type=int, default=core.UNPAID_DAYS, help="resident-paid: days after due before an unpaid fee restricts (default 14)")
 			p.add_argument("--mode", required=True, choices=core.MODES)
 			p.add_argument("--months", type=int)
 			p.add_argument("--start", help="YYYY-MM-DD, default today in the tenant's time zone")

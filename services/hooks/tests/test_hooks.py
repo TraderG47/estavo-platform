@@ -36,6 +36,10 @@ class FakeResponse:
 		return self._body
 
 
+def hooks_test_response(status, body):
+	return FakeResponse(status, body)
+
+
 class FakePaystack:
 	"""requests.Session stand-in: records calls, answers from a table."""
 
@@ -103,6 +107,8 @@ class HooksBase(unittest.TestCase):
 	def licence(self, tid, site, expiry, issued="2027-01-01T00:00:00Z", method="company"):
 		payload = {"v": 1, "kid": "test-1", "serial": f"{tid}-{expiry}-{issued[:10]}", "tenant": tid, "site": site, "short_code": tid[:3].upper(), "method": method,
 		           "mode": "term", "start": "2027-01-01", "expiry": expiry, "grace_weeks": 2, "issued_at": issued, "issuer": "test"}
+		if method == "resident":  # resident-paid (9.3): no expiry, with the fee terms
+			payload.update(mode="perpetual", expiry=None, fee={"basis": "percent", "value": 5, "unpaid_days": 14})
 		doc = core.sign(payload, self.lkey)
 		folder = self.tmp / "licences" / tid
 		folder.mkdir(exist_ok=True)
@@ -224,6 +230,36 @@ class TestInternalApi(HooksBase):
 			if "resident" in core.METHODS else self.skipTest("resident-paid licences arrive with phase 3a")
 		r = self.api("post", "/v1/initialize", body={"reference": "ALP-U1-12", "amount_kobo": 250000, "email": "a@example.com", "flexsource_fee_kobo": 5000})
 		self.assertEqual(self.fake.calls[-1][2]["transaction_charge"], 5000, r.get_data(as_text=True))
+
+	def test_a_fee_only_payment_goes_whole_as_the_charge_or_without_a_subaccount(self):
+		self.licence("alpha", "alpha.example.com", expiry="2027-12-31", issued="2027-01-05T00:00:00Z", method="resident")
+		r = self.api("post", "/v1/initialize", body={"reference": "ALP-U1-14", "amount_kobo": 5000, "email": "a@example.com", "flexsource_fee_kobo": 5000})
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		self.assertEqual(self.fake.calls[-1][2]["transaction_charge"], 5000)
+		self.assertEqual(self.api("post", "/v1/initialize", body={"reference": "ALP-U1-15", "amount_kobo": 5000, "email": "a@example.com",
+			"flexsource_fee_kobo": 5001}).status_code, 400)
+		real = self.fake.request
+
+		def refuse_full_charge(method, url, **kw):
+			import json as _json
+
+			body = _json.loads(kw.get("data") or "null")
+			if body and body.get("transaction_charge") == body.get("amount"):
+				return hooks_test_response(400, {"status": False, "message": "transaction_charge cannot equal amount"})
+			return real(method, url, **kw)
+
+		self.fake.request = refuse_full_charge
+		r = self.api("post", "/v1/initialize", body={"reference": "ALP-U1-16", "amount_kobo": 5000, "email": "a@example.com", "flexsource_fee_kobo": 5000})
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		self.assertIsNone(r.json["subaccount"])
+		sent = self.fake.calls[-1][2]
+		self.assertNotIn("subaccount", sent)
+		self.assertTrue(sent["metadata"]["fee_only"])
+
+	def test_a_fee_only_share_is_all_flexsources(self):
+		share = self.h.ledger.record_shares("alpha", {"reference": "ALP-U1-17", "status": "success", "amount": 5000, "fees": 75,
+			"metadata": {"fee_only": True}})
+		self.assertEqual((share["flexsource_share"], share["estate_share"]), (4925, 0))
 
 	def test_foreign_prefix_refused(self):
 		r = self.api("post", "/v1/initialize", body={"reference": "BET-U1-1", "amount_kobo": 1000, "email": "a@example.com"})

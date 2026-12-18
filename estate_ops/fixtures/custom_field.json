@@ -56,7 +56,7 @@
   "fieldtype": "Check",
   "default": "0",
   "insert_after": "virtual_account_name",
-  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` \u2014 a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
+  "description": "Set by the Unit Occupant Archive/Move Out action. Independent of `disabled` — a moved-out customer with an outstanding balance stays enabled (so payments can still be recorded) but is still flagged here for reporting."
  },
  {
   "doctype": "Custom Field",
@@ -78,7 +78,7 @@
   "fieldtype": "Link",
   "options": "Unit",
   "insert_after": "party",
-  "description": "Which Unit this recurring billing is for \u2014 used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
+  "description": "Which Unit this recurring billing is for — used by the Archive/Move Out action to find and stop a departing occupant's subscriptions."
  },
  {
   "doctype": "Custom Field",
@@ -616,5 +616,29 @@
   "doctype": "Custom Field",
   "name": "Contact-estate_tags",
   "modified": "2026-12-16 00:00:00.000000"
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Item-estavo_fee_basis",
+  "dt": "Item",
+  "fieldname": "estavo_fee_basis",
+  "label": "Counts toward the Technology Service Fee",
+  "fieldtype": "Check",
+  "default": "1",
+  "insert_after": "estate_access_code_charge",
+  "description": "Resident-paid estates: this charge is part of the amount the percentage fee is worked on. Pass-through charges (e.g. the garbage collection fee) are excluded."
+ },
+ {
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-estavo_tech_fee",
+  "dt": "Sales Invoice",
+  "fieldname": "estavo_tech_fee",
+  "label": "Technology Service Fee",
+  "fieldtype": "Currency",
+  "options": "currency",
+  "insert_after": "estate_access_hold",
+  "read_only": 1,
+  "no_copy": 1,
+  "description": "The fee on this invoice (resident-paid). It is settled first by any payment."
  }
 ]

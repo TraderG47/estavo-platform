@@ -152,3 +152,39 @@ class Schedule(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class ResidentPaid(unittest.TestCase):
+	"""Method 2 (9.3): the fee terms are in the signed licence, and a resident-paid licence has no expiry."""
+
+	def setUp(self):
+		self.key = Ed25519PrivateKey.generate()
+		self.keys = {"test-1": core.public_key_b64(self.key)}
+
+	def resident(self, **fee):
+		terms = {"basis": "percent", "value": 5, "unpaid_days": 14}
+		terms.update(fee)
+		return payload(method="resident", mode="perpetual", expiry=None, fee=terms)
+
+	def test_a_resident_paid_licence_carries_its_fee_terms(self):
+		doc = core.sign(self.resident(), self.key)
+		p = core.verify(doc, self.keys, site=SITE)
+		self.assertEqual(p["fee"], {"basis": "percent", "value": 5, "unpaid_days": 14})
+		st = core.evaluate(p, today=core.dt.date(2030, 1, 1))
+		self.assertEqual((st.status, st.method, st.fee["value"]), ("active", "resident", 5))
+		core.sign(self.resident(basis="fixed", value=50000), self.key)
+
+	def test_bad_fee_terms_are_refused(self):
+		for fee in ({"value": 0}, {"value": 21}, {"basis": "fixed", "value": 12.5}, {"basis": "other"}, {"unpaid_days": 0},
+				{"unpaid_days": 91}, {"value": True}):
+			with self.assertRaises(core.LicenceInvalid, msg=str(fee)):
+				core.sign(self.resident(**fee), self.key)
+
+	def test_resident_paid_has_no_expiry_and_company_paid_no_fee(self):
+		with self.assertRaises(core.LicenceInvalid):
+			core.sign(payload(method="resident", fee={"basis": "percent", "value": 5, "unpaid_days": 14}), self.key)
+		with self.assertRaises(core.LicenceInvalid):
+			core.sign(payload(fee={"basis": "percent", "value": 5, "unpaid_days": 14}), self.key)
+		with self.assertRaises(core.LicenceInvalid):
+			core.sign(payload(method="resident", mode="perpetual", expiry=None), self.key)  # no terms
+

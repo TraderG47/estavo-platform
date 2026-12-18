@@ -134,6 +134,7 @@ doc_events = {
 		],
 	},
 	"Sales Invoice": {
+		"before_validate": "estate_ops.tech_fee.sales_invoice_before_validate",
 		"on_submit": "estate_ops.whatsapp.notify.on_invoice_submit",
 		"before_submit": ["estate_ops.portal.self_dealing.sales_invoice_submit", "estate_ops.approvals.sales_invoice_before_submit"],
 		"before_cancel": "estate_ops.portal.self_dealing.sales_invoice_cancel",
@@ -330,7 +331,7 @@ before_job = ["estate_ops.licensing.enforce.before_job"]
 boot_session = "estate_ops.licensing.api.boot_session"
 app_include_js = ["/assets/estate_ops/js/estavo_licence.js"]
 override_doctype_class = {"Scheduled Job Type": "estate_ops.licensing.scheduler.LicensedScheduledJobType"}
-before_request = ["estate_ops.master.before_request", "estate_ops.licensing.enforce.before_request", "estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request", "estate_ops.services.before_request"]
+before_request = ["estate_ops.master.before_request", "estate_ops.licensing.enforce.before_request", "estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request", "estate_ops.services.before_request", "estate_ops.tech_fee.before_request"]
 permission_query_conditions = {
 	"Contact": "estate_ops.auditor.setup.contact_permission_query",
 	"User": "estate_ops.auditor.setup.user_permission_query",

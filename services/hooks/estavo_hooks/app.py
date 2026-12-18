@@ -264,7 +264,7 @@ class Hooks:
 		ref = self.own_reference(tenant, str(body.get("reference") or ""))
 		amount = int(body.get("amount_kobo") or 0)
 		fee = int(body.get("flexsource_fee_kobo") or 0)
-		if amount <= 0 or fee < 0 or fee >= amount:
+		if amount <= 0 or fee < 0 or fee > amount:
 			raise ApiError("bad amount", 400)
 		c = self.collection(tenant)
 		if c["method"] == "company" and fee:
@@ -276,9 +276,20 @@ class Hooks:
 			request["callback_url"] = str(body["callback_url"])
 		if body.get("channels"):
 			request["channels"] = [ch for ch in body["channels"] if ch in ("card", "bank", "ussd", "bank_transfer", "qr")]
-		data = self.paystack.initialize(**request)
+		subaccount = c["subaccount"]
+		try:
+			data = self.paystack.initialize(**request)
+		except PaystackError:
+			if fee != amount:
+				raise
+			# 9.3: a payment of fee only, refused with the whole amount as transaction_charge: it goes without a subaccount
+			for key in ("subaccount", "transaction_charge", "bearer"):
+				request.pop(key)
+			request["metadata"]["fee_only"] = True
+			data = self.paystack.initialize(**request)
+			subaccount = None
 		return self.json({"authorization_url": data.get("authorization_url"), "access_code": data.get("access_code"),
-		                  "reference": data.get("reference") or ref, "subaccount": c["subaccount"], "transaction_charge": fee})
+		                  "reference": data.get("reference") or ref, "subaccount": subaccount, "transaction_charge": fee})
 
 	def api_verify(self, tenant, body, reference):
 		ref = self.own_reference(tenant, reference)

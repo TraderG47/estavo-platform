@@ -226,6 +226,11 @@ def send(
 	if is_former(contact):
 		_log(key, "Skipped", None, reference, contact, "former resident")
 		return result
+	from estate_ops import tech_fee
+
+	if key not in tech_fee.KEPT_NOTICES and tech_fee.contact_restricted(contact):  # spec 9.3: unpaid fee
+		_log(key, "Skipped", None, reference, contact, tech_fee.UNPAID)
+		return result
 
 	email, mobile = (frappe.db.get_value("Contact", contact, ["email_id", "mobile_no"]) or (None, None)) if contact else (None, None)
 	from estate_ops.whatsapp import channel

@@ -266,8 +266,12 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 	breakdown = fees.compute_with(fees.to_kobo(net), snapshot)
 	minutes = gateway.clamp(get_setting(company, "transfer_session_minutes") or 40, *gateway.window_limits(account.provider))
 	reference = new_reference(unit)
+	allocation = plan_allocation(customer, unit, purpose, net)
+	from estate_ops import tech_fee
+
+	flexsource_fee = fees.to_kobo(tech_fee.fee_in_allocation(allocation)) if tech_fee.active() else 0  # 9.3: fee first
 	session_fields = {
-		"payment_mode": state["mode"], "company": company, "customer": customer, "unit": unit, "purpose": purpose, "allocation": json.dumps(plan_allocation(customer, unit, purpose, net)),
+		"payment_mode": state["mode"], "company": company, "customer": customer, "unit": unit, "purpose": purpose, "allocation": json.dumps(allocation),
 		"net_amount": fees.to_naira(breakdown["net"]), "base_fee": fees.to_naira(breakdown["base_fee"]), "fee_vat": fees.to_naira(breakdown["vat"]),
 		"gross_amount": fees.to_naira(breakdown["gross"]), "settings_snapshot": json.dumps(snapshot),
 	}
@@ -275,7 +279,7 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 		dva = get_adapter(account).create_transfer_session(
 			breakdown["gross"], minutes * 60, reference, payer_email(customer, company),
 			metadata={"unit": unit, "purpose": purpose, "gateway_account": account.name, "environment": account.environment,
-			          "callback_url": callback_url(), "flexsource_fee_kobo": 0},  # company-paid: 0 (resident-paid fee: phase 3a)
+			          "callback_url": callback_url(), "flexsource_fee_kobo": flexsource_fee},  # company-paid: always 0
 		)
 	except GatewayError as e:
 		record_failed(account, session_fields, reference, str(e))

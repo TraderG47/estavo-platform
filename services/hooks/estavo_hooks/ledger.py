@@ -116,6 +116,8 @@ class Ledger:
 			flex = int(split.get("integration") or 0)
 			estate = int(split.get("subaccount") or 0)
 			fee = int(split.get("paystack") if split.get("paystack") is not None else fee)
+		elif isinstance(data.get("metadata"), dict) and data["metadata"].get("fee_only"):
+			flex, estate = amount - fee, 0  # 9.3: a fee-only payment taken without a subaccount is all Flexsource's
 		else:
 			flex, estate = 0, amount - fee
 		sub = data.get("subaccount") if isinstance(data.get("subaccount"), dict) else {}
