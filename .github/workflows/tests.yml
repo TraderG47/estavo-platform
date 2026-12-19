@@ -136,7 +136,7 @@ jobs:
         run: |
           set -eux
           cd ~/frappe-bench
-          mkdir -p "sites/$SITE"
+          mkdir -p "sites/$SITE"/{logs,locks,public/files,private/files,private/backups}  # what new-site makes besides the database
           cp ~/site-dump/site_config.json "sites/$SITE/"
           db=$(jq -r .db_name "sites/$SITE/site_config.json"); pw=$(jq -r .db_password "sites/$SITE/site_config.json")
           mariadb -h 127.0.0.1 -uroot -p"$DB_ROOT" -e "CREATE DATABASE \`$db\`; CREATE USER IF NOT EXISTS '$db'@'%' IDENTIFIED BY '$pw'; GRANT ALL ON \`$db\`.* TO '$db'@'%'; FLUSH PRIVILEGES;"
@@ -159,4 +159,7 @@ jobs:
       - name: App tests
         run: |
           cd ~/frappe-bench
-          bench --site "$SITE" run-tests --app estate_ops
+          # on failure, the failing tests' headers and the summary become an annotation (readable without signing in)
+          trap 'rc=$?; [ $rc = 0 ] || { sed "s/\x1b\[[0-9;]*m//g" /tmp/tests.log | grep -E "^ *(FAIL|ERROR)[: ] |^Ran |^FAILED" | tail -c 3500 | sed -e "s/%/%25/g" | tr "\n" "\r" | sed -e "s/\r/%0A/g" | sed -e "s/^/::error title=tests failed::/"; echo; }' EXIT
+          set -o pipefail
+          bench --site "$SITE" run-tests --app estate_ops 2>&1 | tee /tmp/tests.log
