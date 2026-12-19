@@ -153,6 +153,7 @@ Decided 18 Dec (replaces the earlier WhatsApp design).
 - **Flexsource is the collector** (Gabriel, 18 Dec): every payment is taken on Flexsource's Paystack account. For a resident-paid tenant the split sends Flexsource's fee to Flexsource and the estate's share directly to the estate's subaccount, settled T+1. A company-paid tenant pays Flexsource through its term licence (typically 1 year) and its residents' payments go to its subaccount with a 0 split.
 - **Keys**: phase 3 is built and tested on Paystack **test keys**; live keys are installed only after Flexsource's Paystack approval, and live payments stay off until then.
 - **Open with Paystack**: how a refund on a split transaction is allocated between the main account and the subaccount (open decision 3).
+- **Rent billing** (rental clients, and estates that manage rented units) is specified in [`docs/spec-rentals-module.md`](spec-rentals-module.md): one payee subaccount per building, the ESTAVO fee on rent with VAT in three modes, leases, rent schedules, rent reviews, quit notices, move-out and the exit certificate. Its section 16 is its decision log.
 
 ## 7. A generic release
 
@@ -174,7 +175,7 @@ Decided 18 Dec (replaces the earlier WhatsApp design).
 
 ## 8. Tenant types, modules and services
 
-- `tenant_type` = **estate** (units, occupants, access codes, gate, levies, move-in/out) or **rental** (rent billing: properties, tenancies, rent periods, deposits, service charge, renewals; specified separately).
+- `tenant_type` = **estate** (units, occupants, access codes, gate, levies, move-in/out) or **rental** (rent billing: properties, tenancies, rent periods, deposits, service charge, renewals; specified in [`docs/spec-rentals-module.md`](spec-rentals-module.md)).
 - Rent billing is a module of the same ESTAVO app, not a fork, so fixes reach every tenant.
 - Shared by every type: the billing engine, payments, WhatsApp and email notices, portal login, announcements, logs and retention.
 
@@ -545,6 +546,7 @@ Working days of build and test. Phases are built one after another without pausi
 | 10 | 2 | WhatsApp per tenant (section 5) on estavo-hooks: one number per estate routed by phone_number_id, estate-owned or Flexsource WABA (WABA events by WABA id or at platform level), credentials set by Master (`ops/tenant.py whatsapp`), explicit per-estate template mapping seeded by tenant type, email-only without a number (no fallback), staging on Meta's test number; tests: routing, unknown number, split POST, own/shared WABA events, email-only site sends nothing by WhatsApp, mapping independent after seeding | 5–7 d |
 | 11 | 5 | **The rest of the switches, features and entitlements** (8.1–8.3): signed entitlements and `ops/features.py`, feature declarations and guards, `on_enable` hooks, estate switches within entitlements, `access_codes` switchable on estates, `garbage_collection`, levies, fines, move-out, ownership change and short-let switches, recurring-service model, tests | 7–9 d |
 | 12 | 3a | **Technology Service Fee** (9.3), on the split path built in phase 3: fee line and per-charge basis, fee-first allocation per invoice, fee as `transaction_charge`, offline fees owed and the monthly statement, unpaid-fee restrictions, refunds reversing both legs; tests. Refund allocation waits on Paystack's answer | 7–9 d |
+| — | R | **Rentals module** ([`docs/spec-rentals-module.md`](spec-rentals-module.md)): queued after the Paystack test/live work (3b); phases and estimates to be planned and reported before building | — |
 | — | 8 | estavo-master console (4.2): not yet scheduled; until then ops commands | about 6–8 d |
 
 Total: about 68–89 working days, or 61–80 without 3a, plus the Master console.
