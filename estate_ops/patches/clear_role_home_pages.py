@@ -7,7 +7,7 @@ import frappe
 
 
 def execute():
-	for role in ("Security Gate", "Estate Manager", "Estate Office", "Estate Accountant"):
+	for role in ("Security Gate", "Estate Administrator", "Estate Office", "Finance Office"):
 		if frappe.db.exists("Role", role):
 			frappe.db.set_value("Role", role, "home_page", "")
 	frappe.clear_cache()

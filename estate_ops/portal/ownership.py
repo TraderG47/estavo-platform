@@ -1,5 +1,5 @@
-"""Change of ownership (move-in/out addendum §6): the Estate Manager allows it for a unit, the former owner submits the
-new owner(s) on their portal, the Estate Manager approves once the former owner's bills for the unit are settled."""
+"""Change of ownership (move-in/out addendum §6): the Estate Administrator allows it for a unit, the former owner submits the
+new owner(s) on their portal, the Estate Administrator approves once the former owner's bills for the unit are settled."""
 
 import frappe
 from frappe import _
@@ -13,14 +13,14 @@ from estate_ops.utils.money import naira
 from estate_ops.whatsapp.contacts import active_contact_for_phone
 
 SWITCH = "enable_ownership_change"
-MANAGERS = {"Estate Manager", "Estate President", "System Manager"}
+MANAGERS = {"Estate Administrator", "System Manager"}
 SUBMITTED, APPROVED, REJECTED = "Submitted", "Approved", "Rejected"
 MAX_OWNERS = 3
 
 
 def _require_manager():
 	if not MANAGERS & set(frappe.get_roles()):
-		frappe.throw(_("Change of ownership is an Estate Manager action."), frappe.PermissionError)
+		frappe.throw(_("Change of ownership is an Estate Administrator action."), frappe.PermissionError)
 
 
 @frappe.whitelist()
@@ -110,7 +110,7 @@ def _tell(doc, key, contact, params, subject, text):
 def _tell_managers(doc):
 	users = frappe.db.sql(
 		"""select distinct u.name from `tabUser` u join `tabHas Role` r on r.parent = u.name and r.parenttype = 'User'
-		where u.enabled = 1 and u.user_type = 'System User' and r.role in ('Estate Manager', 'Estate President') and u.name != 'Administrator'
+		where u.enabled = 1 and u.user_type = 'System User' and r.role in ('Estate Administrator', 'Estate President') and u.name != 'Administrator'
 		and ifnull(u.estate_company, '') in ('', %s)""",
 		doc.company,
 		pluck=True,

@@ -25,7 +25,7 @@ from frappe import _
 from frappe.model.naming import make_autoname
 from frappe.utils import now_datetime, nowdate
 
-PURGE_ROLES = {"System Manager"}
+PURGE_ROLES = {"Estate Administrator", "System Manager"}
 KEY_PREFIX = "archive/former-residents"
 
 
@@ -86,7 +86,7 @@ def _token(contact: str, sc: dict) -> str:
 
 def _require_purge_role():
 	if not PURGE_ROLES & set(frappe.get_roles()):
-		frappe.throw(_("Archive / purge is a System Manager action."), frappe.PermissionError)
+		frappe.throw(_("Archive / purge is an Estate Administrator action."), frappe.PermissionError)
 
 
 def _require_former(contact: str):

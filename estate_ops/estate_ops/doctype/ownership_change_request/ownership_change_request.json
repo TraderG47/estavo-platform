@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-06 03:00:00.000000",
+ "modified": "2026-12-19 02:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -153,7 +153,7 @@
    "print": 1
   },
   {
-   "role": "Estate Manager",
+   "role": "Estate Administrator",
    "read": 1,
    "report": 1,
    "print": 1

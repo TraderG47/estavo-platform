@@ -5,8 +5,8 @@ the `websockets` package; it drives the browser over the DevTools protocol. Neve
 
     ops/clickthrough.sh <site>
 
-The Administrator password is read from the file mounted at /run/secrets/admin and never printed. Screenshots and
-report.json go to /out (mounted from ~/estavo-stack/clickthrough/<site>/)."""
+Desk is entered through the one-time Master link given as the third argument (minted by ops/clickthrough.sh). Screenshots
+and report.json go to /out (mounted from ~/estavo-stack/clickthrough/<site>/)."""
 
 import asyncio
 import base64
@@ -20,7 +20,7 @@ import time
 import requests
 import websockets
 
-SITE, TARGET = sys.argv[1], sys.argv[2]  # TARGET: ip:port of the frontend
+SITE, TARGET, LINK = sys.argv[1], sys.argv[2], sys.argv[3]  # TARGET: ip:port of the frontend; LINK: the Master link path
 OUT = pathlib.Path("/out")
 BASE = f"http://{SITE}"
 CHROME = "/usr/lib/chromium/chromium-headless-shell"
@@ -76,7 +76,7 @@ def errors_in(events):
 	return [x for x in out if not any(i in x for i in IGNORE)]
 
 
-async def run(sid):
+async def run():
 	ver = requests.get(f"http://127.0.0.1:{PORT}/json/version", timeout=10).json()
 	tab_info = requests.put(f"http://127.0.0.1:{PORT}/json/new?about:blank", timeout=10).json()
 	report = {"site": SITE, "browser": ver.get("Browser"), "pages": []}
@@ -100,7 +100,7 @@ async def run(sid):
 			                     returnByValue=True)
 			url, title = json.loads(res["result"]["value"])
 			shot = await tab.call("Page.captureScreenshot", format="png")
-			name = f"{tag}{path.replace('/', '_')}.png".replace(" ", "-")
+			name = f"{tag}{path.split('?')[0].replace('/', '_')}.png".replace(" ", "-")
 			(OUT / name).write_bytes(base64.b64decode(shot["data"]))
 			report["pages"].append({"as": tag, "path": path, "status": status, "url": url, "title": title,
 			                        "setup_wizard": "setup-wizard" in url and "setup-wizard" not in path,
@@ -108,7 +108,7 @@ async def run(sid):
 
 		for path in GUEST:
 			await visit(path, "guest")
-		await tab.call("Network.setCookie", name="sid", value=sid, domain=SITE, path="/", httpOnly=True)
+		await visit(LINK, "master-link")  # opens the Master's desk session and redirects to /desk
 		for path in DESK:
 			await visit(path, "admin")
 		for path in PORTAL:
@@ -119,12 +119,6 @@ async def run(sid):
 
 def main():
 	OUT.mkdir(exist_ok=True)
-	pwd = pathlib.Path("/run/secrets/admin").read_text().strip()
-	s = requests.Session()
-	r = s.post(f"http://{TARGET}/api/method/login", data={"usr": "Administrator", "pwd": pwd}, headers={"Host": SITE}, timeout=60)
-	del pwd
-	if r.status_code != 200 or "sid" not in s.cookies:
-		sys.exit(f"login failed: HTTP {r.status_code}")
 	chrome = subprocess.Popen([CHROME, f"--remote-debugging-port={PORT}", "--remote-allow-origins=*", "--no-sandbox",
 	                           f"--host-resolver-rules=MAP {SITE} {TARGET}", "--disable-gpu", "about:blank"],
 	                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -135,10 +129,9 @@ def main():
 				break
 			except requests.RequestException:
 				time.sleep(0.5)
-		report = asyncio.run(run(s.cookies["sid"]))
+		report = asyncio.run(run())
 	finally:
 		chrome.terminate()
-		s.post(f"http://{TARGET}/api/method/logout", headers={"Host": SITE, "X-Frappe-CSRF-Token": "x"}, timeout=30)
 	(OUT / "report.json").write_text(json.dumps(report, indent=1))
 	print(report["browser"])
 	for p in report["pages"]:

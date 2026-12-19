@@ -396,14 +396,15 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - **The first Estate President and Estate Administrator are created at onboarding by the Master** (`ops/tenant.py create-estate-president | create-estate-admin`), not by provisioning, which only creates the role set and the Master user.
   - **Approvals (Estate President)**:
     - **waivers and discounts, write-offs, and refunds** above the estate's threshold for that kind (Estate Settings; default 0, so every one needs approval) are created as *pending approval* and take effect only when an Estate President approves them;
-    - **changes to levies and charges** (rates, new or removed charges) always wait for approval;
+    - **changes to charge and levy definitions** (amounts, new levies, removed levies; a unit's amount raised above the schedule) always wait for approval;
+    - **no approval** for assigning units to existing charges, the estate's first charge set-up at onboarding, or routine occupant changes;
     - the requester sees the request pending; the President approves or rejects with a reason; both are logged; a rejected request changes nothing; nobody approves their own request.
   - **Tests per role**:
     - each role can do its own job and is refused outside it;
     - the Auditor can read, and every write (create, edit, delete, submit, cancel) is refused;
     - no role can assign a role at or above its own level, and nobody on the estate can assign System Manager or the Master role;
     - an Estate Administrator cannot appoint another Estate Administrator; an Estate President can;
-    - a waiver, write-off or refund above the threshold, or a levy change, waits for the President and takes effect only on approval; below the threshold it takes effect at once; a rejection changes nothing;
+    - a waiver, write-off or refund above the threshold, or a change to a charge or levy definition, waits for the President and takes effect only on approval; below the threshold it takes effect at once; a rejection changes nothing;
     - a Landlord sees its units' occupants and statements and can pay for a tenant, and sees nothing of other units; a person holding Landlord and Resident gets both views;
     - a user created on one estate does not exist on another.
 - **The code today** relies on System Manager in 108 places across 58 Python files. System Manager also has permissions on 35 of 52 DocTypes, on 19 reports, in 19 JavaScript checks and in the fixtures.
@@ -484,6 +485,20 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 1b*: licence notices (9.2) go to Estate Presidents and Estate Administrators.
 - *18 Dec, 1b*: 1b grows from 10–13 to 15–18 days for the role remap (about 800 references across code, DocPerms and fixtures) and the approval workflows.
 - *18 Dec, 2*: Flexsource's WABA id may be left empty until phase 2 (it is one platform value); an estate-owned WABA id is required and unique.
+- *18 Dec, 1b*: approvals hold what a person does in desk; the platform's own automated runs (billing, settlements, jobs) and the Master are not held, so a missing President never stops billing.
+- *18 Dec, 1b*: a changed charge (the charge schedule, a unit's waiver or override) is not saved: its new state waits on the Approval Request and is applied on approval, so nothing half-applies; a write-off, discount, credit note or refund is refused at submit until approved, then submitted again.
+- *18 Dec, 1b*: the Auditor is ERPNext's existing "Auditor" role, so ERPNext's read rules for it apply without copies.
+- *18 Dec, 1b*: the Master link is signed with its own key (master-2026-1 in ~/.config/estavo/master/), separate from the licence key, so either can be rotated alone; links live 60 s and are used once.
+- *18 Dec, 1b*: estate configuration that was "System Manager only" (announcement limits, landlord clearance per block, archive/purge) becomes the Estate Administrator's, since no estate user holds System Manager; the payment gateway and missed-payment checks stay the Master's.
+- *18 Dec, 1b*: check_stack.sh and the click-through enter through a Master link; they also check that Administrator is refused exactly like an unknown user.
+- *18 Dec, 1b (Gabriel)*: the President approves changes to charge and levy definitions (amounts, new levies, removing levies; a unit's amount raised above the schedule counts as one) and, above the estate's thresholds, waivers and discounts (a unit's charge waived or set below the schedule), write-offs and refunds. Assigning units to existing charges (adding or removing a unit's charge, who pays it, on or off), the estate's first charge set-up at onboarding (no schedule yet, or the `estavo_onboarding` flag) and routine occupant changes need no approval.
+- *18 Dec, 1b*: the old roles are retired by a patch (`retire_old_roles`): their users and every stored link to them (role tables in settings, reports, workspaces) move to the new names, their permission rows and the staff roles' stray hash-named rows go, then the fixture is the whole permission set. Needed on any site built from the forked code; a new estate has nothing to retire.
+- *18 Dec, 1b*: from the role table, staff are appointed only by the Estate Administrator and above (and only below the actor's level): an Estate Office cannot appoint a Security Gate. The Estate Administrator writes Estate Settings (it switches granted services; charge changes still go to the President), and the Estate Office writes and creates Units.
+- *18 Dec, 1b*: the Master user holds every estate role except Auditor, since an Auditor account holds no other role and expires.
+- *19 Dec, 1b*: the Estate Office writes and creates Units, while Blocks and Buildings (the estate's layout) stay the Estate Administrator's; the Administrator records refunds (full operations; the refund itself still needs the President's approval); the Former Residents report is for the President, Administrator, Office and Auditor.
+- *19 Dec, 1b*: "Auditor" is now also the name of ERPNext's built-in role, whose standard rows grant email and share on some doctypes. The auditor set-up overrides them on every such doctype, so the estate Auditor keeps read, print, export and report only. Approval Request and Master Action Log are system-written (read-only for everyone); System Manager reads the Master Action Log.
+- *19 Dec, 1b*: a changed app JSON record must carry a newer `modified` (Frappe skips it otherwise and the site keeps the old one, as 1b's report roles and workspaces did); CI checks it (`tools/check_json_stamps.py`). (Fixtures are imported with force on every migrate, so the check skips them.)
+- *19 Dec, 1b*: this Frappe refuses a User on the reserved `.invalid` domain outside tests, so the Master user is `master@estavo.example` and placeholder resident logins default to `@residents.example`; both are placeholder domains the email filter never mails, and `@residents.invalid` is still recognised. Found when migrate reached the after-migrate hooks for the first time on the test site (earlier migrates had stopped at the role-profile lock, unseen because the test runner discarded migrate's output; it now stops on a failed migrate).
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.

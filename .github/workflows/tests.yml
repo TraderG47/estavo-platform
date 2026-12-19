@@ -25,10 +25,14 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
       - run: pip install --quiet "cryptography" "pyyaml"
+      - name: changed JSON records carry a newer modified stamp
+        run: python tools/check_json_stamps.py origin/main
       - name: ops tests (registry, licence, ops commands)
         run: python -m unittest discover -s ops/tests -v
       - name: registry is valid

@@ -42,7 +42,7 @@ def _bulk_run(fn):
 
 def _require_manager():
 	if not archive.MOVE_OUT_ROLES & set(frappe.get_roles()):
-		frappe.throw(_("Move-out is an Estate Manager action."), frappe.PermissionError)
+		frappe.throw(_("Move-out is an Estate Administrator action."), frappe.PermissionError)
 
 
 def _guard(action, unit_name, customer):
@@ -314,7 +314,7 @@ def landlord_clear(name: str):
 
 @frappe.whitelist()
 def override(name: str, reason: str):
-	"""Only the Estate President (not the Estate Manager, not a System Manager as such)."""
+	"""Only the Estate President (not the Estate Administrator, not a System Manager as such)."""
 	if frappe.session.user == "Administrator" or "Estate President" not in frappe.get_roles():
 		frappe.throw(_("Only the Estate President can override a landlord's clearance."), frappe.PermissionError)
 	doc = frappe.get_doc("Move Out Request", name, for_update=True)
@@ -377,9 +377,9 @@ def awaiting_for_unit(unit: str) -> list:
 
 @frappe.whitelist()
 def awaiting_landlord_count():
-	"""Number card "Move-outs awaiting landlord" (Estate Manager and Estate President)."""
+	"""Number card "Move-outs awaiting landlord" (Estate Administrator and Estate President)."""
 	count = 0
-	if {"Estate Manager", "Estate President", "System Manager"} & set(frappe.get_roles()):
+	if {"Estate Administrator", "Estate President", "System Manager"} & set(frappe.get_roles()):
 		companies = [c for c in frappe.get_all("Company", pluck="name") if lifecycle.is_enabled(c, CLEARANCE)]
 		count = frappe.db.count("Move Out Request", {"status": AWAITING, "company": ["in", companies or [""]]})
 	return {"value": count, "fieldtype": "Int", "route": ["List", "Move Out Request"]}
@@ -530,7 +530,7 @@ def exit_form_recipients(company: str) -> list:
 		{"roles": tuple(roles)},
 		as_dict=True,
 	)
-	barred = set(frappe.get_all("Has Role", filters={"parenttype": "User", "role": ["in", ["Estate Auditor", "Payment Gateway Service"]]}, pluck="parent"))
+	barred = set(frappe.get_all("Has Role", filters={"parenttype": "User", "role": ["in", ["Auditor", "Payment Gateway Service"]]}, pluck="parent"))
 	barred |= {"Administrator", "Guest"}
 	return sorted(u.name for u in users if u.name not in barred and (not u.estate_company or u.estate_company == company))
 

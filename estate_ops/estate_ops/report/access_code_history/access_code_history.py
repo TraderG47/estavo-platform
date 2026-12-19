@@ -4,7 +4,7 @@ from frappe.utils import add_days, getdate
 
 from estate_ops.access import history
 
-ALLOWED = {"Estate Manager", "Estate President", "Estate Office", "System Manager"}
+ALLOWED = {"Estate Administrator", "Estate President", "Estate Office", "Auditor", "System Manager"}
 
 
 def execute(filters=None):

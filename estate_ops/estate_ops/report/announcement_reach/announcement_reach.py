@@ -5,7 +5,7 @@ from frappe import _
 
 from estate_ops.announcements import service
 
-ROLES = ("Estate Office", "Estate Manager", "Estate President", "System Manager", "Estate Accountant", "Estate Auditor")
+ROLES = ("Estate Office", "Estate Administrator", "Estate President", "System Manager", "Finance Office", "Auditor")
 
 
 def execute(filters=None):

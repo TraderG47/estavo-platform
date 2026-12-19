@@ -1,4 +1,4 @@
-"""The read-only "Estate Auditor" role for external auditors, and the System Manager's rights across the estate.
+"""The read-only "Auditor" role for external auditors, and the System Manager's rights across the estate.
 
 Everything here is idempotent and runs on every migrate (``after_migrate``), like the Payment Gateway user:
 
@@ -10,14 +10,14 @@ Everything here is idempotent and runs on every migrate (``after_migrate``), lik
 * the phone and email that Customer mirrors from the primary Contact are moved to permission level 1, so an auditor
   (who has no Contact access) cannot read them there either.
 
-No auditor user is created here. See docs/roles.md ("Estate Auditor").
+No auditor user is created here. See docs/roles.md ("Auditor").
 """
 
 import frappe
 from frappe import _
 from frappe.utils import add_days, getdate, nowdate
 
-ROLE = "Estate Auditor"
+ROLE = "Auditor"
 AUDIT_WORKSPACE = "Audit"
 EXPIRY_FIELD = "auditor_expires_on"
 RIGHTS = ("read", "print", "export", "report")
@@ -51,7 +51,8 @@ SYSTEM_MANAGER_ERPNEXT = (
 READ_ONLY_FOR_EVERYONE = ("Staff Action Log", "Gateway Event", "Gateway Change Log", "Gateway Transaction", "Resident Archive Log", "Link Trace", "Staff Access Log",
 	"Access Hold", "Move Out Request", "Ownership Change Request",
 	"WhatsApp Status Event",
-	"Gate Key", "Gate Session", "Gate Guard Action Log", "Gate Exit Check", "Manual Gate Entry")  # the Meta delivery receipts; Move Out and Ownership Change Request change only through their actions
+	"Gate Key", "Gate Session", "Gate Guard Action Log", "Gate Exit Check", "Manual Gate Entry",
+	"Approval Request", "Master Action Log")  # the Meta delivery receipts; Move Out and Ownership Change Request change only through their actions
 
 CUSTOMER_PRIVATE_FIELDS = ("mobile_no", "email_id")  # mirrored from the primary Contact; moved to permission level 1
 NOT_GIVEN_PRIVATE_FIELDS = {ROLE, "Customer", "Payment Gateway Service", "Guest", "All"}
@@ -106,6 +107,12 @@ def ensure_auditor_permissions():
 		_set(doctype, ROLE, 0, on=RIGHTS, off=[r for r in ALL_RIGHTS if r not in RIGHTS])
 	# anything else the role holds on a doctype outside the list is removed (the role is read-only and nothing more)
 	allowed = set(AUDITOR_DOCTYPES) | set(IN_DOCTYPE_JSON)
+	# ERPNext ships its own "Auditor" rows (email and share on some doctypes); they apply wherever a doctype has no
+	# Custom DocPerm, so each such doctype gets custom rows: read-only on the listed doctypes, nothing elsewhere.
+	standard = set(frappe.get_all("DocPerm", filters={"role": ROLE, "parenttype": "DocType"}, pluck="parent"))
+	for doctype in sorted(standard - set(AUDITOR_DOCTYPES)):
+		if frappe.db.exists("DocType", doctype) and not frappe.db.exists("Custom DocPerm", {"parent": doctype}):
+			_set(doctype, ROLE, 0, on=RIGHTS if doctype in allowed else (), off=[r for r in ALL_RIGHTS if doctype not in allowed or r not in RIGHTS])
 	for row in frappe.get_all("Custom DocPerm", filters={"role": ROLE}, fields=["name", "parent", "permlevel"]):
 		if row.parent not in allowed or row.permlevel:
 			frappe.delete_doc("Custom DocPerm", row.name, ignore_permissions=True, force=True)
@@ -219,16 +226,16 @@ def validate_user(doc, method=None):
 		return
 	_guard_own_account(doc)
 	if roles != {ROLE}:
-		frappe.throw(_("An Estate Auditor holds no other role: remove {0}.").format(", ".join(sorted(roles - {ROLE}))))
+		frappe.throw(_("An Auditor holds no other role: remove {0}.").format(", ".join(sorted(roles - {ROLE}))))
 	if doc.user_type != "System User":
-		frappe.throw(_("An Estate Auditor is a System User (a named desk login)."))
+		frappe.throw(_("An Auditor is a System User (a named desk login)."))
 	expiry = doc.get(EXPIRY_FIELD)
 	if not expiry:
-		frappe.throw(_("An Estate Auditor needs an expiry date (the day the account stops working)."))
+		frappe.throw(_("An Auditor needs an expiry date (the day the account stops working)."))
 	if doc.enabled and getdate(expiry) < getdate(nowdate()):
 		frappe.throw(_("The expiry date {0} has passed: choose a later date before enabling this auditor.").format(expiry))
 	if not frappe.get_system_settings("enable_two_factor_auth"):
-		frappe.throw(_("Two-factor authentication is switched off for the site; it is required for an Estate Auditor."))
+		frappe.throw(_("Two-factor authentication is switched off for the site; it is required for an Auditor."))
 
 
 GUARDED_FIELDS = ("enabled", "user_type", EXPIRY_FIELD, "role_profile_name")
@@ -277,7 +284,7 @@ def disable_expired():
 		if frappe.db.get_value("User", user, "enabled") and _expired(user):
 			frappe.db.set_value("User", user, "enabled", 0)
 			clear_sessions(user, force=True)
-			frappe.logger("estate_ops").info(f"Estate Auditor {user} disabled: expiry date reached")
+			frappe.logger("estate_ops").info(f"Auditor {user} disabled: expiry date reached")
 	frappe.db.commit()
 
 
@@ -314,7 +321,13 @@ def contact_permission_query(user=None):
 
 def user_permission_query(user=None):
 	user = user or frappe.session.user
-	return f"`tabUser`.`name` = {frappe.db.escape(user)}" if _is_auditor(user) else ""
+	if _is_auditor(user):
+		return f"`tabUser`.`name` = {frappe.db.escape(user)}"
+	from estate_ops import master, roles
+
+	if user == "Administrator" or roles.MASTER in frappe.get_roles(user):
+		return ""
+	return f"`tabUser`.`name` != {frappe.db.escape(master.MASTER_USER)}"  # the Master user is not in tenant lists
 
 
 def role_permission_query(user=None):

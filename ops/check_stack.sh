@@ -43,18 +43,30 @@ for site in "${SITES[@]}"; do
 	[ "$code" = 200 ] && grep -q '"sid"' "$W/body" && ok "socket.io handshake" || bad "socket.io -> $code $(head -c 120 "$W/body")"
 
 	jar="$W/$site.cookies"
-	code=$(req "$site" /api/method/login -c "$jar" --data-urlencode usr=Administrator --data-urlencode "pwd@$STACK/secrets/sites/$site.admin")
-	[ "$code" = 200 ] && ok "Administrator signs in" || { bad "sign-in -> $code $(head -c 160 "$W/body")"; continue; }
+	# Administrator never signs in over HTTP, and is refused exactly like an unknown user (spec section 10).
+	code=$(req "$site" /api/method/login --data-urlencode usr=Administrator --data-urlencode "pwd@$STACK/secrets/sites/$site.admin")
+	admin="$code $(cat "$W/body")"
+	code=$(req "$site" /api/method/login --data-urlencode usr=nobody@unknown.invalid --data-urlencode pwd=wrong-password-x)
+	unknown="$code $(cat "$W/body")"
+	[ "${admin%% *}" != 200 ] && [ "$admin" = "$unknown" ] && ok "Administrator refused like an unknown user" || bad "Administrator login: '$admin' vs unknown '$unknown'"
+
+	# The Master enters through a one-time signed link (ops/master.py), never the login page.
+	tenant=$(python3 "$REPO/ops/registry.py" list | awk -F'\t' -v s="$site" '$2 == s {print $1}')
+	url=$(python3 "$REPO/ops/master.py" open "$tenant" --reason "check_stack.sh" 2>/dev/null)
+	path="/${url#https://*/}"
+	code=$(req "$site" "$path" -c "$jar")
+	[ "$code" = 302 ] || [ "$code" = 303 ] || [ "$code" = 200 ] && grep -q sid "$jar" && ok "Master link opens a session" || { bad "Master link -> $code $(head -c 160 "$W/body")"; continue; }
+	code=$(req "$site" "$path")
+	[ "$code" = 404 ] && ok "a used Master link is refused" || bad "Master link reused -> $code"
 	code=$(req "$site" '/api/resource/Company?fields=["name"]' -b "$jar")
 	companies=$(python3 -c 'import json,sys; print(",".join(r["name"] for r in json.load(open(sys.argv[1]))["data"]))' "$W/body" 2>/dev/null)
-	tenant=$(python3 "$REPO/ops/registry.py" list | awk -F'\t' -v s="$site" '$2 == s {print $1}')
 	expected=$(python3 "$REPO/ops/registry.py" get "$tenant" company.name)
 	[ "$companies" = "$expected" ] && ok "sees only its own Company ($companies)" || bad "Companies seen: '$companies', expected '$expected'"
 
 	for other in "${SITES[@]}"; do
 		[ "$other" = "$site" ] && continue
 		req "$other" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null
-		if grep -q '"Administrator"' "$W/body"; then bad "$site's session is valid on $other"; else ok "$site's session is refused on $other"; fi
+		if grep -q 'master@estavo.example' "$W/body"; then bad "$site's session is valid on $other"; else ok "$site's session is refused on $other"; fi
 	done
 	req "$site" /api/method/logout -b "$jar" >/dev/null
 done

@@ -38,9 +38,9 @@ NEEDS = {
 	"stop_access_billing_on_hold": ("enable_access_hold",),
 }
 ROLE_TABLE = "exit_form_email_roles"
-DEFAULT_EXIT_ROLES = ("Estate President", "Estate Manager", "Estate Accountant", "Estate Office", "System Manager")
+DEFAULT_EXIT_ROLES = ("Estate President", "Estate Administrator", "Finance Office", "Estate Office", "System Manager")
 # Never emailed the exit form, and refused in the role list: auditors (no phone numbers), service accounts, gate guards.
-EXCLUDED_ROLES = ("Estate Auditor", "Payment Gateway Service", "Security Gate", "Customer", "Guest", "All", "Desk User")
+EXCLUDED_ROLES = ("Auditor", "Payment Gateway Service", "Security Gate", "Customer", "Guest", "All", "Desk User")
 AUDITED = tuple(SWITCHES) + tuple(VALUES)
 
 
@@ -62,9 +62,9 @@ def value(company: str | None, field: str) -> int:
 
 
 def exit_form_roles(company: str) -> list:
-	"""Whose logins are emailed the exit form. With "email all staff" off: Estate Manager and Estate President only."""
+	"""Whose logins are emailed the exit form. With "email all staff" off: Estate Administrator and Estate President only."""
 	if not is_enabled(company, "exit_form_email_all_staff"):
-		return ["Estate Manager", "Estate President"]
+		return ["Estate Administrator", "Estate President"]
 	if not frappe.db.exists("Estate Settings", company):
 		return list(DEFAULT_EXIT_ROLES)
 	return frappe.get_all("Estate Exit Form Role", filters={"parenttype": "Estate Settings", "parent": company}, pluck="role")

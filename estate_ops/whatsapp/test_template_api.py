@@ -261,7 +261,9 @@ class TestNewVersion(TemplateApiBase):
 	def test_estate_manager_can_submit(self):
 		user = "tpl.manager@example.com"
 		if not frappe.db.exists("User", user):
-			frappe.get_doc({"doctype": "User", "email": user, "first_name": "Tpl", "send_welcome_email": 0, "roles": [{"role": "Estate Manager"}]}).insert(ignore_permissions=True)
+			frappe.get_doc({"doctype": "User", "email": user, "first_name": "Tpl", "send_welcome_email": 0, "roles": [{"role": "Estate Administrator"}]}).insert(ignore_permissions=True)
+		else:  # a user kept from an earlier run may hold a retired role
+			frappe.get_doc("User", user).add_roles("Estate Administrator")
 		frappe.set_user(user)
 		with patch(GET, return_value=response({"data": []})), patch(POST, return_value=response({"id": "z", "status": "PENDING", "category": "UTILITY"})):
 			out = api.submit_new_version("kingsbay_levy_notice")

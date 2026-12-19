@@ -121,7 +121,7 @@ class Base(IntegrationTestCase):
 		return frappe.get_doc({"doctype": "User", "email": f"p.{frappe.generate_hash(length=6)}@example.com", "first_name": "P", "send_welcome_email": 0, "roles": [{"role": role}]}).insert(ignore_permissions=True).name
 
 	def session(self, purpose="everything", amount=None, mode="Demo", user=None):
-		user = user or self.user("Estate Manager")
+		user = user or self.user("Estate Administrator")
 		self.last_user = user
 		self.mode(mode, [user] if mode == "Demo" else [])
 		frappe.set_user("Administrator")
@@ -278,7 +278,7 @@ class TestReconcileSettings(Base):
 		self.assertEqual(frappe.db.get_value("Gateway Change Log", {"what": "Missed-payment check interval (minutes) changed"}, "changed_by"), admin_user)
 		with self.assertRaises(frappe.ValidationError):
 			jobs.update_reconcile_settings(self.company, 1, 3, 1, 1)  # out of range, even for a System Manager
-		frappe.set_user(self.user("Estate Manager"))  # can read the checks, cannot change them
+		frappe.set_user(self.user("Estate Administrator"))  # can read the checks, cannot change them
 		with self.assertRaises(frappe.PermissionError):
 			jobs.update_reconcile_settings(self.company, 0, 10, 1, 1)
 		frappe.set_user(self.user("Customer"))
@@ -313,7 +313,7 @@ class TestOutageSwitch(Base):
 			live.save(ignore_permissions=True)
 
 	def test_only_a_system_manager_can_switch_it(self):
-		frappe.set_user(self.user("Estate Accountant"))
+		frappe.set_user(self.user("Finance Office"))
 		self.addCleanup(frappe.set_user, "Administrator")
 		acct = frappe.get_doc("Estate Payment Gateway", self.account.name)
 		acct.simulate_webhook_outage = 1
@@ -604,7 +604,7 @@ class TestGatewayAccount(Base):
 class TestPaymentMode(Base):
 	def test_off_offers_nobody(self):
 		self.mode("Off")
-		self.assertFalse(gateway.availability(self.company, self.user("Estate Manager"))["available"])
+		self.assertFalse(gateway.availability(self.company, self.user("Estate Administrator"))["available"])
 
 	def test_demo_only_for_demo_testers_with_a_banner(self):
 		self.bill(0)
@@ -771,7 +771,7 @@ class TestOptions(Base):
 		other = make_customer(f"Other {frappe.generate_hash(length=6)}")
 		self.mode("Demo", [self.user()])
 		with self.assertRaises(frappe.PermissionError):
-			sessions.start_session(other.name, self.unit.name, "everything", user=self.user("Estate Manager"))  # a real user, not Administrator
+			sessions.start_session(other.name, self.unit.name, "everything", user=self.user("Estate Administrator"))  # a real user, not Administrator
 
 
 # --- the webhook and posting the payment --------------------------------------------------------------
@@ -1478,7 +1478,7 @@ class TestPool(Base):
 			again = frappe.get_doc("Estate Payment Gateway", account.name).top_up_pool()
 		self.assertFalse(again["started"])
 		enqueue.assert_not_called()
-		frappe.set_user(self.user("Estate Manager"))
+		frappe.set_user(self.user("Estate Administrator"))
 		with self.assertRaises(frappe.PermissionError):
 			account.top_up_pool()
 
@@ -1723,7 +1723,7 @@ class TestJobs(Base):
 		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
 		jobs.expire_and_query()
 		self.settings(notifications_enabled=1)
-		accountant = self.user("Estate Accountant")
+		accountant = self.user("Finance Office")
 		with patch("frappe.sendmail") as mail:
 			jobs.daily_report()
 		sent = [c for c in mail.call_args_list if accountant in (c.kwargs.get("recipients") or [])]
@@ -1738,10 +1738,10 @@ class TestJobs(Base):
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "SUCCESS")
 
 	# -- the missed-webhook rule (29 Nov): post only if Squad says SUCCESS, the amount matches exactly, the KBE reference
-	#    matches exactly and nothing is recorded yet; anything else records nothing and flags the Estate Accountant.
+	#    matches exactly and nothing is recorded yet; anything else records nothing and flags the Finance Office.
 	def flagged(self, txn, rows, setup=None):
 		inv = frappe.get_doc("Sales Invoice", self.inv_name)
-		accountant = self.user("Estate Accountant")
+		accountant = self.user("Finance Office")
 		self.expire(txn)
 		squad.MOCK_QUERY_RESULTS[txn.our_ref] = rows
 		self.addCleanup(squad.MOCK_QUERY_RESULTS.clear)
@@ -1832,7 +1832,7 @@ class TestJobs(Base):
 		return self.session("everything")
 
 	def run_job(self):
-		accountant = self.user("Estate Accountant")
+		accountant = self.user("Finance Office")
 		with patch("frappe.sendmail") as mail:
 			jobs.expire_and_query()
 		return [c for c in mail.call_args_list if accountant in (c.kwargs.get("recipients") or [])]
@@ -1865,7 +1865,7 @@ class TestJobs(Base):
 		self.pay(txn, ref="REFCANC1")
 		txn.reload()
 		self.assertTrue(jobs._already_recorded(txn))  # live entry: recorded
-		with as_user(self.user("Estate Manager")):  # cancelling is a human's act: the gateway user cannot cancel
+		with as_user(self.user("Estate Administrator")):  # cancelling is a human's act: the gateway user cannot cancel
 			frappe.get_doc("Payment Entry", txn.payment_entry).cancel()
 		txn.reload()
 		self.assertTrue(txn.payment_entry)  # the session still points at the cancelled entry ...
@@ -1877,7 +1877,7 @@ class TestJobs(Base):
 		self.assertEqual(self.run_job(), [])  # posted by the job, entry deleted from Squad's log
 		txn.reload()
 		pe = txn.payment_entry
-		with as_user(self.user("Estate Manager")):  # cancelling is a human's act: the gateway user cannot cancel
+		with as_user(self.user("Estate Administrator")):  # cancelling is a human's act: the gateway user cannot cancel
 			frappe.get_doc("Payment Entry", pe).cancel()
 		squad.MOCK_DELETED_LOGS.clear()
 		self.logged(txn, ref="REFREV1")  # the same Squad payment shows up in the error log again
@@ -1899,11 +1899,11 @@ class TestJobs(Base):
 		self.logged(txn, ref="REFREV2")
 		self.run_job()
 		txn.reload()
-		with as_user(self.user("Estate Manager")):  # cancelling is a human's act: the gateway user cannot cancel
+		with as_user(self.user("Estate Administrator")):  # cancelling is a human's act: the gateway user cannot cancel
 			frappe.get_doc("Payment Entry", txn.payment_entry).cancel()
 		self.logged(txn, ref="REFOTHER2")  # a different Squad reference for the same closed session
 		sent = self.run_job()
-		self.assertEqual(len(sent), 1)  # the Estate Accountant is told, once
+		self.assertEqual(len(sent), 1)  # the Finance Office is told, once
 		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_transaction": txn.name, "docstatus": 1}), 0)
 		self.assertEqual(squad.MOCK_DELETED_LOGS, ["REFREV2"])  # only the first, genuine one was cleared earlier; the other stays
 		self.assertEqual([r["transaction_ref"] for r in squad.MOCK_WEBHOOK_LOGS], ["REFOTHER2"])
@@ -2070,7 +2070,7 @@ class TestJobs(Base):
 		self.expire(txn)
 		jobs.expire_and_query()
 		self.settings(notifications_enabled=1)
-		accountant = self.user("Estate Accountant")
+		accountant = self.user("Finance Office")
 		with patch("frappe.sendmail") as mail:
 			jobs.daily_report()
 		self.assertTrue(any(accountant in (c.kwargs.get("recipients") or []) and txn.name in c.kwargs["message"] for c in mail.call_args_list))
@@ -2265,7 +2265,7 @@ class TestEstateSettingsPayments(IntegrationTestCase):
 		self.assertEqual({f for f in self.FIELDS if meta.get_field(f).permlevel != 1}, set())
 		self.assertEqual(meta.get_field("payments_section").permlevel, 1)
 		level1 = {p.role for p in meta.permissions if p.permlevel == 1 and p.write}
-		self.assertEqual(level1, {"System Manager"})  # the Estate Manager edits the rest of Estate Settings, never these
+		self.assertEqual(level1, {"System Manager"})  # the Estate Administrator edits the rest of Estate Settings, never these
 
 	def test_the_kingsbay_workspace_links_to_the_gateways_and_to_estate_settings(self):
 		doc = frappe.get_doc("Workspace", "Kingsbay Estate")
@@ -2504,7 +2504,7 @@ class TestServiceUserAndRealEndpoint(Base):
 	def test_it_is_not_refused_on_a_staff_household_but_its_action_is_logged(self):
 		from estate_ops.portal import self_dealing
 
-		staff = self.user("Estate Manager")
+		staff = self.user("Estate Administrator")
 		with patch.object(self_dealing, "staff_contacts", return_value={"C-1": staff}), patch.object(self_dealing, "related_staff", return_value={staff}):
 			with service_user.as_gateway():
 				self_dealing.check("Payment Entry submit", [self.customer.name], "Payment Entry", "ACC-PAY-X")  # not refused
@@ -2552,7 +2552,7 @@ class TestTransactionIds(Base):
 
 	def test_a_failed_attempt_is_kept_linked_with_history(self):
 		self.bill(0, amount=10000)
-		self.mode("Demo", [self.user("Estate Manager")])
+		self.mode("Demo", [self.user("Estate Administrator")])
 		user = frappe.get_doc("Estate Settings", self.company).demo_testers[0].user
 		with patch("estate_ops.payments.squad.SquadAdapter.create_transfer_session", side_effect=GatewayError("Squad down")):
 			with self.assertRaises(frappe.ValidationError):
@@ -2613,7 +2613,7 @@ class TestTransactionIds(Base):
 				report.execute({})
 		finally:
 			frappe.set_user("Administrator")
-		self.assertEqual({r.role for r in frappe.get_doc("Report", "Subscriber Payment Log").roles}, {"Estate Accountant", "Estate Manager", "Estate President", "System Manager"})
+		self.assertEqual({r.role for r in frappe.get_doc("Report", "Subscriber Payment Log").roles}, {"Finance Office", "Estate Administrator", "Estate President", "System Manager"})
 
 	def test_customer_and_unit_have_a_payments_section(self):
 		hooks = frappe.get_hooks("override_doctype_dashboards")

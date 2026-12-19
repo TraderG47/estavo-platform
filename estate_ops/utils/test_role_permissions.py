@@ -19,7 +19,7 @@ from frappe.tests import IntegrationTestCase
 from estate_ops.auditor import setup as auditor_setup
 from estate_ops.utils.role_users import as_user, make_user
 
-ESTATE_ROLES = ("Estate Manager", "Estate Office", "Estate Accountant")
+ESTATE_ROLES = ("Estate Administrator", "Estate Office", "Finance Office")
 # Doctypes the app ships Custom DocPerm rows for that are stock Frappe/ERPNext
 # doctypes (their standard permissions must be carried along in the fixture).
 STOCK_DOCTYPES = ("Contact", "Customer", "Issue", "Sales Invoice", "Payment Entry")
@@ -161,7 +161,7 @@ def levels_missing_from(rows, doctypes, role="System Manager"):
 
 
 class TestSystemManagerAndEstateManagerRights(IntegrationTestCase):
-	"""Run as real users: the System Manager and Estate Manager the people actually log in as."""
+	"""Run as real users: the System Manager and Estate Administrator the people actually log in as."""
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -209,18 +209,22 @@ class TestSystemManagerAndEstateManagerRights(IntegrationTestCase):
 			self.assertIn(2, meta.get_permlevel_access("write"))
 			self.assertTrue(frappe.has_permission("Estate Settings", "write"))
 
-	def test_an_estate_manager_is_read_only_on_estate_settings_including_the_checks(self):
-		with as_user(make_user("Estate Manager")):
+	def test_the_administrator_writes_estate_settings_but_not_the_checks(self):
+		"""Spec 10: the Estate Administrator configures the estate; the missed-payment checks (level 2) and the gateway
+		(level 1) stay the Master's. Estate Office and Finance Office do not edit estate settings."""
+		with as_user(make_user("Estate Administrator")):
 			meta = frappe.get_meta("Estate Settings")
-			self.assertTrue(frappe.has_permission("Estate Settings", "read"))
-			self.assertFalse(frappe.has_permission("Estate Settings", "write"))
+			self.assertTrue(frappe.has_permission("Estate Settings", "write"))
 			self.assertFalse(frappe.has_permission("Estate Settings", "create"))
-			self.assertEqual(meta.get_permlevel_access("write"), [])
+			self.assertEqual(meta.get_permlevel_access("write"), [0])
 			self.assertIn(2, meta.get_permlevel_access("read"))
-			self.assertNotIn(1, meta.get_permlevel_access("read"))  # the payments section is for the System Manager
+			self.assertNotIn(1, meta.get_permlevel_access("read"))  # the payments section is the Master's
+		for role in ("Estate Office", "Finance Office"):
+			with as_user(make_user(role)):
+				self.assertFalse(frappe.has_permission("Estate Settings", "write"), role)
 
 	def test_the_other_estate_roles_do_not_see_the_missed_payment_checks_or_edit_settings(self):
-		for role in ("Estate Office", "Estate Accountant", "Security Gate", "Customer"):
+		for role in ("Estate Office", "Finance Office", "Security Gate", "Customer"):
 			with as_user(make_user(role)):
 				meta = frappe.get_meta("Estate Settings")
 				with self.subTest(role=role):

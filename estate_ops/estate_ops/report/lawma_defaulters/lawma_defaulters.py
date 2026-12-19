@@ -1,11 +1,11 @@
 import frappe
 from frappe import _
 
-ALLOWED = {"Estate Manager", "Estate President"}
+ALLOWED = {"Estate Administrator", "Estate President", "Finance Office", "Auditor", "System Manager"}
 
 
 def execute(filters=None):
-	"""Estate Manager only (spec §2): current LAWMA defaulters with the date each unit became one,
+	"""Estate Administrator only (spec §2): current LAWMA defaulters with the date each unit became one,
 	reminders sent and the date paid."""
 	if not ALLOWED & set(frappe.get_roles()):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)

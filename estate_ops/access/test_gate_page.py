@@ -35,7 +35,7 @@ class TestGatePage(IntegrationTestCase):
 	def staff(self):
 		email = f"gate.{secrets.token_hex(5)}@gate-test.example"
 		frappe.get_doc({"doctype": "User", "email": email, "first_name": "Ada", "last_name": "Obi", "send_welcome_email": 0,
-			"roles": [{"role": "Estate Manager"}]}).insert(ignore_permissions=True)
+			"roles": [{"role": "Estate Administrator"}]}).insert(ignore_permissions=True)
 		return email
 
 	def test_logged_out_gets_the_key_dialog_only_while_key_login_is_on(self):

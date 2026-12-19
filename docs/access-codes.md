@@ -6,7 +6,7 @@ Implements `estate-ops-spec.md` section 4. Code: `estate_ops/access/`.
 
 | | Standard (default) | Special (reusable) |
 |---|---|---|
-| Who | any authorised requester | only occupants an **Estate Manager** granted `can_generate_special_codes`; Estate Manager / Estate Office staff can issue directly |
+| Who | any authorised requester | only occupants an **Estate Administrator** granted `can_generate_special_codes`; Estate Administrator / Estate Office staff can issue directly |
 | Uses | exactly 1 | 1 to `special_code_max_uses` (12) |
 | Validity | 15m / 20m / 1h / 6h / 1d, default 1h (`standard_code_validity_options`) | any, up to `special_code_max_validity_days` (10) |
 | Ends | on first use or when validity ends | when all uses are spent or validity ends |
@@ -66,7 +66,7 @@ codes, special-code right, date added, and the footer "To remove someone: REMOVE
 
 See roles.md ("WhatsApp menus by role"). Short version: the Primary Resident runs the
 household; Household and Staff members may use CODE, CODES, CODES REPORT (their own codes),
-REPORT and, with the Estate Manager's grant, SPECIAL (if they are authorised requesters);
+REPORT and, with the Estate Administrator's grant, SPECIAL (if they are authorised requesters);
 a non-resident landlord has **no** access-code rights and is a visitor at the gate.
 
 ## Cancellation (immediate, one place: `Unit.on_update`)
@@ -108,7 +108,7 @@ Every check is a `Gate Exit Check` row. "Record departure" stamps the Move Out R
 `ESTAVO-EXIT:<ref>`; forms printed earlier hold an address, from which only the reference is read.
 
 ## Gates and the check-in notice (spec §4, decision 26)
-**Gates.** `Gate` doctype: gate name, estate (Company), type **Physical / Virtual**, active. Seeded: **Main Gate** and **Back Gate** (physical). A **Virtual** gate is for traffic diverted through a neighbouring estate: the Estate Manager creates it when needed ("Via <estate name>"), keeps it active during the diversion and switches it off afterwards; none are seeded. Only **active** gates appear in the `/gate` picker.
+**Gates.** `Gate` doctype: gate name, estate (Company), type **Physical / Virtual**, active. Seeded: **Main Gate** and **Back Gate** (physical). A **Virtual** gate is for traffic diverted through a neighbouring estate: the Estate Administrator creates it when needed ("Via <estate name>"), keeps it active during the diversion and switches it off afterwards; none are seeded. Only **active** gates appear in the `/gate` picker.
 * `default_gate` in Estate Settings (Main Gate for Kingsbay); an optional `default_gate` on a guard's User overrides it (empty for the current guard; set it on the User form, System Manager).
 * **/gate picker** preselects: the gate last used on this phone, then the guard's default, then the estate default.
 * **`check_in` checks the gate on the server.** Accepted only if it is an active Gate of the guard's Company (the guard's `estate_company`, or the code's Company when the guard has none). Otherwise the guard's default, then the estate default, then blank (the notice says "at the estate gate"). A wrong or missing gate never blocks a check-in; the fallback is recorded on the use row (`gate_requested`, `gate_fallback`).
@@ -156,7 +156,7 @@ Expired (time ran out) / Cancelled (reason) / Still active - computed, so a code
 past `valid_to` reads Expired even before the 5-minute job marks it) and all
 check-ins. WhatsApp `CODES REPORT [1w-4w]` renders it to a landscape A4 PDF (one table, a row per code; layout in `history.py`: `_REPORT_HTML`, `PDF_OPTIONS`) (primary: whole
 household; others: codes they created; 5 per person per day) and
-`Access Code History` (Script Report, Estate Manager / Estate Office / System
+`Access Code History` (Script Report, Estate Administrator / Estate Office / System
 Manager) shows the same rows for any unit.
 
 ## Tests

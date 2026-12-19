@@ -460,7 +460,7 @@ class TestEscalation(OccupancyBase):
 
 
 class TestMoveOutAndRegroup(OccupancyBase):
-	def _move_out(self, contact, as_roles=("Estate Manager",)):
+	def _move_out(self, contact, as_roles=("Estate Administrator",)):
 		from estate_ops.portal.archive import archive_occupant
 
 		unit = frappe.get_doc("Unit", self.unit.name)
@@ -472,11 +472,12 @@ class TestMoveOutAndRegroup(OccupancyBase):
 		finally:
 			frappe.set_user("Administrator")
 
-	def test_move_out_is_an_estate_manager_action_only(self):
-		for roles in (("Estate Office",), ("Estate Accountant",), ("Security Gate",)):
+	def test_move_out_is_an_estate_office_or_administrator_action(self):
+		"""Spec 10: move-in/out is the Estate Office's (and the Estate Administrator's, which runs all operations)."""
+		for roles in (("Finance Office",), ("Security Gate",), ("Estate President",)):
 			with self.assertRaises(frappe.PermissionError):
 				self._move_out(self.ada, roles)
-		self._move_out(self.ada, ("Estate Manager",))
+		self._move_out(self.ada, ("Estate Office",))
 		self._move_out(self.sam, ("System Manager",))
 
 	def test_former_resident_loses_everything_at_once(self):
@@ -625,9 +626,10 @@ class TestRetention(OccupancyBase):
 		self.assertEqual(row["owing"], "Former resident, balance outstanding")
 		self.assertEqual(str(row["retention_until"]), str(add_years(add_years(today(), -11), 10)))
 		self.assertEqual([r["contact"] for r in execute({"owing": 1})[1] if r["contact"] == self.rita.name], [])
-		frappe.set_user(self._user("Estate Office"))
-		with self.assertRaises(frappe.PermissionError):
-			execute({})
+		for role in ("Finance Office", "Security Gate"):  # the occupant roles and the readers see it; nobody else
+			frappe.set_user(self._user(role))
+			with self.assertRaises(frappe.PermissionError):
+				execute({})
 
 
 # -- 7. archive, then anonymise --------------------------------------------------------------
@@ -694,11 +696,14 @@ class TestArchiveThenAnonymise(OccupancyBase):
 		self.assertTrue(p["customer_shared_with_current_residents"])  # Ada shares Rita's account
 		self.assertEqual(p["confirm_with"], f"PURGE {self.ada.name}")
 
-	def test_system_manager_only_former_residents_only_typed_confirmation_and_preview_token(self):
+	def test_administrator_only_former_residents_only_typed_confirmation_and_preview_token(self):
+		"""Archive/purge is the Estate Administrator's (decision log, 1b): no estate user holds System Manager."""
 		from estate_ops.retention import archive
 
 		p = archive.preview(self.ada.name)
-		frappe.set_user(self._user("Estate Manager"))
+		frappe.set_user(self._user("Estate Administrator"))
+		self.assertEqual(archive.preview(self.ada.name)["confirm_with"], p["confirm_with"])
+		frappe.set_user(self._user("Estate Office"))
 		with self.assertRaises(frappe.PermissionError):
 			archive.preview(self.ada.name)
 		with self.assertRaises(frappe.PermissionError):

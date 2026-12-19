@@ -3,7 +3,7 @@
 A unit has one Primary Resident and, optionally, one Deputy. The Deputy has the Primary
 Resident's household powers (portal login, billing commands, Issues, codes, ADD / REMOVE /
 USERS) except: it cannot remove or demote the Primary Resident, and cannot appoint or
-remove a Deputy. Special codes only if an Estate Manager granted them separately. Billing
+remove a Deputy. Special codes only if an Estate Administrator granted them separately. Billing
 stays on the household's one Customer. The Deputy counts towards the authorised requesters.
 
 Everything that changes a role goes through the Unit doctype (so the desk, WhatsApp and the
@@ -17,8 +17,8 @@ from frappe.utils import now_datetime
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.estate_ops.doctype.unit.unit import is_active_row
 
-STAFF = {"Estate Office", "Estate Manager", "Estate President", "System Manager"}
-MANAGER = {"Estate Manager", "Estate President", "System Manager"}
+STAFF = {"Estate Office", "Estate Administrator", "System Manager"}
+MANAGER = {"Estate Administrator", "System Manager"}
 MEMBER_ROLES = ("Household", "Staff")
 
 NOT_VERIFIED = "{0} must first confirm their WhatsApp number before they can be made Deputy."
@@ -93,7 +93,7 @@ def remove_deputy(unit_name: str, by: str):
 
 @frappe.whitelist()
 def appoint_from_desk(unit: str, row_name: str):
-	"""Desk: Estate Office / Estate Manager appoint a Deputy."""
+	"""Desk: Estate Office / Estate Administrator appoint a Deputy."""
 	if not STAFF & set(frappe.get_roles()):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return appoint_deputy(unit, row_name, actor_label())
@@ -108,14 +108,14 @@ def remove_from_desk(unit: str):
 
 @frappe.whitelist()
 def change_primary_resident(unit: str, row_name: str, reason: str):
-	"""Estate Manager only, with a reason. The chosen verified household member becomes the
+	"""Estate Administrator only, with a reason. The chosen verified household member becomes the
 	Primary Resident; the former Primary Resident becomes Deputy (not moved out) and keeps
 	a portal login; any existing Deputy becomes Household and keeps their code rights.
 	The Customer, invoices, balance, credit and status stay as they are. Everyone affected is
-	told their new role (Unit.on_update). The self-dealing guard refuses an Estate Manager who
+	told their new role (Unit.on_update). The self-dealing guard refuses an Estate Administrator who
 	lives in this household."""
 	if not MANAGER & set(frappe.get_roles()):
-		frappe.throw(_("Changing the Primary Resident is an Estate Manager action."), frappe.PermissionError)
+		frappe.throw(_("Changing the Primary Resident is an Estate Administrator action."), frappe.PermissionError)
 	reason = (reason or "").strip()
 	if not reason:
 		frappe.throw(_("A reason is required."))

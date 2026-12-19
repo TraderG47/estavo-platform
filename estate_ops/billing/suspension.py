@@ -64,7 +64,7 @@ def evaluate_unit(unit: str) -> str:
 	if not customer:
 		return ""
 	if frappe.db.get_value("Customer", customer, "estate_status_override"):
-		return ""  # an Estate Manager's override decides; no automatic record
+		return ""  # an Estate Administrator's override decides; no automatic record
 	current = status_mod.open_suspension(unit)
 	if current:
 		if status_mod.recovered(current, customer, unit):

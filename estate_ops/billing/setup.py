@@ -28,7 +28,7 @@ DEFAULTS = {
 
 @frappe.whitelist()
 def setup_billing(company: str):
-	if not ({"Estate Manager", "Estate President", "System Manager"} & set(frappe.get_roles())):
+	if not ({"Estate Administrator", "System Manager"} & set(frappe.get_roles())):
 		frappe.throw("Not permitted", frappe.PermissionError)
 	abbr = frappe.db.get_value("Company", company, "abbr")
 	lawma = ensure_lawma_account(company, abbr)

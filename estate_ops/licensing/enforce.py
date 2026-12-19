@@ -81,6 +81,10 @@ def before_request():
 	if not st.on_hold:
 		return
 	frappe.flags.mute_emails = True
+	from estate_ops import master
+
+	if master.is_master_session():
+		return  # ESTAVO Master is never held (spec 9.2): it records payments during hold
 	if _allowed(request.path):
 		return
 	raise ServiceUnavailable(response=hold_response(request.path))

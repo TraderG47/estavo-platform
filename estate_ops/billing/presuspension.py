@@ -16,7 +16,7 @@ from estate_ops.whatsapp import notify, optin
 
 KEY = "presuspension_list"
 DAYS_AHEAD = 7
-ROLES = ("Estate Office", "Estate Manager", "Estate President")
+ROLES = ("Estate Office", "Estate Administrator", "Estate President")
 
 
 def run_daily():

@@ -202,7 +202,7 @@
    "fieldname": "vacant_charge_section",
    "fieldtype": "Section Break",
    "label": "Vacant unit charge to the owner",
-   "description": "While this unit has no Primary Resident, the monthly billing run charges this amount to its owner (blank = not charged). Only the Estate Manager, Estate President and System Manager can set it, with a reason."
+   "description": "While this unit has no Primary Resident, the monthly billing run charges this amount to its owner (blank = not charged). Only the Estate Administrator, Estate President and System Manager can set it, with a reason."
   },
   {
    "fieldname": "vacant_charge",
@@ -242,7 +242,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-15 00:00:00.000000",
+ "modified": "2026-12-19 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Unit",

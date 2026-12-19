@@ -3,7 +3,7 @@
 // asks for a typed confirmation.
 frappe.ui.form.on("Contact", {
 	refresh(frm) {
-		const office = ["Estate Office", "Estate Manager", "Estate President", "System Manager"];
+		const office = ["Estate Office", "Estate Administrator", "System Manager"];
 		if (!frm.is_new() && frm.doc.verification_denied_on && office.some((r) => frappe.user.has_role(r))) {
 			frm.add_custom_button(__("Unblock WhatsApp number"), () => {
 				frappe.call({
@@ -13,7 +13,7 @@ frappe.ui.form.on("Contact", {
 				});
 			});
 		}
-		if (frm.is_new() || !frappe.user.has_role("System Manager")) return;
+		if (frm.is_new() || !["Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r))) return;
 		if (frm.doc.estate_resident_status !== "Former Resident" || frm.doc.estate_anonymised) return;
 
 		frm.add_custom_button(__("Archive / Purge (Former Resident)"), () => {

@@ -4,28 +4,102 @@
  "creation": "2026-11-23 00:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
- "field_order": ["gate_name", "company", "gate_type", "active", "description"],
+ "field_order": [
+  "gate_name",
+  "company",
+  "gate_type",
+  "active",
+  "description"
+ ],
  "fields": [
-  {"fieldname": "gate_name", "fieldtype": "Data", "in_list_view": 1, "label": "Gate name", "reqd": 1, "unique": 1,
-   "description": "What the guard sees in the picker and what is recorded on each check-in. A virtual gate is named after its route, e.g. \"Via Greenfield Estate\"."},
-  {"fieldname": "company", "fieldtype": "Link", "in_list_view": 1, "in_standard_filter": 1, "label": "Estate (Company)", "options": "Company", "reqd": 1},
-  {"fieldname": "gate_type", "fieldtype": "Select", "in_list_view": 1, "in_standard_filter": 1, "label": "Gate type", "options": "Physical\nVirtual", "default": "Physical", "reqd": 1,
-   "description": "Physical: a gate of this estate. Virtual: a route used while traffic is diverted through a neighbouring estate. Switch it off when the diversion ends."},
-  {"fieldname": "active", "fieldtype": "Check", "in_list_view": 1, "in_standard_filter": 1, "label": "Active", "default": "1",
-   "description": "Only active gates appear in the guard's picker and are accepted at check-in."},
-  {"fieldname": "description", "fieldtype": "Small Text", "label": "Notes"}
+  {
+   "fieldname": "gate_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Gate name",
+   "reqd": 1,
+   "unique": 1,
+   "description": "What the guard sees in the picker and what is recorded on each check-in. A virtual gate is named after its route, e.g. \"Via Greenfield Estate\"."
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Estate (Company)",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "gate_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Gate type",
+   "options": "Physical\nVirtual",
+   "default": "Physical",
+   "reqd": 1,
+   "description": "Physical: a gate of this estate. Virtual: a route used while traffic is diverted through a neighbouring estate. Switch it off when the diversion ends."
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Active",
+   "default": "1",
+   "description": "Only active gates appear in the guard's picker and are accepted at check-in."
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
  ],
  "links": [],
- "modified": "2026-12-04 22:00:00.000000",
+ "modified": "2026-12-19 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Gate",
  "owner": "Administrator",
  "permissions": [
-  {"create": 1, "delete": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1, "role": "System Manager", "share": 1, "write": 1},
-  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1, "role": "Estate Manager", "share": 1, "write": 1},
-  {"create": 1, "email": 1, "export": 1, "print": 1, "read": 1, "report": 1, "role": "Estate President", "share": 1, "write": 1},
-  {"read": 1, "report": 1, "role": "Estate Office"}
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Estate Administrator",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Estate President",
+   "share": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Estate Office"
+  }
  ],
  "sort_field": "creation",
  "sort_order": "DESC",

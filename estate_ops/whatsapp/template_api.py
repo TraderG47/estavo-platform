@@ -17,7 +17,7 @@ from estate_ops.whatsapp.prompts import NUMBER_CONFIRMATION_BODY, NUMBER_CONFIRM
 PORTAL = "https://portal.kingsbayestate.com.ng"
 FOOTER = "Kingsbay Estate"
 SUPPORT_EMAIL = "support@kingsbayestate.com.ng"
-ROLES = ("Estate Manager", "Estate President", "System Manager")
+ROLES = ("Estate Administrator", "System Manager")
 DOCTYPE = "WhatsApp Template Status"
 
 # Submission order: billing first (#3, #4, #5), then the rest. Must match
@@ -393,7 +393,7 @@ def current_row(key: str, include_unsubmitted=False) -> str:
 
 def _require_role():
 	if not set(ROLES) & set(frappe.get_roles()):
-		frappe.throw("Only an Estate Manager or System Manager can do this.", frappe.PermissionError)
+		frappe.throw("Only an Estate Administrator or System Manager can do this.", frappe.PermissionError)
 
 
 @frappe.whitelist()

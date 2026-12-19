@@ -1,4 +1,4 @@
-"""The Access Log for an Estate Auditor's reads and exports.
+"""The Access Log for an Auditor's reads and exports.
 
 Frappe already writes an Access Log row for print views, PDF and list exports. The auditor's other reads (opening a
 document, a list, a report, a report export) are not logged by Frappe, so a request hook records them: one row per

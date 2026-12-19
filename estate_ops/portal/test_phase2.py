@@ -188,7 +188,7 @@ class TestClearance(Phase2Base):
 
 	def test_only_the_estate_president_overrides_with_a_reason(self):
 		name = self.initiate()
-		for role in ("Estate Manager", "System Manager"):
+		for role in ("Estate Administrator", "System Manager"):
 			with as_user(self.staff(role)), self.assertRaisesRegex(frappe.PermissionError, "Only the Estate President"):
 				moveout.override(name, "Unreachable")
 		with self.assertRaisesRegex(frappe.PermissionError, "Only the Estate President"):
@@ -301,7 +301,7 @@ class TestDebtTransfer(Phase2Base):
 
 class TestCreditRefund(Phase2Base):
 	def move_out_in_credit(self, amount=3000):
-		self.accountant = self.staff("Estate Accountant")
+		self.accountant = self.staff("Finance Office")
 		self.advance(amount)
 		name = self.cleared()
 		moveout.complete(name)
@@ -319,7 +319,7 @@ class TestCreditRefund(Phase2Base):
 		_cols, rows = refunds_due.execute({"company": self.company})
 		self.assertEqual([r.status for r in rows if r.name == name], ["Due"])
 
-		with as_user(self.staff("Estate Manager")), self.assertRaises(frappe.PermissionError):
+		with as_user(self.staff("Estate Office")), self.assertRaises(frappe.PermissionError):
 			transfers.record_refund_paid(name, "TRF-1", today(), self.bank())
 		with as_user(self.accountant):
 			with self.assertRaisesRegex(frappe.ValidationError, "reference"):
@@ -503,13 +503,14 @@ class TestUnitRegisterItems(Phase2Base):
 		with self.assertRaisesRegex(Exception, "plot cannot"):
 			onboarding.onboard_resident(plot.name, "A", "B", unique_phone(), "Primary Resident")
 
-	def test_estate_office_reads_but_does_not_edit_the_register(self):
-		office, manager = self.staff("Estate Office"), self.staff("Estate Manager")
+	def test_estate_office_keeps_units_and_the_administrator_the_estate_layout(self):
+		"""Spec 10: the Estate Office keeps the units; blocks and buildings (the estate's layout) are the Administrator's."""
+		office, admin = self.staff("Estate Office"), self.staff("Estate Administrator")
 		for doctype in ("Block", "Building", "Unit"):
 			self.assertTrue(frappe.has_permission(doctype, "read", user=office), doctype)
 			for right in ("write", "create"):
-				self.assertFalse(frappe.has_permission(doctype, right, user=office), (doctype, right))
-				self.assertTrue(frappe.has_permission(doctype, right, user=manager), (doctype, right))
+				self.assertEqual(frappe.has_permission(doctype, right, user=office), doctype == "Unit", (doctype, right))
+				self.assertTrue(frappe.has_permission(doctype, right, user=admin), (doctype, right))
 
 	def test_the_building_name_is_used_in_addresses_when_filled_in(self):
 		unit, _customer, _contact = self.household(unit_type="Flat", unit_label="Flat 4")

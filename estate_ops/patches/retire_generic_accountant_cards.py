@@ -1,4 +1,4 @@
-"""The Estate Accountant workspace now has its own cards; drop the three generic ones."""
+"""The Finance Office workspace now has its own cards; drop the three generic ones."""
 
 import frappe
 

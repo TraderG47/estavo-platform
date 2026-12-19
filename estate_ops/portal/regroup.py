@@ -1,4 +1,4 @@
-"""Regroup a resident: move a person to another unit (Estate Manager action).
+"""Regroup a resident: move a person to another unit (Estate Administrator action).
 
 Ends one occupancy and starts another. It is *not* a move-out: the Contact stays
 a current Resident and keeps their whole history (message logs, issues, codes
@@ -12,13 +12,13 @@ from frappe.utils import add_days, today
 
 from estate_ops.portal.archive import _stop_unit_subscriptions
 
-REGROUP_ROLES = {"Estate Manager", "Estate President", "System Manager"}
+REGROUP_ROLES = {"Estate Administrator", "System Manager"}
 
 
 @frappe.whitelist()
 def regroup_resident(from_unit: str, row_name: str, to_unit: str, role: str = "Household"):
 	if not REGROUP_ROLES & set(frappe.get_roles()):
-		frappe.throw(_("Regrouping a resident is an Estate Manager action."), frappe.PermissionError)
+		frappe.throw(_("Regrouping a resident is an Estate Administrator action."), frappe.PermissionError)
 	if role not in ("Primary Resident", "Household", "Staff"):
 		frappe.throw(_("Role must be Primary Resident, Household or Staff."))
 	if from_unit == to_unit:

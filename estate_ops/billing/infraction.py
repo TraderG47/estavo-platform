@@ -1,9 +1,9 @@
 """Fines (spec §8): free-form. An Infraction records what happened on a unit and a fine amount
-entered by the office. An Estate Manager *declares* it, which raises a Sales Invoice with the
+entered by the office. An Estate Administrator *declares* it, which raises a Sales Invoice with the
 Fine item (the line description is what happened) billed to the responsible Customer.
 Fines are ordinary estate charges (charge_kind "Fine"), so they count towards the 3-month
 suspension rule. Before it is declared the office can edit or withdraw it; afterwards only a
-credit note, with a reason, by an Estate Manager, undoes it. The self-dealing guards (spec §7a)
+credit note, with a reason, by an Estate Administrator, undoes it. The self-dealing guards (spec §7a)
 apply to every step."""
 
 import frappe
@@ -13,7 +13,7 @@ from estate_ops.billing.monthly import make_invoice
 from estate_ops.portal import self_dealing
 from estate_ops.utils import billing
 
-APPROVERS = {"Estate Manager", "Estate President", "System Manager"}
+APPROVERS = {"Estate Administrator", "System Manager"}
 OFFICE = APPROVERS | {"Estate Office"}
 FINE_ITEM = "Fine"
 
@@ -58,7 +58,7 @@ def guard(action, doc):
 
 def _declarer_only(what):
 	if not APPROVERS & set(frappe.get_roles()):
-		frappe.throw(f"Only an Estate Manager can {what}.", frappe.PermissionError)
+		frappe.throw(f"Only an Estate Administrator can {what}.", frappe.PermissionError)
 
 
 def _office_only():
@@ -75,7 +75,7 @@ def _fine(name, status, verb):
 
 @frappe.whitelist()
 def declare(name: str) -> str:
-	"""Estate Manager declares the fine: raises the Sales Invoice (Fine item, what happened as the line)."""
+	"""Estate Administrator declares the fine: raises the Sales Invoice (Fine item, what happened as the line)."""
 	_declarer_only("declare a fine")
 	doc = _fine(name, "Proposed", "declared")
 	guard("Declare fine", doc)
@@ -104,7 +104,7 @@ def withdraw(name: str, reason: str = "") -> None:
 
 @frappe.whitelist()
 def reverse(name: str, reason: str) -> str:
-	"""Estate Manager reverses a declared fine with a credit note against its invoice. Reason required."""
+	"""Estate Administrator reverses a declared fine with a credit note against its invoice. Reason required."""
 	_declarer_only("reverse a fine")
 	doc = _fine(name, "Declared", "reversed")
 	if not (reason or "").strip():

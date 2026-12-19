@@ -21,7 +21,7 @@ from estate_ops.utils.money import naira
 TRANSFER, REFUND = "enable_tenant_debt_transfer", "enable_credit_refund"
 REFUNDS_ACCOUNT = "Refunds Payable – Former Residents"
 DUE, PAID = "Due", "Paid"
-RECORD_ROLES = {"Estate Accountant", "System Manager"}
+RECORD_ROLES = {"Finance Office", "Estate Administrator", "System Manager"}
 
 
 # -- what an owner owes by Journal Entry --------------------------------------------------------------
@@ -238,7 +238,7 @@ def _book_refund(doc, amount):
 def accountants(company: str) -> list:
 	users = frappe.db.sql(
 		"""select distinct u.name from `tabUser` u join `tabHas Role` r on r.parent = u.name and r.parenttype = 'User'
-		where u.enabled = 1 and u.user_type = 'System User' and r.role = 'Estate Accountant' and u.name != 'Administrator'
+		where u.enabled = 1 and u.user_type = 'System User' and r.role = 'Finance Office' and u.name != 'Administrator'
 		and (ifnull(u.estate_company, '') in ('', %s))""",
 		company,
 		pluck=True,
@@ -268,7 +268,7 @@ def _notify_accountants(doc):
 			"reference_type": doc.doctype, "reference_name": doc.name, "priority": "High"}).insert(ignore_permissions=True)
 	_mail_staff(doc, users, _todo_text(doc))
 	if not users:
-		frappe.log_error(title="Refund due but no Estate Accountant to tell", message=doc.name)
+		frappe.log_error(title="Refund due but no Finance Office to tell", message=doc.name)
 
 
 def _notify_former_tenant(doc):
@@ -313,7 +313,7 @@ def record_refund_paid(name: str, reference_no: str, paid_on: str, paid_from: st
 	"""The finance manager records the payout: debit Refunds Payable, credit the bank. Not switched off with the
 	process: a refund already owed can always be recorded."""
 	if not RECORD_ROLES & set(frappe.get_roles()):
-		frappe.throw(_("Only the Estate Accountant can record a refund."), frappe.PermissionError)
+		frappe.throw(_("Only the Finance Office can record a refund."), frappe.PermissionError)
 	doc = frappe.get_doc("Move Out Request", name, for_update=True)
 	if doc.refund_status != DUE:
 		frappe.throw(_("There is no refund waiting to be paid on this request."))

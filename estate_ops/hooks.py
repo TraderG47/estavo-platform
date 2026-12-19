@@ -22,7 +22,7 @@ doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/e
 doctype_list_js = {"Contact": "public/js/contact_list.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image"]
+after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.master.ensure_master_user", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image"]
 
 scheduler_events = {
 	"hourly": [
@@ -66,7 +66,7 @@ scheduler_events = {
 		# Phase 5: ask Squad about sessions past their expiry (missed webhooks), retry unposted payments.
 		"*/5 * * * *": ["estate_ops.access.service.expire_codes", "estate_ops.access.hold.restore_paid", "estate_ops.payments.jobs.scheduled_reconcile", "estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway.expire_outage_switches"],
 		"*/10 * * * *": ["estate_ops.payments.jobs.retry_unposted", "estate_ops.utils.redact.scrub_sent_email"],
-		# 07:30 daily: the Estate Accountant's list of unpaid/mismatched sessions.
+		# 07:30 daily: the Finance Office's list of unpaid/mismatched sessions.
 		"30 7 * * *": ["estate_ops.payments.jobs.daily_report"],
 		# Hourly: failed WhatsApp sends not yet reported go to the System Managers in one email (nothing new, nothing sent).
 		"0 * * * *": ["estate_ops.whatsapp.delivery.send_failure_digest", "estate_ops.announcements.service.send_due_reminders"],
@@ -109,7 +109,8 @@ doc_events = {
 	},
 	"Gate Guard": {"validate": "estate_ops.announcements.tags.check_and_log"},
 	# a guard's number never belongs to a resident or landlord (browser addendum §3.12)
-	"Unit": {"validate": "estate_ops.access.guard_keys.on_unit_validate"},
+	"Unit": {"validate": ["estate_ops.access.guard_keys.on_unit_validate", "estate_ops.approvals.unit_validate"]},
+	"Estate Settings": {"validate": "estate_ops.approvals.estate_settings_validate"},
 	"Building": {"validate": "estate_ops.access.guard_keys.on_building_validate"},
 	"System Settings": {"validate": "estate_ops.access.guard_keys.on_system_settings_validate"},
 	"Email Queue": {
@@ -123,7 +124,7 @@ doc_events = {
 	"Payment Entry": {
 		"before_validate": ["estate_ops.payments.processing.payment_entry_reference_required", "estate_ops.billing.allocation.auto_allocate"],
 		"validate": "estate_ops.payments.processing.payment_entry_validate",
-		"before_submit": "estate_ops.portal.self_dealing.payment_entry",
+		"before_submit": ["estate_ops.portal.self_dealing.payment_entry", "estate_ops.approvals.payment_entry_before_submit"],
 		"before_cancel": "estate_ops.portal.self_dealing.payment_entry",
 		"on_submit": [
 			"estate_ops.portal.archive.on_payment_entry_submit",
@@ -134,7 +135,7 @@ doc_events = {
 	},
 	"Sales Invoice": {
 		"on_submit": "estate_ops.whatsapp.notify.on_invoice_submit",
-		"before_submit": "estate_ops.portal.self_dealing.sales_invoice_submit",
+		"before_submit": ["estate_ops.portal.self_dealing.sales_invoice_submit", "estate_ops.approvals.sales_invoice_before_submit"],
 		"before_cancel": "estate_ops.portal.self_dealing.sales_invoice_cancel",
 		"validate": "estate_ops.portal.self_dealing.sales_invoice_amend",
 	},
@@ -239,7 +240,7 @@ fixtures = [
 		],
 	},
 	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance", "Paystack Clearing balance", "Missed-payment checks switched off", "Move-outs awaiting landlord"]]]},
-	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Estate Accountant", "Estate Office"]]]},
+	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Finance Office", "Estate Office"]]]},
 	# Set in the desk (list-view columns; which roles open which report). Before every deploy, production's changes are
 	# folded back into the fixtures (estate-erp gitops/scripts/config_diff.py), new records' names included here.
 	{"doctype": "Property Setter", "filters": [["name", "in", ["Activity Log-communication_date-in_list_view", "Activity Log-full_name-in_list_view", "Activity Log-ip_address-in_list_view", "Activity Log-status-in_list_view", "Activity Log-subject-in_list_view", "Bank Account-account-in_list_view", "Bank Account-account_name-in_list_view", "Bank Account-bank_account_no-in_list_view", "Bank Account-company-in_list_view", "Bank Account-iban-in_list_view", "Estate Payment Gateway-account_name-in_list_view", "Estate Payment Gateway-enabled-in_list_view", "Estate Payment Gateway-environment-in_list_view", "Estate Payment Gateway-gateway_id-in_list_view", "Estate Payment Gateway-mock_mode-in_list_view", "Item-is_fixed_asset-in_list_view", "Item-is_sales_item-in_list_view", "Item-item_group-in_list_view", "Item-item_name-in_list_view", "Item-stock_uom-in_list_view", "Unit-building-in_list_view", "Unit-company-in_list_view", "Unit-occupant-in_list_view", "Unit-owner_customer-in_list_view", "Unit-status-in_list_view", "Unit-unit_name-in_list_view", "WhatsApp Template Status-category-in_list_view", "WhatsApp Template Status-last_checked-in_list_view", "WhatsApp Template Status-status-in_list_view", "WhatsApp Template Status-template_key-in_list_view", "WhatsApp Template Status-template_name-in_list_view"]]]},
@@ -252,7 +253,7 @@ fixtures = [
 			[
 				"name",
 				"in",
-				["Estate President", "Estate Manager", "Estate Accountant", "Estate Office", "Security Gate", "Estate Auditor"],
+				["Estate President", "Estate Administrator", "Finance Office", "Estate Office", "Security Gate", "Auditor"],
 			]
 		],
 	},
@@ -262,7 +263,7 @@ fixtures = [
 			[
 				"name",
 				"in",
-				["Estate President", "Estate Manager", "Estate Accountant", "Estate Office", "Security Gate"],
+				["Estate President", "Estate Administrator", "Finance Office", "Estate Office", "Security Gate"],
 			]
 		],
 	},
@@ -329,7 +330,7 @@ before_job = ["estate_ops.licensing.enforce.before_job"]
 boot_session = "estate_ops.licensing.api.boot_session"
 app_include_js = ["/assets/estate_ops/js/estavo_licence.js"]
 override_doctype_class = {"Scheduled Job Type": "estate_ops.licensing.scheduler.LicensedScheduledJobType"}
-before_request = ["estate_ops.licensing.enforce.before_request", "estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request"]
+before_request = ["estate_ops.master.before_request", "estate_ops.licensing.enforce.before_request", "estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request"]
 permission_query_conditions = {
 	"Contact": "estate_ops.auditor.setup.contact_permission_query",
 	"User": "estate_ops.auditor.setup.user_permission_query",
@@ -342,7 +343,7 @@ has_permission = {
 	"Role": "estate_ops.auditor.setup.role_has_permission",
 	"Estate Notice": "estate_ops.announcements.service.has_permission",
 }
-on_login = ["estate_ops.auditor.setup.on_login", "estate_ops.access.guard_keys.on_login"]
+on_login = ["estate_ops.master.on_login", "estate_ops.auditor.setup.on_login", "estate_ops.access.guard_keys.on_login"]
 before_login = ["estate_ops.access.guard_keys.before_login"]
 on_logout = ["estate_ops.access.guard_keys.on_logout"]
 auth_hooks = ["estate_ops.auditor.setup.auth_hook"]

@@ -7,7 +7,7 @@ from estate_ops.billing.monthly import VACANT_ITEM
 from estate_ops.utils import ownership
 from estate_ops.utils.address import unit_address
 
-ROLES = ("Estate Manager", "Estate President", "System Manager", "Estate Accountant")
+ROLES = ("Estate Administrator", "Estate President", "System Manager", "Finance Office", "Estate Office", "Auditor")
 
 
 def execute(filters=None):

@@ -19,7 +19,7 @@ def make_user(role: str, **extra) -> str:
 		"doctype": "User", "email": email, "first_name": "RoleTest", "send_welcome_email": 0,
 		"user_type": "Website User" if role in WEBSITE_ROLES else "System User", "roles": [{"role": role}],
 	}
-	if role == "Estate Auditor":
+	if role == "Auditor":
 		values["auditor_expires_on"] = add_days(nowdate(), 30)
 	values.update(extra)
 	doc = frappe.get_doc(values)

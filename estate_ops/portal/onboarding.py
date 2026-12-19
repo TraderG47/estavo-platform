@@ -3,7 +3,7 @@ import frappe
 from estate_ops.utils import ownership
 from estate_ops.whatsapp.contacts import active_contact_for_phone
 
-ONBOARD_ROLES = {"Estate Office", "Estate Manager", "Estate President", "System Manager"}
+ONBOARD_ROLES = {"Estate Office", "Estate Administrator", "System Manager"}
 OCCUPANT_ROLES = ("Primary Resident", "Household", "Staff")
 
 

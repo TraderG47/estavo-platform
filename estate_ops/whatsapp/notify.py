@@ -280,14 +280,14 @@ def send(
 
 
 def send_staff_email(key, company, recipients, subject, body, reference=None, alert=False):
-	"""An email to Estate Manager(s). Held back by the master switch like every other
+	"""An email to Estate Administrator(s). Held back by the master switch like every other
 	automatic message (spec decision); logged as Suppressed in that case."""
 	recipients = [r for r in (_real_email(x) for x in recipients or []) if r]
 	if never_send() or (not alert and not enabled(company)):  # `alert`: a staff alert, sent with the switch off
 		_log(key, SUPPRESSED, "Email", reference, ", ".join(recipients) or None)
 		return "suppressed"
 	if not recipients:
-		_log(key, "Skipped", None, reference, None, "no Estate Manager with an email address")
+		_log(key, "Skipped", None, reference, None, "no Estate Administrator with an email address")
 		return "none"
 	try:
 		frappe.sendmail(recipients=recipients, subject=subject, message=body)
@@ -615,13 +615,13 @@ def enqueue_role_change(company, contact, address, role, explanation, reference=
 
 
 def _require_manager():
-	if not {"Estate Manager", "Estate President", "System Manager"} & set(frappe.get_roles()):
-		frappe.throw("This is an Estate Manager action.", frappe.PermissionError)
+	if not {"Estate Administrator", "System Manager"} & set(frappe.get_roles()):
+		frappe.throw("This is an Estate Administrator action.", frappe.PermissionError)
 
 
 @frappe.whitelist()
 def send_levy_notice(company: str, levy: str, amount: str, invoice_date: str):
-	"""Estate Manager action (or call it from a Levy Run): tell every current Primary
+	"""Estate Administrator action (or call it from a Levy Run): tell every current Primary
 	Resident that a levy has been approved. WhatsApp template first, email fallback.
 	Factual and informational, never promotional."""
 	_require_manager()

@@ -6,7 +6,7 @@ codes goes through here, so the rules live in one place:
 * Standard code: exactly 1 use; validity is one of the Estate Settings
   presets (default 15 min, 20 min, 1 hr, 6 hr, 1 day; default 1 hr).
 * Special code: 1..special_code_max_uses uses, validity up to
-  special_code_max_validity_days; only for occupants an Estate Manager has
+  special_code_max_validity_days; only for occupants an Estate Administrator has
   granted can_generate_special_codes (staff may issue them directly).
 * A requester needs can_generate_codes AND whatsapp_verified AND an active
   occupancy AND a household that is not SUSPENDED.
@@ -22,7 +22,7 @@ from frappe.utils import add_to_date, format_datetime, get_datetime, now_datetim
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting
 from estate_ops.utils.account_status import get_customer_account_status
 
-STAFF_ROLES = {"Estate Manager", "Estate President", "Estate Office", "System Manager"}
+STAFF_ROLES = {"Estate Administrator", "Estate Office", "System Manager"}
 KEY_ROLES = ("Primary Resident", "Deputy")  # the two who run a household: portal login, billing, Issues, ADD/REMOVE
 _DURATION = re.compile(r"^(\d+)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)$", re.I)
 _UNIT_MINUTES = {"m": 1, "h": 60, "d": 1440}
@@ -185,7 +185,7 @@ def create_code(
 
 @frappe.whitelist()
 def issue_code_as_staff(unit: str, visitor: str, code_type: str = "Standard", validity: str = "1h", max_uses: int = 1):
-	"""Desk/staff path: Estate Manager / Estate Office / System Manager can
+	"""Desk/staff path: Estate Administrator / Estate Office / System Manager can
 	issue Standard or Special codes for a unit directly (staff, contractors,
 	events). Same bounds as residents, no requester eligibility needed."""
 	if not STAFF_ROLES & set(frappe.get_roles()):

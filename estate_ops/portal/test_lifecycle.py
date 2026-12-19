@@ -137,7 +137,7 @@ class TestSwitches(LifecycleBase):
 		self.save(enable_exit_form=0, exit_form_email_all_staff=0, enable_gate_exit_check=0)
 
 	def test_excluded_roles_cannot_be_listed(self):
-		for role in ("Estate Auditor", "Security Gate", "Payment Gateway Service"):
+		for role in ("Auditor", "Security Gate", "Payment Gateway Service"):
 			doc = self.doc()
 			doc.append("exit_form_email_roles", {"role": role})
 			doc.lifecycle_change_reason = "x"
@@ -274,17 +274,23 @@ class TestMoveOut(LifecycleBase):
 		moveout.apply_due()
 		self.assertEqual(frappe.db.get_value("Unit", self.unit.name, "status"), "Occupied")
 
-	def test_only_managers(self):
+	def test_only_the_office_and_the_administrator(self):
+		"""Spec 10: move-in/out is the Estate Office's and the Estate Administrator's; nobody else's."""
 		name = self.start()
-		frappe.set_user(self.staff("Estate Office"))
+		frappe.set_user(self.staff("Finance Office"))
 		for call in (lambda: self.start(self.driver), lambda: moveout.complete(name), lambda: moveout.cancel(name, "x")):
 			with self.assertRaises(frappe.PermissionError):
 				call()
 
 	def test_exit_form_content_and_recipients(self):
+		settings = frappe.get_doc("Estate Settings", self.unit.company)  # the defaults, whatever an earlier run left
+		settings.set(lifecycle.ROLE_TABLE, [{"role": r} for r in lifecycle.DEFAULT_EXIT_ROLES])
+		settings.lifecycle_change_reason = "test: the default recipients"
+		settings.flags.ignore_permissions = True
+		settings.save()
 		wanted = [self.staff(role) for role in lifecycle.DEFAULT_EXIT_ROLES]
-		auditor = self.staff("Estate Auditor")
-		both = self.staff("Estate Manager", "Estate Auditor")
+		auditor = self.staff("Auditor")
+		both = self.staff("Estate Administrator", "Auditor")
 		service_user = self.staff("Payment Gateway Service")
 		guard = self.staff("Security Gate", user_type="Website User")
 		name = self.start()
@@ -297,7 +303,7 @@ class TestMoveOut(LifecycleBase):
 			self.assertIn(text, html)
 
 	def test_all_staff_off_emails_manager_and_president_only(self):
-		accountant, manager = self.staff("Estate Accountant"), self.staff("Estate Manager")
+		accountant, manager = self.staff("Finance Office"), self.staff("Estate Administrator")
 		self.settings(exit_form_email_all_staff=0)
 		recipients = moveout.exit_form_recipients(self.company)
 		self.assertIn(manager, recipients)

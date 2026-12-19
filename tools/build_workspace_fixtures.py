@@ -5,7 +5,7 @@ import json
 import os
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "estate_ops", "fixtures")
-STAFF = ["Estate Manager", "System Manager", "Estate Office"]
+STAFF = ["Estate Administrator", "System Manager", "Estate Office"]
 MODIFIED = "2026-11-10 12:00:00.000000"
 
 
@@ -100,7 +100,7 @@ KINGSBAY = workspace(
 	"Kingsbay Estate",
 )
 ACCOUNTANT = workspace(
-	"Estate Accountant", -9, "wallet", ["Estate Accountant", "System Manager"],
+	"Finance Office", -9, "wallet", ["Finance Office", "System Manager"],
 	[
 		("Month-end", [link("Collections vs billed (by month)", "Collections vs Billed", "Report"), link("Income excluding LAWMA", "Income Excluding LAWMA", "Report"),
 			link("Profit and Loss", "Profit and Loss Statement", "Report"), link("Balance Sheet", "Balance Sheet", "Report")]),
@@ -120,10 +120,10 @@ ACCOUNTANT = workspace(
 		shortcut("Levy Run", "Levy Run"),
 		shortcut("Sales Invoices", "Sales Invoice"),
 	],
-	"Estate Accountant",
+	"Finance Office",
 )
 OFFICE = workspace(
-	"Estate Office", -8, "users", ["Estate Office", "System Manager", "Estate Manager"],
+	"Estate Office", -8, "users", ["Estate Office", "System Manager", "Estate Administrator"],
 	[("Daily work", [link("Units", "Unit"), link("Unit Occupants", "Unit Occupant"), link("Onboard Resident (open a Unit, then Onboard Resident)", "Unit"),
 		link("Issues", "Issue"), link("Access Code History", "Access Code History", "Report")])],
 	["Open issues", "Occupied units"],

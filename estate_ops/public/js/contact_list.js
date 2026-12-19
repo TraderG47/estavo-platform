@@ -4,7 +4,7 @@
 	const previous = settings.onload;
 	settings.onload = function (listview) {
 		if (previous) previous(listview);
-		if (!["Estate Office", "Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r))) return;
+		if (!["Estate Office", "Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r))) return;
 		[[__("Add tag"), 0], [__("Remove tag"), 1]].forEach(([label, remove]) => {
 			listview.page.add_actions_menu_item(label, () => {
 				const contacts = listview.get_checked_items(true);

@@ -1,4 +1,4 @@
-"""The Estate Auditor role, an auditor's account, and the System Manager / Estate Manager rights around Estate Settings.
+"""The Auditor role, an auditor's account, and the System Manager / Estate Administrator rights around Estate Settings.
 Every check runs as a real user holding the role, never as Administrator (see utils/role_users.py)."""
 
 import json
@@ -22,7 +22,7 @@ class TestEstateAuditor(IntegrationTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.auditor = make_user("Estate Auditor")
+		self.auditor = make_user("Auditor")
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -50,9 +50,11 @@ class TestEstateAuditor(IntegrationTestCase):
 						self.assertFalse(frappe.has_permission(doctype, right), f"auditor can {right} {doctype}")
 		# structure: no permission row of the role, anywhere, grants more than read / print / export / report
 		allowed = set(setup.RIGHTS)
-		rows = frappe.get_all("Custom DocPerm", filters={"role": setup.ROLE}, fields=["*"]) + frappe.get_all(
-			"DocPerm", filters={"role": setup.ROLE}, fields=["*"]
-		)
+		# a standard row (ERPNext's own Auditor role) counts only where it is in force: on a doctype with no Custom DocPerm
+		customised = set(frappe.get_all("Custom DocPerm", distinct=True, pluck="parent"))
+		rows = frappe.get_all("Custom DocPerm", filters={"role": setup.ROLE}, fields=["*"]) + [
+			r for r in frappe.get_all("DocPerm", filters={"role": setup.ROLE, "parenttype": "DocType"}, fields=["*"]) if r.parent not in customised
+		]
 		self.assertTrue(rows)
 		for row in rows:
 			given = {r for r in setup.ALL_RIGHTS if row.get(r)}
@@ -62,7 +64,7 @@ class TestEstateAuditor(IntegrationTestCase):
 	def test_the_auditor_has_no_access_to_the_closed_doctypes(self):
 		# Frappe's automatic All / Desk User roles can leave a doctype-level right behind (Contact, User), so this
 		# asks the way the desk does: list it, open one, create one.
-		other = make_user("Estate Manager")
+		other = make_user("Estate Administrator")
 		with as_user(self.auditor):
 			for doctype in setup.NO_ACCESS:
 				with self.subTest(doctype=doctype):
@@ -150,7 +152,7 @@ class TestEstateAuditor(IntegrationTestCase):
 
 	def test_an_auditor_holds_no_other_role_and_is_a_system_user(self):
 		with self.assertRaises(frappe.ValidationError):
-			self._doc(roles=[{"role": setup.ROLE}, {"role": "Estate Manager"}]).insert(ignore_permissions=True)
+			self._doc(roles=[{"role": setup.ROLE}, {"role": "Estate Administrator"}]).insert(ignore_permissions=True)
 		doc = self._doc(user_type="Website User").insert(ignore_permissions=True)  # Frappe promotes a desk role to System User
 		self.assertEqual(doc.user_type, "System User")
 
@@ -168,11 +170,11 @@ class TestEstateAuditor(IntegrationTestCase):
 		from frappe.twofactor import two_factor_is_enabled_for_
 
 		self.assertTrue(two_factor_is_enabled_for_(self.auditor))
-		for role in ("System Manager", "Estate Manager", "Estate Office", "Estate Accountant"):
+		for role in ("System Manager", "Estate Administrator", "Estate Office", "Finance Office"):
 			self.assertFalse(two_factor_is_enabled_for_(make_user(role)), role)
 
 	def test_the_expiry_job_disables_an_expired_auditor_and_leaves_a_current_one(self):
-		current = make_user("Estate Auditor")
+		current = make_user("Auditor")
 		frappe.db.set_value("User", self.auditor, "auditor_expires_on", add_days(nowdate(), -1))
 		setup.disable_expired()
 		self.assertEqual(frappe.db.get_value("User", self.auditor, "enabled"), 0)
@@ -209,7 +211,7 @@ class TestEstateAuditor(IntegrationTestCase):
 		self.assertEqual((row[0].export_from, row[0].reference_document), ("Unit", unit))
 
 	def test_other_users_reads_are_not_logged_and_unwatched_calls_are_not_logged(self):
-		for role in ("Estate Manager", "System Manager"):
+		for role in ("Estate Administrator", "System Manager"):
 			user = make_user(role)
 			self.assertEqual(self._logged(user, "frappe.desk.form.load.getdoc", {"doctype": "Unit", "name": "x"}), 0, role)
 		self.assertEqual(self._logged(self.auditor, "frappe.desk.search.search_link", {"doctype": "Unit"}), 0)
@@ -222,8 +224,8 @@ class TestEstateAuditor(IntegrationTestCase):
 		if not customer:
 			self.skipTest("no Customer on the test site")
 		frappe.db.set_value("Customer", customer, {"mobile_no": "08000000001", "email_id": "x@example.com"}, update_modified=False)
-		for role, sees in (("Estate Auditor", False), ("Estate Manager", True), ("Estate Accountant", True), ("System Manager", True)):
-			user = self.auditor if role == "Estate Auditor" else make_user(role)
+		for role, sees in (("Auditor", False), ("Estate Administrator", True), ("Finance Office", True), ("System Manager", True)):
+			user = self.auditor if role == "Auditor" else make_user(role)
 			with as_user(user):
 				getdoc("Customer", customer)
 				doc = frappe.response.docs[-1]
@@ -234,18 +236,18 @@ class TestEstateAuditor(IntegrationTestCase):
 	def test_the_denial_hooks_leave_everyone_else_alone(self):
 		# A has_permission hook that returns None denies: these hooks must return True for everybody who is not an auditor.
 		contact = frappe.get_doc({"doctype": "Contact", "first_name": "Hook Check"}).insert(ignore_permissions=True)
-		for role in ("Estate Manager", "System Manager"):
+		for role in ("Estate Administrator", "System Manager"):
 			with as_user(make_user(role)):
 				with self.subTest(role=role):
 					self.assertTrue(frappe.has_permission("Contact", "read", doc=contact))
 					self.assertIn(contact.name, frappe.get_list("Contact", pluck="name", filters={"name": contact.name}))
 		with as_user(make_user("System Manager")):
 			self.assertTrue(frappe.has_permission("User", "read", doc=frappe.get_doc("User", self.auditor)))
-			self.assertTrue(frappe.has_permission("Role", "read", doc=frappe.get_doc("Role", "Estate Manager")))
+			self.assertTrue(frappe.has_permission("Role", "read", doc=frappe.get_doc("Role", "Estate Administrator")))
 			self.assertTrue(frappe.get_list("Role", pluck="name"))
 
 	def test_administrator_is_never_treated_as_an_auditor(self):
-		# Administrator holds every role, Estate Auditor included: the denial hooks must not catch it
+		# Administrator holds every role, Auditor included: the denial hooks must not catch it
 		frappe.set_user("Administrator")
 		self.assertEqual(setup.contact_permission_query("Administrator"), "")
 		self.assertEqual(setup.user_permission_query("Administrator"), "")

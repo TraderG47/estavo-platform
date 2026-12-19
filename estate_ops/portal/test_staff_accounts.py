@@ -30,7 +30,7 @@ class StaffBase(IntegrationTestCase):
 		self.contact = make_contact("Sade", unique_phone())
 		tag = frappe.generate_hash(length=5)
 		self.staff = make_user(f"office.{tag}@example.com", ["Estate Office"]).name
-		self.other = make_user(f"mgr.{tag}@example.com", ["Estate Manager"]).name
+		self.other = make_user(f"mgr.{tag}@example.com", ["Estate Administrator"]).name
 		add_occupant(self.unit, self.contact, self.customer, role="Primary Resident", is_primary=1)
 		frappe.db.set_value("Contact", self.contact.name, "staff_user", self.staff)
 
@@ -46,7 +46,7 @@ class TestUserRules(StaffBase):
 	def test_staff_roles_need_system_user(self):
 		doc = frappe.new_doc("User")
 		doc.update({"email": "x1@example.com", "user_type": "Website User"})
-		doc.append("roles", {"role": "Estate Manager"})
+		doc.append("roles", {"role": "Estate Administrator"})
 		with self.assertRaises(frappe.ValidationError):
 			validate_user(doc)
 
@@ -126,9 +126,9 @@ class TestGuards(StaffBase):
 
 	def test_message_names_system_manager_when_single_estate_manager(self):
 		frappe.db.set_value("User", self.other, "enabled", 0)
-		managers = frappe.db.sql("select count(distinct hr.parent) from `tabHas Role` hr join tabUser u on u.name=hr.parent where hr.role='Estate Manager' and u.enabled=1 and u.user_type='System User'")[0][0]
+		managers = frappe.db.sql("select count(distinct hr.parent) from `tabHas Role` hr join tabUser u on u.name=hr.parent where hr.role='Estate Administrator' and u.enabled=1 and u.user_type='System User'")[0][0]
 		message = self_dealing.refusal_message()
-		self.assertIn("A System Manager" if managers <= 1 else "Another Estate Manager", message)
+		self.assertIn("A System Manager" if managers <= 1 else "Another Estate Administrator", message)
 
 	def test_other_user_allowed_and_logged(self):
 		frappe.set_user(self.other)

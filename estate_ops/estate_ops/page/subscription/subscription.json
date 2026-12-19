@@ -4,13 +4,19 @@
  "docstatus": 0,
  "doctype": "Page",
  "idx": 0,
- "modified": "2026-12-18 16:00:00.000000",
+ "modified": "2026-12-19 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "subscription",
  "owner": "Administrator",
  "page_name": "subscription",
  "roles": [
+  {
+   "role": "Estate President"
+  },
+  {
+   "role": "Estate Administrator"
+  },
   {
    "role": "System Manager"
   }

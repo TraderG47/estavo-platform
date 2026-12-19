@@ -25,3 +25,4 @@ estate_ops.patches.gateway_fee_schedule
 estate_ops.patches.whatsapp_optin_backfill
 estate_ops.patches.redaction_since
 estate_ops.patches.existing_notices_are_banners
+estate_ops.patches.retire_old_roles #3 (renames every Role link)

@@ -53,7 +53,7 @@ sequence and templates for it.
 
 ## Gate guards
 
-Data Import → **Gate Guard** (System Manager, Estate Manager, Estate President, Estate Office). Columns: `Estate (Company)`,
+Data Import → **Gate Guard** (System Manager, Estate Administrator, Estate President, Estate Office). Columns: `Estate (Company)`,
 `Full name`, `WhatsApp number`, `Session length` (`12 hours`, `24 hours`, `48 hours`, `72 hours` or `7 days`), `Default gate`.
 Each row gets its own Security-Gate-only login unless `User` names an existing one. A number that belongs to a resident or
 landlord is refused. Register guards before switching key login on.

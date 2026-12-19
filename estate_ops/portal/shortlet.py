@@ -10,7 +10,7 @@ from estate_ops.utils import lifecycle
 from estate_ops.utils import ownership
 
 SWITCH = "enable_short_let"
-MANAGERS = {"Estate Manager", "Estate President", "System Manager"}
+MANAGERS = {"Estate Administrator", "Estate Office", "System Manager"}
 
 
 def _primary(unit):
@@ -22,7 +22,7 @@ def _primary(unit):
 @frappe.whitelist()
 def set_short_let(unit_name: str, value):
 	if not MANAGERS & set(frappe.get_roles()):
-		frappe.throw(_("Declaring a short-let is an Estate Manager action."), frappe.PermissionError)
+		frappe.throw(_("Declaring a short-let is an Estate Administrator action."), frappe.PermissionError)
 	unit = frappe.get_doc("Unit", unit_name, for_update=True)
 	lifecycle.require(unit.company, SWITCH)
 	self_dealing.check("Change short-let", [unit.occupant, ownership.effective_of(unit)[0]], "Unit", unit_name)

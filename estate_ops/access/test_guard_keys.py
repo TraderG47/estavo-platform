@@ -255,13 +255,13 @@ class TestRedeem(GuardBase):
 		key = self.key(guard)
 		staff = f"staff.{secrets.token_hex(4)}@gate-test.example"
 		frappe.get_doc({"doctype": "User", "email": staff, "first_name": "Ada", "last_name": "Obi", "send_welcome_email": 0,
-			"roles": [{"role": "Estate Manager"}]}).insert(ignore_permissions=True)
+			"roles": [{"role": "Estate Administrator"}]}).insert(ignore_permissions=True)
 		result = self.redeem(key, user=staff)
 		self.assertTrue(result["ok"], result)
 		session = frappe.get_doc("Gate Session", result["session"])
 		self.assertEqual((session.taken_over_from_user, session.taken_over_from), (staff, None))
 		self.dropped.assert_called_once()
-		self.assertEqual(gates.guard_label(staff), "Ada O. (Estate Manager)")
+		self.assertEqual(gates.guard_label(staff), "Ada O. (Estate Administrator)")
 		self.assertEqual(gates.guard_label(guard.user), "Musa A.")
 
 
@@ -450,7 +450,7 @@ class TestGateUseAndOffice(GuardBase):
 		self.assertEqual(gates.guard_label(use.guard), "Musa A.")
 
 	def test_accountant_and_auditor_are_refused(self):
-		for role in ("Estate Accountant", "Estate Auditor"):
+		for role in ("Finance Office", "Auditor"):
 			with patch.object(gate.frappe, "get_roles", return_value=[role]):
 				with self.assertRaises(frappe.PermissionError):
 					gate.lookup("123456")

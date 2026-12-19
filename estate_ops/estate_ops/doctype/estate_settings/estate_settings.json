@@ -130,7 +130,11 @@
   "reconcile_on_startup_and_deploy",
   "reconcile_before_suspension_run",
   "last_reconcile_run",
-  "last_reconcile_result"
+  "last_reconcile_result",
+  "approvals_section",
+  "approval_threshold_waiver",
+  "approval_threshold_write_off",
+  "approval_threshold_refund"
  ],
  "fields": [
   {
@@ -691,7 +695,7 @@
    "fieldtype": "Section Break",
    "label": "Missed-payment checks",
    "permlevel": 2,
-   "description": "Asks Squad which payments it could not tell us about (its webhook error log) and records the ones that pass every check. Only System Manager and Estate Manager can change these."
+   "description": "Asks Squad which payments it could not tell us about (its webhook error log) and records the ones that pass every check. Only System Manager and Estate Administrator can change these."
   },
   {
    "fieldname": "reconcile_enabled",
@@ -786,7 +790,7 @@
    "fieldtype": "Check",
    "label": "Refund a former resident's credit",
    "default": "0",
-   "description": "On: credit left at move-out becomes a refund due (see Working days to pay a refund), paid by the Estate Accountant. Off: no money moves."
+   "description": "On: credit left at move-out becomes a refund due (see Working days to pay a refund), paid by the Finance Office. Off: no money moves."
   },
   {
    "fieldname": "refund_due_working_days",
@@ -805,7 +809,7 @@
    "fieldtype": "Check",
    "label": "Email the exit form to staff",
    "default": "1",
-   "description": "Off: only the Estate Manager and Estate President are emailed."
+   "description": "Off: only the Estate Administrator and Estate President are emailed."
   },
   {
    "fieldname": "exit_form_email_roles",
@@ -841,7 +845,7 @@
    "fieldtype": "Check",
    "label": "Short-let units",
    "default": "0",
-   "description": "On: the Estate Manager can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies. Cannot be switched off while a unit is a short-let."
+   "description": "On: the Estate Administrator can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies. Cannot be switched off while a unit is a short-let."
   },
   {
    "fieldname": "enable_arrival_grace",
@@ -861,7 +865,7 @@
    "fieldtype": "Check",
    "label": "Change of ownership by the owner",
    "default": "0",
-   "description": "On: after the Estate Manager allows it on a unit, the owner can submit a change of ownership, approved on or after its effective date. Needs Landlord portal."
+   "description": "On: after the Estate Administrator allows it on a unit, the owner can submit a change of ownership, approved on or after its effective date. Needs Landlord portal."
   },
   {
    "fieldname": "ownership_change_window_days",
@@ -923,10 +927,36 @@
    "fieldname": "wa_template_owner_changed_tenant",
    "fieldtype": "Data",
    "label": "Owner changed (tenant notice)"
+  },
+  {
+   "fieldname": "approvals_section",
+   "fieldtype": "Section Break",
+   "label": "Estate President approvals"
+  },
+  {
+   "fieldname": "approval_threshold_waiver",
+   "fieldtype": "Currency",
+   "label": "Waivers and discounts above",
+   "default": "0",
+   "description": "Larger waivers, discounts and credit notes wait for an Estate President. 0: every one waits."
+  },
+  {
+   "fieldname": "approval_threshold_write_off",
+   "fieldtype": "Currency",
+   "label": "Write-offs above",
+   "default": "0",
+   "description": "0: every write-off waits."
+  },
+  {
+   "fieldname": "approval_threshold_refund",
+   "fieldtype": "Currency",
+   "label": "Refunds above",
+   "default": "0",
+   "description": "0: every refund waits. Changes to levies and charges always wait."
   }
  ],
  "links": [],
- "modified": "2026-12-14 15:00:00.000000",
+ "modified": "2026-12-19 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",
@@ -957,17 +987,18 @@
    "write": 1
   },
   {
-   "role": "Estate Manager",
+   "role": "Estate Administrator",
    "permlevel": 0,
    "read": 1
   },
   {
    "role": "Estate President",
    "permlevel": 0,
-   "read": 1
+   "read": 1,
+   "report": 1
   },
   {
-   "role": "Estate Manager",
+   "role": "Estate Administrator",
    "permlevel": 2,
    "read": 1
   },

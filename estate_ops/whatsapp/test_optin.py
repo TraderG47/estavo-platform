@@ -271,7 +271,7 @@ class TestReportAndLists(OptInBase):
 		self.say(self.phone, "YES")
 		self.assertNotIn(self.resident.name, self.rows())
 		roles = {r.role for r in frappe.get_doc("Report", "Not Opted In").roles}
-		self.assertEqual(roles, {"System Manager", "Estate Manager", "Estate President", "Estate Office"})
+		self.assertEqual(roles, {"System Manager", "Estate Administrator", "Estate President", "Estate Office"})
 
 	def test_fm22_billed_and_suspended_as_usual_with_email_only(self):
 		self.bill(5000)

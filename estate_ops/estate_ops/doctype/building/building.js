@@ -7,7 +7,7 @@ frappe.ui.form.on("Building", {
 	refresh(frm) {
 		if (frm.is_new() || !(frm.doc.owner_customer || frm.doc.owner_contact)) return;
 		if (["Standalone", "Undeveloped plot"].includes(frm.doc.building_type)) return; // single-unit: the owner stays here
-		if (!["Estate Manager", "Estate President", "System Manager"].some((r) => frappe.user.has_role(r))) return;
+		if (!["Estate Administrator", "System Manager"].some((r) => frappe.user.has_role(r))) return;
 		frm.add_custom_button(__("Convert to unit ownership"), () => frappe.prompt(
 			[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1,
 				description: __("The building owner is written on every unit and removed from the building.") }],

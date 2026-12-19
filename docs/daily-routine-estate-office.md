@@ -13,4 +13,4 @@ You land on **Estate Office** (desk > Estate Ops). Number cards: open issues and
 
 **Access Code History**: look up what happened to a visitor's code (used, expired, cancelled and by whom).
 
-**You cannot**: move people out, change the Primary Resident or grant special-code rights; those are Estate Manager actions.
+**You cannot**: move people out, change the Primary Resident or grant special-code rights; those are Estate Administrator actions.
