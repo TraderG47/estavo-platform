@@ -33,16 +33,17 @@ def verified(txn, amount=None, status="success", ref="PSKVERIFY1") -> dict:
 		"paid_at": "2026-11-12T10:00:00.000Z", "authorization": {"sender_name": "LATE PAYER"}}
 
 
-def forward(payload: dict, token: str = TOKEN, ts: int | None = None) -> tuple:
-	"""An event as estavo-hooks forwards it: (status, detail) from the site's handler."""
+def forward(payload: dict, token: str = TOKEN, ts: int | None = None, env: str = "test", signed_env: str | None = None) -> tuple:
+	"""An event as estavo-hooks forwards it: (status, detail) from the site's handler. signed_env lets a test sign one
+	environment and claim another."""
 	import hashlib
 	import hmac
 	import time
 
 	raw = json.dumps(payload).encode()
 	ts = str(int(time.time()) if ts is None else ts)
-	sig = hmac.new(token.encode(), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
-	return hooks_client.handle_event(raw, ts, sig)
+	sig = hmac.new(token.encode(), f"{ts}.{signed_env or env}.".encode() + raw, hashlib.sha256).hexdigest()
+	return hooks_client.handle_event(raw, ts, sig, env=env)
 COMPANY = "Phase5 Payments Test Co"
 NOTHING_SENT = patch("estate_ops.whatsapp.notify._enqueue")
 
@@ -150,7 +151,7 @@ class Base(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		return sessions.start_session(self.customer.name, self.unit.name, purpose, amount, user=user)
 
-	def pay(self, txn, amount=None, status="SUCCESS", ref=None, token=TOKEN, share=None):
+	def pay(self, txn, amount=None, status="SUCCESS", ref=None, token=TOKEN, share=None, env=None):
 		"""A Paystack event for a session, forwarded by estavo-hooks (signed with the site's credential), with Paystack's verify
 		answer set to match: charge.success with the amount paid, or charge.failed. Runs as Guest, like a real forwarded event.
 		The site answers "queued" and works on the stored event afterwards (at once under tests): the (status, detail) returned
@@ -169,7 +170,8 @@ class Base(IntegrationTestCase):
 		frappe.set_user("Guest")  # a forwarded event has no user: the processing chain must work as Guest
 		try:
 			with patch.object(paystack, "_enqueue", run_now):
-				answer = forward(payload, token)
+				# estavo-hooks forwards on the path of the issuing account's environment (sandbox = test)
+				answer = forward(payload, token, env=env or ("live" if txn.environment == "live" else "test"))
 		finally:
 			frappe.set_user("Administrator")
 		return (tuple(outcome[0]) if answer == (200, "queued") and outcome and outcome[0] else answer), payload
@@ -1169,6 +1171,7 @@ class TestHooksClient(Base):
 			txn = self.session("everything")
 		self.assertEqual((sent["method"], sent["path"]), ("POST", "/v1/initialize"))
 		self.assertEqual(sent["body"]["flexsource_fee_kobo"], 0)  # company-paid
+		self.assertEqual(sent["body"]["account_environment"], "sandbox")  # estavo-hooks checks it against the tenant's
 		self.assertEqual(sent["body"]["amount_kobo"], 1010900)
 		self.assertTrue(sent["body"]["reference"].startswith(frappe.db.get_value("Company", self.company, "abbr").upper() + "-"))
 		self.assertEqual(txn.checkout_url, "https://checkout.paystack.com/abc")
@@ -1202,6 +1205,67 @@ class TestHooksClient(Base):
 		frappe.local.conf.pop("estavo_hooks_token", None)
 		with self.assertRaises(hooks_client.HooksError):
 			hooks_client.call("GET", "/v1/status")
+
+
+class TestTestAndLiveOnTheSite(Base):
+	"""Spec 6, phase 3b step 3: a test event never posts on a live account, nor the reverse; only ESTAVO Master sets live."""
+
+	def test_a_live_event_for_a_test_session_is_refused_and_logged(self):
+		self.bill(0, amount=10000)
+		txn = self.session("everything")  # issued by the sandbox account
+		self.assertEqual(self.pay(txn, env="live")[0], (200, "environment mismatch, logged"))
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "PENDING")
+		self.assertTrue(frappe.db.exists("Gateway Event", {"merchant_reference": txn.our_ref, "event_status": processing.REJECTED}))
+		self.assertEqual(self.pay(txn)[0], (200, "applied"))  # the right environment still posts
+
+	def test_a_test_event_never_posts_on_a_live_session(self):
+		self.bill(0, amount=10000)
+		live = self.make_account(environment="live")
+		self.settings(payment_mode="Off", active_gateway_account=live.name)
+		self.settings(payment_mode="Live")
+		frappe.set_user("Administrator")
+		txn = sessions.start_session(self.customer.name, self.unit.name, "everything", user=self.user())
+		self.assertEqual(self.pay(txn, env="test")[0], (200, "environment mismatch, logged"))
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "PENDING")
+
+	def test_the_environment_is_inside_the_signature(self):
+		self.bill(0, amount=10000)
+		txn = self.session("everything")
+		payload = {"event": "charge.success", "data": {"id": 7, "reference": txn.our_ref, "amount": 100, "currency": "NGN", "status": "success"}}
+		self.assertEqual(forward(payload, env="live", signed_env="test")[0], 404)  # signed for test, claimed live
+		self.assertEqual(forward(payload, env="staging")[0], 404)  # no such environment
+
+	def test_an_unknown_reference_only_matches_accounts_of_the_events_environment(self):
+		ref = frappe.db.get_value("Company", self.company, "abbr").upper() + "-NOPE-20261112100001-abcde"
+		code, detail = forward({"event": "charge.success", "data": {"id": 8, "reference": ref, "amount": 100, "currency": "NGN", "status": "success"}},
+		                       env="live")
+		self.assertEqual((code, detail), (200, "no gateway account"))  # the site has only a sandbox account
+
+	def test_test_connection_shows_an_environment_mismatch_in_plain_words(self):
+		self.account.db_set("mock_mode", 0)
+		adapter = paystack.PaystackAdapter(frappe.get_doc("Estate Payment Gateway", self.account.name))
+		for status, expected in (({"environment": "live", "key": "live", "licence": "active"}, "Environment mismatch: this estate is on Paystack live"),
+		                         ({"environment": "test", "key": "mismatch", "licence": "active"}, "no usable Paystack test key (mismatch)"),
+		                         ({"environment": "test", "key": "test", "licence": "active", "subaccount": "ACCT_x", "subaccount_verified": True},
+		                          "OK: estavo-hooks on test keys")):
+			with self.subTest(status=status), patch.object(hooks_client, "call", return_value=status):
+				self.assertIn(expected, adapter.test_connection())
+
+	def test_only_the_master_puts_an_account_on_live(self):
+		user = f"sm-{frappe.generate_hash(length=6)}@example.com"
+		frappe.get_doc({"doctype": "User", "email": user, "first_name": "SM", "send_welcome_email": 0,
+		                "roles": [{"role": "System Manager"}]}).insert(ignore_permissions=True)
+		frappe.set_user(user)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				self.make_account(environment="live")
+			doc = frappe.get_doc("Estate Payment Gateway", self.make_account().name)
+			doc.environment = "live"
+			with self.assertRaises(frappe.PermissionError):
+				doc.save(ignore_permissions=True)
+		finally:
+			frappe.set_user("Administrator")
+		self.assertEqual(self.make_account(environment="live").environment, "live")  # Administrator (bench) may
 
 
 class TestPaystackSelfTest(Base):
@@ -1446,10 +1510,10 @@ def call_endpoint(payload, token=TOKEN, ip="172.30.0.5"):
 
 	raw = json.dumps(payload).encode()
 	ts = str(int(time.time()))
-	sig = hmac.new(token.encode(), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
+	sig = hmac.new(token.encode(), f"{ts}.test.".encode() + raw, hashlib.sha256).hexdigest()  # as estavo-hooks signs a test event
 	frappe.set_user("Guest")
 	try:
-		builder = EnvironBuilder(method="POST", data=raw, headers={"X-Estavo-Timestamp": ts, "X-Estavo-Signature": sig, "Content-Type": "application/json"},
+		builder = EnvironBuilder(method="POST", data=raw, headers={"X-Estavo-Timestamp": ts, "X-Estavo-Signature": sig, "X-Estavo-Environment": "test", "Content-Type": "application/json"},
 			environ_base={"REMOTE_ADDR": ip})
 		frappe.local.request = Request(builder.get_environ())
 		frappe.local.request_ip = ip

@@ -88,7 +88,7 @@ class HooksBase(unittest.TestCase):
 			(self.tmp / d).mkdir(parents=True)
 		(self.tmp / "tenants/alpha.yaml").write_text(tenant_yaml("alpha", "ALP", "Alpha Estate", "alpha.example.com"))
 		(self.tmp / "tenants/beta.yaml").write_text(tenant_yaml("beta", "BET", "Beta Estate", "beta.example.com"))
-		(self.tmp / "secrets/paystack_secret_key").write_text(KEY)
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={KEY}\n")
 		(self.tmp / "secrets/sites/alpha.example.com.token").write_text("alpha-token-123")
 		(self.tmp / "secrets/sites/beta.example.com.token").write_text("beta-token-456")
 		self.cfg = Config(tenants_dir=self.tmp / "tenants", licences_dir=self.tmp / "licences", secrets_dir=self.tmp / "secrets",
@@ -101,7 +101,8 @@ class HooksBase(unittest.TestCase):
 			self.licence(tid, site, expiry="2027-12-31")
 		self.fake = FakePaystack()
 		self.site = FakeSite()
-		self.h = hooks_app.Hooks(self.cfg, paystack=Paystack(self.cfg.paystack_key, session=self.fake), http=self.site, today=TODAY)
+		clients = {env: Paystack(lambda env=env: self.cfg.paystack_key(env), session=self.fake) for env in ("test", "live")}
+		self.h = hooks_app.Hooks(self.cfg, paystack=clients, http=self.site, today=TODAY)
 		self.h.ledger.set_subaccount("alpha", "ACCT_alpha", True)
 		self.h.ledger.set_subaccount("beta", "ACCT_beta", False)
 		self.public = Client(self.h.public_app)
@@ -120,7 +121,17 @@ class HooksBase(unittest.TestCase):
 		(folder / f"{payload['serial']}.json").write_text(json.dumps(doc))
 
 	# -- helpers --------------------------------------------------------------------------------------------------
-	def webhook(self, payload, ip=PAYSTACK_IP, via_npm=False, key=KEY, sig=None):
+	LIVE_KEY = "sk_live_" + "L" * 40
+
+	def go_live(self, tid, with_key=True):
+		"""Put a test tenant on live (the hooks tests write their own registry, so the validator's rule does not apply)."""
+		f = self.tmp / f"tenants/{tid}.yaml"
+		f.write_text(f.read_text() + "  environment: live\n")
+		if with_key:
+			(self.tmp / "secrets/paystack-live.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}\n")
+		self.h._loaded = 0
+
+	def webhook(self, payload, ip=PAYSTACK_IP, via_npm=False, key=KEY, sig=None, path="/paystack/webhook/test"):
 		raw = json.dumps(payload).encode()
 		sig = sig if sig is not None else hmac.new(key.encode(), raw, hashlib.sha512).hexdigest()
 		headers = {"x-paystack-signature": sig, "Content-Type": "application/json"}
@@ -128,10 +139,12 @@ class HooksBase(unittest.TestCase):
 		if via_npm:  # Cloudflare -> NPM -> hooks: Cloudflare sets CF-Connecting-IP; the VPS firewall admits only Cloudflare
 			headers["CF-Connecting-IP"] = ip
 			remote = NPM_IP
-		return self.public.post("/paystack/webhook", data=raw, headers=headers, environ_base={"REMOTE_ADDR": remote})
+		return self.public.post(path, data=raw, headers=headers, environ_base={"REMOTE_ADDR": remote})
 
-	def api(self, method, path, site="alpha.example.com", token="alpha-token-123", body=None):
+	def api(self, method, path, site="alpha.example.com", token="alpha-token-123", body=None, account_env="sandbox"):
 		headers = {"X-Estavo-Site": site, "Authorization": f"Bearer {token}"}
+		if path == "/v1/initialize" and body is not None and account_env is not None and "account_environment" not in body:
+			body = dict(body, account_environment=account_env)  # the site always says which environment its account is on
 		return getattr(self.internal, method)(path, json=body, headers=headers)
 
 	def charge(self, ref, amount=100000, sub="ACCT_alpha", split=None):
@@ -155,7 +168,7 @@ class TestPublicListener(HooksBase):
 		self.assertEqual((len(ev), ev[0]["tenant"], ev[0]["forwarded"]), (1, "alpha", 1))
 		url, body, headers = self.site.posts[0]
 		self.assertEqual(headers["Host"], "alpha.example.com")
-		expected = hmac.new(b"alpha-token-123", headers["X-Estavo-Timestamp"].encode() + b"." + body, hashlib.sha256).hexdigest()
+		expected = hmac.new(b"alpha-token-123", headers["X-Estavo-Timestamp"].encode() + b".test." + body, hashlib.sha256).hexdigest()
 		self.assertEqual(headers["X-Estavo-Signature"], expected)
 		self.assertEqual(self.h.ledger.share("ALP-U1-1")["estate_share"], 98500)
 
@@ -170,7 +183,7 @@ class TestPublicListener(HooksBase):
 	def test_forged_header_from_outside_npm_is_not_believed(self):
 		raw = json.dumps(self.charge("ALP-U1-3")).encode()
 		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
-		r = self.public.post("/paystack/webhook", data=raw, headers={"x-paystack-signature": sig, "CF-Connecting-IP": PAYSTACK_IP},
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={"x-paystack-signature": sig, "CF-Connecting-IP": PAYSTACK_IP},
 		                     environ_base={"REMOTE_ADDR": "198.51.100.7"})
 		self.assertEqual(r.status_code, 404)
 
@@ -180,7 +193,7 @@ class TestPublicListener(HooksBase):
 		self.assertEqual(self.webhook(self.charge("ALP-CF-2"), ip="198.51.100.7", via_npm=True).status_code, 404)  # not Paystack
 		raw = json.dumps(self.charge("ALP-CF-3")).encode()
 		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
-		r = self.public.post("/paystack/webhook", data=raw, headers={"x-paystack-signature": sig},  # NPM without the header
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={"x-paystack-signature": sig},  # NPM without the header
 		                     environ_base={"REMOTE_ADDR": NPM_IP})
 		self.assertEqual(r.status_code, 404)
 		bad = self.h.ledger.query("select ip from events where valid = 0")
@@ -190,7 +203,7 @@ class TestPublicListener(HooksBase):
 		"""Only CF-Connecting-IP from NPM counts; an X-Real-IP header never names the source."""
 		raw = json.dumps(self.charge("ALP-CF-5")).encode()
 		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
-		r = self.public.post("/paystack/webhook", data=raw, headers={"x-paystack-signature": sig, "X-Real-IP": PAYSTACK_IP},
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={"x-paystack-signature": sig, "X-Real-IP": PAYSTACK_IP},
 		                     environ_base={"REMOTE_ADDR": NPM_IP})
 		self.assertEqual(r.status_code, 404)
 
@@ -277,9 +290,10 @@ class TestInternalApi(HooksBase):
 
 	def test_unverified_subaccount_blocks_live_payments_only(self):
 		body = {"reference": "BET-U1-2", "amount_kobo": 1000, "email": "b@example.com"}
-		self.assertEqual(self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", body).status_code, 200)  # test key
-		(self.tmp / "secrets/paystack_secret_key").write_text("sk_live_" + "y" * 40)
-		r = self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", dict(body, reference="BET-U1-3"))
+		self.assertEqual(self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", body).status_code, 200)  # test
+		self.go_live("beta")
+		self.h.ledger.set_subaccount("beta", "ACCT_beta_live", False, environment="live")
+		r = self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", dict(body, reference="BET-U1-3"), account_env="live")
 		self.assertEqual((r.status_code, r.json["error"]), (409, "subaccount awaiting verification"))
 
 	def test_verify_records_both_shares(self):
@@ -461,9 +475,10 @@ class TestSelfTest(HooksBase):
 		self.assertIn("refused", self.by_name(out)["environment"]["detail"])
 		self.assertEqual(self.sent, [])
 		live_key = "sk_live_" + "y" * 40
-		(self.tmp / "secrets/paystack_secret_key").write_text(live_key)
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={live_key}\n")
 		out = self.selftest()
-		self.assertFalse(self.by_name(out)["environment"]["ok"])  # a live key on a test estate
+		self.assertFalse(self.by_name(out)["key"]["ok"])  # a live key in the test file: refused
+		self.assertIn("holds a live key", self.by_name(out)["key"]["detail"])
 		self.assertNotIn(live_key, json.dumps(out))
 
 	def test_a_non_paystack_source_still_gets_the_404_when_no_self_test_is_open(self):
@@ -533,8 +548,8 @@ class TestNoSubaccountWhileKycPending(HooksBase):
 		(self.tmp / "tenants/gamma.yaml").write_text(text)
 		self.h._loaded = 0
 
-	def init(self, ref="GAM-0001"):
-		return self.api("post", "/v1/initialize", site="gamma.example.com", token="gamma-token-789",
+	def init(self, ref="GAM-0001", account_env="sandbox"):
+		return self.api("post", "/v1/initialize", site="gamma.example.com", token="gamma-token-789", account_env=account_env,
 		                body={"reference": ref, "amount_kobo": 1010900, "email": "a@example.com", "flexsource_fee_kobo": 0})
 
 	def sent_init(self):
@@ -559,14 +574,17 @@ class TestNoSubaccountWhileKycPending(HooksBase):
 		self.assertEqual(share["note"], "split skipped (no subaccount, test)")
 
 	def test_refused_without_the_flag_off_staging_on_live_or_with_a_live_key(self):
+		(self.tmp / "secrets/paystack-live.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}")
 		for kwargs in ({"flag": False}, {"staging": False}, {"environment": "live"}):
 			self.write_gamma(**kwargs)
-			r = self.init()
+			r = self.init(account_env="live" if kwargs.get("environment") == "live" else "sandbox")
 			self.assertEqual(r.status_code, 409, kwargs)
 			self.assertIn("no Paystack subaccount", r.get_json()["error"])
 		self.write_gamma()
-		(self.tmp / "secrets/paystack_secret_key").write_text("sk_live_" + "z" * 40)
-		self.assertEqual(self.init().status_code, 409)
+		(self.tmp / "secrets/paystack-test.env").write_text("PAYSTACK_SECRET_KEY=sk_live_" + "z" * 40)
+		r = self.init()
+		self.assertEqual(r.status_code, 503)  # the test key file holds a live key: nothing runs on it
+		self.assertIn("other environment", r.get_json()["error"])
 
 	def test_once_a_subaccount_exists_the_split_is_used_whatever_the_flag(self):
 		self.h.ledger.set_subaccount("gamma", "ACCT_gamma", True)
@@ -601,3 +619,121 @@ class TestNoSubaccountWhileKycPending(HooksBase):
 		ledger = hooks_app.Ledger(path)
 		self.assertEqual(ledger.share("OLD-1")["note"], None)
 		self.assertEqual(ledger.share("OLD-1")["estate_share"], 99)
+
+
+class TestTestAndLiveApart(HooksBase):
+	"""Spec 6, phase 3b step 3: two keys, two paths, per-environment objects, and no event crossing over."""
+
+	def test_key_files_and_the_wrong_kind_of_key(self):
+		from estavo_hooks import config
+
+		self.assertEqual(config.parse_key_file("# a comment\n\nPAYSTACK_SECRET_KEY='sk_test_abc'\n"), "sk_test_abc")
+		self.assertEqual(config.parse_key_file("export PAYSTACK_SECRET_KEY=sk_live_abc"), "sk_live_abc")
+		self.assertEqual(config.parse_key_file("sk_test_bare\n"), "sk_test_bare")
+		self.assertEqual(self.cfg.key_statuses(), {"test": "ok", "live": "none"})
+		(self.tmp / "secrets/paystack-live.env").write_text(f"PAYSTACK_SECRET_KEY={KEY}")  # a test key as the live key
+		self.assertEqual(self.cfg.key_status("live"), "mismatch")
+		self.assertEqual(self.cfg.paystack_key("live"), "")
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}")  # a live key as the test key
+		self.assertEqual(self.cfg.key_status("test"), "mismatch")
+		self.assertEqual(self.cfg.paystack_key("test"), "")
+
+	def test_the_phase_3_file_counts_as_the_test_key_only(self):
+		(self.tmp / "secrets/paystack-test.env").unlink()
+		(self.tmp / "secrets/paystack_secret_key").write_text(KEY)
+		self.assertEqual((self.cfg.key_status("test"), self.cfg.paystack_key("test")), ("ok", KEY))
+		self.assertEqual(self.cfg.key_status("live"), "none")
+		(self.tmp / "secrets/paystack_secret_key").write_text(self.LIVE_KEY)
+		self.assertEqual(self.cfg.key_status("test"), "mismatch")
+
+	def test_the_phase_3_path_is_retired(self):
+		self.assertEqual(self.webhook(self.charge("ALP-R-1"), path="/paystack/webhook").status_code, 404)
+		self.assertEqual(self.site.posts, [])
+
+	def test_each_path_verifies_with_its_own_key_only(self):
+		self.go_live("alpha")
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		live = self.charge("ALP-L-1", sub="ACCT_alpha_live")
+		self.assertEqual(self.webhook(live, path="/paystack/webhook/live", key=KEY).status_code, 404)  # test-signed, live path
+		self.assertEqual(self.webhook(live, path="/paystack/webhook/live", key=self.LIVE_KEY).status_code, 200)
+		self.assertEqual(self.webhook(self.charge("BET-T-1", sub="ACCT_beta"), path="/paystack/webhook/test", key=self.LIVE_KEY).status_code, 404)
+		self.assertEqual(len(self.site.posts), 1)
+
+	def test_paystacks_domain_must_match_the_path(self):
+		event = self.charge("ALP-D-1")
+		event["data"]["domain"] = "live"
+		self.assertEqual(self.webhook(event).status_code, 404)
+		self.assertEqual(self.site.posts, [])
+
+	def test_a_test_event_never_reaches_a_live_tenant_nor_the_reverse(self):
+		self.go_live("beta")
+		r = self.webhook(self.charge("BET-X-1", sub="ACCT_beta"))  # a test event, beta is live now
+		self.assertEqual(r.status_code, 200)  # kept, reported
+		self.assertEqual(self.site.posts, [])
+		self.assertIn("environment mismatch", self.h.ledger.unrouted()[0]["reason"])
+		r = self.webhook(self.charge("ALP-X-2"), path="/paystack/webhook/live", key=self.LIVE_KEY)  # alpha is on test
+		self.assertEqual(self.site.posts, [])
+		self.assertEqual(self.h.ledger.unrouted()[0]["environment"], "live")
+
+	def test_the_forward_is_signed_with_its_environment(self):
+		self.webhook(self.charge("ALP-F-1"))
+		url, raw, headers = self.site.posts[0]
+		self.assertEqual(headers["X-Estavo-Environment"], "test")
+		_, as_test = hooks_app.sign_for_site("alpha-token-123", raw, int(headers["X-Estavo-Timestamp"]), env="test")
+		_, as_live = hooks_app.sign_for_site("alpha-token-123", raw, int(headers["X-Estavo-Timestamp"]), env="live")
+		self.assertEqual(headers["X-Estavo-Signature"], as_test)
+		self.assertNotEqual(as_test, as_live)
+
+	def test_the_sites_account_must_be_on_the_tenants_environment(self):
+		body = {"reference": "ALP-E-1", "amount_kobo": 1000, "email": "a@example.com"}
+		r = self.api("post", "/v1/initialize", body=body, account_env="live")
+		self.assertEqual(r.status_code, 409)
+		self.assertIn("is on Paystack test, but the site's gateway account is live", r.get_json()["error"])
+		r = self.api("post", "/v1/initialize", body=body, account_env=None)
+		self.assertEqual(r.status_code, 400)
+		self.go_live("alpha")
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		r = self.api("post", "/v1/initialize", body=dict(body, reference="ALP-E-2"), account_env="sandbox")
+		self.assertEqual(r.status_code, 409)
+		r = self.api("post", "/v1/initialize", body=dict(body, reference="ALP-E-3"), account_env="live")
+		self.assertEqual(r.status_code, 200, r.get_json())
+		sent = [c for c in self.fake.calls if c[1] == "/transaction/initialize"][-1]
+		self.assertEqual(sent[2]["subaccount"], "ACCT_alpha_live")
+		self.assertEqual(sent[2]["metadata"]["estavo_environment"], "live")
+		self.assertEqual(sent[3]["Authorization"], f"Bearer {self.LIVE_KEY}")  # the live client, with the live key
+
+	def test_subaccounts_are_kept_per_environment(self):
+		self.go_live("alpha")  # alpha's subaccount is a test one: on live it has none
+		r = self.api("post", "/v1/initialize", body={"reference": "ALP-S-1", "amount_kobo": 1000, "email": "a@example.com"}, account_env="live")
+		self.assertEqual((r.status_code, r.get_json()["error"]), (409, "this estate has no Paystack subaccount yet"))
+		self.assertEqual(self.h.ledger.subaccount("alpha", "test")["code"], "ACCT_alpha")
+		self.assertIsNone(self.h.ledger.subaccount("alpha", "live"))
+
+	def test_a_live_tenant_without_a_live_key_is_refused(self):
+		self.go_live("alpha", with_key=False)
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		r = self.api("post", "/v1/initialize", body={"reference": "ALP-K-1", "amount_kobo": 1000, "email": "a@example.com"}, account_env="live")
+		self.assertEqual(r.status_code, 503)
+		self.assertIn("no Paystack live key", r.get_json()["error"])
+
+	def test_verify_refuses_a_transaction_of_the_other_environment(self):
+		self.fake.verify["ALP-V-1"] = {"status": "success", "reference": "ALP-V-1", "amount": 1000, "domain": "live"}
+		r = self.api("get", "/v1/verify/ALP-V-1")
+		self.assertEqual(r.status_code, 409)
+		self.assertIsNone(self.h.ledger.share("ALP-V-1"))
+
+	def test_ledger_rows_carry_their_environment(self):
+		self.go_live("alpha")
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		self.webhook(self.charge("ALP-G-1", sub="ACCT_alpha_live"), path="/paystack/webhook/live", key=self.LIVE_KEY)
+		self.assertEqual(self.h.ledger.share("ALP-G-1")["environment"], "live")
+		self.assertEqual(self.h.ledger.query("select environment from events where reference = 'ALP-G-1'")[0]["environment"], "live")
+		self.assertEqual(self.h.ledger.totals("alpha", environment="test")["n"], 0)
+		self.assertEqual(self.h.ledger.totals("alpha", environment="live")["n"], 1)
+
+	def test_a_self_test_on_a_live_tenant_uses_the_live_path_and_key(self):
+		self.go_live("alpha")
+		r = self.api("post", "/v1/selftest", body={"account_environment": "live", "send_webhook": False})
+		out = r.get_json()
+		self.assertEqual(out["webhook_url"], "https://hooks.flexsourceltd.com/paystack/webhook/live")
+		self.assertTrue(out["ok"], out)

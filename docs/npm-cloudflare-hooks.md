@@ -18,7 +18,7 @@ Failing any check gets a 404.
 **This trust depends on the VPS firewall.** If it ever admits anything besides Cloudflare to NPM, a client could set `CF-Connecting-IP` itself. The signature check would still stop forged events.
 
 ## Settings as they stand (19 Dec)
-- Cloudflare: `hooks` record **proxied**. Bot Fight Mode is off (Free plan), so no WAF or skip rule is needed. If the zone ever moves to a paid plan with bot protection, add a skip rule for `/paystack/webhook` and `/whatsapp/webhook`.
+- Cloudflare: `hooks` record **proxied**. Bot Fight Mode is off (Free plan), so no WAF or skip rule is needed. If the zone ever moves to a paid plan with bot protection, add a skip rule for `/paystack/webhook/test`, `/paystack/webhook/live` and `/whatsapp/webhook`.
 - NPM proxy host `hooks.flexsourceltd.com`: `http://10.100.56.12:8043`, the wildcard certificate, Force SSL. No Advanced config and no access list.
 
 ## Yearly check: the VPS firewall's Cloudflare ranges

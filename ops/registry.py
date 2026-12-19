@@ -38,7 +38,7 @@ SCHEMA = {
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
 	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional",
 	             "staging_real_number": "optional", "note": "optional"},
-	"payments": {"provider": "optional", "environment": "optional", "allow_no_subaccount": "optional"},
+	"payments": {"provider": "optional", "environment": "optional", "allow_no_subaccount": "optional", "environment_log": "optional"},
 	"backup": {"r2_prefix": "optional"},
 }
 TENANT_TYPES = ("estate", "rental")
@@ -173,8 +173,15 @@ def _check_one(t: dict, stem: str) -> list:
 	if env not in ("test", "live"):
 		p.append("payments.environment must be test or live")
 	elif env == "live":
-		# Gabriel, 19 Dec: every tenant stays on test until test/live separation (phase 3b step 3) is built and tested
-		p.append("payments.environment: live is refused until test/live separation is done (spec 6, phase 3b); every tenant stays on test")
+		# spec 6, phase 3b: only ESTAVO Master switches a tenant to live, by ops/tenant.py paystack-environment, which logs it
+		log = pay.get("environment_log") or []
+		last = log[-1] if isinstance(log, list) and log and isinstance(log[-1], dict) else {}
+		if t.get("staging"):
+			p.append("payments.environment: a staging tenant is never live")
+		if pay.get("allow_no_subaccount"):
+			p.append("payments.environment: live cannot be combined with allow_no_subaccount")
+		if last.get("to") != "live" or not str(last.get("requested_by") or "").strip():
+			p.append("payments.environment: live is set only by ops/tenant.py paystack-environment (its environment_log entry is missing)")
 	if "allow_no_subaccount" in pay:
 		if not isinstance(pay["allow_no_subaccount"], bool):
 			p.append("payments.allow_no_subaccount must be true or false")

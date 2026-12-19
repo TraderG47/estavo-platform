@@ -72,16 +72,20 @@ def is_own_reference(reference: str) -> bool:
 
 # -- events forwarded by estavo-hooks ---------------------------------------------------------------------------------
 
-def signature_ok(raw: bytes, ts: str, sig: str, now: float | None = None) -> bool:
+ENVIRONMENTS = {"test": "sandbox", "live": "live"}  # estavo-hooks' Paystack environment -> the gateway account's environment
+
+
+def signature_ok(raw: bytes, ts: str, sig: str, now: float | None = None, env: str = "test") -> bool:
+	"""estavo-hooks signs timestamp, environment and body (spec 6, phase 3b), so the environment cannot be altered."""
 	token = _token()
-	if not token or not ts or not sig:
+	if not token or not ts or not sig or env not in ENVIRONMENTS:
 		return False
 	try:
 		if abs((now or time.time()) - int(ts)) > FORWARD_SKEW:
 			return False
 	except ValueError:
 		return False
-	expected = hmac.new(token.encode(), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
+	expected = hmac.new(token.encode(), f"{ts}.{env}.".encode() + raw, hashlib.sha256).hexdigest()
 	return hmac.compare_digest(expected, sig.strip().lower())
 
 
@@ -91,15 +95,16 @@ def event():
 	A foreign prefix is logged and answered 200 (spec 6); anything unsigned is a 404."""
 	raw = frappe.request.get_data() or b""
 	status, detail = handle_event(raw, frappe.get_request_header("X-Estavo-Timestamp") or "",
-	                              frappe.get_request_header("X-Estavo-Signature") or "")
+	                              frappe.get_request_header("X-Estavo-Signature") or "",
+	                              env=frappe.get_request_header("X-Estavo-Environment") or "test")
 	frappe.local.response["http_status_code"] = status
 	return {"status": "ok" if status < 400 else "error", "detail": detail}
 
 
-def handle_event(raw: bytes, ts: str, sig: str) -> tuple:
+def handle_event(raw: bytes, ts: str, sig: str, env: str = "test") -> tuple:
 	from estate_ops.payments import paystack, processing
 
-	if not signature_ok(raw, ts, sig):
+	if not signature_ok(raw, ts, sig, env=env):
 		return 404, "not found"
 	try:
 		payload = json.loads(raw.decode("utf-8"))
@@ -117,9 +122,17 @@ def handle_event(raw: bytes, ts: str, sig: str) -> tuple:
 		processing.record_rejection(reference, text, "foreign reference prefix (another tenant's payment)", "estavo-hooks", False)
 		return 200, "foreign prefix, logged"
 	issuer = frappe.db.get_value("Gateway Transaction", {"our_ref": reference}, "gateway_account") if reference else None
-	accounts = [frappe.get_doc("Estate Payment Gateway", issuer)] if issuer else paystack.paystack_accounts()
+	wanted = ENVIRONMENTS[env]
+	if issuer:
+		account = frappe.get_doc("Estate Payment Gateway", issuer)
+		if account.environment != wanted:  # a test event never posts on a live account, nor the reverse (spec 6, phase 3b)
+			processing.record_rejection(reference, text, f"environment mismatch: a {env} event for a {account.environment} payment", "estavo-hooks", False)
+			return 200, "environment mismatch, logged"
+		accounts = [account]
+	else:
+		accounts = [a for a in paystack.paystack_accounts() if a.environment == wanted]
 	if not accounts:
-		processing.record_rejection(reference, text, "no Paystack gateway account on this site", "estavo-hooks", False)
+		processing.record_rejection(reference, text, f"no {wanted} Paystack gateway account on this site", "estavo-hooks", False)
 		return 200, "no gateway account"
 	return paystack._accept(accounts[0], payload, text, event_type, reference, "estavo-hooks", "estavo-hooks", "estavo-hooks")
 

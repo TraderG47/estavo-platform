@@ -12,6 +12,8 @@ class EstatePaymentGateway(Document):
 			frappe.throw("The ID may only hold lowercase letters, digits and hyphens (it is the record's name), e.g. paystack-test.")
 		self.account_name = (self.account_name or self.gateway_id).strip()
 		self.provider = "Paystack"
+		if self.environment == "live" and (self.is_new() or self.has_value_changed("environment")):
+			self.refuse_live_unless_master()
 		if not self.is_new() and self.has_value_changed("environment"):
 			self.refuse_if_in_use_in_another_mode()
 		self.check_fee_schedule()
@@ -32,6 +34,11 @@ class EstatePaymentGateway(Document):
 			frappe.throw("The flat fee, its waiver threshold and the fee cap cannot be negative.")
 		if not 0 <= float(self.fee_vat_percent if self.fee_vat_percent not in (None, "") else 7.5) <= 100:
 			frappe.throw("VAT on the fee must be between 0 and 100 percent.")
+
+	def refuse_live_unless_master(self):
+		"""Spec 6, phase 3b: only ESTAVO Master puts a gateway account on live (Administrator works only from bench)."""
+		if frappe.session.user != "Administrator" and "ESTAVO Master" not in frappe.get_roles():
+			frappe.throw("Only ESTAVO Master can put a gateway account on live.", frappe.PermissionError)
 
 	def refuse_if_in_use_in_another_mode(self):
 		wanted = {"Demo": "sandbox", "Live": "live"}

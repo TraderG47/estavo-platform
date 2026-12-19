@@ -44,29 +44,36 @@ def main(argv=None):
 			sys.exit(f"unknown tenant {tid!r} (not on this bench, or payments.provider is not paystack)")
 		return tenants[tid]
 
+	# every subaccount command works in the tenant's own Paystack environment (spec 6, phase 3b)
 	if a.cmd == "subaccount-create":
 		t = tenant(a.tenant)
-		if h.ledger.subaccount(t["id"]):
-			sys.exit(f"{t['id']} already has a subaccount: {h.ledger.subaccount(t['id'])['code']}")
-		data = h.paystack.create_subaccount(a.business_name, a.bank_code, a.account_number, percentage_charge=0,
-		                                    description=f"ESTAVO {t['id']}", metadata=json.dumps({"tenant": t["id"]}))
-		h.ledger.set_subaccount(t["id"], data["subaccount_code"], bool(data.get("is_verified")), by)
-		out = {"tenant": t["id"], "subaccount": data["subaccount_code"], "verified": bool(data.get("is_verified"))}
+		env = h.env_of(t)
+		if h.ledger.subaccount(t["id"], env):
+			sys.exit(f"{t['id']} already has a {env} subaccount: {h.ledger.subaccount(t['id'], env)['code']}")
+		data = h.client(env).create_subaccount(a.business_name, a.bank_code, a.account_number, percentage_charge=0,
+		                                       description=f"ESTAVO {t['id']}", metadata=json.dumps({"tenant": t["id"]}))
+		h.ledger.set_subaccount(t["id"], data["subaccount_code"], bool(data.get("is_verified")), by, env)
+		out = {"tenant": t["id"], "environment": env, "subaccount": data["subaccount_code"], "verified": bool(data.get("is_verified"))}
 	elif a.cmd == "subaccount-refresh":
 		t = tenant(a.tenant)
-		cur = h.ledger.subaccount(t["id"]) or sys.exit(f"{t['id']} has no subaccount")
-		data = h.paystack.subaccount(cur["code"])
+		env = h.env_of(t)
+		cur = h.ledger.subaccount(t["id"], env) or sys.exit(f"{t['id']} has no {env} subaccount")
+		data = h.client(env).subaccount(cur["code"])
 		if bool(data.get("is_verified")) != bool(cur["verified"]):
-			h.ledger.set_subaccount(t["id"], cur["code"], bool(data.get("is_verified")), by)
-		out = {"tenant": t["id"], "subaccount": cur["code"], "verified": bool(data.get("is_verified"))}
+			h.ledger.set_subaccount(t["id"], cur["code"], bool(data.get("is_verified")), by, env)
+		out = {"tenant": t["id"], "environment": env, "subaccount": cur["code"], "verified": bool(data.get("is_verified"))}
 	elif a.cmd == "subaccount-set":
 		t = tenant(a.tenant)
-		h.ledger.set_subaccount(t["id"], a.code, a.verified, by)
-		out = {"tenant": t["id"], "subaccount": a.code, "verified": a.verified}
+		env = h.env_of(t)
+		h.ledger.set_subaccount(t["id"], a.code, a.verified, by, env)
+		out = {"tenant": t["id"], "environment": env, "subaccount": a.code, "verified": a.verified}
 	elif a.cmd == "status":
-		out = {"key": h.cfg.key_mode(), "dva": h.cfg.dva_enabled, "tenants": {
-			tid: {"subaccount": (h.ledger.subaccount(tid) or {}).get("code"), "verified": bool((h.ledger.subaccount(tid) or {}).get("verified")),
-			      "licence": h.licence(t).status, "site_credential": bool(h.cfg.site_token(t["site_name"]))} for tid, t in tenants.items()}}
+		def row(tid, t):
+			env = h.env_of(t)
+			sub = h.ledger.subaccount(tid, env) or {}
+			return {"environment": env, "subaccount": sub.get("code"), "verified": bool(sub.get("verified")),
+			        "licence": h.licence(t).status, "site_credential": bool(h.cfg.site_token(t["site_name"]))}
+		out = {"keys": h.cfg.key_statuses(), "dva": h.cfg.dva_enabled, "tenants": {tid: row(tid, t) for tid, t in tenants.items()}}
 	elif a.cmd == "unrouted":
 		out = h.ledger.unrouted()
 	elif a.cmd == "retry-forwards":
