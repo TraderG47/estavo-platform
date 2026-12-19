@@ -1,6 +1,6 @@
 # Cloudflare's published ranges (www.cloudflare.com/ips-v4, /ips-v6), fetched 2026-12-19.
-# Only a request whose NPM peer (X-Real-IP) is inside these has its CF-Connecting-IP believed (spec 4.1, decision 4).
-# Refresh: ops/cloudflare_ranges.py refresh, then commit and redeploy estavo-hooks.
+# The webcontrol VPS firewall must admit only these to NPM (spec 4.1, decision 4). Check yearly.
+# Refresh: ops/cloudflare_ranges.py refresh, commit, then update the VPS firewall.
 173.245.48.0/20
 103.21.244.0/22
 103.22.200.0/22

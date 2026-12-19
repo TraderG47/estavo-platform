@@ -25,7 +25,6 @@ from estavo_hooks.paystack import Paystack  # noqa: E402
 
 KEY = "sk_test_" + "x" * 40
 PAYSTACK_IP, NPM_IP = "52.31.139.75", "172.30.0.9"
-CF_EDGE = "172.70.1.20"  # an address inside Cloudflare's ranges: NPM's peer when the request came through Cloudflare
 TODAY = dt.date(2027, 1, 10)
 
 
@@ -117,15 +116,13 @@ class HooksBase(unittest.TestCase):
 		(folder / f"{payload['serial']}.json").write_text(json.dumps(doc))
 
 	# -- helpers --------------------------------------------------------------------------------------------------
-	def webhook(self, payload, ip=PAYSTACK_IP, via_npm=False, key=KEY, sig=None, npm_peer=CF_EDGE):
+	def webhook(self, payload, ip=PAYSTACK_IP, via_npm=False, key=KEY, sig=None):
 		raw = json.dumps(payload).encode()
 		sig = sig if sig is not None else hmac.new(key.encode(), raw, hashlib.sha512).hexdigest()
 		headers = {"x-paystack-signature": sig, "Content-Type": "application/json"}
 		remote = ip
-		if via_npm:  # Cloudflare -> NPM -> hooks: NPM sets X-Real-IP to its own peer
+		if via_npm:  # Cloudflare -> NPM -> hooks: Cloudflare sets CF-Connecting-IP; the VPS firewall admits only Cloudflare
 			headers["CF-Connecting-IP"] = ip
-			if npm_peer:
-				headers["X-Real-IP"] = npm_peer
 			remote = NPM_IP
 		return self.public.post("/paystack/webhook", data=raw, headers=headers, environ_base={"REMOTE_ADDR": remote})
 
@@ -173,31 +170,25 @@ class TestPublicListener(HooksBase):
 		                     environ_base={"REMOTE_ADDR": "198.51.100.7"})
 		self.assertEqual(r.status_code, 404)
 
-	def test_through_npm_cf_connecting_ip_counts_only_when_npms_peer_is_cloudflare(self):
-		"""Decision 4 (proxied): someone reaching NPM directly can send any CF-Connecting-IP; NPM's X-Real-IP says who they are."""
-		self.assertEqual(self.webhook(self.charge("ALP-CF-1"), via_npm=True).status_code, 200)  # from a Cloudflare edge
-		self.assertEqual(self.webhook(self.charge("ALP-CF-2"), via_npm=True, npm_peer="198.51.100.7").status_code, 404)  # forged
-		self.assertEqual(self.webhook(self.charge("ALP-CF-3"), via_npm=True, npm_peer=None).status_code, 404)  # NPM without X-Real-IP
-		self.assertEqual(self.webhook(self.charge("ALP-CF-4"), via_npm=True, npm_peer="2606:4700::6810:84e5").status_code, 200)  # IPv6 edge
+	def test_through_npm_cf_connecting_ip_is_the_source(self):
+		"""Decision 4: the webcontrol VPS firewall admits only Cloudflare to NPM, so CF-Connecting-IP from NPM is trusted."""
+		self.assertEqual(self.webhook(self.charge("ALP-CF-1"), via_npm=True).status_code, 200)
+		self.assertEqual(self.webhook(self.charge("ALP-CF-2"), ip="198.51.100.7", via_npm=True).status_code, 404)  # not Paystack
+		raw = json.dumps(self.charge("ALP-CF-3")).encode()
+		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
+		r = self.public.post("/paystack/webhook", data=raw, headers={"x-paystack-signature": sig},  # NPM without the header
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
+		self.assertEqual(r.status_code, 404)
 		bad = self.h.ledger.query("select ip from events where valid = 0")
-		self.assertEqual(sorted(r["ip"] for r in bad), ["172.30.0.9", "198.51.100.7"])  # judged by who really connected
+		self.assertEqual(sorted(r["ip"] for r in bad), ["172.30.0.9", "198.51.100.7"])
 
-	def test_x_real_ip_is_only_read_from_npm(self):
+	def test_x_real_ip_is_ignored(self):
+		"""Only CF-Connecting-IP from NPM counts; an X-Real-IP header never names the source."""
 		raw = json.dumps(self.charge("ALP-CF-5")).encode()
 		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
-		r = self.public.post("/paystack/webhook", data=raw, headers={"x-paystack-signature": sig, "X-Real-IP": CF_EDGE, "CF-Connecting-IP": PAYSTACK_IP},
-		                     environ_base={"REMOTE_ADDR": "198.51.100.8"})
+		r = self.public.post("/paystack/webhook", data=raw, headers={"x-paystack-signature": sig, "X-Real-IP": PAYSTACK_IP},
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
 		self.assertEqual(r.status_code, 404)
-
-	def test_the_cloudflare_ranges_file_is_valid_and_complete(self):
-		from estavo_hooks import config
-
-		nets = config.load_cloudflare_ranges()
-		self.assertGreaterEqual(len(nets), 20)
-		self.assertIn("173.245.48.0/20", nets)
-		self.assertIn("2606:4700::/32", nets)
-		with self.assertRaises(ValueError):
-			config.parse_ranges("173.245.48.0/20\nnot-a-network\n")
 
 	def test_bad_signature_gets_404(self):
 		r = self.webhook(self.charge("ALP-U1-4"), key="sk_test_wrong")

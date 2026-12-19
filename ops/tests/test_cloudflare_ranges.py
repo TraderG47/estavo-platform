@@ -1,4 +1,4 @@
-"""ops/cloudflare_ranges.py: Cloudflare's list compared with, and written to, the file estavo-hooks reads."""
+"""ops/cloudflare_ranges.py: Cloudflare's list compared with, and written to, the reference for the VPS firewall."""
 import contextlib
 import io
 import pathlib
@@ -52,6 +52,10 @@ class TestCloudflareRanges(unittest.TestCase):
 	def test_the_shipped_file_matches_its_own_rendering(self):
 		nets = cr.parse_ranges(cr.CLOUDFLARE_RANGES_FILE.read_text())
 		self.assertGreaterEqual(len(nets), cr.MIN_RANGES)
+		self.assertIn("173.245.48.0/20", nets)
+		self.assertIn("2606:4700::/32", nets)
+		with self.assertRaises(ValueError):
+			cr.parse_ranges("173.245.48.0/20\nnot-a-network\n")
 
 
 if __name__ == "__main__":
