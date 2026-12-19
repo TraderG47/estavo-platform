@@ -5,8 +5,8 @@
 * **Waivers and discounts, write-offs, refunds** wait above the estate's threshold for that kind (Estate Settings,
   default 0): a unit's charge waived or overridden below the schedule, a discount or credit note, a write-off, a refund.
 * **No approval** (Gabriel, 18 Dec): assigning units to existing charges (adding or removing a unit's charge row, who
-  pays it, switching it on or off), the initial set-up of an estate's charges at onboarding, and routine occupant
-  changes (move-in, move-out, deputies, household).
+  pays it, switching it on or off), the initial set-up at onboarding (an estate's first charge schedule, a new unit's
+  first charge rows), and routine occupant changes (move-in, move-out, deputies, household).
 A submitted document is refused at submit until an Approved request exists for it; the requester submits again. A
 changed document is not saved: its new state is stored on the request and applied when the President approves.
 * The President approves or rejects with a reason; a rejection changes nothing; nobody approves their own request;
@@ -193,7 +193,10 @@ def schedule_amount(company: str | None, fee: str, unit_type: str | None) -> flo
 def unit_validate(doc, method=None):
 	"""A unit's own charge rows. Assigning the unit to existing charges (adding or removing a row, who pays, on or off)
 	needs no approval. Waiving a charge or overriding it below the schedule is a waiver (threshold); an override above the
-	schedule changes the charge's amount, so it always waits."""
+	schedule changes the charge's amount, so it always waits. A new unit's first charge rows are its set-up at onboarding
+	and do not wait; changes after that do."""
+	if doc.is_new():
+		return
 	before = doc.get_doc_before_save()
 	old = {r.fee: r for r in (before.get("charge_settings") if before else [])}
 	reduction, raised, what = 0.0, [], []

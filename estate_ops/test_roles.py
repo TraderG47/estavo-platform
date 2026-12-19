@@ -243,6 +243,123 @@ class TestApprovals(RoleBase):
 			doc.save()
 		self.assertEqual(frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": unit.name}).kind, approvals.CHARGE)
 
+	def _unit_on_schedule(self, amount=5000):
+		from estate_ops.utils.estate_test_fixtures import make_unit
+
+		item = self.item()
+		frappe.flags.estavo_test_approvals = False
+		settings = frappe.get_doc("Estate Settings", self.company)
+		settings.set("default_charges", [{"item": item, "amount": amount, "unit_type": "Standalone"}])
+		settings.save(ignore_permissions=True)
+		unit = make_unit(self.company, unit_type="Standalone", building_type="Standalone")
+		frappe.flags.estavo_test_approvals = True
+		return item, unit
+
+	def requests_for(self, name):
+		return frappe.db.count(approvals.DOCTYPE, {"reference_name": name})
+
+	def test_assigning_moving_and_switching_charges_need_no_approval(self):
+		item, unit = self._unit_on_schedule()
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 0)  # strictest
+		frappe.set_user(self.u[roles.ADMIN])
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.append("charge_settings", {"fee": item, "active": 1, "billed_party": "Occupant"})
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.charge_settings[0].billed_party = "Owner"  # who pays
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.charge_settings[0].active = 0  # switched off
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.set("charge_settings", [])  # removed from the charge
+		doc.save()
+		self.assertEqual(self.requests_for(unit.name), 0)
+
+	def test_a_new_units_first_charge_rows_are_set_up_not_a_waiver(self):
+		from estate_ops.utils.estate_test_fixtures import make_unit
+
+		item, _unit = self._unit_on_schedule()
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 0)
+		frappe.set_user(self.u[roles.ADMIN])
+		unit = make_unit(self.company, unit_type="Standalone", building_type="Standalone",
+		                 charge_settings=[{"fee": item, "active": 1, "amount_override": 4000}])
+		self.assertEqual(self.requests_for(unit.name), 0)
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.charge_settings[0].amount_override = 3000  # after set-up: a waiver again
+		with self.assertRaises(approvals.SentForApproval):
+			doc.save()
+
+	def test_moving_a_unit_between_existing_schedules_needs_no_approval(self):
+		from estate_ops.utils.estate_test_fixtures import make_unit
+
+		item = self.item()
+		frappe.flags.estavo_test_approvals = False
+		settings = frappe.get_doc("Estate Settings", self.company)
+		settings.set("default_charges", [{"item": item, "amount": 5000, "unit_type": "Flat"},
+		                                 {"item": item, "amount": 7000, "unit_type": "Terrace unit"}])
+		settings.save(ignore_permissions=True)
+		unit = make_unit(self.company, unit_type="Flat", building_type="Compound (mixed)",
+		                 charge_settings=[{"fee": item, "active": 1, "amount_override": 4500}])
+		other = frappe.get_doc({"doctype": "Building", "building_name": f"Approval Move {frappe.generate_hash(length=6)}",
+		                        "company": self.company, "building_type": "Compound (mixed)"}).insert(ignore_permissions=True)
+		frappe.flags.estavo_test_approvals = True
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 0)
+		frappe.set_user(self.u[roles.OFFICE])
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.unit_type = "Terrace unit"  # onto the other schedule row
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.building = other.name  # into another building
+		doc.save()
+		self.assertEqual(self.requests_for(unit.name), 0)
+
+	def test_occupant_changes_need_no_approval(self):
+		from frappe.utils import add_days, today
+
+		from estate_ops.utils.estate_test_fixtures import make_contact, make_customer
+
+		item, unit = self._unit_on_schedule()
+		frappe.flags.estavo_test_approvals = False
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.append("charge_settings", {"fee": item, "active": 1, "waive": 1})  # a unit with a charge setting already
+		doc.save(ignore_permissions=True)
+		customer = make_customer(f"Approval Household {frappe.generate_hash(length=6)}")
+		people = {r: make_contact(f"Approval {r.title()}") for r in ("primary", "household", "staff")}
+		frappe.flags.estavo_test_approvals = True
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 0)
+		frappe.set_user(self.u[roles.OFFICE])
+		steps = [("move-in", "primary", "Primary Resident"), ("household", "household", "Household"), ("staff", "staff", "Staff")]
+		for step, who, role in steps:
+			with self.subTest(step=step):
+				doc = frappe.get_doc("Unit", unit.name)
+				doc.append("occupants", {"contact": people[who].name, "customer": customer.name, "role": role,
+				                         "active_from": add_days(today(), -1)})
+				doc.save()
+		for step, role in (("staff leaves", "Staff"), ("household leaves", "Household"), ("move-out", "Primary Resident")):
+			with self.subTest(step=step):
+				doc = frappe.get_doc("Unit", unit.name)
+				next(r for r in doc.occupants if r.role == role).active_to = today()
+				doc.save()
+		self.assertEqual(self.requests_for(unit.name), 0)
+
+	def test_a_levy_always_waits(self):
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 10**9)
+		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "Road repair", "amount": 1, "target": "All units",
+		                      "billed_party": "Owner", "due_date": frappe.utils.today()})
+		run.flags.ignore_links = True  # a draft to point the request at; no Item fixture needed
+		run.insert(ignore_permissions=True, ignore_mandatory=True)  # (as Administrator: not itself held)
+		frappe.set_user(self.u[roles.ADMIN])
+		with self.assertRaises(approvals.SentForApproval):
+			approvals.levy_run_check(run)
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": run.name})
+		self.assertEqual(req.kind, approvals.CHARGE)
+		frappe.set_user(self.u[roles.PRESIDENT])
+		approvals.approve(req.name)
+		frappe.set_user(self.u[roles.ADMIN])
+		approvals.levy_run_check(run)  # approved: the levy runs
+		self.assertEqual(frappe.db.get_value(approvals.DOCTYPE, req.name, "status"), approvals.APPLIED)
+
 	def test_requests_are_never_deleted(self):
 		frappe.set_user(self.u[roles.FINANCE])
 		with self.assertRaises(approvals.SentForApproval):

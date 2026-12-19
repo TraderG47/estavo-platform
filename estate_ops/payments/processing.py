@@ -183,7 +183,25 @@ def _result(event: str, text: str, processed: bool = False) -> None:
 	frappe.db.set_value("Gateway Event", event, {"process_result": text, "processed": 1 if processed else 0})
 
 
+DEADLOCK_RETRIES = 3
+
+
 def process_event(account, norm: dict, event: str | None) -> tuple:
+	"""Work on one stored event. Two deliveries of one payment at once can deadlock in the database, which rolls the
+	loser back: it is run again (the stored event was committed first), and then finds the session resolved."""
+	import time
+
+	for attempt in range(DEADLOCK_RETRIES):
+		try:
+			return _process_event(account, norm, event)
+		except frappe.QueryDeadlockError:
+			frappe.db.rollback()
+			if attempt == DEADLOCK_RETRIES - 1:
+				raise
+			time.sleep(0.2 * (attempt + 1))
+
+
+def _process_event(account, norm: dict, event: str | None) -> tuple:
 	reference = norm["reference"]
 	name = frappe.db.get_value("Gateway Transaction", {"our_ref": reference, "gateway_account": account.name}, "name")
 	if not name:
