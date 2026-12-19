@@ -2,8 +2,8 @@
 job all end up in `process_event` (design §4.2, §4.3).
 
 Order of events, as v1 learned: verify the signature, record the raw event BEFORE processing (audit
-and disputes), lock the session row, then decide. A wrong amount is MISMATCH (Squad's bank refunds the
-payer) and the session stays open for a correct transfer. An exact SUCCESS posts one Payment Entry
+and disputes), lock the session row, then decide. A wrong amount is MISMATCH (flagged for the Finance Office) and the
+session stays open. An exact SUCCESS posts one Payment Entry
 against the invoices the payer chose, once only."""
 
 import json
@@ -29,69 +29,12 @@ MAX_RETRIES = 5
 REJECTED = "REJECTED_SIGNATURE"
 REJECTED_STORE_CAP_PER_HOUR = 1000  # a flood cannot fill the database; the burst alert counts what was stored
 ALERT_WHAT = "Webhook rejection alert"
-SMOKE_TEST_HEADER = "X-Estate-Smoke-Test"
-LOOPBACK = ("127.0.0.1", "::1")
-
-
-def handle_webhook(raw: bytes, signature: str, hint: str | None = None, client_ip: str | None = None, is_test: bool = False) -> tuple:
-	"""(http status, detail). Used by the endpoint and by the mock test command.
-
-	ONE permanent URL serves every gateway account (sandbox and live alike), so the account is never
-	taken from the URL. `hint` (a stray `?account=`) is accepted and ignored: it is never trusted.
-	* The session is found by its `merchant_reference` (our reference); the signature is verified with the
-	  key of THE ACCOUNT THAT ISSUED THAT SESSION, whatever the estate's active account is now. A signature
-	  made with any other account's key is refused.
-	* An unknown reference is acknowledged only if the key of an active account vouches for it (its raw event
-	  is then stored); otherwise it is refused.
-	A refusal (bad or missing signature) is NOT an application error: it is recorded as a Gateway Event with
-	status REJECTED_SIGNATURE (client IP, time, reference; never a key, never the signature) and only a burst
-	of them alerts the System Managers. `is_test`: a smoke test from this server; recorded, never alerting."""
-	if len(raw) > MAX_BODY:
-		return 413, "body too large"
-	try:
-		payload = json.loads(raw.decode("utf-8"))
-	except Exception:
-		return 400, "bad payload"
-	if not isinstance(payload, dict):
-		return 400, "bad payload"
-	text = raw.decode("utf-8", "replace")
-	reference = str(payload.get("merchant_reference") or "")
-	why = "missing signature" if not (signature or "").strip() else "bad signature"
-	issuer = frappe.db.get_value("Gateway Transaction", {"our_ref": reference}, "gateway_account") if reference else None
-
-	if issuer:
-		from estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway import outage_active
-
-		if outage_active(issuer):  # test switch (sandbox only): answer 503 and process NOTHING, so Squad keeps it in its error log
-			return 503, "service unavailable (simulated outage)"
-	if issuer:
-		account = frappe.get_doc("Estate Payment Gateway", issuer)
-		adapter = get_adapter(account)
-		if not adapter.verify_webhook(payload, signature):
-			record_rejection(reference, text, why + f" (session issued by {issuer})", client_ip, is_test)
-			return 401, "bad signature"
-		norm = adapter.parse_webhook(payload)
-		with as_gateway():  # the whole chain (event, Payment Entry, session, restore, receipt) runs as "Payment Gateway"
-			return process_event(account, norm, record_event(account.name, norm, text, "webhook", client_ip=client_ip))
-
-	# Unknown reference: only an active account's key can vouch for it.
-	for account in active_accounts():
-		if get_adapter(account).verify_webhook(payload, signature):
-			norm = {"reference": reference, "gateway_ref": str(payload.get("transaction_reference") or "") or None,
-				"status": str(payload.get("transaction_status") or "UNKNOWN").upper(), "amount": _amount(payload.get("amount_received"))}
-			with as_gateway():
-				event = record_event(account.name, norm, text, "webhook", client_ip=client_ip)
-				frappe.db.set_value("Gateway Event", event, "process_result", "unknown reference")
-				frappe.db.commit()
-			return 200, "unknown reference"  # ack so Squad stops retrying a reference that is not ours
-	record_rejection(reference, text, why + " (unknown reference)", client_ip, is_test)
-	return 401, "bad signature"
 
 
 # -- rejected webhooks ------------------------------------------------------------------------------------------
 
 _KEY_LIKE = re.compile(r"(?:sandbox_)?(?:sk|rk)_[A-Za-z0-9_]{6,}|whsec_[A-Za-z0-9_]{6,}|[A-Za-z0-9+/=_]{40,}")  # key prefixes, and long unbroken tokens (hex signatures, base64, secrets)
-_OUR_REF = re.compile(r"KBE-[A-Z0-9]{1,16}-\d{14}-[a-z0-9]{5}")
+_OUR_REF = re.compile(r"[A-Z]{3,4}-[A-Z0-9]{1,16}-\d{14}-[a-z0-9]{5}")
 
 
 def scrub(text, limit: int = 500) -> str:
@@ -147,7 +90,7 @@ def check_rejection_burst() -> bool:
 		f"<p>Latest references: {frappe.utils.escape_html(', '.join(r or '(none)' for r in refs))}</p>"
 		"<p>See Estate Settings &gt; Gateway Events, status REJECTED_SIGNATURE. No payment was posted. At most one alert is sent an hour.</p>"
 	)
-	gateway.email_system_managers(None, f"Squad webhook: {count} rejected in the last hour", body)
+	gateway.email_system_managers(None, f"Payment events: {count} rejected in the last hour", body)
 	return True
 
 
@@ -166,7 +109,7 @@ def _amount(value):
 
 def record_event(account: str | None, norm: dict, raw_text: str, source: str, verified: int = 1, client_ip: str | None = None, event_type: str | None = None) -> str:
 	"""Store the event as received before anything else touches it, with the caller's address (webhooks; the
-	jobs that ask Squad themselves have none)."""
+	jobs that ask Paystack themselves have none)."""
 	event = frappe.get_doc(
 		{
 			"doctype": "Gateway Event", "gateway_account": account, "merchant_reference": norm["reference"], "verified": verified,
@@ -208,7 +151,7 @@ def _process_event(account, norm: dict, event: str | None) -> tuple:
 		if event:
 			_result(event, "unknown reference")
 			frappe.db.commit()
-		return 200, "unknown reference"  # ack so Squad stops retrying a reference that isn't ours
+		return 200, "unknown reference"  # acknowledged: a reference that isn't ours
 	status = frappe.db.sql("select status from `tabGateway Transaction` where name = %s for update", name)[0][0]
 	if status not in OPEN:
 		if event:
@@ -218,7 +161,7 @@ def _process_event(account, norm: dict, event: str | None) -> tuple:
 	txn = frappe.get_doc("Gateway Transaction", name)
 
 	if norm["status"] == "MISMATCH":
-		set_status(txn, "MISMATCH", "Squad reported a wrong amount", mismatch_amount=flt(norm.get("amount")) or None)
+		set_status(txn, "MISMATCH", "Paystack reported a wrong amount", mismatch_amount=flt(norm.get("amount")) or None)
 		_finish(event, "mismatch recorded")
 		return 200, "mismatch recorded"
 	if norm["status"] != "SUCCESS":
@@ -235,7 +178,7 @@ def _process_event(account, norm: dict, event: str | None) -> tuple:
 		"Gateway Transaction", {"gateway_account": account.name, "squad_transaction_ref": norm["gateway_ref"], "name": ["!=", txn.name]}
 	)
 	if duplicate:
-		_finish(event, "ignored: Squad reference already used by another session")
+		_finish(event, "ignored: Paystack reference already used by another session")
 		return 200, "duplicate"
 	if not _consistent(txn):
 		_review(txn, event, "The session's amounts do not match its own fee settings (altered?).")
@@ -255,6 +198,10 @@ def _process_event(account, norm: dict, event: str | None) -> tuple:
 		sender_bank=norm.get("sender_bank"), resolved_on=now_datetime(), last_error=None,
 	)
 	_finish(event, f"posted {entry}", processed=True)
+	try:
+		accounting.book_shares(txn.name)  # Paystack's fee (and any Flexsource share) out of the settlement account
+	except Exception:
+		frappe.log_error(title="Paystack fee could not be booked", message=f"{txn.name}\n{frappe.get_traceback()}")
 	return 200, "applied"
 
 
@@ -293,7 +240,7 @@ def _review(txn, event, error):
 	if retries == MAX_RETRIES:
 		gateway.email_system_managers(
 			txn.company, f"Gateway payment needs attention: {txn.name}",
-			f"<p>Squad confirmed a payment of {fees.to_naira(fees.to_kobo(txn.gross_amount))} for {txn.name} but it could not be posted after {MAX_RETRIES} tries.</p><p>{frappe.utils.escape_html(error[:300])}</p>",
+			f"<p>Paystack confirmed a payment of {fees.to_naira(fees.to_kobo(txn.gross_amount))} for {txn.name} but it could not be posted after {MAX_RETRIES} tries.</p><p>{frappe.utils.escape_html(error[:300])}</p>",
 		)
 
 
@@ -359,16 +306,16 @@ def post_payment_entry(txn, account, gateway_ref: str | None, norm: dict | None 
 	return entry.name
 
 
-REFERENCE_REQUIRED_MODES = ("Bank Transfer", accounting.MODE_LIVE, accounting.MODE_SANDBOX, accounting.PAYSTACK_LIVE, accounting.PAYSTACK_TEST)
+REFERENCE_REQUIRED_MODES = ("Bank Transfer", accounting.PAYSTACK_LIVE, accounting.PAYSTACK_TEST)
 
 
 def payment_entry_reference_required(doc, method=None):
-	"""A bank transfer or Squad payment must carry its transaction reference (Reference No), so it shows in the General
+	"""A bank transfer or gateway payment must carry its transaction reference (Reference No), so it shows in the General
 	Ledger, the Statement of Account and Bank Reconciliation. (before_validate: our message comes before ERPNext's.)"""
 	if doc.get("party_type") == "Customer" and doc.get("payment_type") == "Receive" and doc.get("mode_of_payment"):
 		mode_type = frappe.db.get_value("Mode of Payment", doc.mode_of_payment, "type")
 		if (doc.mode_of_payment in REFERENCE_REQUIRED_MODES or mode_type == "Bank") and not (doc.get("reference_no") or "").strip():
-			frappe.throw(f"Reference No is required for {doc.mode_of_payment}: enter the bank or Squad transaction reference.", title="Reference No")
+			frappe.throw(f"Reference No is required for {doc.mode_of_payment}: enter the bank or Paystack transaction reference.", title="Reference No")
 
 
 def payment_entry_validate(doc, method=None):
@@ -395,5 +342,16 @@ def reprocess_from_stored_event(txn_name: str) -> tuple | None:
 	)
 	if not row:
 		return None
-	norm = get_adapter(account).parse_webhook(json.loads(row.raw_payload))
+	adapter = get_adapter(account)
+	payload = json.loads(row.raw_payload)
+	if hasattr(adapter, "verify_transaction") and isinstance(payload.get("data"), dict):
+		# Paystack: the money is only ever posted from the verify answer, never from the event's own claim
+		from estate_ops.payments.providers import GatewayError
+
+		try:
+			norm = adapter.norm_from_verify(adapter.verify_transaction(txn.our_ref), txn.our_ref)
+		except GatewayError:
+			return None  # unreachable: the next retry tries again
+	else:
+		norm = adapter.parse_webhook(payload)
 	return process_event(account, norm, row.name)

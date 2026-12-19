@@ -36,7 +36,7 @@ CARDS = [
 	card("Credit held", method="estate_ops.utils.workspace_cards.credit_held", color="#1a73e8"),
 	card("LAWMA owed to LAWMA", method="estate_ops.utils.workspace_cards.lawma_owed_to_lawma", color="#cf222e"),
 	card("Gateway transactions today", method="estate_ops.utils.workspace_cards.gateway_transactions_today", color="#1a73e8"),
-	card("Squad Clearing balance", method="estate_ops.utils.workspace_cards.squad_clearing_balance", color="#1a7f37"),
+	card("Paystack Clearing balance", method="estate_ops.utils.workspace_cards.paystack_clearing_balance", color="#1a7f37"),
 ]
 
 
@@ -106,7 +106,7 @@ ACCOUNTANT = workspace(
 			link("Profit and Loss", "Profit and Loss Statement", "Report"), link("Balance Sheet", "Balance Sheet", "Report")]),
 		("Online payments", [link("Gateway Transactions", "Gateway Transaction"), link("Gateway Events (raw webhooks)", "Gateway Event"), link("Estate Payment Gateways", "Estate Payment Gateway")]),
 	],
-	["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Gateway transactions today", "Squad Clearing balance", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
+	["Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "Gateway transactions today", "Paystack Clearing balance", "Units in Grace", "Units Suspended", "LAWMA owed to LAWMA"],
 	[
 		shortcut("Record a payment", "Payment Entry", doc_view="New"),
 		shortcut("Bank Reconciliation", "Bank Reconciliation Tool", doc_view=""),

@@ -1,25 +1,14 @@
-"""Paystack "Pay with Transfer" (PwT): the adapter and the webhook endpoint (docs/phase5b-paystack-payments.md).
+"""Paystack, through estavo-hooks (spec 4.1, 6): the site never holds the Paystack key. A payment is initialised by
+estavo-hooks with the tenant's subaccount and Flexsource's share (`transaction_charge`), the payer completes it on
+Paystack's checkout, and Paystack's events reach the site forwarded and signed by estavo-hooks (hooks_client.event).
+Verification goes through estavo-hooks too, which records both shares from `fees_split`.
 
-* base URL https://api.paystack.co for test AND live; the key decides the mode. `Authorization: Bearer <secret key>`.
-  `sk_...` is a secret key; `rk_...` a restricted key (only the scopes it was given).
-* one temporary account number per payment: POST /charge {email, amount (kobo int), reference (ours, KBE-...),
-  bank_transfer: {account_expires_at}, metadata}. 15 minutes to 8 hours; 30 s timeout.
-* confirmation: webhook `charge.success`, then GET /transaction/verify/:reference is the source of truth (status, currency, amount in
-  kobo, reference). `charge.failed` (and `bank.transfer.rejected`, if Paystack sends it) can mark the session MISMATCH ("rejected").
-* webhook signature, raw bytes always, never re-serialised JSON:
-    current  header `Paystack-Signature`: `t=<timestamp>,v1=[<key id>:]<signature>`; HMAC-SHA512 over `t + "." + raw body`, keyed with the
-             webhook signing secret (`whsec_...`); rejected when `t` is more than 300 s from our clock.
-    legacy   header `x-paystack-signature`: HMAC-SHA512 of the raw body keyed with the secret key. NOT accepted for a restricted key
-             (a restricted key cannot sign webhooks), so an `rk_` account must have the whsec_ secret set (refused on save otherwise).
-* a 401 or 403 from Paystack on any call says "key lacks permission for <endpoint>", so a missing scope is obvious.
-Mock mode returns a fake account and never touches the network."""
+Mock mode (demo and tests) answers locally and never touches the network: a fake session, and the verify answers set in
+MOCK_VERIFY."""
 
-import hashlib
-import hmac
 import json
-import time
 import zlib
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 import frappe
@@ -28,82 +17,13 @@ from frappe.utils import now_datetime
 
 from estate_ops.payments.providers import GatewayAdapter, GatewayError
 
-BASE_URL = "https://api.paystack.co"
-TIMEOUT = 30
-MAX_BODY = 20 * 1024
-TOLERANCE_SECONDS = 300
 MIN_SECONDS, MAX_SECONDS = 15 * 60, 8 * 3600
-CURRENT_HEADER, LEGACY_HEADER = "Paystack-Signature", "x-paystack-signature"
 PAYSTACK_IPS = ("52.31.139.75", "52.49.173.169", "52.214.14.220")
-CONNECTION_TEST = ("GET", "/transaction", {"perPage": 1})  # transactions read is a scope we need anyway, so a restricted key needs no balance access
 MOCK_VERIFY: dict = {}  # tests and the bench command: {reference: Paystack's `data` object for /transaction/verify}
 MOCK_ERRORS: dict = {}  # tests: {endpoint label: HTTP status} to simulate a refused call
 SUCCESS_EVENT, FAILED_EVENT, REJECTED_EVENT = "charge.success", "charge.failed", "bank.transfer.rejected"
 PROCESSED_EVENTS = (SUCCESS_EVENT, FAILED_EVENT, REJECTED_EVENT)
 
-
-# -- keys ------------------------------------------------------------------------
-
-def key_kind(key: str) -> str | None:
-	"""'secret' (sk_), 'restricted' (rk_) or None."""
-	if key.startswith("sk_"):
-		return "secret"
-	if key.startswith("rk_"):
-		return "restricted"
-	return None
-
-
-def key_environment(key: str) -> str | None:
-	"""'sandbox' or 'live' when the key's own prefix says so (sk_test_, sk_live_, rk_test_, rk_live_), else None (an rk_ key whose prefix
-	is silent: the environment must then be read with Test connection)."""
-	for prefix, env in (("sk_test_", "sandbox"), ("rk_test_", "sandbox"), ("sk_live_", "live"), ("rk_live_", "live")):
-		if key.startswith(prefix):
-			return env
-	return None
-
-
-def key_problem(key: str, environment: str) -> str | None:
-	"""Why this key cannot be on an account of this environment, or None."""
-	kind = key_kind(key)
-	if not kind:
-		return "A Paystack key starts with sk_ (secret key) or rk_ (restricted key)."
-	seen = key_environment(key)
-	if seen and seen != environment:
-		return f"This is a {'test' if seen == 'sandbox' else 'live'} key. A {environment} account needs a {'test' if environment == 'sandbox' else 'live'} key."
-	if not seen and kind == "secret":
-		return f"A Paystack secret key starts sk_test_ or sk_live_; this one shows neither."
-	return None  # an rk_ key with no test/live in its prefix is allowed: Test connection reads the environment
-
-
-# -- signatures -------------------------------------------------------------------
-
-def sign_current(raw: bytes, secret: str, t: int | None = None, key_id: str = "k1") -> str:
-	"""A Paystack-Signature header value for this body (also used to sign mock test webhooks)."""
-	t = int(time.time()) if t is None else int(t)
-	digest = hmac.new(secret.encode(), str(t).encode() + b"." + raw, hashlib.sha512).hexdigest()
-	return f"t={t},v1={key_id}:{digest}"
-
-
-def sign_legacy(raw: bytes, secret: str) -> str:
-	return hmac.new(secret.encode(), raw, hashlib.sha512).hexdigest()
-
-
-def _parse_current(value: str) -> tuple:
-	"""(timestamp or None, [signature, ...]) from `t=...,v1=[keyid:]sig[,v1=...]`."""
-	t, sigs = None, []
-	for part in (value or "").split(","):
-		name, _, rest = part.strip().partition("=")
-		if name == "t":
-			try:
-				t = int(rest)
-			except ValueError:
-				t = None
-		elif name == "v1" and rest:
-			sigs.append(rest.rsplit(":", 1)[-1].strip().lower())  # the key id, if present, is before the last colon
-	return t, sigs
-
-
-# -- the adapter ------------------------------------------------------------------
 
 class PaystackAdapter(GatewayAdapter):
 	def __init__(self, account):
@@ -111,44 +31,6 @@ class PaystackAdapter(GatewayAdapter):
 		self.environment = account.environment
 		self.mock = bool(account.mock_mode)
 		self.last_raw = None  # the last decoded JSON answer (for reporting the response shape; it never holds our key)
-
-	def secret(self) -> str:
-		return self.account.get_password("secret_key", raise_exception=False) or ""
-
-	def webhook_secret(self) -> str:
-		return self.account.get_password("webhook_signing_secret", raise_exception=False) or ""
-
-	def restricted(self) -> bool:
-		return key_kind(self.secret()) == "restricted"
-
-	# -- raw HTTP ------------------------------------------------------------
-	def _request(self, method: str, path: str, body: dict | None = None, params: dict | None = None, label: str | None = None) -> dict:
-		label = label or path
-		secret = self.secret()
-		if not secret:
-			raise GatewayError("This gateway account has no secret key.")
-		if self.mock:
-			status = MOCK_ERRORS.get(label)
-			if status in (401, 403):
-				raise GatewayError(f"key lacks permission for {label} (HTTP {status})")
-			raise GatewayError("Mock mode: no call is made to Paystack.")
-		headers = {"Authorization": f"Bearer {secret}", "Content-Type": "application/json"}
-		try:
-			response = requests.request(method, BASE_URL + path, headers=headers, params=params, data=None if body is None else json.dumps(body, separators=(",", ":")), timeout=TIMEOUT)
-		except requests.RequestException as e:
-			raise GatewayError(f"Paystack request failed: {type(e).__name__}") from None
-		if response.status_code in (401, 403):
-			raise GatewayError(f"key lacks permission for {label} (HTTP {response.status_code})")
-		try:
-			decoded = response.json()
-		except ValueError:
-			raise GatewayError("Paystack returned something that is not JSON.") from None
-		if not isinstance(decoded, dict):
-			raise GatewayError("Paystack returned an unexpected response.")
-		self.last_raw = decoded
-		if response.status_code >= 400 or decoded.get("status") is False:
-			raise GatewayError(f"Paystack refused {label}: " + str(decoded.get("message") or f"HTTP {response.status_code}")[:200])
-		return decoded
 
 	# -- the interface -------------------------------------------------------
 	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str, metadata: dict | None = None) -> dict:
@@ -161,19 +43,21 @@ class PaystackAdapter(GatewayAdapter):
 				"expected_amount": f"{Decimal(amount_kobo) / 100:.2f}",
 				"expires_at": (now_datetime() + timedelta(seconds=seconds)).isoformat(),
 			}
-		expires = (datetime.now(timezone.utc) + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
-		out = self._request(
-			"POST", "/charge",
-			{"email": email, "amount": int(amount_kobo), "reference": reference, "bank_transfer": {"account_expires_at": expires}, "metadata": metadata or {}},
-			label="/charge",
-		)
-		data = out.get("data")
-		if not isinstance(data, dict) or not data.get("account_number"):
-			raise GatewayError("Paystack could not issue a transfer account: " + str(out.get("message") or (data or {}).get("status") or "unknown error")[:200])
-		bank = data.get("bank")
+		from estate_ops.payments import hooks_client
+
+		meta = dict(metadata or {})
+		try:
+			out = hooks_client.call("POST", "/v1/initialize", {
+				"reference": reference, "amount_kobo": int(amount_kobo), "email": email, "metadata": meta,
+				"flexsource_fee_kobo": int(meta.pop("flexsource_fee_kobo", 0) or 0), "callback_url": meta.pop("callback_url", None)})
+		except hooks_client.HooksError as e:
+			raise GatewayError(str(e)) from None
+		if not out.get("authorization_url"):
+			raise GatewayError("estavo-hooks returned no checkout link")
 		return {
-			"account_number": str(data["account_number"]), "account_name": data.get("account_name"), "bank": (bank.get("name") if isinstance(bank, dict) else bank) or None,
-			"expected_amount": f"{Decimal(amount_kobo) / 100:.2f}", "expires_at": data.get("account_expires_at") or expires,
+			"checkout_url": out["authorization_url"], "account_number": None, "account_name": None, "bank": "Paystack checkout",
+			"expected_amount": f"{Decimal(amount_kobo) / 100:.2f}",
+			"expires_at": (now_datetime() + timedelta(seconds=seconds)).isoformat(),
 		}
 
 	def verify_transaction(self, reference: str) -> dict:
@@ -184,29 +68,15 @@ class PaystackAdapter(GatewayAdapter):
 			if reference not in MOCK_VERIFY:
 				raise GatewayError("Mock mode: no verify answer was set up for this reference.")
 			return dict(MOCK_VERIFY[reference])
-		out = self._request("GET", "/transaction/verify/" + requests.utils.quote(reference, safe=""), label="/transaction/verify/:reference")
-		return out.get("data") if isinstance(out.get("data"), dict) else {}
+		from estate_ops.payments import hooks_client
 
-	def verify_webhook(self, payload, signature=None):
-		"""`payload` is the RAW body (bytes); `signature` a dict {"current": <Paystack-Signature>, "legacy": <x-paystack-signature>}.
-		Returns the name of the header that verified, or None. (Squad's adapter takes parsed JSON and one header; Paystack signs the raw bytes.)"""
-		if not isinstance(payload, (bytes, bytearray)) or not isinstance(signature, dict):
-			return None
-		whsec, key = self.webhook_secret(), self.secret()
-		current = (signature.get("current") or "").strip()
-		if whsec and current:
-			t, sigs = _parse_current(current)
-			if t is not None and sigs:
-				seconds = t / 1000 if t > 10**11 else t  # tolerate milliseconds
-				if abs(time.time() - seconds) <= TOLERANCE_SECONDS:
-					expected = hmac.new(whsec.encode(), str(t).encode() + b"." + bytes(payload), hashlib.sha512).hexdigest()
-					if any(hmac.compare_digest(expected, s) for s in sigs):
-						return CURRENT_HEADER
-		legacy = (signature.get("legacy") or "").strip().lower()
-		if legacy and key and not self.restricted():  # a restricted key cannot sign webhooks: the legacy scheme is off for it
-			if hmac.compare_digest(sign_legacy(bytes(payload), key), legacy):
-				return LEGACY_HEADER
-		return None
+		try:
+			out = hooks_client.call("GET", "/v1/verify/" + requests.utils.quote(reference, safe=""))
+		except hooks_client.HooksError as e:
+			raise GatewayError(str(e)) from None
+		data = out.get("data") if isinstance(out.get("data"), dict) else {}
+		record_share(reference, out.get("share"))
+		return data
 
 	def parse_webhook(self, payload: dict) -> dict:
 		"""The event as the shared processing code reads it. The amount here is the WEBHOOK's own claim; the money is only ever
@@ -232,12 +102,6 @@ class PaystackAdapter(GatewayAdapter):
 			"status": "SUCCESS" if not problems else "NOT_CONFIRMED: " + ", ".join(problems), "amount": _naira(data.get("amount")), **_payer(data),
 		}
 
-	def create_pool_account(self) -> dict:
-		return {"ok": False, "status": None, "message": "Paystack Pay with Transfer has no pool: an account is issued for each payment."}
-
-	def query_pool_count(self) -> int | None:
-		return None
-
 	def query_reference(self, reference: str) -> list:
 		data = self.verify_transaction(reference)
 		if not data:
@@ -249,25 +113,39 @@ class PaystackAdapter(GatewayAdapter):
 			"amount": norm["amount"], "sender_name": norm.get("sender_name"), "paid_at": norm.get("paid_at")}]
 
 	def test_connection(self) -> str:
-		"""GET /transaction?perPage=1 (works for sk_ and rk_ keys alike; needs only the Transactions read scope). The environment comes from
-		the key's prefix when it shows one, else from the `domain` of the transaction returned."""
+		"""estavo-hooks' view of this estate: key mode, licence, subaccount (the key itself is never on the site)."""
 		if self.mock:
 			return "Mock mode is on: no call was made to Paystack."
-		key = self.secret()
-		out = self._request("GET", "/transaction", params={"perPage": 1}, label="/transaction")
-		rows = out.get("data") if isinstance(out.get("data"), list) else []
-		seen, how = key_environment(key), "the key's prefix"
-		if not seen:
-			domain = str((rows[0] or {}).get("domain") or "").lower() if rows and isinstance(rows[0], dict) else ""
-			seen, how = {"test": "sandbox", "live": "live"}.get(domain), "the transaction returned"
-		if not seen:
-			return ("OK: Paystack accepted the key, but the environment could not be read (the key's prefix is silent and the account has no "
-				f"transactions yet). It is set to {self.environment}; confirm it in the Paystack dashboard.")
-		if seen != self.environment:
-			raise GatewayError(f"This account is set to {self.environment}, but {how} says {seen}. Fix the account's environment or use the right key.")
-		return f"OK: Paystack accepted the {key_kind(key) or ''} key ({self.environment}, read from {how})."
+		from estate_ops.payments import hooks_client
+
+		try:
+			st = hooks_client.call("GET", "/v1/status")
+		except hooks_client.HooksError as e:
+			raise GatewayError(str(e)) from None
+		if not st.get("subaccount"):
+			return "estavo-hooks answers, but this estate has no Paystack subaccount yet (ESTAVO Master creates it)."
+		if not st.get("subaccount_verified") and st.get("key") == "live":
+			return "Subaccount awaiting verification: live payments stay off until Paystack verifies it."
+		return f"OK: estavo-hooks on {st.get('key')} keys; licence {st.get('licence')}; subaccount {'verified' if st.get('subaccount_verified') else 'not yet verified'}."
+
+	def refund(self, reference: str, amount_kobo: int | None = None, note: str = "") -> dict:
+		from estate_ops.payments import hooks_client
+
+		try:
+			return hooks_client.call("POST", "/v1/refund", {"reference": reference, "amount_kobo": amount_kobo, "note": note, "by": frappe.session.user})
+		except hooks_client.HooksError as e:
+			raise GatewayError(str(e)) from None
 
 
+def record_share(reference: str, share: dict | None):
+	"""Both shares, as estavo-hooks recorded them from Paystack's fees_split, on the session (kobo -> naira)."""
+	if not share or not reference:
+		return
+	name = frappe.db.get_value("Gateway Transaction", {"our_ref": reference}, "name")
+	if name:
+		frappe.db.set_value("Gateway Transaction", name, {
+			"paystack_fee": _naira(share.get("paystack_fee")) or 0, "flexsource_fee": _naira(share.get("flexsource_share")) or 0,
+			"estate_share": _naira(share.get("estate_share")) or 0}, update_modified=False)
 def _naira(kobo):
 	"""Paystack amounts are kobo integers; the shared code works in naira Decimals."""
 	try:
@@ -276,9 +154,25 @@ def _naira(kobo):
 		return None
 
 
+def _local_time(value):
+	"""Paystack's ISO time (UTC, "Z") as a naive datetime in the system time zone; None if it cannot be read."""
+	if not value:
+		return None
+	try:
+		from dateutil import parser as dateparser
+		from dateutil import tz
+		from frappe.utils import get_system_timezone
+
+		parsed = dateparser.parse(str(value))
+		if parsed.tzinfo is not None:
+			parsed = parsed.astimezone(tz.gettz(get_system_timezone())).replace(tzinfo=None)
+		return parsed
+	except Exception:
+		return None
+
+
 def _payer(data: dict) -> dict:
 	auth = data.get("authorization") if isinstance(data.get("authorization"), dict) else {}
-	from estate_ops.payments.squad import _local_time
 
 	return {
 		"sender_name": str(auth.get("sender_name") or auth.get("account_name") or "") or None, "sender_bank": str(auth.get("sender_bank") or auth.get("bank") or "") or None,
@@ -288,70 +182,11 @@ def _payer(data: dict) -> dict:
 
 # -- the endpoint ----------------------------------------------------------------
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
-def webhook():
-	"""POST /api/method/estate_ops.payments.paystack.webhook
-
-	The one permanent URL, with no account in it. Verify (raw bytes) -> store the raw Gateway Event -> answer 200 -> process in the
-	background. See `handle_webhook`."""
-	from estate_ops.payments import processing
-
-	ip = processing.client_ip_of_request()
-	is_test = bool(frappe.get_request_header(processing.SMOKE_TEST_HEADER)) and ip in processing.LOOPBACK
-	headers = {"current": frappe.get_request_header(CURRENT_HEADER) or "", "legacy": frappe.get_request_header(LEGACY_HEADER) or ""}
-	status, detail = handle_webhook(frappe.request.get_data() or b"", headers, ip, is_test)
-	frappe.local.response["http_status_code"] = status
-	return {"status": "ok" if status < 400 else "error", "detail": detail}
-
-
 def paystack_accounts(only_enabled: bool = True) -> list:
 	filters = {"provider": "Paystack"}
 	if only_enabled:
 		filters["enabled"] = 1
 	return [frappe.get_doc("Estate Payment Gateway", n) for n in frappe.get_all("Estate Payment Gateway", filters=filters, pluck="name", order_by="creation")]
-
-
-def _headers_seen(headers: dict) -> str:
-	return "+".join(n for n, k in ((CURRENT_HEADER, "current"), (LEGACY_HEADER, "legacy")) if (headers.get(k) or "").strip()) or "none"
-
-
-def handle_webhook(raw: bytes, headers: dict, client_ip: str | None = None, is_test: bool = False) -> tuple:
-	"""(http status, detail). `headers` = {"current": Paystack-Signature value, "legacy": x-paystack-signature value}."""
-	from estate_ops.payments import processing
-
-	if len(raw) > MAX_BODY:
-		return 413, "body too large"
-	try:
-		payload = json.loads(raw.decode("utf-8"))
-	except Exception:
-		return 400, "bad payload"
-	if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
-		return 400, "bad payload"
-	text = raw.decode("utf-8", "replace")
-	event_type = str(payload.get("event") or "")[:60]
-	reference = str(payload["data"].get("reference") or "")
-	seen = _headers_seen(headers)
-	why = "missing signature" if seen == "none" else "bad signature"
-
-	issuer = frappe.db.get_value("Gateway Transaction", {"our_ref": reference}, "gateway_account") if reference else None
-	candidates = [frappe.get_doc("Estate Payment Gateway", issuer)] if issuer else paystack_accounts()
-	if issuer and frappe.db.get_value("Estate Payment Gateway", issuer, "provider") != "Paystack":
-		processing.record_rejection(reference, text, "this reference belongs to a Squad session", client_ip, is_test)
-		return 401, "bad signature"
-	for account in candidates:
-		scheme = PaystackAdapter(account).verify_webhook(raw, headers)
-		if not scheme:
-			continue
-		if not _ip_allowed(account, client_ip):
-			processing.record_rejection(reference, text, f"source address not on Paystack's list (enforced on {account.name})", client_ip, is_test)
-			return 403, "address not allowed"
-		return _accept(account, payload, text, event_type, reference, scheme, seen, client_ip)
-	processing.record_rejection(reference, text, why + (f" (session issued by {issuer})" if issuer else " (unknown reference)") + f"; headers: {seen}", client_ip, is_test)
-	return 401, "bad signature"
-
-
-def _ip_allowed(account, client_ip: str | None) -> bool:
-	return not int(account.get("enforce_source_ip") or 0) or (client_ip or "") in PAYSTACK_IPS
 
 
 def _accept(account, payload: dict, text: str, event_type: str, reference: str, scheme: str, seen: str, client_ip: str | None) -> tuple:
@@ -364,7 +199,7 @@ def _accept(account, payload: dict, text: str, event_type: str, reference: str, 
 	with as_gateway():
 		event = processing.record_event(account.name, norm, text, "webhook", client_ip=client_ip, event_type=event_type)
 		note = f"headers received: {seen}; verified by {scheme}"
-		if client_ip and client_ip not in PAYSTACK_IPS:
+		if scheme != "estavo-hooks" and client_ip and client_ip not in PAYSTACK_IPS:
 			note += f"; source address {client_ip} is not on Paystack's list"
 		if event_type.startswith("refund."):
 			result = "stored, no action taken (refund events are not acted on yet)"

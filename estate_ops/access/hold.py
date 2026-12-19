@@ -238,7 +238,7 @@ def _restore_after_posting():
 
 
 def on_payment(doc, method=None):
-	"""Payment Entry submitted: Squad webhook, reconciliation job or a manual entry."""
+	"""Payment Entry submitted: a Paystack event, the missed-payment check or a manual entry."""
 	if doc.party_type == "Customer":
 		_restore_after_posting()
 

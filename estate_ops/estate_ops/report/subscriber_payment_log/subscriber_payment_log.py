@@ -6,7 +6,7 @@ ALLOWED = {"Finance Office", "Estate Administrator", "Estate President", "System
 
 
 def execute(filters=None):
-	"""Every payment attempt (and every payment) of a subscriber, with its transaction IDs: ours (KBE-...), Squad's,
+	"""Every payment attempt (and every payment) of a subscriber, with its transaction IDs: ours (<prefix>-...), Paystack's,
 	and the Payment Entry. Failed and expired attempts are listed too. Exportable from the report menu."""
 	if not ALLOWED & set(frappe.get_roles()):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
@@ -45,7 +45,7 @@ def _columns():
 		{"label": _("Customer"), "fieldname": "customer", "fieldtype": "Link", "options": "Customer", "width": 160},
 		{"label": _("Unit"), "fieldname": "unit", "fieldtype": "Link", "options": "Unit", "width": 130},
 		{"label": _("Our reference"), "fieldname": "our_ref", "fieldtype": "Link", "options": "Gateway Transaction", "width": 230},
-		{"label": _("Squad transaction reference"), "fieldname": "squad_transaction_ref", "fieldtype": "Data", "width": 220},
+		{"label": _("Paystack reference"), "fieldname": "squad_transaction_ref", "fieldtype": "Data", "width": 220},
 		{"label": _("Amount paid"), "fieldname": "net_amount", "fieldtype": "Currency", "width": 120},
 		{"label": _("Fee"), "fieldname": "fee", "fieldtype": "Currency", "width": 100},
 		{"label": _("VAT on fee"), "fieldname": "vat", "fieldtype": "Currency", "width": 100},

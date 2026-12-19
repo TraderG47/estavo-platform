@@ -11,6 +11,28 @@ x-image: &image
   restart: unless-stopped
   platform: linux/amd64
 
+x-hooks-env: &hooks-env
+  HOOKS_TENANTS_DIR: /etc/estavo/tenants
+  HOOKS_LICENCES_DIR: /etc/estavo/licences
+  HOOKS_SECRETS_DIR: /run/secrets/hooks
+  HOOKS_DATA_DIR: /data
+  HOOKS_FRONTEND: http://frontend:8080
+  HOOKS_BENCH: ${ESTAVO_BENCH:-billing-main}
+  HOOKS_TRUSTED_PROXIES: ${ESTAVO_NPM_ADDRESS:-}   # NPM's address: only from it is CF-Connecting-IP believed
+  HOOKS_DVA_ENABLED: "0"                          # bank transfer by DVA: off until Paystack confirms BVN is not needed
+
+x-hooks: &hooks
+  <<: *image
+  environment: *hooks-env
+  depends_on:
+    hooks-init:
+      condition: service_completed_successfully
+  volumes:
+    - hooks-data:/data
+    - ${ESTAVO_STACK}/secrets/hooks:/run/secrets/hooks:ro          # the Paystack key and the per-site tokens (never printed)
+    - ${ESTAVO_STACK}/generated/tenants:/etc/estavo/tenants:ro     # the registry, copied by ops/stack.sh sync
+    - ${ESTAVO_STACK}/licences:/etc/estavo/licences:ro             # licence copies kept by ops/license.py (not secret)
+
 x-backend: &backend
   <<: *image
   depends_on:
@@ -102,6 +124,32 @@ services:
     <<: *backend
     command: bench schedule
 
+  # estavo-hooks (spec 4.1): the only holder of the Paystack key. `hooks` is the internal API for the sites, on this
+  # network only (no published port); `hooks-public` is the webhook listener NPM forwards hooks.flexsourceltd.com to.
+  hooks-init:
+    <<: *image
+    restart: on-failure
+    user: root
+    entrypoint: [bash, -c]
+    command: ["chown 1000:1000 /data && chmod 700 /data"]
+    volumes:
+      - hooks-data:/data
+
+  hooks:
+    <<: *hooks
+    command: [/home/frappe/frappe-bench/env/bin/gunicorn, --chdir, /home/frappe/frappe-bench/apps/estate_ops/services/hooks,
+              -b, "0.0.0.0:8000", -w, "1", --threads, "4", --access-logfile, "-", "estavo_hooks.app:internal"]
+    environment:
+      <<: *hooks-env
+      HOOKS_RETRY_SECONDS: "60"   # forwards that failed are retried from here (one process: no double sends)
+
+  hooks-public:
+    <<: *hooks
+    command: [/home/frappe/frappe-bench/env/bin/gunicorn, --chdir, /home/frappe/frappe-bench/apps/estate_ops/services/hooks,
+              -b, "0.0.0.0:8001", -w, "1", --threads, "4", --access-logfile, "-", "estavo_hooks.app:public"]
+    ports:
+      - ${ESTAVO_BIND:-10.100.56.12}:${ESTAVO_HOOKS_PORT:?set ESTAVO_HOOKS_PORT in .env}:8001
+
   db:
     image: mariadb:11.8
     restart: unless-stopped
@@ -144,3 +192,4 @@ volumes:
   logs:
   db-data:
   redis-queue-data:
+  hooks-data:         # the platform ledger (append-only): never removed without Gabriel's OK

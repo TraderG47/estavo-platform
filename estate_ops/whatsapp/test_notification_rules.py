@@ -198,7 +198,7 @@ class TestPortalAccess(RulesBase):
 		self.assertIn(open_invoice.name, [i.name for i in data["invoices"]])
 		self.assertGreaterEqual(data["outstanding"], 5000)
 		self.assertEqual(data["payment"]["reference"], self.customer.name)  # Customer ID as the reference
-		frappe.db.set_value("Customer", self.customer.name, {"virtual_account_number": "0123456789", "virtual_account_bank": "Squad Bank", "virtual_account_name": "Rita"})
+		frappe.db.set_value("Customer", self.customer.name, {"virtual_account_number": "0123456789", "virtual_account_bank": "Test Bank", "virtual_account_name": "Rita"})
 		self.assertEqual(pay.pay_data(self.customer.name)["payment"]["type"], "virtual")
 		owner_occupier = add_occupant(self.other_unit, self.landlord, self.landlord_customer, role="Primary Resident", is_primary=1)
 		self.assertEqual(pay.pay_data(self.landlord_customer.name)["charge_kind"], "Occupant and owner charges (one account)")

@@ -432,7 +432,7 @@ def send_payment_receipt(payment):
 	# an online payment's receipt states the amount paid, not the total transferred (which includes the processing fee)
 	paid = frappe.db.get_value("Gateway Transaction", pe.gateway_transaction, "net_amount") if pe.get("gateway_transaction") else None
 	refs = documents.payment_references(pe)
-	ref = documents.reference_text(refs)  # an online payment: "KBE-... (Squad REF...)", so the payer has both ids
+	ref = documents.reference_text(refs)  # an online payment: "<prefix>-... (Paystack REF...)", so the payer has both ids
 	amount, date = money(paid if paid else pe.paid_amount, pe.paid_from_account_currency), formatdate(pe.posting_date, "d MMM yyyy")
 	from estate_ops.licensing import enforce
 

@@ -20,7 +20,7 @@ from frappe.utils import flt, get_system_timezone, now_datetime
 from estate_ops.billing import credit as credit_mod
 from estate_ops.billing import transfers
 from estate_ops.estate_ops.doctype.estate_settings.estate_settings import get_setting, lawma_enabled
-from estate_ops.payments import fees, gateway, pool
+from estate_ops.payments import fees, gateway
 from estate_ops.payments.providers import GatewayError, get_adapter, provider_label
 from estate_ops.utils import account_status as status_mod
 from estate_ops.utils import billing
@@ -186,8 +186,8 @@ def quote(company: str, net: float) -> dict:
 # -- starting a session -------------------------------------------------------
 
 def payer_email(customer: str, company: str) -> str:
-	"""A real email for Squad: the payer's own, else the estate's payments email. Placeholder resident
-	emails are never sent to Squad."""
+	"""A real email for Paystack: the payer's own, else the estate's payments email. Placeholder resident
+	emails are never sent to Paystack."""
 	from estate_ops.email_filter import is_placeholder_email
 
 	contacts = frappe.get_all("Dynamic Link", filters={"link_doctype": "Customer", "link_name": customer, "parenttype": "Contact"}, pluck="parent")
@@ -202,8 +202,30 @@ def payer_email(customer: str, company: str) -> str:
 
 
 def new_reference(unit: str) -> str:
+	"""<prefix>-<unit>-<time>-<random>: the prefix is the tenant's short_code, its company abbreviation (spec 6)."""
+	from estate_ops.payments.hooks_client import own_prefix
+
 	tag = re.sub(r"[^A-Z0-9]", "", unit.upper())[:16] or "UNIT"
-	return f"KBE-{tag}-{now_datetime().strftime('%Y%m%d%H%M%S')}-{''.join(random.choices(string.ascii_lowercase + string.digits, k=5))}"
+	prefix = own_prefix(frappe.db.get_value("Unit", unit, "company"))
+	return f"{prefix}-{tag}-{now_datetime().strftime('%Y%m%d%H%M%S')}-{''.join(random.choices(string.ascii_lowercase + string.digits, k=5))}"
+
+
+def callback_url() -> str:
+	"""Where Paystack's checkout sends the payer back: the page they paid from, which then shows the payment's status."""
+	from frappe.utils import get_url
+
+	referer = frappe.get_request_header("Referer") if getattr(frappe.local, "request", None) else None
+	base = get_url()
+	return referer if referer and referer.startswith(base) else base + "/my-estate/payments"
+
+
+def record_failed(account, session_fields: dict, reference: str, reason: str) -> None:
+	"""Keep a record of a payment session the gateway refused (status FAILED, with the reason)."""
+	frappe.get_doc(
+		{"doctype": "Gateway Transaction", "our_ref": reference, "status": "FAILED", "gateway_account": account.name, "environment": account.environment,
+		 "last_error": reason[:400], "resolved_on": now_datetime(), **session_fields}
+	).insert(ignore_permissions=True)
+	frappe.db.commit()  # the caller is about to raise: keep the record
 
 
 def _parse_expiry(value, fallback):
@@ -252,19 +274,18 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 	try:
 		dva = get_adapter(account).create_transfer_session(
 			breakdown["gross"], minutes * 60, reference, payer_email(customer, company),
-			metadata={"unit": unit, "purpose": purpose, "gateway_account": account.name, "environment": account.environment},
+			metadata={"unit": unit, "purpose": purpose, "gateway_account": account.name, "environment": account.environment,
+			          "callback_url": callback_url(), "flexsource_fee_kobo": 0},  # company-paid: 0 (resident-paid fee: phase 3a)
 		)
 	except GatewayError as e:
-		pool.record_failed(account, session_fields, reference, str(e))
-		if pool.is_exhausted(str(e)):  # no pool account was free
-			pool.alert_exhausted(account, reference)
-			frappe.throw(pool.BUSY_MESSAGE)
+		record_failed(account, session_fields, reference, str(e))
 		frappe.log_error(title=f"{provider_label(account.provider)}: could not issue a transfer account", message=f"{reference}: {e}")
 		frappe.throw("We couldn't set up your transfer account just now. Please try again in a few minutes.")
 	txn = frappe.get_doc(
 		{
 			"doctype": "Gateway Transaction", "our_ref": reference, "status": "PENDING", "gateway_account": account.name, "environment": account.environment, **session_fields,
 			"dva_account_number": dva.get("account_number"), "dva_account_name": dva.get("account_name"), "dva_bank": dva.get("bank"),
+			"checkout_url": dva.get("checkout_url"),
 			"expires_at": _parse_expiry(dva.get("expires_at"), now_datetime() + timedelta(minutes=minutes)),
 		}
 	).insert(ignore_permissions=True)

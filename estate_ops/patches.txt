@@ -11,9 +11,7 @@ estate_ops.patches.billing_types_and_unit_owners
 estate_ops.patches.kingsbay_estate_spelling
 estate_ops.patches.retire_generic_accountant_cards
 estate_ops.patches.fines_free_form
-estate_ops.patches.estate_payment_gateway
 estate_ops.patches.retire_verification_prompt_template
-estate_ops.patches.squad_sandbox_names
 estate_ops.patches.clean_payment_gateway_account_leftovers
 estate_ops.patches.rename_dues_item
 estate_ops.patches.seed_gates
@@ -21,7 +19,6 @@ estate_ops.patches.retire_code_checkin_template
 estate_ops.patches.failed_link_threshold
 estate_ops.patches.resident_lifecycle_defaults
 estate_ops.patches.ownership_history_backfill
-estate_ops.patches.gateway_fee_schedule
 estate_ops.patches.whatsapp_optin_backfill
 estate_ops.patches.redaction_since
 estate_ops.patches.existing_notices_are_banners

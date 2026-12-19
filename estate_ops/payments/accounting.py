@@ -1,12 +1,14 @@
-"""Accounting for gateway money (design §7), set up per Company by configuration, not code paths:
+"""Accounting for gateway money (spec 6), set up per Company by configuration, not code paths:
 
-* "Squad Clearing (Sandbox)" / "Squad Clearing": a Bank account per Company per gateway account (sandbox, live). Payment
-  Entries go into it; Squad's next-day settlement is a transfer from clearing to the bank, matched
-  in Bank Reconciliation. Sandbox and live money never share one.
-* "Payment Gateway Charges" (expense): Squad's own fee, booked when the settlement is reconciled.
+* "Paystack Clearing (Test)" / "Paystack Clearing": the estate's Paystack settlement account, a Bank account per Company
+  (test, live). Payment Entries record the full receipt into it; Paystack's fee and any Flexsource share are taken out of
+  it as they are known (from fees_split), so its balance is what Paystack settles to the estate's subaccount at T+1,
+  matched in Bank Reconciliation. Test and live money never share one.
+* "Payment Gateway Charges" (expense): Paystack's fee where the subaccount bore it.
+* "ESTAVO Technology Service Fee" (expense): Flexsource's share of a payment, when there is one (resident-paid, 3a).
 * "Payment Processing Fees Recovered" (income): the surcharge the payer adds on top.
 * "VAT on Processing Fees" (liability): the VAT on that surcharge.
-* Modes of Payment "Squad" and "Squad (Sandbox)"; "Paystack" and "Paystack (Test)", with "Paystack Clearing" / "Paystack Clearing (Test)" the same way.
+* Modes of Payment "Paystack" and "Paystack (Test)".
 Neither fee account ever reduces what a unit owes, and none touches LAWMA Fees Payable. Safe to re-run."""
 
 import frappe
@@ -14,22 +16,17 @@ import frappe
 CHARGES = "Payment Gateway Charges"
 RECOVERED = "Payment Processing Fees Recovered"
 VAT = "VAT on Processing Fees"
-MODE_LIVE, MODE_SANDBOX = "Squad", "Squad (Sandbox)"
+TECH_FEE = "ESTAVO Technology Service Fee"
 PAYSTACK_LIVE, PAYSTACK_TEST = "Paystack", "Paystack (Test)"
 
 
 def clearing_account_name(gateway_account: str, label: str | None = None, environment: str | None = None, company: str | None = None, provider: str | None = None) -> str:
-	"""Squad Clearing (Sandbox) for a sandbox account, Squad Clearing for a live one; Paystack Clearing (Test) and Paystack Clearing for
-	a Paystack account. Sandbox and live money never share a ledger, and neither do the two gateways. If another gateway account of
-	the same provider and environment already owns that ledger in this Company, this one is named after its label instead."""
+	"""Paystack Clearing (Test) for a test account, Paystack Clearing for a live one. If another gateway account of the same
+	environment already owns that ledger in this Company, this one is named after its label instead."""
 	row = frappe.db.get_value("Estate Payment Gateway", gateway_account, ["account_name", "environment", "provider"], as_dict=True) if frappe.db.exists("Estate Payment Gateway", gateway_account) else None
 	environment = environment or (row and row.environment) or "sandbox"
 	label = label or (row and row.account_name) or gateway_account
-	provider = provider or (row and row.provider) or "Squad"
-	if provider == "Paystack":
-		base = "Paystack Clearing" if environment == "live" else "Paystack Clearing (Test)"
-	else:
-		base = "Squad Clearing" if environment == "live" else "Squad Clearing (Sandbox)"
+	base = "Paystack Clearing" if environment == "live" else "Paystack Clearing (Test)"
 	if company:
 		abbr = frappe.db.get_value("Company", company, "abbr")
 		owner = frappe.db.get_value("Estate Payment Gateway Company", {"clearing_account": f"{base} - {abbr}", "parenttype": "Estate Payment Gateway"}, "parent")
@@ -82,7 +79,7 @@ def ensure_mode_of_payment(name: str, company: str, account: str):
 def ensure_for(company: str, gateway_account: str, environment: str | None = None, label: str | None = None, provider: str | None = None) -> dict:
 	"""Create (or find) every account this gateway account needs in `company`; returns them.
 	Does not touch the gateway account's own Companies table (its controller does that)."""
-	provider = provider or frappe.db.get_value("Estate Payment Gateway", gateway_account, "provider") or "Squad"
+	provider = provider or frappe.db.get_value("Estate Payment Gateway", gateway_account, "provider") or "Paystack"
 	clearing = _ensure_account(company, clearing_account_name(gateway_account, label, environment, company, provider), ["Bank Accounts"], "Asset", "Bank")
 	accounts = {"clearing": clearing, **fee_accounts(company)}
 	environment = environment or frappe.db.get_value("Estate Payment Gateway", gateway_account, "environment") or "sandbox"
@@ -105,7 +102,31 @@ def clearing_account(gateway_account: str, company: str) -> str:
 	return found or ensure_for(company, gateway_account)["clearing"]
 
 
-def mode_of_payment(environment: str, provider: str = "Squad") -> str:
-	if provider == "Paystack":
-		return PAYSTACK_TEST if environment == "sandbox" else PAYSTACK_LIVE
-	return MODE_SANDBOX if environment == "sandbox" else MODE_LIVE
+def mode_of_payment(environment: str, provider: str = "Paystack") -> str:
+	return PAYSTACK_TEST if environment == "sandbox" else PAYSTACK_LIVE
+
+
+def book_shares(txn_name: str) -> str | None:
+	"""Paystack's fee (and Flexsource's share, if any) out of the settlement account, once per session, when both the
+	Payment Entry and the shares are known. Returns the Journal Entry."""
+	txn = frappe.get_doc("Gateway Transaction", txn_name)
+	fee, flex = frappe.utils.flt(txn.get("paystack_fee")), frappe.utils.flt(txn.get("flexsource_fee"))
+	if txn.get("fees_journal") or not txn.payment_entry or (fee <= 0 and flex <= 0):
+		return txn.get("fees_journal")
+	clearing = clearing_account(txn.gateway_account, txn.company)
+	accounts = []
+	if fee > 0:
+		accounts.append({"account": fee_accounts(txn.company)["charges"], "debit_in_account_currency": fee})
+	if flex > 0:
+		accounts.append({"account": _ensure_account(txn.company, TECH_FEE, ["Indirect Expenses", "Expenses"], "Expense"), "debit_in_account_currency": flex})
+	accounts.append({"account": clearing, "credit_in_account_currency": fee + flex})
+	je = frappe.get_doc({
+		"doctype": "Journal Entry", "voucher_type": "Bank Entry", "company": txn.company, "posting_date": frappe.utils.today(),
+		"cheque_no": txn.our_ref, "cheque_date": frappe.utils.today(), "accounts": accounts,
+		"user_remark": f"Paystack fee{' and Flexsource share' if flex > 0 else ''} on {txn.our_ref} (from Paystack's fees_split)",
+	})
+	je.flags.ignore_permissions = True
+	je.insert()
+	je.submit()
+	frappe.db.set_value("Gateway Transaction", txn.name, "fees_journal", je.name, update_modified=False)
+	return je.name

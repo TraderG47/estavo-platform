@@ -47,6 +47,7 @@ def _session_view(txn) -> dict:
 	return {
 		"ref": txn.our_ref, "status": txn.status, "seconds_left": seconds, "unit": txn.unit,
 		"account_number": txn.dva_account_number, "account_name": txn.dva_account_name, "bank": txn.dva_bank,
+		"checkout_url": txn.get("checkout_url"),
 		"net": txn.net_amount, "fee": fees.to_naira(fees.to_kobo(txn.base_fee) + fees.to_kobo(txn.fee_vat)), "base_fee": txn.base_fee, "vat": txn.fee_vat, "gross": txn.gross_amount,
 		"banner": gateway.DEMO_BANNER if txn.payment_mode == gateway.DEMO else None,
 	}
@@ -81,3 +82,25 @@ def status(ref, customer=None, token=None):
 	if not row:
 		return {"status": "unknown"}
 	return {"status": row.status, "seconds_left": max(0, int((get_datetime(row.expires_at) - now_datetime()).total_seconds()))}
+
+
+@frappe.whitelist(allow_guest=True)
+def returned(ref, customer=None, token=None):
+	"""The payer is back from Paystack's checkout: verify the payment now (through estavo-hooks) instead of waiting for the
+	webhook, then answer with the status only. Posting follows the same strict rules as the missed-payment check."""
+	from estate_ops.payments import jobs
+	from estate_ops.payments.service_user import as_gateway
+
+	who, _user = _resolve(customer, token, log=False)
+	name = frappe.db.get_value("Gateway Transaction", {"our_ref": ref, "customer": who}, "name")
+	if not name:
+		return {"status": "unknown"}
+	if frappe.db.get_value("Gateway Transaction", name, "status") in ("PENDING", "MISMATCH"):
+		with as_gateway():
+			try:
+				jobs._check(name)
+				frappe.db.commit()
+			except Exception:
+				frappe.db.rollback()
+				frappe.log_error(title="Payment check on return from Paystack failed", message=f"{name}\n{frappe.get_traceback()}")
+	return {"status": frappe.db.get_value("Gateway Transaction", name, "status")}

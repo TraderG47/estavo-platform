@@ -1,4 +1,4 @@
-{# Online payment by bank transfer (Squad Dynamic Virtual Account). Shown only when payment mode lets this user pay. #}
+{# Online payment through Paystack's checkout (via estavo-hooks). Shown only when payment mode lets this user pay. #}
 <style>
 	.gw-banner { background: #fff3cd; border: 1px solid #e0b400; color: #6b5200; padding: .5rem .75rem; border-radius: 8px; margin-bottom: .75rem; font-weight: 600; text-align: center; }
 	.gw-opt { display: block; width: 100%; text-align: left; margin: .35rem 0; padding: .6rem .75rem; border: 1px solid #d0d0d0; border-radius: 8px; background: #fff; cursor: pointer; }
@@ -44,13 +44,18 @@
 			<tr><td>Amount being paid</td><td id="q-net" style="text-align:right"></td></tr>
 			<tr><td>Payment processing fee</td><td id="q-base" style="text-align:right"></td></tr>
 			<tr><td>VAT on the fee</td><td id="q-vat" style="text-align:right"></td></tr>
-			<tr class="total"><td>Total to transfer</td><td id="q-gross" style="text-align:right"></td></tr>
+			<tr class="total"><td>Total to pay</td><td id="q-gross" style="text-align:right"></td></tr>
 		</table>
-		<button type="button" class="btn btn-primary" id="gw-go" disabled>Get transfer details</button>
+		<button type="button" class="btn btn-primary" id="gw-go" disabled>Continue to payment</button>
 		<p class="muted" id="gw-err" style="color:#b00020" hidden></p>
 	</div>
 	<div id="gw-session" hidden>
-		<div class="gw-box">
+		<div class="gw-box" id="s-checkout" hidden>
+			<div>Pay <strong class="s-gross2"></strong> on Paystack's secure page.</div>
+			<div class="muted" style="color:#bcd">Reference <span class="s-ref2"></span></div>
+			<a class="btn btn-primary" id="s-pay" href="#">Pay now</a>
+		</div>
+		<div class="gw-box" id="s-transfer">
 			<div>Transfer exactly <strong id="s-gross"></strong> to</div>
 			<div><strong id="s-number"></strong> — <span id="s-bank"></span></div>
 			<div id="s-name"></div>
@@ -61,9 +66,9 @@
 			<tr><td>Payment processing fee</td><td id="s-base" style="text-align:right"></td></tr>
 			<tr><td>VAT on the fee</td><td id="s-vat" style="text-align:right"></td></tr>
 		</table>
-		<div class="gw-warn" id="s-mismatch" hidden>We received a different amount. Your bank will refund it. This transfer account is still open: please send exactly <strong class="s-gross2"></strong>.</div>
+		<div class="gw-warn" id="s-mismatch" hidden>We received a different amount from what this payment expected. The estate office will check it and contact you.</div>
 		<div class="gw-ok" id="s-done" hidden>Payment received. Thank you. <a href="/my-estate/payments">See your payments</a></div>
-		<div class="gw-warn" id="s-expired" hidden>This transfer account has expired. Please start again.</div>
+		<div class="gw-warn" id="s-expired" hidden>This payment session has expired. Please start again.</div>
 		<div class="gw-warn" id="s-review" hidden>Your payment has been received and is being checked by the estate office.</div>
 	</div>
 </section>
@@ -123,12 +128,27 @@
 		call("confirm", {unit: chosen.unit, purpose: chosen.purpose, amount: chosen.amount || ""}, true).then(function (s) {
 			session = s; session.at = Date.now();
 			q("#s-gross").textContent = naira(s.gross); qa(".s-gross2").forEach(function (e) { e.textContent = naira(s.gross); });
-			q("#s-number").textContent = s.account_number; q("#s-bank").textContent = s.bank; q("#s-name").textContent = s.account_name; q("#s-ref").textContent = s.ref;
+			qa(".s-ref2").forEach(function (e) { e.textContent = s.ref; });
+			if (s.checkout_url) {  // Paystack's checkout: the payer pays there and comes back to this page
+				q("#s-transfer").hidden = true; q("#s-checkout").hidden = false; q("#s-pay").href = s.checkout_url;
+				try { sessionStorage.setItem("estavo-pay-ref", s.ref); } catch (x) {}
+				window.location.href = s.checkout_url;
+			} else {
+				q("#s-number").textContent = s.account_number; q("#s-bank").textContent = s.bank; q("#s-name").textContent = s.account_name; q("#s-ref").textContent = s.ref;
+			}
 			q("#s-net").textContent = naira(s.net); q("#s-base").textContent = naira(s.base_fee); q("#s-vat").textContent = naira(s.vat);
 			q("#gw-choose").hidden = true; q("#gw-session").hidden = false; showStatus(s.status);
 			timer = setInterval(clock, 1000); clock();
 			poll = setInterval(function () { call("status", {ref: s.ref}).then(function (r) { showStatus(r.status); }).catch(function () {}); }, 5000);
 		}).catch(function (e) { var err = q("#gw-err"); err.textContent = errText(e); err.hidden = false; go.disabled = false; });
 	});
+	// Back from Paystack's checkout (?reference=...): show that payment's status until it is settled.
+	var back = new URLSearchParams(window.location.search).get("reference");
+	var mine = null; try { mine = sessionStorage.getItem("estavo-pay-ref"); } catch (x) {}
+	if (back && (!mine || mine === back)) {
+		q("#gw-choose").hidden = true; q("#gw-session").hidden = false; q("#s-transfer").hidden = true; q("#s-checkout").hidden = true;
+		call("returned", {ref: back}).then(function (r) { showStatus(r.status); if (r.status === "PENDING") q("#s-review").hidden = false; }).catch(function () {});
+		poll = setInterval(function () { call("status", {ref: back}).then(function (r) { showStatus(r.status); }).catch(function () {}); }, 5000);
+	}
 })();
 </script>

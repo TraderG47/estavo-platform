@@ -63,7 +63,7 @@ EXCLUDED = {
 	"estate_ops.whatsapp.template_api.sync_statuses": "asks Meta for template status",
 	"estate_ops.portal.moveout.apply_due": "applies move-outs",
 	"estate_ops.access.service.expire_codes": "expires codes, sends nothing",
-	"estate_ops.payments.jobs.scheduled_reconcile": "asks Squad",
+	"estate_ops.payments.jobs.scheduled_reconcile": "verifies open sessions through estavo-hooks",
 	"estate_ops.payments.jobs.retry_unposted": "posts payments",
 	"estate_ops.utils.redact.scrub_sent_email": "rewrites sent mail",
 	"estate_ops.licensing.jobs.daily": "licence warnings to staff and the platform; records them in site_config, which a dry run cannot undo",

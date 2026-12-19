@@ -21,13 +21,13 @@
    "fieldname": "clearing_account",
    "fieldtype": "Link",
    "options": "Account",
-   "label": "Squad Clearing account",
+   "label": "Paystack Clearing account",
    "read_only": 1,
    "in_list_view": 1,
    "description": "Bank-type account the Payment Entries go into. Created automatically."
   }
  ],
- "modified": "2026-11-10 20:00:00.000000",
+ "modified": "2026-12-19 03:00:00.000000",
  "module": "Estate Ops",
  "name": "Estate Payment Gateway Company",
  "owner": "Administrator",

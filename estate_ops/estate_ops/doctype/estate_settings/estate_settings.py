@@ -91,8 +91,8 @@ class EstateSettings(Document):
 		minutes = 40 if self.transfer_session_minutes in (None, "") else int(self.transfer_session_minutes)
 		if not 1 <= months <= 12:
 			frappe.throw("Pay ahead: the most months must be between 1 and 12.")
-		if not 15 <= minutes <= 1440:
-			frappe.throw("The transfer window must be between 15 and 1440 minutes (Squad's minimum is 15).")
+		if not 15 <= minutes <= 480:
+			frappe.throw("The payment window must be between 15 and 480 minutes.")
 		if self.active_gateway_account and frappe.db.exists("Estate Payment Gateway", self.active_gateway_account):
 			from estate_ops.payments import gateway as gateway_mod
 			from estate_ops.payments.providers import provider_label

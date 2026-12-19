@@ -20,8 +20,7 @@ HOLD_ALLOWED_METHODS = frozenset({
 	"ping",
 	"logout",
 	# payment webhooks: verified and recorded with no notices, so no money goes unrecorded
-	"estate_ops.payments.paystack.webhook",
-	"estate_ops.payments.squad.webhook",  # until phase 3 removes Squad
+	"estate_ops.payments.hooks_client.event",  # Paystack's events, forwarded and signed by estavo-hooks
 	# Meta's webhook keeps answering so Meta does not disable it; every reply is refused by the WhatsApp guard
 	"estate_ops.whatsapp.webhook.meta_webhook",
 	# the gate in manual verification

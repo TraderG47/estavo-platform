@@ -63,8 +63,8 @@ scheduler_events = {
 		# Every 5 minutes: Access Codes past valid_to -> Expired; held units whose lift invoice is paid are restored.
 		# 01:00 daily (after the billing run on the 1st): move-outs completed ahead of their date take effect.
 		"0 1 * * *": ["estate_ops.portal.moveout.apply_due"],
-		# Phase 5: ask Squad about sessions past their expiry (missed webhooks), retry unposted payments.
-		"*/5 * * * *": ["estate_ops.access.service.expire_codes", "estate_ops.access.hold.restore_paid", "estate_ops.payments.jobs.scheduled_reconcile", "estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway.expire_outage_switches"],
+		# Payments: verify sessions past their expiry through estavo-hooks (missed webhooks), retry unposted payments.
+		"*/5 * * * *": ["estate_ops.access.service.expire_codes", "estate_ops.access.hold.restore_paid", "estate_ops.payments.jobs.scheduled_reconcile"],
 		"*/10 * * * *": ["estate_ops.payments.jobs.retry_unposted", "estate_ops.utils.redact.scrub_sent_email"],
 		# 07:30 daily: the Finance Office's list of unpaid/mismatched sessions.
 		"30 7 * * *": ["estate_ops.payments.jobs.daily_report"],
@@ -239,7 +239,7 @@ fixtures = [
 			]
 		],
 	},
-	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Squad Clearing balance", "Paystack Clearing balance", "Missed-payment checks switched off", "Move-outs awaiting landlord"]]]},
+	{"doctype": "Number Card", "filters": [["name", "in", ["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues", "Billed this month", "Collected this month", "Outstanding estate charges", "Outstanding LAWMA", "Credit held", "LAWMA owed to LAWMA", "Gateway transactions today", "Paystack Clearing balance", "Missed-payment checks switched off", "Move-outs awaiting landlord"]]]},
 	{"doctype": "Workspace", "filters": [["name", "in", ["Kingsbay Estate", "Finance Office", "Estate Office"]]]},
 	# Set in the desk (list-view columns; which roles open which report). Before every deploy, production's changes are
 	# folded back into the fixtures (estate-erp gitops/scripts/config_diff.py), new records' names included here.
