@@ -8,12 +8,16 @@
   logged and dropped. The body is stored once, and forwarded byte for byte with Meta's signature header to every tenant
   site it concerns (a POST holding changes for several tenants reaches each of them; each site skips changes that are not
   its own). Meta always gets 200 once the signature is good, so it never retries an event we have stored.
+* One number, one tenant: if two tenant files (any bench, any status) ever claim the same phone_number_id or the same
+  phone number, that number is routed to nobody (its changes are stored and dropped with the reason) and an error is
+  logged; `cli status` lists the conflict until the registry is fixed.
 """
 
 import hashlib
 import hmac
 import json
 import logging
+import re
 
 import requests
 import yaml
@@ -32,26 +36,72 @@ def signature_ok(raw: bytes, header: str, secret: str) -> bool:
 	return hmac.compare_digest(expected, header)
 
 
+def normalise_number(value) -> str:
+	if value in (None, ""):
+		return ""
+	s = re.sub(r"[\s().-]", "", str(value))
+	return "+" + s[2:] if s.startswith("00") else s
+
+
+def number_conflicts(cfg) -> dict:
+	"""{"id:<phone_number_id>" | "number:<E.164>": [tenant ids]} for every number claimed by more than one tenant file,
+	across every bench and status (the registry refuses this; this is the runtime guard)."""
+	claims = {}
+	for f in sorted(cfg.tenants_dir.glob("*.yaml")):
+		try:
+			t = yaml.safe_load(f.read_text()) or {}
+		except yaml.YAMLError:
+			continue
+		wa = t.get("whatsapp") or {} if isinstance(t, dict) else {}
+		if not isinstance(wa, dict) or not wa.get("phone_number_id"):
+			continue
+		tid = t.get("id") or f.stem
+		claims.setdefault(f"id:{wa['phone_number_id']}", []).append(tid)
+		if normalise_number(wa.get("phone_number")):
+			claims.setdefault(f"number:{normalise_number(wa.get('phone_number'))}", []).append(tid)
+	return {k: sorted(set(v)) for k, v in claims.items() if len(set(v)) > 1}
+
+
+_alerted = set()
+
+
 def load_wa_tenants(cfg) -> dict:
-	"""The active tenants of this bench that have a WhatsApp number: {tenant id: tenant}."""
-	out = {}
+	"""The active tenants of this bench that have a WhatsApp number: {tenant id: tenant}. A tenant whose number another
+	tenant also claims is left out (never routed to), and the conflict is logged as an error."""
+	conflicts = number_conflicts(cfg)
+	conflicted = {tid for owners in conflicts.values() for tid in owners}
+	for key, owners in conflicts.items():
+		if (key, tuple(owners)) not in _alerted:
+			_alerted.add((key, tuple(owners)))
+			log.error("WhatsApp number %s is claimed by several tenants (%s): not routed until the registry is fixed",
+			          key.split(":", 1)[1], ", ".join(owners))
+	out, blocked = {}, {}
 	for f in sorted(cfg.tenants_dir.glob("*.yaml")):
 		t = yaml.safe_load(f.read_text()) or {}
+		wa = t.get("whatsapp") or {}
+		if t.get("id") in conflicted and wa.get("phone_number_id"):
+			blocked[str(wa["phone_number_id"])] = sorted(o for owners in conflicts.values() if t["id"] in owners for o in owners)
+			continue
 		if t.get("bench") != cfg.bench or t.get("status") not in ("active", None):
 			continue
-		if (t.get("whatsapp") or {}).get("phone_number_id"):
+		if wa.get("phone_number_id"):
 			out[t["id"]] = t
+	out["__blocked__"] = blocked
 	return out
 
 
 def route_change(tenants: dict, waba_entry_id: str, change: dict):
 	"""(tenant id | PLATFORM | None, reason) for one change of one entry."""
+	blocked = tenants.get("__blocked__") or {}
+	tenants = {k: v for k, v in tenants.items() if k != "__blocked__"}
 	value = change.get("value") if isinstance(change.get("value"), dict) else {}
 	number = str((value.get("metadata") or {}).get("phone_number_id") or "") if isinstance(value.get("metadata"), dict) else ""
 	if number:
 		for tid, t in tenants.items():
 			if str(t["whatsapp"]["phone_number_id"]) == number:
 				return tid, "number"
+		if number in blocked:
+			return None, f"number {number} claimed by several tenants ({', '.join(sorted(set(blocked[number])))})"
 		return None, f"unknown number {number}"
 	waba = str(waba_entry_id or "")
 	for tid, t in tenants.items():
@@ -89,7 +139,8 @@ class WhatsApp:
 		self.http = hooks.http
 
 	def tenants(self) -> dict:
-		return load_wa_tenants(self.cfg)
+		"""Routable tenants only (route_payload reads the conflicts from the same table)."""
+		return {k: v for k, v in load_wa_tenants(self.cfg).items() if k != "__blocked__"}
 
 	# -- secrets (read when used, never logged) ---------------------------------------------------------------------
 	def _secret(self, *parts) -> str:
@@ -134,7 +185,7 @@ class WhatsApp:
 		except ValueError:
 			self.ledger.add_wa_event(ip=ip, valid=False, reason="not JSON")
 			return Response("ok", status=200)  # signed by Meta but unreadable: kept as invalid, not retried
-		targets, other = route_payload(self.tenants(), payload)
+		targets, other = route_payload(load_wa_tenants(self.cfg), payload)
 		event_id = self.ledger.add_wa_event(ip=ip, valid=True, reason="", raw=raw.decode("utf-8", "replace"), signature=header,
 			tenants=sorted(targets), platform=[f for r, f in other if r == PLATFORM],
 			dropped=[f"{r}: {f}" for r, f in other if r != PLATFORM])

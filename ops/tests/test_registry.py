@@ -18,7 +18,7 @@ GOOD = {
 		site_name: alpha.example.com
 		extra_domains: [www.alpha.example.com]
 		status: active
-		whatsapp: {phone_number_id: "1234567890", waba_id: "9876543210", waba: flexsource}
+		whatsapp: {phone_number_id: "1234567890", phone_number: "+2341234567890", waba_id: "9876543210", waba: flexsource}
 		payments: {provider: paystack}
 		""",
 	"beta": """
@@ -95,26 +95,26 @@ class RegistryTest(unittest.TestCase):
 	def test_whatsapp_rules(self):
 		wa = lambda text: self.change("beta", "status: suspended", "status: suspended\n" + text)  # noqa: E731
 		cases = [
-			('whatsapp: {phone_number_id: "5550001112"}', "needs its waba (flexsource or estate)"),
-			('whatsapp: {phone_number_id: "5550001112", waba: estate}', "estate-owned WABA needs its waba_id"),
-			('staging: true\nwhatsapp: {phone_number_id: "5550001112", waba: flexsource, staging_real_number: true}', "needs a note"),
-			('whatsapp: {phone_number_id: "5550001112", waba: flexsource, staging_real_number: true, note: x}', "never has test_number or staging_real_number"),
-			('staging: true\nwhatsapp: {phone_number_id: "5550001112", waba: flexsource, test_number: true, staging_real_number: true, note: x}', "exclude each other"),
-			('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: shared}', "waba must be one of flexsource, estate"),
+			('whatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112"}', "needs its waba (flexsource or estate)"),
+			('whatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba: estate}', "estate-owned WABA needs its waba_id"),
+			('staging: true\nwhatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba: flexsource, staging_real_number: true}', "needs a note"),
+			('whatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba: flexsource, staging_real_number: true, note: x}', "never has test_number or staging_real_number"),
+			('staging: true\nwhatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba: flexsource, test_number: true, staging_real_number: true, note: x}', "exclude each other"),
+			('whatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba_id: "7770001112", waba: shared}', "waba must be one of flexsource, estate"),
 			('whatsapp: {waba_id: "7770001112", waba: estate}', "go with a phone_number_id"),
-			('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate, test_number: true}', "never has test_number or staging_real_number"),
-			('staging: true\nwhatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate}', "uses Meta's test number (test_number: true)"),
-			('whatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: estate}', "Flexsource's WABA, so waba must be flexsource"),
-			('whatsapp: {phone_number_id: "5550001112", waba_id: "1111222233", waba: flexsource}', "Flexsource's WABA name different waba_ids"),
+			('whatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba_id: "7770001112", waba: estate, test_number: true}', "never has test_number or staging_real_number"),
+			('staging: true\nwhatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba_id: "7770001112", waba: estate}', "uses Meta's test number (test_number: true)"),
+			('whatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba_id: "9876543210", waba: estate}', "Flexsource's WABA, so waba must be flexsource"),
+			('whatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba_id: "1111222233", waba: flexsource}', "Flexsource's WABA name different waba_ids"),
 		]
 		for text, msg in cases:
 			with self.subTest(text=text):
 				self.assertIn(msg, self.problems(wa(text)))
 		# accepted: an estate on its own WABA, a second estate on Flexsource's, a staging tenant on the test number, no number
-		for text in ('whatsapp: {phone_number_id: "5550001112", waba_id: "7770001112", waba: estate}',
-		             'whatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: flexsource}',
-		             'staging: true\nwhatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: flexsource, test_number: true}',
-		             'staging: true\nwhatsapp: {phone_number_id: "5550001112", waba: flexsource, staging_real_number: true, note: "moves on"}',
+		for text in ('whatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba_id: "7770001112", waba: estate}',
+		             'whatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba_id: "9876543210", waba: flexsource}',
+		             'staging: true\nwhatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba_id: "9876543210", waba: flexsource, test_number: true}',
+		             'staging: true\nwhatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba: flexsource, staging_real_number: true, note: "moves on"}',
 		             "whatsapp: {}"):
 			with self.subTest(text=text):
 				self.registry(wa(text))
@@ -122,14 +122,45 @@ class RegistryTest(unittest.TestCase):
 	def test_estate_waba_is_not_shared(self):
 		files = dict(GOOD)
 		files["alpha"] = GOOD["alpha"].replace("waba: flexsource", "waba: estate")
-		files["beta"] = GOOD["beta"].replace("status: suspended", 'status: suspended\n\t\twhatsapp: {phone_number_id: "5550001112", waba_id: "9876543210", waba: estate}')
+		files["beta"] = GOOD["beta"].replace("status: suspended", 'status: suspended\n\t\twhatsapp: {phone_number_id: "5550001112", phone_number: "+2345550001112", waba_id: "9876543210", waba: estate}')
 		self.assertIn("WhatsApp estate WABA '9876543210' is used by both alpha and beta", self.problems(files))
 
 	def test_whatsapp_number_and_backup_prefix_unique(self):
-		files = self.change("beta", "status: suspended", 'status: suspended\nwhatsapp: {phone_number_id: "1234567890"}\nbackup: {r2_prefix: alpha}')
+		files = self.change("beta", "status: suspended", 'status: suspended\nwhatsapp: {phone_number_id: "1234567890", phone_number: "+2341234567890"}\nbackup: {r2_prefix: alpha}')
 		out = self.problems(files)
 		self.assertIn("WhatsApp phone_number_id '1234567890' is used by both alpha and beta", out)
 		self.assertIn("R2 backup prefix 'alpha' is used by both alpha and beta", out)
+
+	def test_whatsapp_phone_number_unique_whatever_the_id(self):
+		files = self.change("beta", "status: suspended", 'status: suspended\nwhatsapp: {phone_number_id: "5550001112", phone_number: "+2341234567890", waba: flexsource}')
+		self.assertIn("WhatsApp number '+2341234567890' is used by both alpha and beta", self.problems(files))
+
+	def test_whatsapp_phone_number_required_and_e164(self):
+		for number, msg in ((None, "needs its phone_number in E.164"), ('"+234 707 000 0939"', "must be E.164"), ('"07070000939"', "must be E.164")):
+			extra = f", phone_number: {number}" if number else ""
+			files = self.change("beta", "status: suspended", f'status: suspended\nwhatsapp: {{phone_number_id: "5550001112"{extra}, waba: flexsource}}')
+			with self.subTest(number=number):
+				self.assertIn(msg, self.problems(files))
+
+	def test_a_number_moved_by_hand_is_refused(self):
+		committed = {"alpha": {"whatsapp": {"phone_number_id": "1234567890", "phone_number": "+2341234567890"}}}
+		files = self.change("alpha", 'whatsapp: {phone_number_id: "1234567890", phone_number: "+2341234567890", waba_id: "9876543210", waba: flexsource}', "whatsapp: {}")
+		with self.assertRaises(registry.RegistryError) as cm:
+			d = pathlib.Path(tempfile.mkdtemp())
+			(d / "tenants").mkdir()
+			for stem, text in files.items():
+				(d / "tenants" / f"{stem}.yaml").write_text(textwrap.dedent(text))
+			(d / "platform.yaml").write_text("")
+			registry.load(d / "tenants", d / "platform.yaml", committed=committed)
+		self.assertIn("changed by hand; use ops/tenant.py whatsapp-release or whatsapp-transfer", "\n".join(cm.exception.problems))
+
+	def test_sections_keep_the_rest_of_the_file(self):
+		text = "id: x\nlicences:   # log\n  - serial: 1\nwhatsapp: {}\nbackup:\n  r2_prefix: x\n"
+		out = registry.set_section(text, "whatsapp", 'whatsapp:\n  phone_number_id: "1"\n')
+		self.assertEqual(out, 'id: x\nlicences:   # log\n  - serial: 1\nwhatsapp:\n  phone_number_id: "1"\nbackup:\n  r2_prefix: x\n')
+		out = registry.append_to_list_section(out, "licences", "licences:", "  - serial: 2\n")
+		self.assertIn("  - serial: 1\n  - serial: 2\nwhatsapp:", out)
+		self.assertTrue(registry.append_to_list_section(out, "whatsapp_log", "whatsapp_log:", "  - at: x\n").endswith("whatsapp_log:\n  - at: x\n"))
 
 	def test_unknown_keys_and_secrets_refused(self):
 		out = self.problems(self.change("alpha", "status: active", "status: active\nwhatsapp_token: abc"))
@@ -151,7 +182,7 @@ class RegistryTest(unittest.TestCase):
 			("tenant_type: estate", "tenant_type: hotel", "tenant_type must be one of"),
 			("status: active", "status: deleted", "status must be one of"),
 			("site_name: alpha.example.com", "site_name: http://alpha.example.com", "must be a lowercase domain"),
-			('phone_number_id: "1234567890"', "phone_number_id: 1234567890", "must be quoted"),
+			('phone_number_id: "1234567890", phone_number: "+2341234567890"', "phone_number_id: 1234567890", "must be quoted"),
 			("provider: paystack", "provider: stripe", "payments.provider must be one of"),
 			("provider: paystack", "provider: squad", "payments.provider must be one of"),
 			("bench: billing-main\n", "", "missing bench"),
