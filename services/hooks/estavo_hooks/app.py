@@ -72,18 +72,28 @@ class Hooks:
 
 	# -- client address -------------------------------------------------------------------------------------------
 	def client_ip(self, request: Request) -> str:
+		"""The address a webhook is judged by (spec 4.1, decision 4: proxied through Cloudflare).
+		- Not from NPM: the connecting address itself.
+		- From NPM: NPM's own peer, which NPM sets in X-Real-IP ($remote_addr). Only when that peer is inside Cloudflare's
+		  ranges is CF-Connecting-IP believed; otherwise the peer is the source (never a Paystack IP, so a 404). Without
+		  X-Real-IP the answer is NPM's address, which is never a Paystack IP either."""
 		remote = request.remote_addr or ""
-		cf = request.headers.get("CF-Connecting-IP", "").strip()
-		if cf and self._trusted(remote):
-			return cf
-		return remote
+		if not self._in(remote, self.cfg.trusted_proxies):
+			return remote
+		peer = request.headers.get("X-Real-IP", "").strip()
+		if not peer:
+			return remote
+		if self._in(peer, self.cfg.cloudflare_ranges):
+			return request.headers.get("CF-Connecting-IP", "").strip() or peer
+		return peer
 
-	def _trusted(self, addr: str) -> bool:
+	@staticmethod
+	def _in(addr: str, networks) -> bool:
 		try:
 			ip = ipaddress.ip_address(addr)
 		except ValueError:
 			return False
-		return any(ip in ipaddress.ip_network(p, strict=False) for p in self.cfg.trusted_proxies)
+		return any(ip in ipaddress.ip_network(p, strict=False) for p in networks)
 
 	# == public listener ==========================================================================================
 	def public_app(self, environ, start_response):

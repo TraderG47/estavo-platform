@@ -70,8 +70,8 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
   - Its public listener exposes **only the webhook paths**: Paystack, and Meta from phase 2. Everything else returns 404.
   - **Every signature is verified**: Paystack's `x-paystack-signature` (HMAC-SHA512 of the raw body with the secret key), and Meta's `X-Hub-Signature-256` with the app secret.
   - **Paystack webhooks are also limited to Paystack's webhook IPs**: `52.31.139.75`, `52.49.173.169`, `52.214.14.220`. Any other source gets the same 404.
-    - The request reaches estavo-hooks through Cloudflare and NPM, so the client IP is read from the header NPM sets from Cloudflare's `CF-Connecting-IP`, and only on requests that come from NPM's own address.
-    - That header can be trusted only if the origin accepts Cloudflare alone. If NPM can be reached directly from the internet, the header can be forged, and the signature is then the only real control (open decision 4).
+    - The request reaches estavo-hooks through Cloudflare and NPM (proxied, decision 4). `CF-Connecting-IP` is believed only on a request from NPM's own address **whose NPM peer (`X-Real-IP`, set by NPM) is inside Cloudflare's ranges** (`services/hooks/estavo_hooks/cloudflare_ranges.txt`, kept current with `ops/cloudflare_ranges.py`). Anything else is judged by its real address, so a forged header gets the 404.
+    - NPM's access list on that proxy host admits Cloudflare's ranges only, and a Cloudflare rule lets the webhook paths through Bot Fight Mode and challenges: `docs/npm-cloudflare-hooks.md`.
   - The public listener is published on `10.100.56.12` at a free port chosen with `ss -tlnp` when it is built. It is the NPM target for `hooks.flexsourceltd.com` only.
 - **Internal API**: start, verify and refund payments, and routing by prefix and by WhatsApp number.
   - It is reachable **only on the `estavo` Docker network, with no published port**.
