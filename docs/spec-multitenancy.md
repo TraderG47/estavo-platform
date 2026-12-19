@@ -154,6 +154,45 @@ Decided 18 Dec (replaces the earlier WhatsApp design).
 - **Keys**: phase 3 is built and tested on Paystack **test keys**; live keys are installed only after Flexsource's Paystack approval, and live payments stay off until then.
 - **Open with Paystack**: how a refund on a split transaction is allocated between the main account and the subaccount (open decision 3).
 
+**Test and live, fully separated** (phase 3b, Gabriel 19 Dec):
+- **Two keys, kept apart.** estavo-hooks holds the test key and the live key in separate files, `~/estavo-stack/secrets/hooks/paystack-test.env` and `paystack-live.env`. Each holds one line, `PAYSTACK_SECRET_KEY=<key>` (a bare key line is also accepted).
+  - `ops/tenant.py paystack-key test|live` stores a key. It asks for it without echo, never prints it, and writes the file with mode 600.
+  - **`sk_live_` is refused as a test key and `sk_test_` as a live key, everywhere**: when it is stored, when estavo-hooks loads it (a file holding the wrong kind counts as no key and is reported as a mismatch), and in every call.
+  - The phase 3 file `paystack_secret_key` is moved to `paystack-test.env` once, by `ops/tenant.py paystack-key migrate`, which runs in a container and prints nothing. It moves the file only if it holds a test key.
+- **Each tenant has an environment**: `payments.environment: test | live` in its registry entry, **default test**.
+  - Only ESTAVO Master switches it: `ops/tenant.py paystack-environment <tenant> live --confirm --requested-by "<name>"`. A staging tenant can never be live.
+  - Every switch goes in the registry log (`payments.environment_log`, with who, when and who asked), in `~/estavo-stack/master-actions.jsonl`, and in the site's Master Action Log.
+  - The site's gateway account environment (`sandbox` = test, `live` = live) must match it. estavo-hooks refuses a session or a self-test from a site whose account environment differs from the tenant's, and the site shows that mismatch in plain words. On the site, only ESTAVO Master can set a gateway account to `live`.
+- **Per-environment Paystack objects.** Subaccount codes, customers and DVAs are separate objects in each Paystack mode, so the platform ledger stores each with its environment and reads only the tenant's current one. A test subaccount is never used on live, and the reverse.
+- **Separate webhook paths**: `https://hooks.flexsourceltd.com/paystack/webhook/test` and `/paystack/webhook/live`. Each path verifies the signature with its own key only, and checks Paystack's `data.domain` against the path when it is present.
+  - **The phase 3 path `/paystack/webhook` is retired** (404). No Paystack account has been pointed at it yet, and one path per mode leaves no doubt about which key judged an event.
+  - An event is routed only to a tenant whose environment matches its path. Otherwise it is kept as unrouted ("environment mismatch") and never forwarded.
+  - The forward to the site carries the environment inside the signed message. The site accepts an event only when that environment matches the issuing gateway account's environment. So a test event can never post on a live tenant, and the reverse, even if one check upstream failed.
+- **Postings**: in test they use Mode of Payment "Paystack (Test)" and the "Paystack Clearing (Test)" account (as built in phase 3). The platform ledger marks the environment on every event, share, subaccount, DVA and refund. A test tenant shows the demo banner: the site's Demo payment mode needs a sandbox account, and Live mode is refused on a sandbox account or a test tenant.
+
+**"Test Paystack" button** (phase 3b): on the site's gateway account, for **ESTAVO Master and System Manager only**. Every press, with its result, goes in the Master Action Log. It asks estavo-hooks to run these checks and shows each as pass or fail, in plain words:
+1. **Key**: one harmless authenticated read (verifying a made-up reference, which Paystack answers "not found" when the key works). A refusal shows Paystack's own reason.
+2. **Environment**: which environment the key belongs to (test or live, from its prefix). It is refused if that differs from the tenant's environment or from the gateway account's.
+3. **Webhook URL**: the one to register in Paystack for that environment, e.g. `https://hooks.flexsourceltd.com/paystack/webhook/test`.
+4. **"Send test webhook"**: estavo-hooks builds a fake `charge.success` with reference `SELFTEST-<nonce>` and `metadata.estavo_self_test = <nonce>`. It signs it with that environment's key and POSTs it to the public URL, through Cloudflare and NPM. The public listener then reports, per check:
+   - **path**: the request arrived from NPM with `CF-Connecting-IP`;
+   - **IP check**: the source it recovered. That source is billing-main's own address, not one of Paystack's, so the report says a real event from there would be refused. The self-test is let through only because it carries a valid one-time nonce;
+   - **signature**: verified with the environment's key;
+   - **environment**: the path's environment matches the tenant's;
+   - **not posted**: the event was not routed or forwarded.
+
+   The nonce is issued by estavo-hooks for this one press, expires after 2 minutes and works once. The body of a non-Paystack source is read only while a nonce is open; otherwise that source gets the 404 as before. The self-test cannot post: its reference matches no tenant prefix, the listener stops before routing, and the site also drops any `SELFTEST-` reference or self-test marker. The result is kept in the platform ledger (`self_tests`).
+
+**While Paystack KYC is pending: test payments without a subaccount** (phase 3b): a tenant may take **test-mode** payments on the main account only (no split) when all of these hold:
+- the registry entry has `payments.allow_no_subaccount: true`. It is off by default and set by ESTAVO Master. On 19 Dec it is set for demo-estate and rent-portal;
+- the tenant is `staging: true`;
+- the tenant's environment is test;
+- the tenant has no subaccount yet.
+
+Such a payment is initialised without `subaccount`, `transaction_charge` and `bearer`. The rest runs as normal: checkout, Paystack's test bank or card, the webhook through Cloudflare and NPM, verify, and posting. The platform ledger records the share as "split skipped (no subaccount, test)", and the site's Gateway Transaction notes it. estavo-hooks refuses it on live, on a non-staging tenant, or once a subaccount exists, whatever the flag says.
+
+**Build order and the live rule** (Gabriel, 19 Dec): phase 3b is built in this order: (1) the "Test Paystack" button, (2) test payments without a subaccount, (3) test and live separated. **Every tenant stays on test until (3) is finished and tested**; no tenant is switched to live before then. Until (3), the button and the no-subaccount mode work on the test key only, the test webhook path `/paystack/webhook/test` is added beside the phase 3 path, and the phase 3 path is retired in (3).
+
 ## 7. A generic release
 
 **The release is generic; an estate's identity comes only from its own site.** Customer-facing pages come first.
@@ -469,6 +508,12 @@ Decided on 18 Dec:
 - **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
 
 Decision log (implementation choices within the spec, one line each):
+- *19 Dec, phase 3b (Gabriel; details mine)*: test and live fully separated, the "Test Paystack" button, and test payments without a subaccount while Paystack KYC is pending (section 6). My choices:
+  - the phase 3 webhook path `/paystack/webhook` is **retired**, not kept as an alias: nothing points at it yet, and one path per mode leaves no doubt about which key judged an event;
+  - the tenant's environment lives in the registry (`payments.environment`), because estavo-hooks routes by it; the site's gateway account environment must match it;
+  - the key check is an authenticated verify of a made-up reference (answered "not found" when the key works), not `/balance`, which shows money and may be refused while KYC is pending;
+  - the self-test passes the IP check only with a one-time nonce, valid for 2 minutes, issued for that press; non-Paystack sources are read only while a nonce is open;
+  - "no subaccount" mode is a per-tenant flag, off by default and set by ESTAVO Master, and it also needs a staging tenant on test.
 - *19 Dec, decision 4 (Gabriel; corrected the same day)*: `hooks.flexsourceltd.com` stays **proxied (orange cloud)**, on the same model as Kingsbay. The webcontrol VPS firewall already admits only Cloudflare's IP ranges to NPM, so estavo-hooks trusts `CF-Connecting-IP` on any request whose peer is NPM; the signature check stays. Dropped from the first version: the `X-Real-IP` Cloudflare-range check in estavo-hooks, NPM Advanced config, `http_top.conf`, the NPM access list and the Cloudflare skip rule (Bot Fight Mode is off on the Free plan). Cloudflare's ranges live in `ops/cloudflare_ranges.txt` as the reference for that firewall: **recheck the VPS firewall's Cloudflare ranges yearly** with `ops/cloudflare_ranges.py check`, and on any Cloudflare notice.
 - *19 Dec, decision 4a (Gabriel; corrected the same day)*: NPM (public 46.62.238.49, off the LAN) reaches 10.100.56.12 over Tailscale (WireGuard) through the subnet router 10.100.56.1, which routes without SNAT. A tagged request through Cloudflare and NPM on 19 Dec arrived at estavo-hooks from **100.67.133.46**, NPM's own Tailscale address, as on Kingsbay's docker-server. So `ESTAVO_NPM_ADDRESS=100.67.133.46` (set 19 Dec). Option C (router rules) is not needed. Proposed, applied only when Gabriel says so: a `DOCKER-USER` rule on billing-main that accepts 8042–8043 on 10.100.56.12 only from 100.67.133.46. Fallback if the path changes: Tailscale on billing-main. Outbound from billing-main and from inside estavo-hooks (19 Dec): api.paystack.co, graph.facebook.com, `*.r2.cloudflarestorage.com` and www.cloudflare.com all resolve and accept 443. Only DNS to 1.1.1.1 is blocked, and it is only a fallback resolver.
 - *19 Dec, decision 6 (Gabriel)*: hold stays as 9.2: invoices are raised silently, payments are posted at once (webhooks, the Master's entries and the payment jobs), and the unit-suspension jobs pause. **Exception: the payment receipt to the resident is sent during hold**; every other notice stays blocked. Built as a scope around the receipt only (`enforce.receipt_on_hold`): inside it the notice guards let the receipt through and its email is sent at once, unmuted, since the email queue's flush job stays muted on hold. Tests (1a follow-up): a payment during hold posts exactly once, its receipt is sent, the invoice raised during hold sends nothing, every other notice is still suppressed, and a renewal restores the paused jobs with no manual step.
@@ -558,6 +603,11 @@ Total: about 68–89 working days, or 61–80 without 3a, plus the Master consol
 **Added 19 Dec (Gabriel; specified here, no code yet)**:
 - **1a follow-up, licence hold tests** (decision 6 settled: (a) plus the receipt exception; built on `feature/phase1a-hold-receipts`), about 1 d. Tests that on hold: the unit-suspension jobs are skipped and run again after renewal with no manual step; the billing and payment jobs keep running; an invoice raised during hold sends nothing; a payment during hold (recorded by the Master; the webhook path in phase 3) is posted **exactly once** and its receipt is sent, at once; every other notice stays suppressed and the exception ends with the receipt.
 - ~~**3 follow-up, estavo-hooks behind Cloudflare**~~ **Done 19 Dec**: decision 4 as corrected. estavo-hooks trusts `CF-Connecting-IP` from NPM's address only; `X-Real-IP` is ignored. `ops/cloudflare_ranges.py` checks Cloudflare's list for the yearly review of the VPS firewall. Tests: from NPM, a Paystack `CF-Connecting-IP` passes and any other address gets the 404; from NPM without the header, the request gets the 404; from any other peer the headers are ignored.
+- **3b, Paystack self-test, KYC-pending test payments, test/live separation** (section 6; Gabriel 19 Dec), about 4–5 d in total, built in this order:
+  1. the "Test Paystack" button with the signed self-test webhook through Cloudflare and NPM, its nonce, the per-check report and the Master Action Log entry: about 1.5 d;
+  2. test payments without a subaccount on staging tenants (the flag, the guards, the "split skipped" record, a real test-mode payment end to end): about 0.5–1 d;
+  3. test and live separated (two key files and `ops/tenant.py paystack-key`, the tenant environment and its Master-only switch, per-environment subaccounts, DVAs and ledger rows, the two webhook paths and the retired phase 3 path, the environment in the signed forward, the site's checks; tests for every refusal and cross-environment case): about 2–2.5 d.
+  No tenant is switched to live before step 3 is merged with its tests green.
 
 **When the rental tenant could go live**: after phase 7, about 46–60 working days from Monday 21 Dec 2026. That is **between 25 February and 19 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
 - the DNS and NPM entries for the tenant domains and `hooks.flexsourceltd.com`;
