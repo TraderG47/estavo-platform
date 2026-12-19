@@ -2,7 +2,8 @@
 """ESTAVO Master on the ops host (spec section 10), until the Master console exists.
 
     ops/master.py keygen [--kid master-2026-1]
-    ops/master.py open <tenant> --reason "..." [--as <user>] [--print-url]
+    ops/master.py open <tenant> --reason "..." [--as <user>] [--lan]
+    ops/master.py link --all --reason "..." [--lan]       one link per active tenant on this bench, in one go
 
 `open` mints a one-time link (Ed25519 with the Master key, audience = the tenant's site, valid 60 s, a nonce used once)
 that opens the tenant's desk as its Master user, impersonating `--as` if given. Frappe's in-app alert and "Security
@@ -34,6 +35,7 @@ from estate_ops.licensing import core  # noqa: E402
 KEY_DIR = pathlib.Path(os.environ.get("ESTAVO_MASTER_KEYS", pathlib.Path.home() / ".config/estavo/master"))
 STACK = pathlib.Path(os.environ.get("ESTAVO_STACK", pathlib.Path.home() / "estavo-stack"))
 LIFETIME = 60
+BASES = {"public": "https://{site}", "lan": "http://{site}:8042"}  # lan: staging through a hosts file, straight to the stack
 
 
 def die(msg, code=1):
@@ -74,22 +76,47 @@ def mint(site: str, reason: str, as_user: str | None, kid: str, key, now: float 
 	return payload, token
 
 
-def open_link(args):
-	tenants = registry.load()
-	if args.tenant not in tenants:
-		die(f"unknown tenant {args.tenant!r}")
-	t = tenants[args.tenant]
-	if len((args.reason or "").strip()) < 3:
-		die("a reason is required (it is shown to an impersonated user)")
-	kid, key = load_key()
-	payload, token = mint(t["site_name"], args.reason, args.as_user, kid, key)
-	url = f"https://{t['site_name']}/api/method/estate_ops.master.enter?token={token}"
+def issue(t: dict, reason: str, as_user: str | None, kid: str, key, base: str = "public") -> str:
+	"""One link for one tenant, logged in master-actions.jsonl before it is shown."""
+	payload, token = mint(t["site_name"], reason, as_user, kid, key)
+	url = BASES[base].format(site=t["site_name"]) + f"/api/method/estate_ops.master.enter?token={token}"
 	entry = {"at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "by": getpass.getuser(), "tenant": t["id"],
 	         "site": t["site_name"], "as": payload["as"], "reason": payload["reason"], "nonce": payload["nonce"]}
 	with open(STACK / "master-actions.jsonl", "a") as f:
 		f.write(json.dumps(entry) + "\n")
-	print(url)
+	return url
+
+
+def _reason(args):
+	if len((args.reason or "").strip()) < 3:
+		die("a reason is required (it is shown to an impersonated user and kept in the logs)")
+	return args.reason
+
+
+def open_link(args):
+	tenants = registry.load()
+	if args.tenant not in tenants:
+		die(f"unknown tenant {args.tenant!r}")
+	reason = _reason(args)
+	kid, key = load_key()
+	print(issue(tenants[args.tenant], reason, args.as_user, kid, key, "lan" if args.lan else "public"))
 	print(f"valid {LIFETIME} s, once. Logged in {STACK / 'master-actions.jsonl'}.", file=sys.stderr)
+
+
+def active_tenants(tenants: dict, bench: str) -> list:
+	return [t for t in tenants.values() if t.get("bench") == bench and t.get("status", "active") == "active"]
+
+
+def link_all(args):
+	"""A link for every active tenant on this bench: each one separate (its own audience and nonce), each logged."""
+	reason = _reason(args)
+	tenants = active_tenants(registry.load(), args.bench)
+	if not tenants:
+		die(f"no active tenants on bench {args.bench}")
+	kid, key = load_key()
+	for t in tenants:
+		print(f"{t['id']:<16} {issue(t, reason, None, kid, key, 'lan' if args.lan else 'public')}")
+	print(f"{len(tenants)} link(s), each valid {LIFETIME} s and once. Logged in {STACK / 'master-actions.jsonl'}.", file=sys.stderr)
 
 
 def main(argv=None):
@@ -101,8 +128,14 @@ def main(argv=None):
 	o.add_argument("tenant")
 	o.add_argument("--reason", required=True)
 	o.add_argument("--as", dest="as_user")
+	o.add_argument("--lan", action="store_true", help="http://<site>:8042 (staging through a hosts file)")
+	ln = sub.add_parser("link")
+	ln.add_argument("--all", action="store_true", required=True, help="every active tenant on this bench")
+	ln.add_argument("--reason", required=True)
+	ln.add_argument("--bench", default=os.environ.get("ESTAVO_BENCH", "billing-main"))
+	ln.add_argument("--lan", action="store_true", help="http://<site>:8042 (staging through a hosts file)")
 	args = ap.parse_args(argv)
-	keygen(args.kid) if args.cmd == "keygen" else open_link(args)
+	{"keygen": lambda: keygen(args.kid), "open": lambda: open_link(args), "link": lambda: link_all(args)}[args.cmd]()
 
 
 if __name__ == "__main__":

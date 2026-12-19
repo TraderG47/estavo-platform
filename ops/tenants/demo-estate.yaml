@@ -22,3 +22,15 @@ payments:
   allow_no_subaccount: true   # test payments on the main account while Paystack KYC is pending (staging only; Gabriel 19 Dec)
 backup:
   r2_prefix: demo-estate
+licences:   # written by ops/license.py: every licence issued, oldest first. Never edit by hand.
+  - expiry: '2027-03-18'
+    grace_weeks: 1
+    issued_at: '2026-12-19T16:31:12Z'
+    issuer: gabriel
+    kid: estavo-2026-1
+    method: company
+    mode: demo
+    requested_by: provisioning (staging demo)
+    serial: L-20261219-DEM-886cb8
+    sha256: sha256:d477a0d04f63c9b2069ed5c97e781a020f6f480d1dff459b1ef943ad0fc8f55e
+    start: '2026-12-19'

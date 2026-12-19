@@ -9,7 +9,9 @@ from frappe.utils import validate_email_address
 from estate_ops import master, roles
 
 
-def create(role: str, email: str, full_name: str, company: str | None = None, additional: int = 0) -> dict:
+def create(role: str, email: str, full_name: str, company: str | None = None, additional: int = 0, reset_link: int = 0) -> dict:
+	"""With reset_link, no e-mail is sent: the answer carries a one-time password-reset link for the person instead
+	(no password is ever set or shown)."""
 	if role not in (roles.PRESIDENT, roles.ADMIN):
 		frappe.throw(f"Only {roles.PRESIDENT} and {roles.ADMIN} are created at onboarding")
 	email = (email or "").strip().lower()
@@ -23,18 +25,22 @@ def create(role: str, email: str, full_name: str, company: str | None = None, ad
 		frappe.throw(f"{email} already has an account on this estate")
 	first, _, last = (full_name or email).partition(" ")
 	user = frappe.get_doc({"doctype": "User", "email": email, "first_name": first, "last_name": last,
-	                       "user_type": "System User", "send_welcome_email": 1, "role_profile_name": role})
+	                       "user_type": "System User", "send_welcome_email": 0 if int(reset_link) else 1, "role_profile_name": role})
 	user.append("role_profiles", {"role_profile": role})
 	if company and user.meta.has_field("estate_company"):
 		user.estate_company = company
 	user.flags.ignore_permissions = True
 	user.insert()
-	if company:
+	if company and not frappe.db.exists("User Permission", {"user": email, "allow": "Company", "for_value": company}):
+		# (setting estate_company may already have made it)
 		frappe.get_doc({"doctype": "User Permission", "user": email, "allow": "Company", "for_value": company,
 		                "apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
-	master.log_action(f"Create {role}", target=email, reason="onboarding")
+	master.log_action(f"Create {role}", target=email, reason="onboarding" + (" (reset link handed to the Master)" if int(reset_link) else ""))
+	out = {"created": True, "user": email, "roles": sorted(r.role for r in frappe.get_doc("User", email).roles)}
+	if int(reset_link):
+		out["reset_link"] = frappe.get_doc("User", email)._reset_password(send_email=False)  # v16: the link, no e-mail
 	frappe.db.commit()
-	return {"created": True, "user": email, "roles": sorted(r.role for r in frappe.get_doc("User", email).roles)}
+	return out
 
 
 def create_json(**kw):

@@ -209,6 +209,8 @@ def main(argv=None):
 		p.add_argument("--email", required=True)
 		p.add_argument("--name", required=True)
 		p.add_argument("--additional", action="store_true")
+		p.add_argument("--reset-link", action="store_true", help="send no e-mail; print a one-time password-reset link instead")
+		p.add_argument("--lan", action="store_true", help="with --reset-link: the link on http://<site>:8042 (staging via a hosts file)")
 	h = sub.add_parser("hooks-credential")
 	h.add_argument("tenant")
 	h.add_argument("--rotate", action="store_true")
@@ -260,8 +262,17 @@ def main(argv=None):
 		return None
 	out = bench_execute(t["site_name"], "estate_ops.onboarding_people.create_json",
 	                    {"role": ROLE[args.cmd], "email": args.email, "full_name": args.name, "company": t["company"]["name"],
-	                     "additional": int(args.additional)})
+	                     "additional": int(args.additional), "reset_link": int(args.reset_link)})
 	line = [x for x in out.splitlines() if x.startswith("{")]
+	if line and args.reset_link and args.lan:
+		data = json.loads(line[-1])
+		if data.get("reset_link"):
+			from urllib.parse import urlsplit
+
+			parts = urlsplit(data["reset_link"])
+			data["reset_link"] = f"http://{t['site_name']}:8042{parts.path}?{parts.query}"
+		print(json.dumps(data))
+		return
 	print(line[-1] if line else out.strip())
 
 
