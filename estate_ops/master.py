@@ -21,7 +21,7 @@ from frappe.utils import now_datetime
 from estate_ops import master_keys
 from estate_ops.masterlink import MasterLinkInvalid, verify_link as _verify
 
-MASTER_USER = "master@estavo.invalid"
+MASTER_USER = "master@estavo.example"
 MASTER_ROLE = "ESTAVO Master"
 LOG = "Master Action Log"
 UNKNOWN_USER = "Invalid login credentials"  # Frappe's own answer for an unknown user
