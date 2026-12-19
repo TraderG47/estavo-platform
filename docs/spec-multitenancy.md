@@ -509,8 +509,16 @@ Open:
    - how a refund on a split transaction is split between Flexsource and the estate;
    - whether BVN is mandatory for DVAs in our case;
    - whether `transaction_charge: 0` is accepted.
-4. **Origin protection for estavo-hooks** (4.1): the webhook IP allowlist relies on the client IP that Cloudflare passes through NPM. If NPM's origin port is reachable from anywhere but Cloudflare, that IP can be forged. Confirm that NPM accepts only Cloudflare, or treat the signature as the only real control.
+4. **Origin protection for estavo-hooks** (4.1): the webhook IP allowlist relies on the client IP that Cloudflare passes through NPM. If NPM's origin port is reachable from anywhere but Cloudflare, that IP can be forged. **Gabriel, 19 Dec: one of these two must hold before live keys**, and the choice is Gabriel's (is `hooks.flexsourceltd.com` proxied?):
+   - **(a) Proxied (orange cloud).** `CF-Connecting-IP` is believed **only on a request that reached NPM from Cloudflare's published ranges** (cloudflare.com/ips, kept in estavo-hooks' config and refreshed by an ops command). NPM overwrites `X-Real-IP` with its own peer address (`$remote_addr`), never passing on a client's copy. estavo-hooks then requires all three: the direct peer is NPM, `X-Real-IP` is inside Cloudflare's ranges, and `CF-Connecting-IP` is one of Paystack's IPs; anything else gets the 404. NPM should also accept the origin port from Cloudflare only.
+   - **(b) DNS-only (grey cloud).** Paystack connects to NPM directly. `CF-Connecting-IP` is **ignored entirely** (any client can send it); the client IP is NPM's `X-Real-IP` (`$remote_addr`), which must be one of Paystack's IPs.
+   - Either way the Paystack signature is still checked. Phase 3 as built trusts `CF-Connecting-IP` on any request from NPM's address: that is sound only if NPM itself admits Cloudflare alone. The Cloudflare-range check (a), or the header-ignoring mode (b), is added once Gabriel chooses (section 14, "Added 19 Dec").
 5. **DVAs at the licence cut-off** (6, 9.2): deactivate each tenant's DVAs at the cut-off and reactivate them on renewal (transfers then bounce back to the payer), or keep them open and record what arrives.
+6. **Billing and payments during hold** (9.2). Gabriel (19 Dec) asked for tests confirming that **suspension and billing jobs pause during hold** and that **payments recorded during hold post automatically on renewal**. Against 9.2 as written and built in 1a:
+   - suspension: the unit-suspension job is not on the hold allow-list, so it already pauses (matches);
+   - billing: 9.2 says "invoices keep being raised silently", and the monthly billing job is on the allow-list, so it runs on hold (**differs**);
+   - payments: webhooks and the Master's cash and transfer entries are recorded **and posted at once** during hold, silently, and the retry job keeps posting (**differs**: nothing waits for renewal).
+   Choose: **(a)** keep 9.2 (invoices raised silently, payments posted at once) and test exactly that, plus suspension pausing and nothing lost; or **(b)** as asked: monthly billing skipped on hold, and payments stored during hold but posted by a catch-up run on renewal, each exactly once. Under (b) also decide whether the months missed during hold are invoiced on renewal (catch-up) or never.
 
 ## 14. Phases and estimates
 
@@ -539,6 +547,10 @@ Total: about 68–89 working days, or 61–80 without 3a, plus the Master consol
 - **Phase 1b** is 10–13 d, up from 9–12: the signed Master links, impersonation and the Master Action Log, with no migration of existing admins.
 - **Phase 3** is 9–12 d, up from 8–10: subaccounts, the split, recording both shares, DVA routing, the IP checks and the platform ledger replace the simpler clearing and payout path.
 - **Phase 3a** is 7–9 d, down from 13–17: the split mechanics move into phase 3, and it is no longer parked.
+
+**Added 19 Dec (Gabriel; specified here, no code yet)**:
+- **1a follow-up, licence hold tests** (after open decision 6), about 1 d. Tests that on hold: the unit-suspension job is skipped and runs again after renewal; the monthly billing job behaves as decision 6 says (runs silently, or is skipped and, if chosen, catches up on renewal); a payment received during hold, by webhook and recorded by the Master, ends up posted **exactly once** (at once, or by the renewal catch-up) with no notice sent; a renewal restores every paused job without a manual step.
+- **3 follow-up, estavo-hooks behind Cloudflare** (open decision 4), about 0.5–1 d; required before Paystack live keys, not for staging on test keys. For (a): Cloudflare's IP ranges in config with an ops refresh command, the `X-Real-IP` check, and the NPM proxy-host settings documented (`X-Real-IP $remote_addr`, origin port Cloudflare-only). For (b): a DNS-only mode that ignores `CF-Connecting-IP`. Tests: a forged `CF-Connecting-IP` from a non-Cloudflare peer is refused; a Cloudflare peer with a Paystack `CF-Connecting-IP` passes; in DNS-only mode the header is ignored and only the peer address counts.
 
 **When the rental tenant could go live**: after phase 7, about 46–60 working days from Monday 21 Dec 2026. That is **between 25 February and 19 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
 - the DNS and NPM entries for the tenant domains and `hooks.flexsourceltd.com`;
