@@ -23,6 +23,7 @@ x-hooks-env: &hooks-env
 
 x-hooks: &hooks
   <<: *image
+  image: ${ESTAVO_HOOKS_IMAGE:-${ESTAVO_IMAGE:-estavo-platform:dev}}   # hooks can run a newer image than the sites
   environment: *hooks-env
   depends_on:
     hooks-init:
@@ -128,6 +129,7 @@ services:
   # network only (no published port); `hooks-public` is the webhook listener NPM forwards hooks.flexsourceltd.com to.
   hooks-init:
     <<: *image
+    image: ${ESTAVO_HOOKS_IMAGE:-${ESTAVO_IMAGE:-estavo-platform:dev}}
     restart: on-failure
     user: root
     entrypoint: [bash, -c]

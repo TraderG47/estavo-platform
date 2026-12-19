@@ -43,7 +43,7 @@ sync() {
 		EOF
 		echo "created $STACK/.env: set ESTAVO_HTTP_PORT (a port free in ss -tlnp and not forwarded by NPM)"
 	fi
-	for key in ESTAVO_HOOKS_PORT ESTAVO_NPM_ADDRESS; do  # settings added since the file was created
+	for key in ESTAVO_HOOKS_PORT ESTAVO_NPM_ADDRESS ESTAVO_HOOKS_IMAGE; do  # settings added since the file was created
 		grep -q "^$key=" "$STACK/.env" || { echo "$key=" >> "$STACK/.env"; echo "added $key= to $STACK/.env: set it (ESTAVO_HOOKS_PORT: a port free in ss -tlnp)"; }
 	done
 	new_secret "$STACK/secrets/db_root_password"
