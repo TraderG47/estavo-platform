@@ -79,6 +79,31 @@ class WhatsAppRouting(HooksBase):
 		self.assertEqual(json.loads(row["tenants"]), [])
 		self.assertEqual(json.loads(row["dropped"]), ["unknown number 3003: messages"])
 
+	def claim(self, tid, number_id, number=None):
+		path = self.tmp / "tenants" / f"{tid}.yaml"
+		text = path.read_text().replace('phone_number_id: "2002"', f'phone_number_id: "{number_id}"')
+		if number:
+			text += f'  phone_number: "{number}"\n'
+		path.write_text(text)
+
+	def test_hooks_refuses_a_routing_table_where_two_tenants_claim_one_id(self):
+		self.claim("beta", "1001")  # beta now claims alpha's phone_number_id
+		with self.assertLogs("estavo_hooks.whatsapp", "ERROR"):
+			_, _, r = self.post({"entry": [{"id": "9000", "changes": [message_change("1001")]}]})
+		self.assertEqual(r.status_code, 200)
+		self.assertEqual(self.site.posts, [])  # routed to nobody
+		row = self.h.ledger.query("select dropped from wa_events")[0]
+		self.assertEqual(json.loads(row["dropped"]), ["number 1001 claimed by several tenants (alpha, beta): messages"])
+		self.assertEqual(whatsapp.number_conflicts(self.h.cfg), {"id:1001": ["alpha", "beta"]})
+
+	def test_hooks_refuses_two_ids_with_the_same_phone_number(self):
+		path = self.tmp / "tenants" / "alpha.yaml"
+		path.write_text(path.read_text() + '  phone_number: "+2347070000939"\n')
+		self.claim("beta", "2002", "+234 707 000 0939")  # same number, written differently, a different id
+		self.post({"entry": [{"id": "9000", "changes": [message_change("1001"), message_change("2002")]}]})
+		self.assertEqual(self.site.posts, [])
+		self.assertEqual(whatsapp.number_conflicts(self.h.cfg), {"number:+2347070000939": ["alpha", "beta"]})
+
 	def test_a_post_for_two_tenants_reaches_each_of_them_once(self):
 		self.post({"entry": [{"id": "9000", "changes": [message_change("1001"), message_change("2002")]},
 			{"id": "9000", "changes": [message_change("1001", "BALANCE")]}]})

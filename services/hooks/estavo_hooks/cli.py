@@ -12,6 +12,7 @@ import json
 import sys
 
 from estavo_hooks.app import build
+from estavo_hooks.whatsapp import number_conflicts
 
 
 def main(argv=None):
@@ -65,7 +66,8 @@ def main(argv=None):
 	elif a.cmd == "status":
 		out = {"key": h.cfg.key_mode(), "dva": h.cfg.dva_enabled, "tenants": {
 			tid: {"subaccount": (h.ledger.subaccount(tid) or {}).get("code"), "verified": bool((h.ledger.subaccount(tid) or {}).get("verified")),
-			      "licence": h.licence(t).status, "site_credential": bool(h.cfg.site_token(t["site_name"]))} for tid, t in tenants.items()}}
+			      "licence": h.licence(t).status, "site_credential": bool(h.cfg.site_token(t["site_name"]))} for tid, t in tenants.items()},
+			"whatsapp_conflicts": number_conflicts(h.cfg)}  # a number two tenants claim: routed to nobody until fixed
 	elif a.cmd == "unrouted":
 		out = h.ledger.unrouted()
 	elif a.cmd == "retry-forwards":
