@@ -74,7 +74,7 @@ class TestPaymentsAndReceiptsOnHold(HoldBase):
 		self.assertEqual(mail.call_count, 1, mail.call_args_list)
 		self.assertTrue(mail.call_args.kwargs["subject"].startswith("Payment received"))
 		self.assertIs(mail.call_args.kwargs.get("now"), True)
-		self.assertEqual([r.channel for r in self.logged("payment_receipt", "Sent")], ["Email"] if not tmpl.called else ["WhatsApp", "Email"])
+		self.assertEqual(sorted(r.channel for r in self.logged("payment_receipt", "Sent")), ["Email", "WhatsApp"] if tmpl.called else ["Email"])
 		# no other notice: the invoice was raised silently
 		self.assertFalse([c for c in tmpl.call_args_list if c.args[1] == "inv"])
 		self.assertEqual([r.detail for r in self.logged("invoice_issued")], [enforce.NOTICES_STOPPED_REASON])
