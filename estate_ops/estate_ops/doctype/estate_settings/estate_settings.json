@@ -782,7 +782,7 @@
    "fieldtype": "Section Break",
    "label": "Missed-payment checks",
    "permlevel": 2,
-   "description": "Verifies, through estavo-hooks, open sessions whose webhook may have been missed, and records the ones that pass every check. Only System Manager and Estate Administrator can change these."
+   "description": "Verifies, through estavo-hooks, open sessions whose webhook may have been missed, and records the ones that pass every check. Only the ESTAVO Master changes these; the Estate Administrator and Estate President see them."
   },
   {
    "fieldname": "reconcile_enabled",
@@ -1043,7 +1043,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-19 02:00:00.000000",
+ "modified": "2026-12-19 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",
