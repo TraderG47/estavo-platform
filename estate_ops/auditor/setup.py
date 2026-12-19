@@ -51,7 +51,8 @@ SYSTEM_MANAGER_ERPNEXT = (
 READ_ONLY_FOR_EVERYONE = ("Staff Action Log", "Gateway Event", "Gateway Change Log", "Gateway Transaction", "Resident Archive Log", "Link Trace", "Staff Access Log",
 	"Access Hold", "Move Out Request", "Ownership Change Request",
 	"WhatsApp Status Event",
-	"Gate Key", "Gate Session", "Gate Guard Action Log", "Gate Exit Check", "Manual Gate Entry")  # the Meta delivery receipts; Move Out and Ownership Change Request change only through their actions
+	"Gate Key", "Gate Session", "Gate Guard Action Log", "Gate Exit Check", "Manual Gate Entry",
+	"Approval Request", "Master Action Log")  # the Meta delivery receipts; Move Out and Ownership Change Request change only through their actions
 
 CUSTOMER_PRIVATE_FIELDS = ("mobile_no", "email_id")  # mirrored from the primary Contact; moved to permission level 1
 NOT_GIVEN_PRIVATE_FIELDS = {ROLE, "Customer", "Payment Gateway Service", "Guest", "All"}
@@ -106,6 +107,12 @@ def ensure_auditor_permissions():
 		_set(doctype, ROLE, 0, on=RIGHTS, off=[r for r in ALL_RIGHTS if r not in RIGHTS])
 	# anything else the role holds on a doctype outside the list is removed (the role is read-only and nothing more)
 	allowed = set(AUDITOR_DOCTYPES) | set(IN_DOCTYPE_JSON)
+	# ERPNext ships its own "Auditor" rows (email and share on some doctypes); they apply wherever a doctype has no
+	# Custom DocPerm, so each such doctype gets custom rows: read-only on the listed doctypes, nothing elsewhere.
+	standard = set(frappe.get_all("DocPerm", filters={"role": ROLE, "parenttype": "DocType"}, pluck="parent"))
+	for doctype in sorted(standard - set(AUDITOR_DOCTYPES)):
+		if frappe.db.exists("DocType", doctype) and not frappe.db.exists("Custom DocPerm", {"parent": doctype}):
+			_set(doctype, ROLE, 0, on=RIGHTS if doctype in allowed else (), off=[r for r in ALL_RIGHTS if doctype not in allowed or r not in RIGHTS])
 	for row in frappe.get_all("Custom DocPerm", filters={"role": ROLE}, fields=["name", "parent", "permlevel"]):
 		if row.parent not in allowed or row.permlevel:
 			frappe.delete_doc("Custom DocPerm", row.name, ignore_permissions=True, force=True)
