@@ -50,9 +50,11 @@ class TestEstateAuditor(IntegrationTestCase):
 						self.assertFalse(frappe.has_permission(doctype, right), f"auditor can {right} {doctype}")
 		# structure: no permission row of the role, anywhere, grants more than read / print / export / report
 		allowed = set(setup.RIGHTS)
-		rows = frappe.get_all("Custom DocPerm", filters={"role": setup.ROLE}, fields=["*"]) + frappe.get_all(
-			"DocPerm", filters={"role": setup.ROLE}, fields=["*"]
-		)
+		# a standard row (ERPNext's own Auditor role) counts only where it is in force: on a doctype with no Custom DocPerm
+		customised = set(frappe.get_all("Custom DocPerm", distinct=True, pluck="parent"))
+		rows = frappe.get_all("Custom DocPerm", filters={"role": setup.ROLE}, fields=["*"]) + [
+			r for r in frappe.get_all("DocPerm", filters={"role": setup.ROLE, "parenttype": "DocType"}, fields=["*"]) if r.parent not in customised
+		]
 		self.assertTrue(rows)
 		for row in rows:
 			given = {r for r in setup.ALL_RIGHTS if row.get(r)}

@@ -129,4 +129,4 @@ def _resident_email_domain(customer_name: str) -> str:
 	owns = owned(customer=customer_name)
 	company = (owns[0].company if owns else None) or frappe.db.get_value("Unit", {"occupant": customer_name}, "company")
 	domain = company and get_setting(company, "resident_email_domain")
-	return domain or "residents.invalid"
+	return domain or "residents.example"  # .invalid is refused for a User outside tests
