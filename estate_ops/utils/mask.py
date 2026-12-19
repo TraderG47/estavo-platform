@@ -19,7 +19,7 @@ from estate_ops.utils import system_user
 
 PRODUCTION = "portal.kingsbayestate.com.ng"
 MARK = "estate_data_masked"
-KEEP_DOMAINS = ("masked.invalid", "residents.invalid", "example.com", "example.org", "example.net")
+KEEP_DOMAINS = ("masked.invalid", "residents.example", "residents.invalid", "example.com", "example.org", "example.net")
 # The system's own service accounts, which the code looks up by address. They are not people.
 KEEP_ADDRESSES = (service_user.USER, system_user.WHATSAPP, system_user.LINK)
 

@@ -28,7 +28,7 @@ class TestLoginLanding(IntegrationTestCase):
 	# Staff land inside the desk, on their own workspace (portal/workspaces.py sets it from their roles).
 	DESK = {
 		"System Manager": "/desk/kingsbay-estate", "Estate Administrator": "/desk/kingsbay-estate",
-		"Estate Office": "/desk/estate-office", "Finance Office": "/desk/estate-accountant",
+		"Estate Office": "/desk/estate-office", "Finance Office": "/desk/finance-office",
 	}
 
 	def test_every_staff_role_lands_on_desk(self):
