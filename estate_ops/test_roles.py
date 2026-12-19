@@ -345,9 +345,11 @@ class TestApprovals(RoleBase):
 
 	def test_a_levy_always_waits(self):
 		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 10**9)
+		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "Road repair", "amount": 1, "target": "All units",
+		                      "billed_party": "Owner", "due_date": frappe.utils.today()})
+		run.flags.ignore_links = True  # a draft to point the request at; no Item fixture needed
+		run.insert(ignore_permissions=True, ignore_mandatory=True)  # (as Administrator: not itself held)
 		frappe.set_user(self.u[roles.ADMIN])
-		run = frappe._dict(doctype="Levy Run", name=f"LR-{frappe.generate_hash(length=6)}", company=self.company,
-		                   amount=1, levy="Road repair", item=None, target="All units", is_new=lambda: False)
 		with self.assertRaises(approvals.SentForApproval):
 			approvals.levy_run_check(run)
 		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": run.name})
