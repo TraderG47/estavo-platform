@@ -72,18 +72,28 @@ class Hooks:
 
 	# -- client address -------------------------------------------------------------------------------------------
 	def client_ip(self, request: Request) -> str:
+		"""The address a webhook is judged by (spec 4.1, decision 4: proxied through Cloudflare).
+		- Not from NPM: the connecting address itself.
+		- From NPM: NPM's own peer, which NPM sets in X-Real-IP ($remote_addr). Only when that peer is inside Cloudflare's
+		  ranges is CF-Connecting-IP believed; otherwise the peer is the source (never a Paystack IP, so a 404). Without
+		  X-Real-IP the answer is NPM's address, which is never a Paystack IP either."""
 		remote = request.remote_addr or ""
-		cf = request.headers.get("CF-Connecting-IP", "").strip()
-		if cf and self._trusted(remote):
-			return cf
-		return remote
+		if not self._in(remote, self.cfg.trusted_proxies):
+			return remote
+		peer = request.headers.get("X-Real-IP", "").strip()
+		if not peer:
+			return remote
+		if self._in(peer, self.cfg.cloudflare_ranges):
+			return request.headers.get("CF-Connecting-IP", "").strip() or peer
+		return peer
 
-	def _trusted(self, addr: str) -> bool:
+	@staticmethod
+	def _in(addr: str, networks) -> bool:
 		try:
 			ip = ipaddress.ip_address(addr)
 		except ValueError:
 			return False
-		return any(ip in ipaddress.ip_network(p, strict=False) for p in self.cfg.trusted_proxies)
+		return any(ip in ipaddress.ip_network(p, strict=False) for p in networks)
 
 	# == public listener ==========================================================================================
 	def public_app(self, environ, start_response):
@@ -296,15 +306,61 @@ class Hooks:
 		if not self.cfg.dva_enabled:
 			raise ApiError("bank transfer by dedicated account is not offered yet", 409)
 		c = self.collection(tenant)
+		mine = [d for d in self.ledger.dvas_of(tenant["id"]) if d["customer"] == str(body.get("customer") or "") and d["state"] == "active"]
+		if body.get("customer") and mine:  # the customer's current account (after a renewal it may be a new number)
+			return self.json({"account_number": mine[-1]["account_number"], "account_name": None, "bank": mine[-1]["bank"]})
 		email = str(body.get("email") or "")
 		customer = self.paystack.create_customer(email=email, first_name=body.get("first_name") or "", last_name=body.get("last_name") or "",
 		                                         phone=body.get("phone") or "")
-		acct = self.paystack.dedicated_account(customer=customer.get("customer_code"), preferred_bank=body.get("preferred_bank") or "wema-bank",
-		                                       subaccount=c["subaccount"])
+		preferred = body.get("preferred_bank") or "wema-bank"
+		acct = self.paystack.dedicated_account(customer=customer.get("customer_code"), preferred_bank=preferred, subaccount=c["subaccount"])
 		number = str(acct.get("account_number") or "")
 		bank = (acct.get("bank") or {}).get("name") if isinstance(acct.get("bank"), dict) else acct.get("bank")
-		self.ledger.add_dva(number, tenant["id"], customer.get("customer_code") or "", str(body.get("customer") or ""), bank or "")
+		self.ledger.add_dva(number, tenant["id"], customer.get("customer_code") or "", str(body.get("customer") or ""), bank or "",
+		                    paystack_id=acct.get("id") or "", preferred_bank=preferred)
 		return self.json({"account_number": number, "account_name": acct.get("account_name"), "bank": bank})
+
+	# -- dedicated accounts follow the licence (open decision 5, Gabriel 19 Dec) ---------------------------------------
+	def sync_dvas(self, tenants: dict | None = None) -> dict:
+		"""At the licence's payment cut-off every active DVA of the tenant is deactivated at Paystack; when the licence is
+		renewed (payments open again) each is assigned again to the same customer and subaccount. Paystack may give a new
+		number on re-assignment: the old one is then recorded as replaced and the new one routes from then on (the site
+		reads the customer's current account from /v1/dva). Idempotent; every change kept in dva_states."""
+		out = {"deactivated": [], "reactivated": [], "replaced": [], "errors": []}
+		for t in (tenants if tenants is not None else self.tenants()).values():
+			tid = t["id"]
+			dvas = self.ledger.dvas_of(tid)
+			if not dvas:
+				continue
+			st = self.licence(t)
+			for d in dvas:
+				num = d["account_number"]
+				try:
+					if not st.payments_open and d["state"] == "active":
+						if d.get("paystack_id"):
+							self.paystack.deactivate_dedicated_account(d["paystack_id"])
+						self.ledger.set_dva_state(num, tid, "deactivated", f"licence {st.status}")
+						out["deactivated"].append(num)
+					elif st.payments_open and d["state"] == "deactivated":
+						sub = self.ledger.subaccount(tid)
+						if not sub:
+							raise ApiError("no subaccount")
+						acct = self.paystack.dedicated_account(customer=d["customer_code"], preferred_bank=d.get("preferred_bank") or "wema-bank",
+						                                       subaccount=sub["code"])
+						new = str(acct.get("account_number") or "")
+						if new and new != num:
+							bank = (acct.get("bank") or {}).get("name") if isinstance(acct.get("bank"), dict) else acct.get("bank")
+							self.ledger.add_dva(new, tid, d["customer_code"], d["customer"], bank or "", paystack_id=acct.get("id") or "",
+							                    preferred_bank=d.get("preferred_bank") or "")
+							self.ledger.set_dva_state(num, tid, "replaced", f"licence renewed; new account {new}")
+							out["replaced"].append([num, new])
+						else:
+							self.ledger.set_dva_state(num, tid, "active", "licence renewed")
+							out["reactivated"].append(num)
+				except Exception as e:  # one account's failure never stops the others; tried again next run
+					log.warning("DVA %s of %s: %s", num, tid, e)
+					out["errors"].append(f"{num}: {type(e).__name__}: {str(e)[:120]}")
+		return out
 
 	def api_status(self, tenant, body):
 		st = self.licence(tenant)
@@ -327,13 +383,22 @@ def build():
 	hooks = Hooks(Config.from_env())
 	every = int(os.environ.get("HOOKS_RETRY_SECONDS", "0") or 0)
 	if every > 0:  # only the internal service retries, in one process, so an event is never sent twice at once
+		dva_every = int(os.environ.get("HOOKS_DVA_SYNC_SECONDS", "3600") or 0)
+
 		def loop():
+			last_dva = 0.0
 			while True:
 				time.sleep(every)
 				try:
 					hooks.retry_forwards()
 				except Exception:
 					log.exception("retrying forwards failed")
+				if dva_every and time.time() - last_dva >= dva_every:
+					last_dva = time.time()
+					try:
+						hooks.sync_dvas()
+					except Exception:
+						log.exception("syncing dedicated accounts with the licences failed")
 
 		threading.Thread(target=loop, name="retry-forwards", daemon=True).start()
 	return hooks

@@ -18,7 +18,7 @@ x-hooks-env: &hooks-env
   HOOKS_DATA_DIR: /data
   HOOKS_FRONTEND: http://frontend:8080
   HOOKS_BENCH: ${ESTAVO_BENCH:-billing-main}
-  HOOKS_TRUSTED_PROXIES: ${ESTAVO_NPM_ADDRESS:-}   # NPM's address: only from it is CF-Connecting-IP believed
+  HOOKS_TRUSTED_PROXIES: ${ESTAVO_NPM_ADDRESS:-}   # NPM's address: only from it are X-Real-IP and CF-Connecting-IP read (docs/npm-cloudflare-hooks.md)
   HOOKS_DVA_ENABLED: "0"                          # bank transfer by DVA: off until Paystack confirms BVN is not needed
 
 x-hooks: &hooks

@@ -18,7 +18,10 @@ create table if not exists shares (
 create table if not exists subaccounts (
 	id integer primary key, tenant text not null, code text not null, verified integer not null, at real not null, by text);
 create table if not exists dvas (
-	account_number text primary key, tenant text not null, customer_code text, customer text, bank text, at real not null);
+	account_number text primary key, tenant text not null, customer_code text, customer text, bank text, at real not null,
+	paystack_id text, preferred_bank text);
+create table if not exists dva_states (
+	id integer primary key, account_number text not null, tenant text not null, state text not null, reason text, at real not null);
 create table if not exists refunds (
 	id integer primary key, tenant text not null, reference text not null, amount integer, status text, at real not null, by text);
 create trigger if not exists shares_no_update before update on shares begin select raise(abort, 'append-only'); end;
@@ -27,6 +30,8 @@ create trigger if not exists subaccounts_no_update before update on subaccounts 
 create trigger if not exists subaccounts_no_delete before delete on subaccounts begin select raise(abort, 'append-only'); end;
 create trigger if not exists dvas_no_update before update on dvas begin select raise(abort, 'append-only'); end;
 create trigger if not exists dvas_no_delete before delete on dvas begin select raise(abort, 'append-only'); end;
+create trigger if not exists dva_states_no_update before update on dva_states begin select raise(abort, 'append-only'); end;
+create trigger if not exists dva_states_no_delete before delete on dva_states begin select raise(abort, 'append-only'); end;
 create trigger if not exists refunds_no_delete before delete on refunds begin select raise(abort, 'append-only'); end;
 create trigger if not exists events_no_delete before delete on events begin select raise(abort, 'append-only'); end;
 create trigger if not exists events_only_forwarding before update on events
@@ -116,8 +121,22 @@ class Ledger:
 		rows = self.query("select * from subaccounts where tenant = ? order by id desc limit 1", (tenant,))
 		return rows[0] if rows else None
 
-	def add_dva(self, account_number: str, tenant: str, customer_code: str, customer: str, bank: str):
-		self._write("insert into dvas values (?,?,?,?,?,?)", (str(account_number), tenant, customer_code, customer, bank, time.time()))
+	def add_dva(self, account_number: str, tenant: str, customer_code: str, customer: str, bank: str, paystack_id="", preferred_bank=""):
+		self._write("insert into dvas values (?,?,?,?,?,?,?,?)", (str(account_number), tenant, customer_code, customer, bank, time.time(),
+		                                                        str(paystack_id or ""), preferred_bank or ""))
+
+	def set_dva_state(self, account_number: str, tenant: str, state: str, reason: str = ""):
+		"""active | deactivated | replaced (re-assigned with a new number): every change kept."""
+		self._write("insert into dva_states (account_number, tenant, state, reason, at) values (?,?,?,?,?)",
+		            (str(account_number), tenant, state, reason, time.time()))
+
+	def dva_state(self, account_number: str) -> str:
+		rows = self.query("select state from dva_states where account_number = ? order by id desc limit 1", (str(account_number),))
+		return rows[0]["state"] if rows else "active"
+
+	def dvas_of(self, tenant: str) -> list:
+		rows = self.query("select * from dvas where tenant = ? order by at", (tenant,))
+		return [dict(r, state=self.dva_state(r["account_number"])) for r in rows]
 
 	def dva(self, account_number: str) -> dict | None:
 		rows = self.query("select * from dvas where account_number = ?", (str(account_number),))

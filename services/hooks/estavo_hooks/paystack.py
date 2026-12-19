@@ -78,3 +78,6 @@ class Paystack:
 
 	def dedicated_account(self, **body) -> dict:
 		return self.call("POST", "/dedicated_account", body)
+
+	def deactivate_dedicated_account(self, paystack_id) -> dict:
+		return self.call("DELETE", "/dedicated_account/" + urllib.parse.quote(str(paystack_id), safe=""))

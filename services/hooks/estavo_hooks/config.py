@@ -8,6 +8,21 @@ import pathlib
 import yaml
 
 PAYSTACK_WEBHOOK_IPS = ("52.31.139.75", "52.49.173.169", "52.214.14.220")  # spec 4.1
+CLOUDFLARE_RANGES_FILE = pathlib.Path(__file__).with_name("cloudflare_ranges.txt")
+
+
+def parse_ranges(text: str) -> tuple:
+	"""The networks of a ranges file: one per line, # comments and blank lines ignored. Raises ValueError on a bad line."""
+	nets = []
+	for line in text.splitlines():
+		line = line.split("#", 1)[0].strip()
+		if line:
+			nets.append(str(ipaddress.ip_network(line, strict=True)))
+	return tuple(nets)
+
+
+def load_cloudflare_ranges(path=None) -> tuple:
+	return parse_ranges(pathlib.Path(path or CLOUDFLARE_RANGES_FILE).read_text())
 
 
 @dataclasses.dataclass
@@ -17,7 +32,8 @@ class Config:
 	secrets_dir: pathlib.Path
 	data_dir: pathlib.Path
 	frontend: str                      # http://host:port of the sites' frontend on the estavo network
-	trusted_proxies: tuple = ()        # NPM's address(es): only from these is CF-Connecting-IP believed
+	trusted_proxies: tuple = ()        # NPM's address(es): only from these are X-Real-IP and CF-Connecting-IP read
+	cloudflare_ranges: tuple = dataclasses.field(default_factory=load_cloudflare_ranges)  # NPM's peer must be in these
 	webhook_ips: tuple = PAYSTACK_WEBHOOK_IPS
 	dva_enabled: bool = False          # bank transfer by DVA, off until Paystack confirms BVN is not needed (spec 6)
 	bench: str = "billing-main"
@@ -38,6 +54,7 @@ class Config:
 			data_dir=path("HOOKS_DATA_DIR", "/data"),
 			frontend=env.get("HOOKS_FRONTEND", "http://frontend:8080"),
 			trusted_proxies=proxies,
+			cloudflare_ranges=load_cloudflare_ranges(env.get("HOOKS_CLOUDFLARE_RANGES_FILE") or None),
 			dva_enabled=env.get("HOOKS_DVA_ENABLED", "0") == "1",
 			bench=env.get("HOOKS_BENCH", "billing-main"),
 			paystack_base=env.get("HOOKS_PAYSTACK_BASE", "https://api.paystack.co"),

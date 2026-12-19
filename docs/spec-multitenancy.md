@@ -70,8 +70,8 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
   - Its public listener exposes **only the webhook paths**: Paystack, and Meta from phase 2. Everything else returns 404.
   - **Every signature is verified**: Paystack's `x-paystack-signature` (HMAC-SHA512 of the raw body with the secret key), and Meta's `X-Hub-Signature-256` with the app secret.
   - **Paystack webhooks are also limited to Paystack's webhook IPs**: `52.31.139.75`, `52.49.173.169`, `52.214.14.220`. Any other source gets the same 404.
-    - The request reaches estavo-hooks through Cloudflare and NPM, so the client IP is read from the header NPM sets from Cloudflare's `CF-Connecting-IP`, and only on requests that come from NPM's own address.
-    - That header can be trusted only if the origin accepts Cloudflare alone. If NPM can be reached directly from the internet, the header can be forged, and the signature is then the only real control (open decision 4).
+    - The request reaches estavo-hooks through Cloudflare and NPM (proxied, decision 4). `CF-Connecting-IP` is believed only on a request from NPM's own address **whose NPM peer (`X-Real-IP`, set by NPM) is inside Cloudflare's ranges** (`services/hooks/estavo_hooks/cloudflare_ranges.txt`, kept current with `ops/cloudflare_ranges.py`). Anything else is judged by its real address, so a forged header gets the 404.
+    - NPM's access list on that proxy host admits Cloudflare's ranges only, and a Cloudflare rule lets the webhook paths through Bot Fight Mode and challenges: `docs/npm-cloudflare-hooks.md`.
   - The public listener is published on `10.100.56.12` at a free port chosen with `ss -tlnp` when it is built. It is the NPM target for `hooks.flexsourceltd.com` only.
 - **Internal API**: start, verify and refund payments, and routing by prefix and by WhatsApp number.
   - It is reachable **only on the `estavo` Docker network, with no published port**.
@@ -147,7 +147,7 @@ Decided 18 Dec (replaces the earlier WhatsApp design).
   - **Every site still rejects a foreign prefix** (logged, 200 returned).
 - **Bank transfers: dedicated virtual accounts (DVA)**, one per paying customer, assigned with the tenant's subaccount (or a split code). This applies **if Paystack confirms that BVN validation is not mandatory for our case**; until then, bank transfer is not offered.
   - **Routing**: DVA payments carry Paystack's own reference, not our prefix. estavo-hooks therefore routes them by the DVA account number or customer code, from the map it keeps when it assigns them, and still checks the subaccount on the event.
-  - **Licence cut-off**: a DVA cannot be "not started". At the cut-off its money still arrives, and it is recorded (9.2). Whether DVAs are deactivated at the cut-off is open decision 5.
+  - **Licence cut-off** (decision 5, Gabriel 19 Dec): at the payment cut-off estavo-hooks **deactivates the tenant's DVAs** at Paystack; on renewal it **assigns them again** to the same customers and subaccount. If Paystack gives a new number, the old one is recorded as replaced and the site shows the customer's current account. Money that still reaches a deactivated account is routed and recorded (9.2). Checked hourly and by `cli dva-sync`; every change is kept in the ledger (`dva_states`).
 - **Per-estate statement** of collections and fees (gross collected, Paystack fees, Flexsource fees, net to the estate) on each site, and the platform digest totals Flexsource's fees.
 - **Dropped**: the "Due from Flexsource (clearing)" account, the payout command and the settlement-payout report.
 - **Flexsource is the collector** (Gabriel, 18 Dec): every payment is taken on Flexsource's Paystack account. For a resident-paid tenant the split sends Flexsource's fee to Flexsource and the estate's share directly to the estate's subaccount, settled T+1. A company-paid tenant pays Flexsource through its term licence (typically 1 year) and its residents' payments go to its subaccount with a 0 split.
@@ -285,7 +285,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
 | When | What happens |
 |---|---|
 | E − 30, 14, 7 and 1 days | A notice to the tenant's Estate Presidents and Estate Administrators (email, and WhatsApp through a generic platform template), a desk banner from E − 30, a line in the platform digest |
-| E − 7 days | **Payment cut-off**: no new payment sessions (the site and estavo-hooks both refuse them). Pay links and pay pages say online payment is unavailable. Webhooks are still recorded for sessions started before the cut-off, and for any transfer that still reaches a DVA (open decision 5). |
+| E − 7 days | **Payment cut-off**: no new payment sessions (the site and estavo-hooks both refuse them). Pay links and pay pages say online payment is unavailable. Webhooks are still recorded for sessions started before the cut-off, and for any transfer that still reaches a DVA, whose accounts are deactivated at the cut-off and reactivated on renewal (decision 5). |
 | E to E + G | Grace: warnings only; everything else works except online payment |
 | After E + G | **Hold**, until a new licence is issued |
 
@@ -497,6 +497,7 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 1b (Gabriel)*: the President approves changes to charge and levy definitions (amounts, new levies, removing levies; a unit's amount raised above the schedule counts as one) and, above the estate's thresholds, waivers and discounts (a unit's charge waived or set below the schedule), write-offs and refunds. Assigning units to existing charges (adding or removing a unit's charge, who pays it, on or off), the estate's first charge set-up at onboarding (no schedule yet, or the `estavo_onboarding` flag) and routine occupant changes need no approval.
 - *18 Dec, 3*: payments use Paystack's hosted checkout (transaction/initialize, redirect to `authorization_url`, bank transfer among its channels) with the estate's subaccount, `transaction_charge` and `bearer=subaccount`; the old per-payment transfer account is gone. Checkout needs no BVN or DVA approval, so phase 3 works on test keys today.
 - *18 Dec, 3*: dedicated virtual accounts are built but off (`HOOKS_DVA_ENABLED=0`) until Paystack answers the BVN question (QUESTIONS.md).
+- *19 Dec, 3 (Gabriel, decision 5)*: DVAs are deactivated at the licence payment cut-off and reactivated on renewal. Paystack's docs could not be read from the server (HTTP 403), so re-assignment is written to accept a different number (old recorded as replaced, the site reads the current one) and is to be confirmed against Paystack's test mode when DVAs are switched on; DVAs stay off until the BVN question is answered.
 - *18 Dec, 3*: each site gets its own estavo-hooks credential (`ops/tenant.py hooks-credential`); calls and forwarded events are signed HMAC-SHA256 over timestamp and body, refused outside 5 minutes. A site never holds a Paystack key, so a compromised site cannot move money for another estate.
 - *18 Dec, 3*: the estavo-hooks ledger is SQLite on its own volume, append-only by triggers: one writer, small volume, nothing to run beside it; it can move to MariaDB later without changing the API.
 - *18 Dec, 3*: estavo-hooks reads the licence copies in `~/estavo-stack/licences/<tenant>/` (newest valid) to refuse new payment sessions after the cut-off, so it needs no call into the site.
@@ -522,7 +523,7 @@ Open:
    - whether BVN is mandatory for DVAs in our case;
    - whether `transaction_charge: 0` is accepted.
 4. ~~**Origin protection for estavo-hooks** (4.1)~~ **Settled 19 Dec (Gabriel): (a) proxied**, see the decision log. `hooks.flexsourceltd.com` stays orange-cloud; estavo-hooks believes `CF-Connecting-IP` only when NPM's own peer (`X-Real-IP`) is inside Cloudflare's ranges; NPM's access list on that proxy host admits Cloudflare's ranges only; a Cloudflare rule lets the webhook paths through Bot Fight Mode and challenges.
-5. **DVAs at the licence cut-off** (6, 9.2): deactivate each tenant's DVAs at the cut-off and reactivate them on renewal (transfers then bounce back to the payer), or keep them open and record what arrives.
+5. ~~**DVAs at the licence cut-off**~~ Decided 19 Dec (Gabriel): deactivated at the cut-off, reactivated on renewal (section 6).
 6. ~~**Billing and payments during hold** (9.2)~~ **Settled 19 Dec (Gabriel): (a) keep 9.2**, with the payment receipt as the one notice allowed during hold; see the decision log.
 
 ## 14. Phases and estimates
