@@ -1,6 +1,6 @@
 # When this runs (Gabriel, 19 Dec): pull requests and pushes to main; a feature branch only on request, either
 # "Run workflow" (workflow_dispatch) in the Actions tab, or by pushing it to a ci/<name> branch before merging
-# (git push origin feature/x:ci/x). Docs-only changes (docs/**, *.md) skip it. A newer push to the same ref cancels
+# (git push origin feature/x:ci/x; it must be a commit not pushed before, e.g. the merge from main). Docs-only changes (docs/**, *.md) skip it. A newer push to the same ref cancels
 # the run it supersedes (by ref). Never builds or pushes an image (that is image.yml, manual only).
 #
 #   host   the ops/ and pure-Python tests (registry, licence core, ops commands, estavo-hooks): no Frappe, about a minute.
@@ -165,8 +165,10 @@ jobs:
           grep -qx estate_ops sites/apps.txt || { sed -i -e '$a\' sites/apps.txt; echo estate_ops >> sites/apps.txt; }  # apps.txt may lack its last newline
           env/bin/python -m uv pip install --python env/bin/python -c "$GITHUB_WORKSPACE/app/ci/constraints.txt" -e apps/estate_ops
           bench --site "$SITE" install-app estate_ops
-          # as on every real site: migrate runs the after_migrate hooks (the auditor's read rights, the Master user, ...),
-          # which install-app skips; without it, tests that rely on them pass or fail with the test order
+          # as on every real site: the setup wizard is finished first, then migrate runs the after_migrate hooks (the
+          # auditor's read rights, the Master user, ...), which install-app skips; without them, tests that rely on them
+          # pass or fail with the test order (test_n22 on 19 Dec)
+          bench --site "$SITE" execute estate_ops.utils.test_guard.complete_setup
           bench --site "$SITE" migrate
           bench --site "$SITE" set-config allow_tests true
           bench --site "$SITE" set-config -p throttle_user_limit 100000  # the suite creates far more than 60 users a minute
