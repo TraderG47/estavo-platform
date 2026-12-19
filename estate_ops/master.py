@@ -91,10 +91,37 @@ def on_login(login_manager):
 		login_manager.fail(UNKNOWN_USER, user=user)
 
 
+LOGIN_AS_NOBODY = "nobody@login-refused.invalid"  # no such user: Frappe answers exactly as for any unknown login
+
+
+def _login_user(usr: str) -> str | None:
+	"""The user a login name means, as Frappe resolves it (name, e-mail, mobile or username)."""
+	usr = (usr or "").strip()
+	if not usr:
+		return None
+	if usr.lower() == "administrator":
+		return "Administrator"
+	for field in ("name", "email", "mobile_no", "username"):
+		if frappe.db.has_column("User", field) and (name := frappe.db.get_value("User", {field: usr}, "name")):
+			return name
+	return None
+
+
+def refuse_protected_login():
+	"""A password login as Administrator or the Master user is turned into a login as nobody before Frappe sees it, so the
+	answer is exactly an unknown user's: no 2FA prompt (which would tell a right password from a wrong one), no session.
+	on_login stays as the second guard for the other login paths."""
+	if frappe.form_dict.get("cmd") != "login" and getattr(frappe.local.request, "path", "") != "/api/method/login":
+		return
+	if _login_user(frappe.form_dict.get("usr")) in ("Administrator", MASTER_USER):
+		frappe.form_dict["usr"] = LOGIN_AS_NOBODY
+
+
 def before_request():
-	"""An API key or an old session of Administrator is refused like an unknown user."""
+	"""A password login, an API key or an old session of Administrator is refused like an unknown user."""
 	if getattr(frappe.local, "request", None) is None:
 		return
+	refuse_protected_login()
 	if frappe.session.user == "Administrator":
 		frappe.local.login_manager.logout() if hasattr(frappe.local, "login_manager") else None
 		frappe.throw(UNKNOWN_USER, frappe.AuthenticationError)
