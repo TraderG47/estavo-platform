@@ -26,6 +26,14 @@ class TestPlaceholderDetection(IntegrationTestCase):
 		for addr in (PLACEHOLDER, PLACEHOLDER.upper(), f"Some Family <{PLACEHOLDER}>"):
 			self.assertTrue(email_filter.is_placeholder_email(addr), addr)
 
+	def test_the_default_domain_is_one_frappe_accepts_and_the_old_one_is_still_recognised(self):
+		"""Outside tests this Frappe refuses a User on the reserved .invalid domain, so new placeholders use .example."""
+		from estate_ops.portal import website_users
+
+		self.assertEqual(website_users._resident_email_domain("No Such Customer"), "residents.example")
+		for addr in ("a.family@residents.example", "a.family@residents.invalid", "master@estavo.example"):
+			self.assertTrue(email_filter.is_placeholder_email(addr), addr)
+
 	def test_real_addresses_are_not_placeholders(self):
 		for addr in ("real@example.com", "residents.invalid@example.com", "x@notresidents.invalid.example", ""):
 			self.assertFalse(email_filter.is_placeholder_email(addr), addr)

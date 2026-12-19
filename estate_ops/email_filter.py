@@ -24,7 +24,9 @@ from email.utils import parseaddr
 
 import frappe
 
-PLACEHOLDER_DOMAINS = ("residents.invalid",)
+# residents.example since 1b: this Frappe refuses a User on the reserved .invalid domain outside tests. The old domain is
+# still recognised (users made before), and estavo.example is the Master user's, which is never mailed either.
+PLACEHOLDER_DOMAINS = ("residents.example", "residents.invalid", "estavo.example")
 _PATCHED = "_estate_ops_placeholder_filter"
 
 

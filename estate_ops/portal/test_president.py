@@ -55,60 +55,54 @@ class Base(IntegrationTestCase):
 		return set(frappe.get_all("Has Role", filters={"parent": user, "parenttype": "User"}, pluck="role"))
 
 
-class TestPresidentIsASupersetOfTheManager(Base):
-	def test_one_profile_is_all_a_president_needs(self):
-		self.assertEqual(self.roles(self.president) - {"All", "Guest", "Desk User"}, (self.roles(self.manager) - {MANAGER, "All", "Guest", "Desk User"}) | {PRESIDENT})
+class TestThePresidentGoverns(Base):
+	"""Spec 10: the Estate President governs. It reads the estate's reports, finances, documents and history and approves
+	sensitive actions; day-to-day data entry is the Estate Administrator's and the offices'."""
 
-	def test_every_right_on_every_doctype_the_manager_has_the_president_has(self):
+	def estate_doctypes(self):
+		return frappe.get_all("DocType", filters={"istable": 0, "module": "Estate Ops"}, pluck="name")
+
+	def test_one_profile_is_all_a_president_needs(self):
+		self.assertEqual(self.roles(self.president) - {"All", "Guest", "Desk User"}, {PRESIDENT})
+
+	def test_the_president_reads_every_estate_record_the_administrator_reads(self):
 		missing = []
-		for doctype in frappe.get_all("DocType", filters={"istable": 0}, pluck="name"):
+		for doctype in self.estate_doctypes():
 			meta = frappe.get_meta(doctype)
-			theirs = get_role_permissions(meta, user=self.manager)
-			ours = get_role_permissions(meta, user=self.president)
-			missing += [f"{doctype}:{r}" for r in RIGHTS if theirs.get(r) and not ours.get(r)]
-			for kind in ("read", "write"):
-				lost = set(meta.get_permlevel_access(kind, user=self.manager)) - set(meta.get_permlevel_access(kind, user=self.president))
-				missing += [f"{doctype}:{kind} level {level}" for level in sorted(lost)]
+			if get_role_permissions(meta, user=self.manager).get("read") and not get_role_permissions(meta, user=self.president).get("read"):
+				missing.append(doctype)
 		self.assertEqual(missing, [])
 
-	def test_every_report_page_and_workspace_the_manager_opens_the_president_opens(self):
+	def test_every_estate_report_and_page_the_administrator_opens_the_president_opens(self):
+		"""ERPNext's own reports come with the ERPNext roles of the Administrator's profile (Accounts Manager and so on);
+		the President reads the estate's finances through the estate's reports."""
+
 		def reports():
-			return {n for n in frappe.get_all("Report", filters={"disabled": 0}, pluck="name") if frappe.get_doc("Report", n).is_permitted()}
+			return {n for n in frappe.get_all("Report", filters={"disabled": 0, "module": "Estate Ops"}, pluck="name") if frappe.get_doc("Report", n).is_permitted()}
 
 		def pages():
-			return {n for n in frappe.get_all("Page", pluck="name") if frappe.get_doc("Page", n).is_permitted()}
+			return {n for n in frappe.get_all("Page", filters={"module": "Estate Ops"}, pluck="name") if frappe.get_doc("Page", n).is_permitted()}
 
-		def desks():
-			from frappe.desk.desktop import get_workspaces
-
-			return {p["name"] for p in get_workspaces()["pages"]}
-
-		for kind in (reports, pages, desks):
-			frappe.local.request_cache.clear()  # Frappe keeps the workspace list for the length of a request
+		for kind in (reports, pages):
 			with as_user(self.manager):
 				theirs = kind()
-			frappe.local.request_cache.clear()
 			with as_user(self.president):
 				ours = kind()
 			with self.subTest(kind=kind.__name__):
 				self.assertEqual(theirs - ours, set())
-		frappe.local.request_cache.clear()
-		with as_user(self.president):
-			self.assertTrue(frappe.get_doc("Report", "Population Report").is_permitted())
-			self.assertTrue({"Estate Office", "Kingsbay Estate"} <= desks())
-			self.assertTrue(frappe.get_doc("Page", "staff-access").is_permitted())
-		with as_user(self.manager):
-			self.assertTrue(frappe.get_doc("Report", "Population Report").is_permitted())
-			self.assertFalse(frappe.get_doc("Page", "staff-access").is_permitted())
-
-	def test_the_president_submits_payments_and_invoices_and_both_import_the_estate_register(self):
-		with as_user(self.president):
-			for doctype in ("Payment Entry", "Sales Invoice"):
-				self.assertTrue(frappe.has_permission(doctype, "submit"), doctype)
-		for user in (self.president, self.manager):
+		for user in (self.president, self.manager):  # both manage staff, each below its own level
 			with as_user(user):
-				for doctype in ("Building", "Unit", "Block"):
-					self.assertTrue(frappe.has_permission(doctype, "import"), (user, doctype))
+				self.assertTrue(frappe.get_doc("Report", "Population Report").is_permitted())
+				self.assertTrue(frappe.get_doc("Page", "staff-access").is_permitted())
+
+	def test_the_president_does_no_data_entry_and_the_administrator_imports_the_register(self):
+		with as_user(self.president):
+			for doctype in ("Payment Entry", "Sales Invoice", "Unit", "Building", "Block"):
+				for right in ("create", "submit", "import"):
+					self.assertFalse(frappe.has_permission(doctype, right), (doctype, right))
+		with as_user(self.manager):
+			for doctype in ("Building", "Unit", "Block"):
+				self.assertTrue(frappe.has_permission(doctype, "import"), doctype)
 
 	def test_the_president_gets_no_write_on_users_or_roles(self):
 		with as_user(self.president):
@@ -127,16 +121,17 @@ class TestPresidentIsASupersetOfTheManager(Base):
 		self.assertEqual(get_home_page(self.president), "/desk")
 		self.assertEqual(workspaces.workspace_for(self.roles(self.president)), "Kingsbay Estate")
 
-	def test_no_role_check_names_the_manager_without_the_president(self):
+	def test_no_role_check_names_a_retired_role(self):
+		"""1b retired Estate Manager, Estate Accountant and Estate Auditor: no code checks for them any more."""
 		root = pathlib.Path(frappe.get_app_path("estate_ops"))
-		check = re.compile(r"""[\{\(\[][^\{\(\[\n]*["']Estate Administrator["']|role\s*=\s*'Estate Administrator'|has_role\(["']Estate Administrator""")
+		check = re.compile(r"""["'](Estate Manager|Estate Accountant|Estate Auditor)["']""")
 		missed = []
 		for path in [*root.rglob("*.py"), *root.rglob("*.js")]:
 			name = path.relative_to(root).as_posix()
-			if path.name.startswith("test_") or "test_data" in name or name.startswith("patches/") or name in ("hooks.py", "portal/staff_access.py"):
+			if path.name.startswith("test_") or name.startswith("patches/"):
 				continue
 			for number, line in enumerate(path.read_text().splitlines(), 1):
-				if check.search(line) and PRESIDENT not in line and "refusal_message" not in line:
+				if check.search(line):
 					missed.append(f"{name}:{number}: {line.strip()}")
 		self.assertEqual(missed, [])
 
@@ -154,8 +149,10 @@ class TestPresidentInAHousehold(Base):
 	def row(self, contact):
 		return frappe.db.get_value("Unit Occupant", {"parent": self.unit.name, "contact": contact.name}, "name")
 
-	def test_the_president_changes_the_primary_resident_and_grants_special_codes(self):
-		with as_user(self.president), patch("estate_ops.whatsapp.notify._enqueue"):
+	def test_the_administrator_changes_the_primary_resident_and_grants_special_codes_the_president_does_not(self):
+		with as_user(self.president), self.assertRaises(frappe.PermissionError):
+			change_primary_resident(self.unit.name, self.row(self.member), "family decision")
+		with as_user(self.manager), patch("estate_ops.whatsapp.notify._enqueue"):
 			change_primary_resident(self.unit.name, self.row(self.member), "family decision")
 			unit = frappe.get_doc("Unit", self.unit.name)
 			next(r for r in unit.occupants if r.contact == self.primary.name).can_generate_special_codes = 1
@@ -254,8 +251,9 @@ class TestStaffAccess(Base):
 
 	def test_nobody_else_can_use_the_actions(self):
 		office = self.person(profile="Estate Office")
+		other_office = self.person(profile="Estate Office")
 		system_manager = self.person(roles=["System Manager"])
-		for user in (self.manager, system_manager, "Administrator"):
+		for user in (other_office, system_manager, "Administrator"):  # the Administrator manages staff too (below its level)
 			with self.subTest(user=user), as_user(user), self.assertRaises(frappe.PermissionError):
 				staff_access.revoke_access(office, "should be refused")
 
