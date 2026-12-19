@@ -31,6 +31,7 @@ def main(argv=None):
 	sub.add_parser("status")
 	sub.add_parser("unrouted")
 	sub.add_parser("retry-forwards")
+	sub.add_parser("dva-sync")  # deactivate DVAs past the licence cut-off, re-assign them on renewal (runs hourly anyway)
 	st = sub.add_parser("statement")
 	st.add_argument("tenant", nargs="?")
 	a = ap.parse_args(argv)
@@ -70,6 +71,8 @@ def main(argv=None):
 		out = h.ledger.unrouted()
 	elif a.cmd == "retry-forwards":
 		out = {"forwarded": h.retry_forwards()}
+	elif a.cmd == "dva-sync":
+		out = h.sync_dvas()
 	else:
 		out = h.ledger.totals(a.tenant)
 	print(json.dumps(out, indent=1, default=str))

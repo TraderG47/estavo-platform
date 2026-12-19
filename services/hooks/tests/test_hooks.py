@@ -53,6 +53,13 @@ class FakePaystack:
 			return FakeResponse(200, {"status": True, "data": self.verify.get(ref, {"status": "abandoned", "reference": ref})})
 		if path == "/refund":
 			return FakeResponse(200, {"status": True, "data": {"status": "pending", "id": 7}})
+		if method == "DELETE" and path.startswith("/dedicated_account/"):
+			if path.endswith("/fail"):
+				return FakeResponse(500, {"status": False, "message": "upstream error"})
+			return FakeResponse(200, {"status": True, "data": {"id": int(path.rsplit("/", 1)[1]), "active": False}})
+		if method == "POST" and path == "/dedicated_account":
+			number = getattr(self, "next_dva_number", "9930000001")
+			return FakeResponse(200, {"status": True, "data": {"id": 99, "account_number": number, "bank": {"name": "Wema Bank"}}})
 		return FakeResponse(404, {"status": False, "message": "no route"})
 
 
@@ -283,3 +290,64 @@ class TestLedger(HooksBase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestDvaFollowsTheLicence(HooksBase):
+	"""Open decision 5 (Gabriel, 19 Dec): DVAs are deactivated at the licence payment cut-off and reactivated on renewal."""
+
+	def setUp(self):
+		super().setUp()
+		self.h.ledger.add_dva("9930000001", "alpha", "CUS_1", "Cust 1", "Wema Bank", paystack_id="11", preferred_bank="wema-bank")
+		self.h.ledger.add_dva("9930000002", "beta", "CUS_2", "Cust 2", "Wema Bank", paystack_id="22", preferred_bank="wema-bank")
+
+	def calls(self, method):
+		return [(m, p) for m, p, _, _ in self.fake.calls if m == method]
+
+	def test_cutoff_deactivates_only_that_tenants_accounts_once(self):
+		self.licence("beta", "beta.example.com", expiry="2028-12-31", issued="2027-06-01T00:00:00Z")  # beta renewed already
+		self.h.today = dt.date(2027, 12, 26)  # alpha: expiry 31 Dec, cut-off from the 24th
+		out = self.h.sync_dvas()
+		self.assertEqual(out["deactivated"], ["9930000001"])
+		self.assertEqual(self.calls("DELETE"), [("DELETE", "/dedicated_account/11")])
+		self.assertEqual(self.h.ledger.dva_state("9930000001"), "deactivated")
+		self.assertEqual(self.h.ledger.dva_state("9930000002"), "active")
+		self.assertEqual(self.h.sync_dvas()["deactivated"], [])  # idempotent
+		self.assertEqual(len(self.calls("DELETE")), 1)
+
+	def test_money_still_arriving_after_deactivation_is_routed_and_recorded(self):
+		self.h.today = dt.date(2027, 12, 26)
+		self.h.sync_dvas()
+		tenant, reason = self.h.route("charge.success", {"reference": "T123", "metadata": {"receiver_account_number": "9930000001"},
+		                                                 "dedicated_account": {"account_number": "9930000001"}})
+		self.assertEqual((tenant["id"], reason), ("alpha", "dva"))
+
+	def test_renewal_reactivates_with_the_same_number(self):
+		self.h.today = dt.date(2027, 12, 26)
+		self.h.sync_dvas()
+		self.licence("alpha", "alpha.example.com", expiry="2028-12-31", issued="2027-12-27T00:00:00Z")  # renewed
+		self.fake.next_dva_number = "9930000001"
+		out = self.h.sync_dvas()
+		self.assertEqual(out["reactivated"], ["9930000001"])
+		self.assertEqual(self.h.ledger.dva_state("9930000001"), "active")
+		post = [b for m, p, b, _ in self.fake.calls if m == "POST" and p == "/dedicated_account"][-1]
+		self.assertEqual(post, {"customer": "CUS_1", "preferred_bank": "wema-bank", "subaccount": "ACCT_alpha"})
+
+	def test_renewal_with_a_new_number_replaces_the_old_and_the_site_gets_the_new_one(self):
+		self.h.today = dt.date(2027, 12, 26)
+		self.h.sync_dvas()
+		self.licence("alpha", "alpha.example.com", expiry="2028-12-31", issued="2027-12-27T00:00:00Z")
+		self.fake.next_dva_number = "9930000777"
+		self.assertEqual(self.h.sync_dvas()["replaced"], [["9930000001", "9930000777"]])
+		self.assertEqual(self.h.ledger.dva_state("9930000001"), "replaced")
+		self.assertEqual(self.h.ledger.dva_state("9930000777"), "active")
+		self.h.cfg.dva_enabled = True
+		r = self.api("post", "/v1/dva", body={"customer": "Cust 1", "email": "a@example.com"})
+		self.assertEqual(r.json["account_number"], "9930000777")
+
+	def test_one_failure_does_not_stop_the_others_and_is_retried(self):
+		self.h.ledger.add_dva("9930000003", "alpha", "CUS_3", "Cust 3", "Wema Bank", paystack_id="fail", preferred_bank="wema-bank")
+		self.h.today = dt.date(2027, 12, 26)
+		out = self.h.sync_dvas()
+		self.assertEqual(out["deactivated"], ["9930000001", "9930000002"])  # both tenants are past the cut-off here
+		self.assertEqual(len(out["errors"]), 1)
+		self.assertEqual(self.h.ledger.dva_state("9930000003"), "active")  # not recorded as done: tried again next run
