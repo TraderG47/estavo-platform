@@ -83,10 +83,33 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
 - **Forwarding**: a verified event is stored raw, then forwarded to the tenant's site over the internal network (the frontend, with the site's Host) as a request signed by estavo-hooks. An event for an unknown prefix or number is kept and reported, never dropped.
 
 ### 4.2 estavo-master
-- The **Master console**, reachable **only through Twingate**: no public DNS record, no NPM host and **no published port** (decided 18 Dec).
-- It sits on a **dedicated Docker network, `estavo_master`**, with a fixed container alias. Gabriel attaches the Twingate connector container to that network himself (`docker network connect`) and defines the Twingate resource on the container alias.
+- The **Master console** is reachable **only on the admin channel** (4.3): no public DNS record, no NPM host, no Twingate. (Decided 19 Dec, replacing the Twingate design of 18 Dec.)
 - estavo-master reaches the tenant sites and estavo-hooks' internal API over the `estavo` network.
 - Until it is built, ESTAVO Master works through ops commands on the server (section 10).
+
+### 4.3 The admin channel (Gabriel, 19 Dec; design mine, building after 3b)
+ESTAVO Master and Flexsource's own administration reach the sites **only through a private admin channel**: a separate port on billing-main, never behind NPM or Cloudflare, never through Twingate.
+
+- **Where**: `10.100.56.12:8044` (`ESTAVO_ADMIN_BIND=10.100.56.12`, `ESTAVO_ADMIN_PORT=8044`), HTTPS only. Compose refuses to start the admin frontend without an explicit bind address, so it can never listen on 0.0.0.0.
+  - Gabriel's firewall at 10.100.56.1 admits only his chosen hosts to 8044; NPM's 100.67.133.46 gets 8042–8043 only.
+  - Hosts on the same 10.100.56.0/24 segment reach billing-main without passing that firewall. The channel does not rely on the network alone: TLS, the channel secret and the Master's signed links still apply to them.
+- **A separate admin frontend** (`frontend-admin`, the same image's nginx with its own configuration), listening only there. It routes `<tenant-id>.admin.flexsource.internal` to the tenant's site (a map generated from the registry, like the public one) and sends everything else a 404. The future Master console is served there too (`master.admin.flexsource.internal`).
+- **Names**: `.internal` is reserved for private networks. One dnsmasq line on Gabriel's resolver covers every tenant: `address=/admin.flexsource.internal/10.100.56.12`. Or hosts entries on each admin machine, which `ops/stack.sh admin-hosts` prints from the registry. Nothing on billing-main's dnsmasq is touched.
+- **The channel header**: the admin frontend sets `X-Estavo-Channel: <secret>`.
+  - The secret is a random 256-bit value in `~/estavo-stack/secrets/admin-channel` (mode 600). It is mounted only into `frontend-admin` and the Frappe containers, and never printed.
+  - The public frontend (8042) always clears the header on every location, websocket included. estavo-hooks (8043) never passes a client's headers on: its forward to a site is a new request.
+  - Frappe treats a request as admin-channel only when the header matches the secret (constant-time compare). A missing or wrong value is a public request, and a wrong value is also logged.
+- **Admin-only accounts**: Administrator, the site's Master user, and any user holding System Manager or ESTAVO Master (Flexsource staff; no estate role can grant these). On the public path:
+  - password login, login by email link, password reset and API keys for them all get the **same answer as an unknown user** (the 1b guard, extended from Administrator and the Master to this set);
+  - a Master signed link is refused like an invalid one, and impersonation is refused.
+  - On the admin channel they work as specified in section 10, with 2FA for password logins.
+  - Estate staff and residents are unaffected on both paths.
+- **Sessions**: cookies are per host, so the admin hostnames hold their own cookies. On the server, each session records the channel it was made on. A session of an admin-only account is honoured only on the admin channel; replayed on a public host, it is ended and refused. So a public session never carries Master rights.
+- **TLS**: an internal CA.
+  - Its key stays on Gabriel's Mac, like the age key. billing-main generates the key and a CSR for `*.admin.flexsource.internal`, Gabriel signs it (397 days), and the admin machines trust the CA.
+  - Not plain HTTP: the last hop from 10.100.56.1 to billing-main is unencrypted LAN even when the admin machine comes in over Tailscale, and admin cookies and Master links must not cross it in clear. Cookies on the admin channel are `Secure`.
+- **Master links** (`ops/master.py open`) print the admin URL, `https://<tenant-id>.admin.flexsource.internal:8044/...`. Generated links that go to people (emails, WhatsApp) keep using the site's public `host_name`.
+- **Checks**: `ops/check_stack.sh` checks both channels.
 
 ## 5. WhatsApp per tenant
 
@@ -500,7 +523,7 @@ Decided on 18 Dec:
   - phase 3a is un-parked; refund allocation is a question to Paystack.
 - **Business model** (18 Dec): Flexsource is the collector. Resident-paid tenants: Paystack subaccount split, Flexsource's fee to Flexsource and the estate's share directly to its subaccount, T+1. Otherwise company-paid on a term licence, typically 1 year. Phase 3 starts on Paystack test keys; live keys after Flexsource's Paystack approval.
 - **Accounts**: the ESTAVO Master, Administrator and Estate Administrator model of section 10. Impersonation notices are kept, with the mandatory reason shown to the user.
-- **estavo-master**: no published port, on its own `estavo_master` network, and Gabriel connects the Twingate connector.
+- **estavo-master**: ~~no published port, on its own `estavo_master` network, and Gabriel connects the Twingate connector~~ replaced on 19 Dec: served only on the admin channel (4.3).
 - **Unit suspension** is a status, and each enabled service decides what it withdraws (8.1).
 - **Repository**: no `upstream` remote and no sync (Gabriel updated `CLAUDE.md`).
 - **Rental go-live**: rental defaults (5r) first; email-only at launch.
@@ -509,6 +532,14 @@ Decided on 18 Dec:
 - **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
 
 Decision log (implementation choices within the spec, one line each):
+- *19 Dec, admin channel (Gabriel; design mine)*: Master and Flexsource administration only on a private admin channel, `10.100.56.12:8044`, never via NPM/Cloudflare or Twingate (4.3; it replaces the Twingate design of 4.2). My choices:
+  - **port 8044**, free on billing-main and next to 8042/8043;
+  - **one wildcard dnsmasq line** (or generated hosts entries) for `<tenant-id>.admin.flexsource.internal`, set up by Gabriel; billing-main's dnsmasq is never touched;
+  - **a shared secret header** set by the admin frontend and cleared by the public one, checked by Frappe in constant time, as the trust signal;
+  - **admin-only accounts**: Administrator, the Master user, and anyone holding System Manager or ESTAVO Master;
+  - **sessions bound to the channel** they were made on;
+  - **TLS from an internal CA**, its key on Gabriel's Mac, not plain HTTP;
+  - the 1b login guard is extended rather than replaced.
 - *19 Dec, phase 3b (Gabriel; details mine)*: test and live fully separated, the "Test Paystack" button, and test payments without a subaccount while Paystack KYC is pending (section 6). My choices:
   - the phase 3 webhook path `/paystack/webhook` is **retired**, not kept as an alias: nothing points at it yet, and one path per mode leaves no doubt about which key judged an event;
   - the tenant's environment lives in the registry (`payments.environment`), because estavo-hooks routes by it; the site's gateway account environment must match it;
@@ -522,7 +553,7 @@ Decision log (implementation choices within the spec, one line each):
   - (step 3) the registry accepts `payments.environment: live` only with an `environment_log` entry ending in live with who asked, which only `ops/tenant.py paystack-environment` writes; it refuses live on a staging tenant and together with `allow_no_subaccount`. The command also needs the live key installed. It writes the registry entry, `master-actions.jsonl` and the site's Master Action Log;
   - (step 3) only ESTAVO Master (or Administrator, which works only from bench) can create a gateway account on live or switch one to live.
 - *19 Dec, decision 4 (Gabriel; corrected the same day)*: `hooks.flexsourceltd.com` stays **proxied (orange cloud)**, on the same model as Kingsbay. The webcontrol VPS firewall already admits only Cloudflare's IP ranges to NPM, so estavo-hooks trusts `CF-Connecting-IP` on any request whose peer is NPM; the signature check stays. Dropped from the first version: the `X-Real-IP` Cloudflare-range check in estavo-hooks, NPM Advanced config, `http_top.conf`, the NPM access list and the Cloudflare skip rule (Bot Fight Mode is off on the Free plan). Cloudflare's ranges live in `ops/cloudflare_ranges.txt` as the reference for that firewall: **recheck the VPS firewall's Cloudflare ranges yearly** with `ops/cloudflare_ranges.py check`, and on any Cloudflare notice.
-- *19 Dec, decision 4a (Gabriel; corrected the same day)*: NPM (public 46.62.238.49, off the LAN) reaches 10.100.56.12 over Tailscale (WireGuard) through the subnet router 10.100.56.1, which routes without SNAT. A tagged request through Cloudflare and NPM on 19 Dec arrived at estavo-hooks from **100.67.133.46**, NPM's own Tailscale address, as on Kingsbay's docker-server. So `ESTAVO_NPM_ADDRESS=100.67.133.46` (set 19 Dec). Option C (router rules) is not needed. Proposed, applied only when Gabriel says so: a `DOCKER-USER` rule on billing-main that accepts 8042–8043 on 10.100.56.12 only from 100.67.133.46. Fallback if the path changes: Tailscale on billing-main. Outbound from billing-main and from inside estavo-hooks (19 Dec): api.paystack.co, graph.facebook.com, `*.r2.cloudflarestorage.com` and www.cloudflare.com all resolve and accept 443. Only DNS to 1.1.1.1 is blocked, and it is only a fallback resolver.
+- *19 Dec, decision 4a (Gabriel; corrected the same day)*: NPM (public 46.62.238.49, off the LAN) reaches 10.100.56.12 over Tailscale (WireGuard) through the subnet router 10.100.56.1, which routes without SNAT. A tagged request through Cloudflare and NPM on 19 Dec arrived at estavo-hooks from **100.67.133.46**, NPM's own Tailscale address, as on Kingsbay's docker-server. So `ESTAVO_NPM_ADDRESS=100.67.133.46` (set 19 Dec). Option C (router rules) is not needed. **No `DOCKER-USER` rule on billing-main** (Gabriel, 19 Dec): the 10.100.56.0/24 subnet sits behind the gateway firewall at 10.100.56.1, which admits only what Gabriel allows, so the host-level rule drafted for 8042–8043 is not applied. Fallback if the path changes: Tailscale on billing-main. Outbound from billing-main and from inside estavo-hooks (19 Dec): api.paystack.co, graph.facebook.com, `*.r2.cloudflarestorage.com` and www.cloudflare.com all resolve and accept 443. Only DNS to 1.1.1.1 is blocked, and it is only a fallback resolver.
 - *19 Dec, decision 6 (Gabriel)*: hold stays as 9.2: invoices are raised silently, payments are posted at once (webhooks, the Master's entries and the payment jobs), and the unit-suspension jobs pause. **Exception: the payment receipt to the resident is sent during hold**; every other notice stays blocked. Built as a scope around the receipt only (`enforce.receipt_on_hold`): inside it the notice guards let the receipt through and its email is sent at once, unmuted, since the email queue's flush job stays muted on hold. Tests (1a follow-up): a payment during hold posts exactly once, its receipt is sent, the invoice raised during hold sends nothing, every other notice is still suppressed, and a renewal restores the paused jobs with no manual step.
 - *18 Dec, stack*: the database health check gets a 600 s start period, because first initialisation took ~3 min on billing-main's disk.
 - *18 Dec, install*: System Settings session expiry is 170:00 (Frappe's default), not 72:00, because guard sessions need at least 168 h and 72:00 failed the setup wizard.
@@ -616,6 +647,11 @@ Total: about 68–89 working days, or 61–80 without 3a, plus the Master consol
   2. test payments without a subaccount on staging tenants (the flag, the guards, the "split skipped" record, a real test-mode payment end to end): about 0.5–1 d;
   3. test and live separated (two key files and `ops/tenant.py paystack-key`, the tenant environment and its Master-only switch, per-environment subaccounts, DVAs and ledger rows, the two webhook paths and the retired phase 3 path, the environment in the signed forward, the site's checks; tests for every refusal and cross-environment case): about 2–2.5 d.
   No tenant is switched to live before step 3 is merged with its tests green.
+- **A, the admin channel** (4.3; Gabriel 19 Dec), about 4–5 d, queued right after 3b and before phase 8:
+  1. the admin frontend on `ESTAVO_ADMIN_BIND:8044` (compose service, nginx template, map from the registry, TLS from the internal CA, the refusal to bind 0.0.0.0), the header cleared on the public frontend: about 1 d;
+  2. Frappe's channel check and the guards (logins, email links, resets, API keys, Master links, impersonation, channel-bound sessions) for the admin-only accounts: about 1.5–2 d;
+  3. `ops/master.py` admin URLs, `ops/stack.sh admin-hosts`, the dnsmasq line, the secret and CSR commands: about 0.5 d;
+  4. tests and `check_stack` on both channels (Master login refused on the public host and accepted on admin, a forged header on the public host stripped and refused, a wrong secret refused, an admin session replayed on the public host refused, estate users unaffected on both): about 1–1.5 d.
 
 **When the rental tenant could go live**: after phase 7, about 46–60 working days from Monday 21 Dec 2026. That is **between 25 February and 19 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
 - the DNS and NPM entries for the tenant domains and `hooks.flexsourceltd.com`;
