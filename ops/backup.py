@@ -1,30 +1,43 @@
 #!/usr/bin/env python3
 """Per-site backups of the ESTAVO tenants (spec section 11). Run on the ops host.
 
-    ops/backup.py keygen <tenant>          create the tenant's backup encryption key (never printed)
     ops/backup.py run <tenant>... | --all  back up each active tenant site of this bench [--no-upload] [--keep N]
     ops/backup.py list <tenant>            the local backups, newest first
-    ops/backup.py verify <tenant> [file]   restore test: decrypt, check the archive, load the database into a
-                                           throwaway MariaDB container and compare row counts with the live site
+    ops/backup.py verify <tenant> [file]   integrity check on the server: SHA-256 and the age header
+    ops/backup.py verify <tenant> [file] --decrypted -
+                                           restore test of a backup decrypted OFF the server and piped in (the tar on
+                                           stdin): check the archive, load the database into a throwaway MariaDB
+                                           container and compare row counts with the live site
 
 A backup is `bench --site <site> backup --with-files --compress` (database, public and private files, and the site's
-site_config.json), streamed out of the container as one tar, encrypted with AES-256 (openssl, PBKDF2) under the
-tenant's own key, and kept in ~/estavo-stack/backups/<tenant>/ with its SHA-256. When ~/estavo-stack/secrets/rclone.conf
-exists and .env names ESTAVO_R2_BUCKET, it is also copied to r2:<bucket>/<r2_prefix>/ (the prefix from the registry).
-Each tenant's key is ~/estavo-stack/secrets/backup/<tenant>.key (mode 600): record it off-server, because without it
-the backup cannot be read. Restoring one tenant never touches another.
+site_config.json), streamed out of the container as one tar and encrypted with age to Flexsource's public key
+(ops/platform.yaml backup.age_recipients), then kept in ~/estavo-stack/backups/<tenant>/<site>-<stamp>.tar.age with its
+SHA-256. The private key never comes to the server, so the server can write backups but never read them. When
+~/estavo-stack/secrets/rclone.conf exists and .env names ESTAVO_R2_BUCKET, the file is also copied to
+r2:<bucket>/<r2_prefix>/ (the tenant's own prefix from the registry). Restoring one tenant never touches another.
+
+A full restore test, from the Mac that holds the private key:
+    ssh billing-main cat ~/estavo-stack/backups/<tenant>/<file>.tar.age | age -d -i ~/.estavo/backup-age.key \\
+      | ssh billing-main "cd estavo && ops/backup.py verify <tenant> <file>.tar.age --decrypted -"
+
+Older backups (*.tar.enc, openssl under a per-tenant key in secrets/backup/) are still listed and verified while their
+key exists.
 """
 import argparse
 import datetime as dt
 import hashlib
 import json
 import os
+import re
 import pathlib
 import secrets
 import subprocess
 import sys
 import tempfile
+import shutil
 import time
+
+import yaml
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 STACK = pathlib.Path(os.environ.get("ESTAVO_STACK", pathlib.Path.home() / "estavo-stack"))
@@ -36,7 +49,32 @@ BACKUPS = STACK / "backups"
 RCLONE_CONF = STACK / "secrets" / "rclone.conf"
 LOG = BACKUPS / "backup-log.jsonl"
 INSIDE = "/home/frappe/frappe-bench/sites/{site}/private/backups/estavo-{stamp}"
-OPENSSL = ["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-salt"]
+OPENSSL = ["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-salt"]  # legacy *.tar.enc only
+AGE_HEADER = b"age-encryption.org/v1\n"
+AGE_RECIPIENT = re.compile(r"^age1[02-9ac-hj-np-z]{58}$")  # an X25519 public key, bech32
+
+
+def age_bin() -> str:
+	"""age from PATH, else the copy unpacked from Ubuntu's package into ~/estavo-stack/tools (no root needed)."""
+	found = shutil.which("age")
+	local = STACK / "tools" / "age" / "usr" / "bin" / "age"
+	if found:
+		return found
+	if local.exists():
+		return str(local)
+	raise SystemExit("age is not installed: sudo apt install age, or unpack Ubuntu's age package into ~/estavo-stack/tools/age")
+
+
+def recipients(platform_path=registry.PLATFORM) -> list:
+	"""Flexsource's age public key(s) from ops/platform.yaml (public keys, not secrets)."""
+	data = yaml.safe_load(pathlib.Path(platform_path).read_text()) if pathlib.Path(platform_path).exists() else {}
+	keys = ((data or {}).get("backup") or {}).get("age_recipients") or []
+	bad = [k for k in keys if not (isinstance(k, str) and AGE_RECIPIENT.match(k))]
+	if bad:
+		raise SystemExit(f"ops/platform.yaml backup.age_recipients: not an age public key: {bad}")
+	if not keys:
+		raise SystemExit("no backup recipient: put Flexsource's age public key in ops/platform.yaml under backup.age_recipients")
+	return keys
 COUNTED = ("tabCompany", "tabUser", "tabCustomer", "tabUnit", "tabSales Invoice", "tabPayment Entry", "tabGL Entry")
 
 
@@ -72,29 +110,12 @@ def log(entry: dict):
 		f.write(json.dumps({"at": dt.datetime.now().isoformat(timespec="seconds"), **entry}) + "\n")
 
 
-# --- keygen -------------------------------------------------------------------------------------------------------------
-
-def keygen(tid: str):
-	tenant(tid)
-	KEYS.mkdir(parents=True, exist_ok=True)
-	os.chmod(KEYS, 0o700)
-	path = key_path(tid)
-	if path.exists():
-		raise SystemExit(f"{path} exists: a tenant's backup key is never replaced (older backups need it)")
-	fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-	with os.fdopen(fd, "w") as f:
-		f.write(secrets.token_urlsafe(48))
-	print(f"created {path} (mode 600). Record it off-server: without it this tenant's backups cannot be read.")
-
-
 # --- run ------------------------------------------------------------------------------------------------------------------
 
 def run_one(tid: str, upload: bool, keep: int) -> dict:
 	t = tenant(tid)
 	site, prefix = t["site_name"], t["backup"]["r2_prefix"]
-	key = key_path(tid)
-	if not key.exists():
-		raise SystemExit(f"{tid}: no backup key; run: ops/backup.py keygen {tid}")
+	encrypt = [age_bin(), "-e", *[x for r in recipients() for x in ("-r", r)]]
 	stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
 	inside = INSIDE.format(site=site, stamp=stamp)
 	started = time.monotonic()
@@ -104,12 +125,12 @@ def run_one(tid: str, upload: bool, keep: int) -> dict:
 		raise SystemExit(f"{tid}: bench backup failed: {(r.stderr or r.stdout)[-400:]}")
 	out_dir = BACKUPS / tid
 	out_dir.mkdir(parents=True, exist_ok=True)
-	target = out_dir / f"{site}-{stamp}.tar.enc"
+	target = out_dir / f"{site}-{stamp}.tar.age"
 	try:
 		with open(target, "wb") as out:
 			tar = subprocess.Popen([str(REPO / "ops" / "stack.sh"), "exec", "-T", "backend", "tar", "-C", inside, "-cf", "-", "."],
 				stdout=subprocess.PIPE)
-			enc = subprocess.run(OPENSSL + ["-pass", f"file:{key}"], stdin=tar.stdout, stdout=out)
+			enc = subprocess.run(encrypt, stdin=tar.stdout, stdout=out)
 			tar.stdout.close()
 			if tar.wait() or enc.returncode:
 				raise SystemExit(f"{tid}: packing or encrypting the backup failed")
@@ -143,7 +164,11 @@ def upload_one(path: pathlib.Path, prefix: str) -> bool:
 
 
 def backups_of(tid: str) -> list:
-	return sorted((BACKUPS / tid).glob("*.tar.enc"), reverse=True) if (BACKUPS / tid).exists() else []
+	"""Newest first, by the stamp in the name (age and legacy openssl files together)."""
+	if not (BACKUPS / tid).exists():
+		return []
+	files = [*(BACKUPS / tid).glob("*.tar.age"), *(BACKUPS / tid).glob("*.tar.enc")]
+	return sorted(files, key=lambda p: p.name.rsplit("-", 2)[-2:], reverse=True)
 
 
 def prune(tid: str, keep: int) -> int:
@@ -169,22 +194,55 @@ def live_counts(site: str) -> dict:
 	return {line.split("\t")[0]: int(line.split("\t")[1]) for line in r.stdout.splitlines() if "\t" in line}
 
 
-def verify(tid: str, file: str | None):
-	t = tenant(tid)
-	site = t["site_name"]
+def check_file(tid: str, file: str | None) -> pathlib.Path:
+	"""The backup exists, matches its SHA-256 and, for age, starts with an age header with at least one recipient."""
 	path = pathlib.Path(file) if file else (backups_of(tid) or [None])[0]
+	if path and not path.is_absolute() and not path.exists():
+		path = BACKUPS / tid / path.name
 	if not path or not path.exists():
 		raise SystemExit(f"{tid}: no backup to verify")
 	digest_file = path.with_suffix(path.suffix + ".sha256")
-	if digest_file.exists() and digest_file.read_text().split()[0] != hashlib.sha256(path.read_bytes()).hexdigest():
+	if not digest_file.exists():
+		raise SystemExit(f"{path.name}: no SHA-256 file")
+	if digest_file.read_text().split()[0] != hashlib.sha256(path.read_bytes()).hexdigest():
 		raise SystemExit(f"{path.name}: SHA-256 does not match")
+	if path.suffix == ".age":
+		with open(path, "rb") as f:
+			head = f.read(4096)
+		if not head.startswith(AGE_HEADER) or b"\n-> X25519 " not in head:
+			raise SystemExit(f"{path.name}: not an age file for an X25519 recipient")
+	return path
+
+
+def verify(tid: str, file: str | None, decrypted=None):
+	"""Without `decrypted`: the integrity check the server can make. With the decrypted tar (a binary stream, decrypted
+	off the server): the full restore test."""
+	t = tenant(tid)
+	site = t["site_name"]
+	path = check_file(tid, file)
+	if decrypted is None and path.suffix == ".age":
+		print(f"{path.name}: SHA-256 and age header OK. The server cannot decrypt it (the private key is off-server); "
+		      "for the full restore test pipe the decrypted tar in with --decrypted - (see ops/backup.py --help).")
+		log({"action": "verify", "tenant": tid, "file": str(path), "ok": True, "integrity_only": True})
+		return
 	with tempfile.TemporaryDirectory(prefix="estavo-restore-") as tmp:
-		with open(path, "rb") as src:
-			dec = subprocess.Popen(OPENSSL + ["-d", "-pass", f"file:{key_path(tid)}"], stdin=src, stdout=subprocess.PIPE)
-			untar = subprocess.run(["tar", "-C", tmp, "-xf", "-"], stdin=dec.stdout)
-			dec.stdout.close()
-			if dec.wait() or untar.returncode:
-				raise SystemExit(f"{path.name}: cannot be decrypted with {tid}'s key")
+		if decrypted is not None:
+			try:
+				decrypted.fileno()
+				untar = subprocess.run(["tar", "-C", tmp, "-xf", "-"], stdin=decrypted, capture_output=True)
+			except (AttributeError, OSError, ValueError):  # an in-memory stream (tests)
+				untar = subprocess.run(["tar", "-C", tmp, "-xf", "-"], input=decrypted.read(), capture_output=True)
+			if untar.returncode:
+				raise SystemExit(f"{path.name}: the decrypted stream is not a complete tar")
+		else:  # a legacy openssl backup, while its per-tenant key still exists
+			if not key_path(tid).exists():
+				raise SystemExit(f"{path.name}: legacy backup and no key for it at {key_path(tid)}")
+			with open(path, "rb") as src:
+				dec = subprocess.Popen(OPENSSL + ["-d", "-pass", f"file:{key_path(tid)}"], stdin=src, stdout=subprocess.PIPE)
+				untar = subprocess.run(["tar", "-C", tmp, "-xf", "-"], stdin=dec.stdout)
+				dec.stdout.close()
+				if dec.wait() or untar.returncode:
+					raise SystemExit(f"{path.name}: cannot be decrypted with {tid}'s key")
 		files = [p.name for p in pathlib.Path(tmp).iterdir()]
 		db = next((f for f in files if f.endswith("-database.sql.gz")), None)
 		conf = next((f for f in files if f.endswith("site_config_backup.json")), None)
@@ -241,7 +299,6 @@ def restore_counts(dump: pathlib.Path) -> dict:
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	sub = ap.add_subparsers(dest="cmd", required=True)
-	sub.add_parser("keygen").add_argument("tenant")
 	p = sub.add_parser("run")
 	p.add_argument("tenants", nargs="*")
 	p.add_argument("--all", action="store_true")
@@ -251,10 +308,9 @@ def main():
 	p = sub.add_parser("verify")
 	p.add_argument("tenant")
 	p.add_argument("file", nargs="?")
+	p.add_argument("--decrypted", choices=["-"], help="read the decrypted tar from stdin (decrypted off the server)")
 	a = ap.parse_args()
-	if a.cmd == "keygen":
-		keygen(a.tenant)
-	elif a.cmd == "run":
+	if a.cmd == "run":
 		tids = active_here() if a.all else a.tenants
 		if not tids:
 			raise SystemExit("name tenants or pass --all")
@@ -273,7 +329,7 @@ def main():
 		for path in backups_of(a.tenant):
 			print(f"{path.name}\t{path.stat().st_size:,}")
 	elif a.cmd == "verify":
-		verify(a.tenant, a.file)
+		verify(a.tenant, a.file, sys.stdin.buffer if a.decrypted else None)
 
 
 if __name__ == "__main__":
