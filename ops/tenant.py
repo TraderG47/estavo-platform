@@ -3,6 +3,7 @@
 
     ops/tenant.py create-estate-president <tenant> --email E --name "Full Name" [--additional]
     ops/tenant.py create-estate-admin <tenant> --email E --name "Full Name" [--additional]
+    ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A
     ops/tenant.py paystack-subaccount refresh|status <tenant>
@@ -79,6 +80,14 @@ def hooks_credential(t, rotate: bool):
 	os.chmod(site_file, 0o640)  # the backend reads it as uid 1000 through the read-only mount
 	bench_execute(site, "estate_ops.payments.hooks_client.install_token", {})
 	print(json.dumps({"tenant": t["id"], "site": site, "credential": "installed" if not rotate else "rotated"}))
+
+
+def lan_url(t: dict, url: str) -> str:
+	"""The same path on http://<site>:8042, for staging reached through a hosts file."""
+	from urllib.parse import urlsplit
+
+	parts = urlsplit(url)
+	return f"http://{t['site_name']}:8042{parts.path}" + (f"?{parts.query}" if parts.query else "")
 
 
 def hooks_cli(*args) -> str:
@@ -209,6 +218,12 @@ def main(argv=None):
 		p.add_argument("--email", required=True)
 		p.add_argument("--name", required=True)
 		p.add_argument("--additional", action="store_true")
+		p.add_argument("--reset-link", action="store_true", help="send no e-mail; print a one-time password-reset link instead")
+		p.add_argument("--lan", action="store_true", help="with --reset-link: the link on http://<site>:8042 (staging via a hosts file)")
+	rl = sub.add_parser("reset-link")
+	rl.add_argument("tenant")
+	rl.add_argument("--email", required=True)
+	rl.add_argument("--lan", action="store_true", help="the link on http://<site>:8042 (staging via a hosts file)")
 	h = sub.add_parser("hooks-credential")
 	h.add_argument("tenant")
 	h.add_argument("--rotate", action="store_true")
@@ -240,6 +255,12 @@ def main(argv=None):
 	t = tenants[args.tenant]
 	if args.cmd == "hooks-credential":
 		return hooks_credential(t, args.rotate)
+	if args.cmd == "reset-link":
+		out = bench_execute(t["site_name"], "estate_ops.onboarding_people.reset_link_json", {"email": args.email})
+		line = [x for x in out.splitlines() if x.startswith("{")]
+		data = json.loads(line[-1]) if line else die(out.strip())
+		print(json.dumps(dict(data, reset_link=lan_url(t, data["reset_link"]) if args.lan else data["reset_link"])))
+		return None
 	if args.cmd == "paystack-environment":
 		print(json.dumps(paystack_environment(t, args.environment, args.confirm, args.requested_by)))
 		return None
@@ -260,8 +281,14 @@ def main(argv=None):
 		return None
 	out = bench_execute(t["site_name"], "estate_ops.onboarding_people.create_json",
 	                    {"role": ROLE[args.cmd], "email": args.email, "full_name": args.name, "company": t["company"]["name"],
-	                     "additional": int(args.additional)})
+	                     "additional": int(args.additional), "reset_link": int(args.reset_link)})
 	line = [x for x in out.splitlines() if x.startswith("{")]
+	if line and args.reset_link and args.lan:
+		data = json.loads(line[-1])
+		if data.get("reset_link"):
+			data["reset_link"] = lan_url(t, data["reset_link"])
+		print(json.dumps(data))
+		return
 	print(line[-1] if line else out.strip())
 
 

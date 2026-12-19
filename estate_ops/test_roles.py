@@ -452,6 +452,30 @@ class TestMaster(IntegrationTestCase):
 		finally:
 			frappe.local.request, frappe.local.form_dict, frappe.local.response = before
 
+	def test_onboarding_with_a_reset_link_sends_nothing_and_sets_no_password(self):
+		from frappe.utils.password import get_decrypted_password
+
+		from estate_ops import onboarding_people
+
+		email = f"onboard-{frappe.generate_hash(length=6)}@example.com"
+		with patch("frappe.core.doctype.user.user.User.send_welcome_mail_to_user") as welcome, \
+				patch("frappe.core.doctype.user.user.User.password_reset_mail") as reset_mail:
+			out = onboarding_people.create(roles.ADMIN, email, "Test Person", additional=1, reset_link=1)
+		self.assertTrue(out["created"])
+		self.assertIn(roles.ADMIN, out["roles"])
+		self.assertIn("/update-password?key=", out["reset_link"])
+		welcome.assert_not_called()
+		reset_mail.assert_not_called()
+		self.assertIsNone(get_decrypted_password("User", email, "password", raise_exception=False))  # no password set
+		self.assertTrue(frappe.db.get_value("User", email, "reset_password_key"))  # the link's key, usable once
+		with patch("frappe.core.doctype.user.user.User.password_reset_mail") as reset_mail:
+			again = onboarding_people.reset_link(email)
+		reset_mail.assert_not_called()
+		self.assertNotEqual(again["reset_link"], out["reset_link"])  # a fresh key; the old link no longer works
+		for protected in ("Administrator", master.MASTER_USER):
+			with self.subTest(protected=protected), self.assertRaises(frappe.ValidationError):
+				onboarding_people.reset_link(protected)
+
 	def test_hidden_from_estate_users(self):
 		master.ensure_master_user()
 		frappe.set_user(make_user([roles.ADMIN]))

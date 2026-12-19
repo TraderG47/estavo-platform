@@ -67,5 +67,44 @@ class MasterLink(unittest.TestCase):
 			masterlink.verify_link(token, site=SITE, now=NOW, keys=self.keys)
 
 
+class LinkAll(unittest.TestCase):
+	"""ops/master.py link --all: one separate, logged link per active tenant on the bench."""
+
+	def test_one_valid_link_per_active_tenant_each_logged(self):
+		import tempfile
+		from unittest import mock
+
+		key = Ed25519PrivateKey.generate()
+		tenants = {
+			"a": {"id": "a", "site_name": "a.example.com", "bench": "billing-main", "status": "active"},
+			"b": {"id": "b", "site_name": "b.example.com", "bench": "billing-main"},
+			"c": {"id": "c", "site_name": "c.example.com", "bench": "billing-main", "status": "suspended"},
+			"d": {"id": "d", "site_name": "d.example.com", "bench": "other-bench", "status": "active"},
+		}
+		with tempfile.TemporaryDirectory() as tmp, mock.patch.object(master, "STACK", pathlib.Path(tmp)), \
+				mock.patch.object(master.registry, "load", return_value=tenants), \
+				mock.patch.object(master, "load_key", return_value=("m1", key)), \
+				mock.patch("builtins.print") as out:
+			master.main(["link", "--all", "--reason", "staging walkthrough", "--lan"])
+			log = [json.loads(x) for x in (pathlib.Path(tmp) / "master-actions.jsonl").read_text().splitlines()]
+		lines = [c.args[0] for c in out.call_args_list if not c.kwargs.get("file")]
+		self.assertEqual([x.split()[0] for x in lines], ["a", "b"])  # active, on this bench
+		self.assertEqual([e["tenant"] for e in log], ["a", "b"])
+		self.assertEqual(len({e["nonce"] for e in log}), 2)
+		for line, site in zip(lines, ("a.example.com", "b.example.com")):
+			url = line.split()[1]
+			self.assertTrue(url.startswith(f"http://{site}:8042/api/method/estate_ops.master.enter?token="))
+			token = url.split("token=")[1]
+			payload = masterlink.verify_link(token, site=site, keys={"m1": core.public_key_b64(key)})
+			self.assertEqual(payload["reason"], "staging walkthrough")
+			with self.assertRaises(masterlink.MasterLinkInvalid):  # audience: never valid on another site
+				masterlink.verify_link(token, site="a.example.com" if site != "a.example.com" else "b.example.com",
+				                       keys={"m1": core.public_key_b64(key)})
+
+	def test_a_reason_is_required(self):
+		with self.assertRaises(SystemExit):
+			master.main(["link", "--all", "--reason", " "])
+
+
 if __name__ == "__main__":
 	unittest.main()
