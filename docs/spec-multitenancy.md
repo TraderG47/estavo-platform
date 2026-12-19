@@ -552,7 +552,7 @@ Decision log (implementation choices within the spec, one line each):
 - *19 Dec, 2 (Gabriel)*: WhatsApp numbers are unique platform-wide by id and by E.164 number; they move only by the assign/release/transfer commands, which log both sides; reusing a released number needs `--confirm`; estavo-hooks routes a doubly claimed number to nobody. A registry `phone_number` is now required with every `phone_number_id`, so both can be checked. The history is per tenant file plus `platform.yaml`, so it survives a tenant file being removed.
 
 Open:
-1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
+1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta. Draft for review: `docs/whatsapp-template-set.md` (19 Dec), with six points to decide.
 2. **Rental tenant's WhatsApp** (section 5): whether phase 2 must come before go-live; Gabriel confirms with the client.
 3. **To ask Paystack**:
    - how a refund on a split transaction is split between Flexsource and the estate;
