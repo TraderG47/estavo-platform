@@ -150,7 +150,7 @@ jobs:
           set -eux
           cd ~/frappe-bench
           rm -rf apps/estate_ops && ln -s "$GITHUB_WORKSPACE/app" apps/estate_ops
-          grep -qx estate_ops sites/apps.txt || echo estate_ops >> sites/apps.txt
+          grep -qx estate_ops sites/apps.txt || { sed -i -e '$a\' sites/apps.txt; echo estate_ops >> sites/apps.txt; }  # apps.txt may lack its last newline
           env/bin/python -m uv pip install --python env/bin/python -c "$GITHUB_WORKSPACE/app/ci/constraints.txt" -e apps/estate_ops
           bench --site "$SITE" install-app estate_ops
           bench --site "$SITE" set-config allow_tests true
