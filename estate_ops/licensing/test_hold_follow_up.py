@@ -59,8 +59,9 @@ class TestPaymentsAndReceiptsOnHold(HoldBase):
 				patch("estate_ops.portal.documents.receipt_pdf_bytes", return_value=b"%PDF"), \
 				patch("estate_ops.portal.documents.invoice_pdf_bytes", return_value=b"%PDF"):
 			invoice = _make_invoice(self.company, self.customer.name)  # raised during hold
+			ran = self.run_queue_as_worker()  # its notice job runs before anyone pays
 			payment = _payment_for(invoice)  # recorded during hold (as the Master records cash and transfers)
-			ran = self.run_queue_as_worker()
+			ran += self.run_queue_as_worker()
 			from estate_ops.payments import jobs
 
 			jobs.retry_unposted()  # the payment job that runs on hold posts nothing twice
