@@ -663,6 +663,25 @@ class TestWebhook(Base):
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "SUCCESS")
 		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_account": self.account.name, "gateway_reference": "SQDSAME1", "docstatus": 1}), 1)
 
+	def test_a_webhook_during_licence_hold_posts_once_and_queues_only_the_receipt(self):
+		"""Decision 6 (spec 9.2): a session issued before the cut-off is paid during hold: posted at once, exactly once,
+		and the receipt is the notice queued (it is let through on hold; tests in licensing/test_hold_follow_up.py)."""
+		from estate_ops.licensing import api as licence_api
+		from estate_ops.licensing.test_licensing import st
+		from estate_ops.whatsapp import notify
+
+		inv = self.bill(0, amount=10000)
+		txn = self.session("everything")  # before the cut-off
+		queued = []
+		with patch.object(licence_api, "state", return_value=st("hold")), \
+				patch.object(notify, "_enqueue", side_effect=lambda method, **kw: queued.append(method)):
+			(code, detail), payload = self.pay(txn, ref="PSKHOLD1")
+			forward(payload)  # Paystack delivers it again
+		self.assertEqual((code, detail), (200, "applied"))
+		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_account": self.account.name, "gateway_reference": "PSKHOLD1", "docstatus": 1}), 1)
+		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 0)
+		self.assertEqual(queued, ["send_payment_receipt"])
+
 	def test_payment_entry_is_unique_per_gateway_reference(self):
 		self.bill(0, amount=10000)
 		txn = self.session("everything")
