@@ -82,10 +82,32 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
 - **Platform ledger**: estavo-hooks keeps its own small append-only store (a database volume of its own, not a tenant site). It records Flexsource's share and Paystack's fee for every payment, the subaccount and DVA map per tenant, and the raw events.
 - **Forwarding**: a verified event is stored raw, then forwarded to the tenant's site over the internal network (the frontend, with the site's Host) as a request signed by estavo-hooks. An event for an unknown prefix or number is kept and reported, never dropped.
 
-### 4.2 estavo-master
-- The **Master console** is reachable **only on the admin channel** (4.3): no public DNS record, no NPM host, no Twingate. (Decided 19 Dec, replacing the Twingate design of 18 Dec.)
-- estavo-master reaches the tenant sites and estavo-hooks' internal API over the `estavo` network.
-- Until it is built, ESTAVO Master works through ops commands on the server (section 10).
+### 4.2 The Master console: the platform control plane (Gabriel, 19 Dec; design mine)
+- **What it is**: a Frappe site of its own on the same bench, `master.admin.flexsource.internal`, running the same app with its `console` module switched on by site config (`estavo_console`). It's off on every tenant site.
+  - It is reachable **only on the admin channel** (4.3): no public DNS record, no NPM host, no Twingate. This replaces the Twingate design of 18 Dec.
+  - It is also the **central operator identity** (4.4).
+- **All module code stays in the one app.** The console is where every module is configured and assigned to a client:
+  1. the **catalogue** (the modules and their settings, declared in code, phase 5);
+  2. the **per-client configuration** chosen in the console;
+  3. the **signed entitlement/config** (the phase 5 format, signed by the ops runner below);
+  4. the **site verifies and applies it**. A site never takes configuration it can't verify.
+- **Areas**:
+  - clients (the registry);
+  - modules (catalogue and assignment);
+  - payments (environment, subaccount and payee, fee mode);
+  - WhatsApp (assign, transfer, release);
+  - licences;
+  - health (containers, estavo-hooks, scheduler, backups);
+  - the platform ledger and fees;
+  - the Master Action Log across clients;
+  - **Open**: SSO into the client as its Master (4.4).
+- **It wraps the `ops/` commands**; the CLI stays as the fallback.
+  - The console container holds **no keys** and has **no Docker socket**.
+  - Actions go to an **ops runner** on the host: a small service run as the ops user, on a Unix socket mounted into the console container. It takes only an allow-list of named actions with typed arguments (no shell) and runs the matching `ops/` command, which opens its own key as today (the licence key only through `ops/license.py`).
+  - Health comes from a file that a host timer writes every minute (container states, disk, the age of the last backup, estavo-hooks' status); the console mounts it read-only.
+- **Every action** shows what it will do and needs confirmation. It is logged (console log, `master-actions.jsonl`, and the site's Master Action Log when it touches a site), and **refused if it breaks a rule**: the registry checks, the licence rules (a customer licence needs who asked), and test/live.
+- **v1**: read-only, plus Open. **v2**: the actions.
+- Until v2, ESTAVO Master works through the `ops/` commands on the server (section 10).
 
 ### 4.3 The admin channel (Gabriel, 19 Dec; design mine, building after 3b)
 ESTAVO Master and Flexsource's own administration reach the sites **only through a private admin channel**: a separate port on billing-main, never behind NPM or Cloudflare, never through Twingate.
@@ -99,7 +121,7 @@ ESTAVO Master and Flexsource's own administration reach the sites **only through
   - The secret is a random 256-bit value in `~/estavo-stack/secrets/admin-channel` (mode 600). It is mounted only into `frontend-admin` and the Frappe containers, and never printed.
   - The public frontend (8042) always clears the header on every location, websocket included. estavo-hooks (8043) never passes a client's headers on: its forward to a site is a new request.
   - Frappe treats a request as admin-channel only when the header matches the secret (constant-time compare). A missing or wrong value is a public request, and a wrong value is also logged.
-- **Admin-only accounts**: Administrator, the site's Master user, and any user holding System Manager or ESTAVO Master (Flexsource staff; no estate role can grant these). On the public path:
+- **Admin-only accounts**: Administrator, the site's Master user, and any user holding System Manager or ESTAVO Master (Flexsource operators, 4.4; no estate role can grant these). On the public path:
   - password login, login by email link, password reset and API keys for them all get the **same answer as an unknown user** (the 1b guard, extended from Administrator and the Master to this set);
   - a Master signed link is refused like an invalid one, and impersonation is refused.
   - On the admin channel they work as specified in section 10, with 2FA for password logins.
@@ -110,6 +132,31 @@ ESTAVO Master and Flexsource's own administration reach the sites **only through
   - Not plain HTTP: the last hop from 10.100.56.1 to billing-main is unencrypted LAN even when the admin machine comes in over Tailscale, and admin cookies and Master links must not cross it in clear. Cookies on the admin channel are `Secure`.
 - **Master links** (`ops/master.py open`) print the admin URL, `https://<tenant-id>.admin.flexsource.internal:8044/...`. Generated links that go to people (emails, WhatsApp) keep using the site's public `host_name`.
 - **Checks**: `ops/check_stack.sh` checks both channels.
+
+### 4.4 Single sign-on for Flexsource operators (Gabriel, 19 Dec; design mine)
+It replaces per-site Master logins. Client users stay local to each site.
+- **One central operator identity, on the console site** (4.2), admin channel only.
+  - Operators are users of the console site with the role profile **"Flexsource Operations Master"**. The first member is `gabriel.adeyemo@flexsourceltd.com`; further operators are added to that profile centrally.
+  - **2FA is mandatory** for that role (Frappe's role-level 2FA, by authenticator app).
+- **The console site is the OIDC provider** (Frappe's own OAuth 2 / OpenID provider): one OAuth client per tenant site, with the redirect URI on that site's admin hostname. The client secret is kept in `secrets/`, never printed.
+- **Each tenant site trusts it for operators only.**
+  - Through its own small OIDC client: authorisation code flow with PKCE, `state` and `nonce`, and the ID token checked against the console's signing key. It is served only on the admin channel.
+  - Frappe's social login is **not** switched on for tenant sites, because it would match any local user by email.
+  - An operator who signs in gets a session as **the site's Master user** (the account provisioning creates). The operator's own identity (email and the token's `sub`) is kept in the session and written into every Master Action Log entry of that session.
+  - The site accepts the login only if the token says the person holds "Flexsource Operations Master". Estate users can't sign in this way, and nothing about their local login changes.
+- **At inception, `provision_tenant.sh` creates the site's Master account with no password** (as today) and registers the site's OAuth client. **SSO is the only way in.**
+- **Removal is central.**
+  - Taking someone out of the profile stops their next sign-in on every site, because the console won't issue the claim.
+  - Operator sessions on tenant sites last at most 8 hours.
+  - "Revoke" in the console also ends that operator's open sessions on every site at once, through each site's internal endpoint, with a signed request.
+- **Signed one-time links stay, as break-glass only** (for when the console or SSO is down). Every use is logged as today and **alerted** at once (email to the platform alert address, and the platform digest).
+- **Tests**:
+  - an operator signs in to a site by SSO on the admin channel, gets the Master session, and their identity appears in the Master Action Log;
+  - SSO on the public path is refused;
+  - a token without the role, an expired token, a token for another site or a replayed one is refused;
+  - an operator removed centrally can't sign in anywhere, and Revoke ends their sessions;
+  - estate users' local logins are unchanged;
+  - a break-glass link raises the alert.
 
 ## 5. WhatsApp per tenant
 
@@ -420,7 +467,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - **Impersonation**: it can **impersonate any user** (Estate Administrator or occupant) with Frappe's own impersonation (a role holding the `impersonate` permission on User). Frappe records it in the Activity Log and in document versions (`impersonated_by`).
   - **Impersonation notices are kept** (decided 18 Dec): Frappe's in-app alert and "Security Alert" email go to the impersonated user. The **reason is mandatory and shown to the user**.
   - **Logging**: every Master action and impersonation is logged on the site, in a read-only Master Action Log that tenants cannot edit or delete, and centrally (on the ops host, later in estavo-master). Each entry records the action, the target, the reason and the link id.
-  - **Never through a tenant's login page.** It opens a tenant, or a specific user, from the Master console with a **one-time, short-lived signed link**:
+  - **Never through a tenant's login page.** From phase SSO on (4.4), operators sign in by SSO on the admin channel. The signed link below then stays as **break-glass only**, logged and alerted. It opens a tenant, or a specific user, with a **one-time, short-lived signed link**:
     - Ed25519, with its own Master key, separate from the licence key;
     - the audience is the site;
     - it expires after about 60 seconds and is used once (nonce stored on the site);
@@ -532,6 +579,16 @@ Decided on 18 Dec:
 - **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
 
 Decision log (implementation choices within the spec, one line each):
+- *19 Dec, SSO for operators (Gabriel; design mine)*: one central operator identity on the console site, with mandatory 2FA and the role profile "Flexsource Operations Master" (4.4). My choices:
+  - the console site is the OIDC provider (Frappe's OAuth provider);
+  - each tenant site has **its own OIDC client endpoint**, admin channel only, rather than Frappe's social login, which would match any local user by email;
+  - an operator signs in as **the site's one Master user**, with their own identity carried in the session and in every Master Action Log entry, rather than one user per operator on every site. So removal is one central change, with nothing to sync to the sites;
+  - operator sessions last at most 8 hours, and the console's Revoke ends open sessions everywhere;
+  - signed links stay as break-glass, alerted on every use.
+- *19 Dec, the console as the control plane (Gabriel; design mine)*: brought forward, ahead of rentals (4.2). My choices:
+  - a Frappe site on the same bench running the same app (`console` module on by site config), not a separate service: it gets Frappe's OAuth provider, 2FA, desk and permissions for free;
+  - **no keys and no Docker socket in the console**: actions go through a host-side ops runner with an allow-list of named actions on a Unix socket, which runs the existing `ops/` commands, and health comes from a host-written file;
+  - v1 is read-only plus Open, v2 adds the actions.
 - *19 Dec, admin channel (Gabriel; design mine)*: Master and Flexsource administration only on a private admin channel, `10.100.56.12:8044`, never via NPM/Cloudflare or Twingate (4.3; it replaces the Twingate design of 4.2). My choices:
   - **port 8044**, free on billing-main and next to 8042/8043;
   - **one wildcard dnsmasq line** (or generated hosts entries) for `<tenant-id>.admin.flexsource.internal`, set up by Gabriel; billing-main's dnsmasq is never touched;
@@ -612,7 +669,7 @@ Open:
 
 ## 14. Phases and estimates
 
-Working days of build and test. Phases are built one after another without pausing, each reported once when it is done. **Order: 0 → 1 → 1a → 1b → 3 → 4 → 5r → 6 → 7 → rental go-live, then 2, 5 and 3a.**
+Working days of build and test. Phases are built one after another without pausing, each reported once when it is done. **Order (Gabriel, 19 Dec evening): 3b → A + S (admin channel and SSO) → 8 v1 → 8 v2 → rentals R1–R6 → rental go-live, with phases 4, 5r, 6 (+ the 01:30 backup cron), 7, 2, 5 and 3a merged as their suites pass.** Phases 0–3 and 3b are merged.
 
 | Order | # | Phase | Estimate |
 |---|---|---|---|
@@ -647,13 +704,33 @@ Total: about 68–89 working days, or 61–80 without 3a, plus the Master consol
   2. test payments without a subaccount on staging tenants (the flag, the guards, the "split skipped" record, a real test-mode payment end to end): about 0.5–1 d;
   3. test and live separated (two key files and `ops/tenant.py paystack-key`, the tenant environment and its Master-only switch, per-environment subaccounts, DVAs and ledger rows, the two webhook paths and the retired phase 3 path, the environment in the signed forward, the site's checks; tests for every refusal and cross-environment case): about 2–2.5 d.
   No tenant is switched to live before step 3 is merged with its tests green.
-- **A, the admin channel** (4.3; Gabriel 19 Dec), about 4–5 d, queued right after 3b and before phase 8:
+- **A, the admin channel** (4.3; Gabriel 19 Dec), about 4–5 d, queued right after 3b:
   1. the admin frontend on `ESTAVO_ADMIN_BIND:8044` (compose service, nginx template, map from the registry, TLS from the internal CA, the refusal to bind 0.0.0.0), the header cleared on the public frontend: about 1 d;
   2. Frappe's channel check and the guards (logins, email links, resets, API keys, Master links, impersonation, channel-bound sessions) for the admin-only accounts: about 1.5–2 d;
   3. `ops/master.py` admin URLs, `ops/stack.sh admin-hosts`, the dnsmasq line, the secret and CSR commands: about 0.5 d;
   4. tests and `check_stack` on both channels (Master login refused on the public host and accepted on admin, a forged header on the public host stripped and refused, a wrong secret refused, an admin session replayed on the public host refused, estate users unaffected on both): about 1–1.5 d.
+- **S, single sign-on for operators** (4.4; Gabriel 19 Dec), about 4.5–5.5 d, with A:
+  1. the console site, the operator role profile with enforced 2FA, the OAuth provider and a client per tenant site: about 1 d;
+  2. the tenant sites' OIDC client (code flow with PKCE, ID-token checks, admin channel only, the Master session carrying the operator, the identity in the Master Action Log): about 1.5–2 d;
+  3. provisioning (Master account with no password, the OAuth client and its secret), break-glass alerting, 8-hour sessions and Revoke: about 1 d;
+  4. tests: about 1 d.
+- **8 v1, the Master console, read-only plus Open** (4.2), about 5–7 d:
+  - clients;
+  - licences;
+  - payments (environment, subaccounts, the platform ledger and fees from estavo-hooks);
+  - WhatsApp numbers;
+  - backups and health (from the host-written file);
+  - the Master Action Log across clients (read from each site with a service credential);
+  - Open (SSO).
+- **8 v2, the Master console, actions** (4.2), about 8–10 d:
+  - the ops runner (host service, allow-list, Unix socket, confirmations, logs): about 2 d;
+  - the actions (licence issue and renew; payment environment, subaccount, payee and fee mode; WhatsApp assign, transfer and release; module assignment to signed entitlements; backup now; revoke operator): about 4–6 d;
+  - tests: about 1.5–2 d.
+  - **It needs phase 5 (catalogue and entitlements) merged for modules, and phase 2 for WhatsApp.**
 
-**When the rental tenant could go live**: after phase 7, about 46–60 working days from Monday 21 Dec 2026. That is **between 25 February and 19 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
+**When the rental tenant could go live, in the order of 19 Dec evening** (A + S 8.5–10.5 d, console v1 5–7 d, v2 8–10 d, the merges of the already-coded 4, 5r, 6 and 7 about 3–5 d, rentals R1–R6 19.5–26 d): about 44–58.5 working days from Monday 21 Dec 2026, that is **between 23 February and 18 March 2027** (Nigerian holidays counted, including Good Friday and Easter Monday; no waiting between phases). With console v2 after go-live: 11 Feb – 2 Mar. With v2 after go-live and only R1–R3 before it (Q25): 1–12 Feb. The paragraph below is the earlier estimate, kept for the record.
+
+*Earlier estimate (18 Dec order)*: after phase 7, about 46–60 working days from Monday 21 Dec 2026. That is **between 25 February and 19 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
 - the DNS and NPM entries for the tenant domains and `hooks.flexsourceltd.com`;
 - Flexsource's Paystack account, with test keys before phase 3 testing and live keys before go-live, its secret key IP-whitelisted to billing-main;
 - the rental tenant's Paystack subaccount, created and verified on the dashboard before its first live payment.
