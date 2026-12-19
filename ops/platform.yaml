@@ -2,3 +2,8 @@
 # Domains no tenant may use. hooks.flexsourceltd.com receives the Meta app's default WhatsApp callback (phase 2).
 reserved_domains:
   - hooks.flexsourceltd.com
+
+# Backups (spec 11): every tenant's backup is encrypted with age to Flexsource's PUBLIC key; the private key stays
+# off the server (on Gabriel's Mac), so this host can write backups but never read them. Public keys only here.
+backup:
+  age_recipients: []   # e.g. - age1... (the line age-keygen prints as "Public key:")
