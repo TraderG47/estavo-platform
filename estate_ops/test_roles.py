@@ -468,6 +468,13 @@ class TestMaster(IntegrationTestCase):
 		reset_mail.assert_not_called()
 		self.assertIsNone(get_decrypted_password("User", email, "password", raise_exception=False))  # no password set
 		self.assertTrue(frappe.db.get_value("User", email, "reset_password_key"))  # the link's key, usable once
+		with patch("frappe.core.doctype.user.user.User.password_reset_mail") as reset_mail:
+			again = onboarding_people.reset_link(email)
+		reset_mail.assert_not_called()
+		self.assertNotEqual(again["reset_link"], out["reset_link"])  # a fresh key; the old link no longer works
+		for protected in ("Administrator", master.MASTER_USER):
+			with self.subTest(protected=protected), self.assertRaises(frappe.ValidationError):
+				onboarding_people.reset_link(protected)
 
 	def test_hidden_from_estate_users(self):
 		master.ensure_master_user()

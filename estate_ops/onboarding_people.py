@@ -43,6 +43,26 @@ def create(role: str, email: str, full_name: str, company: str | None = None, ad
 	return out
 
 
+def reset_link(email: str) -> dict:
+	"""A one-time password-reset link for an existing estate staff account, for the Master to hand over (no e-mail, no
+	password set or shown). Never for Administrator, the Master user or a System Manager: those never sign in with a
+	password on a tenant domain (spec section 10)."""
+	email = (email or "").strip().lower()
+	if not frappe.db.exists("User", email):
+		frappe.throw(f"{email} has no account on this site")
+	user = frappe.get_doc("User", email)
+	if email in ("administrator", master.MASTER_USER) or "System Manager" in {r.role for r in user.roles} or not user.enabled:
+		frappe.throw("No reset link for this account")
+	link = user._reset_password(send_email=False)
+	master.log_action("Reset link issued", target=email, reason="handed to the user by ESTAVO Master")
+	frappe.db.commit()
+	return {"user": email, "reset_link": link}
+
+
+def reset_link_json(**kw):
+	print(json.dumps(reset_link(**kw)))
+
+
 def create_json(**kw):
 	"""For ops/tenant.py: one JSON line on stdout."""
 	print(json.dumps(create(**kw)))
