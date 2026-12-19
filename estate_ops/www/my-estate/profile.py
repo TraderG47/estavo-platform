@@ -13,5 +13,5 @@ def get_context(context):
 	context.full_name, context.whatsapp = full_name, mobile
 	context.email = email or user_email
 	context.login = user
-	context.placeholder = bool(frappe.db.get_value("User", user, "is_placeholder_email")) or user_email.endswith("@residents.invalid")
+	context.placeholder = bool(frappe.db.get_value("User", user, "is_placeholder_email")) or user_email.endswith(("@residents.example", "@residents.invalid"))
 	return context
