@@ -274,14 +274,20 @@ class TestMoveOut(LifecycleBase):
 		moveout.apply_due()
 		self.assertEqual(frappe.db.get_value("Unit", self.unit.name, "status"), "Occupied")
 
-	def test_only_managers(self):
+	def test_only_the_office_and_the_administrator(self):
+		"""Spec 10: move-in/out is the Estate Office's and the Estate Administrator's; nobody else's."""
 		name = self.start()
-		frappe.set_user(self.staff("Estate Office"))
+		frappe.set_user(self.staff("Finance Office"))
 		for call in (lambda: self.start(self.driver), lambda: moveout.complete(name), lambda: moveout.cancel(name, "x")):
 			with self.assertRaises(frappe.PermissionError):
 				call()
 
 	def test_exit_form_content_and_recipients(self):
+		settings = frappe.get_doc("Estate Settings", self.unit.company)  # the defaults, whatever an earlier run left
+		settings.set(lifecycle.ROLE_TABLE, [{"role": r} for r in lifecycle.DEFAULT_EXIT_ROLES])
+		settings.lifecycle_change_reason = "test: the default recipients"
+		settings.flags.ignore_permissions = True
+		settings.save()
 		wanted = [self.staff(role) for role in lifecycle.DEFAULT_EXIT_ROLES]
 		auditor = self.staff("Auditor")
 		both = self.staff("Estate Administrator", "Auditor")

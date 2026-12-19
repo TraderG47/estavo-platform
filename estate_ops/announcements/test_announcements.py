@@ -541,8 +541,9 @@ class TestBannersAndRoles(Base):
 					action()
 			frappe.set_user("Administrator")
 
-	def test_only_the_system_manager_changes_the_announcement_settings(self):
-		self.as_user("Estate Administrator")
+	def test_only_the_administrator_changes_the_announcement_settings(self):
+		"""Estate configuration is the Estate Administrator's (decision log, 1b); the Estate Office cannot change it."""
+		self.as_user("Estate Office")
 		doc = frappe.get_doc("Estate Settings", COMPANY)
 		doc.announcement_requires_approval = 0
 		with self.assertRaises(frappe.PermissionError):

@@ -66,7 +66,7 @@ for site in "${SITES[@]}"; do
 	for other in "${SITES[@]}"; do
 		[ "$other" = "$site" ] && continue
 		req "$other" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null
-		if grep -q 'master@estavo.invalid' "$W/body"; then bad "$site's session is valid on $other"; else ok "$site's session is refused on $other"; fi
+		if grep -q 'master@estavo.example' "$W/body"; then bad "$site's session is valid on $other"; else ok "$site's session is refused on $other"; fi
 	done
 	req "$site" /api/method/logout -b "$jar" >/dev/null
 done
