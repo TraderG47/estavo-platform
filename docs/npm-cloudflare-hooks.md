@@ -19,7 +19,7 @@ Failing any check gets a 404. A request that reached NPM without going through C
   ```nginx
   proxy_set_header X-Real-IP $remote_addr;   # NPM's own peer; overwrites any client copy
   ```
-- **Access list**: allow Cloudflare's ranges only, the same list as `cloudflare_ranges.txt`,, and deny all others.
+- **Access list**: allow Cloudflare's ranges only, the same list as `cloudflare_ranges.txt`, and deny all others.
 - **SSL**: Cloudflare origin certificate or Let's Encrypt; force SSL.
 
 ## Cloudflare (zone flexsourceltd.com)
