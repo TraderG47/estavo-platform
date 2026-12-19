@@ -156,6 +156,12 @@ jobs:
           bench --site "$SITE" set-config allow_tests true
           bench --site "$SITE" set-config -p throttle_user_limit 100000  # the suite creates far more than 60 users a minute
           bench --site "$SITE" set-config host_name "https://$SITE"  # links are always https (test_auth_links)
+          bench --site "$SITE" set-config -p mute_emails 1  # as on the stack's test site: no outgoing Email Account needed
+          # PDFs: Frappe v16 prints with Chromium; the runner ships Google Chrome
+          bench set-config -g chromium_path "$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          # the bench is built without front-end assets: an empty asset map makes templates use the plain paths
+          mkdir -p sites/assets
+          for f in assets.json assets-rtl.json; do [ -s "sites/assets/$f" ] || echo '{}' > "sites/assets/$f"; done
       - name: App tests
         run: |
           cd ~/frappe-bench
