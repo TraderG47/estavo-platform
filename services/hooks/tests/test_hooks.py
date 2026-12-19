@@ -380,3 +380,30 @@ class TestDvaFollowsTheLicence(HooksBase):
 		self.assertEqual(out["deactivated"], ["9930000001", "9930000002"])  # both tenants are past the cut-off here
 		self.assertEqual(len(out["errors"]), 1)
 		self.assertEqual(self.h.ledger.dva_state("9930000003"), "active")  # not recorded as done: tried again next run
+
+
+class TestPaystackClientErrors(unittest.TestCase):
+	class OneAnswer:
+		def __init__(self, status, body):
+			self.answer = FakeResponse(status, body)
+
+		def request(self, *a, **kw):
+			return self.answer
+
+	def call(self, status, body):
+		from estavo_hooks.paystack import PaystackError
+		client = Paystack(lambda: KEY, session=self.OneAnswer(status, body))
+		with self.assertRaises(PaystackError) as caught:
+			client.verify("ref")
+		return caught.exception
+
+	def test_a_403_keeps_paystacks_reason_and_mentions_the_whitelist(self):
+		e = self.call(403, {"status": False, "message": "Sorry, We cannot add subaccount at the moment"})
+		self.assertEqual(e.status, 403)
+		self.assertIn("Sorry, We cannot add subaccount at the moment", str(e))
+		self.assertIn("IP whitelist", str(e))
+		self.assertNotIn(KEY, str(e))
+
+	def test_other_errors_carry_paystacks_message(self):
+		self.assertEqual(str(self.call(400, {"status": False, "message": "Transaction reference not found."})),
+		                 "Transaction reference not found.")
