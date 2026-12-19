@@ -518,7 +518,7 @@ Open:
    - whether BVN is mandatory for DVAs in our case;
    - whether `transaction_charge: 0` is accepted.
 4. **Origin protection for estavo-hooks** (4.1): the webhook IP allowlist relies on the client IP that Cloudflare passes through NPM. If NPM's origin port is reachable from anywhere but Cloudflare, that IP can be forged. Confirm that NPM accepts only Cloudflare, or treat the signature as the only real control.
-5. **DVAs at the licence cut-off** (6, 9.2): deactivate each tenant's DVAs at the cut-off and reactivate them on renewal (transfers then bounce back to the payer), or keep them open and record what arrives.
+5. ~~**DVAs at the licence cut-off**~~ Decided 19 Dec (Gabriel): deactivated at the cut-off, reactivated on renewal (section 6).
 
 ## 14. Phases and estimates
 
