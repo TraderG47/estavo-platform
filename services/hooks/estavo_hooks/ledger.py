@@ -54,6 +54,9 @@ class Ledger:
 		self._lock = threading.Lock()
 		with self._conn() as c:
 			c.executescript(SCHEMA)
+			for table, column in (("shares", "note text"),):  # columns added after the first deployment
+				if column.split()[0] not in {r["name"] for r in c.execute(f"pragma table_info({table})")}:
+					c.execute(f"alter table {table} add column {column}")
 
 	def _conn(self):
 		c = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -129,9 +132,12 @@ class Ledger:
 		else:
 			flex, estate = 0, amount - fee
 		sub = data.get("subaccount") if isinstance(data.get("subaccount"), dict) else {}
-		self._write("insert into shares values (?,?,?,?,?,?,?,?,?,?,?)",
+		meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+		note = "split skipped (no subaccount, test)" if meta.get("estavo_split") == "skipped" and not sub.get("subaccount_code") else ""
+		self._write("insert into shares (reference, tenant, txn_id, currency, amount, paystack_fee, flexsource_share, estate_share, "
+		            "subaccount, paid_at, recorded_at, note) values (?,?,?,?,?,?,?,?,?,?,?,?)",
 		            (ref, tenant, str(data.get("id") or ""), str(data.get("currency") or ""), amount, fee, flex, estate,
-		             sub.get("subaccount_code") or "", str(data.get("paid_at") or ""), time.time()))
+		             sub.get("subaccount_code") or "", str(data.get("paid_at") or ""), time.time(), note))
 		return self.share(ref)
 
 	def share(self, reference: str) -> dict | None:

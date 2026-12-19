@@ -18,5 +18,7 @@ whatsapp:                 # +234 707 000 0939, a real number on staging: a recor
   note: "moves to the first customer tenant at onboarding"
 payments:
   provider: paystack      # the shared Flexsource account, through estavo-hooks (spec section 6)
+  environment: test       # test | live (spec 6, phase 3b); every tenant stays on test until test/live separation is done
+  allow_no_subaccount: true   # test payments on the main account while Paystack KYC is pending (staging only; Gabriel 19 Dec)
 backup:
   r2_prefix: demo-estate

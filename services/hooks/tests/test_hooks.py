@@ -515,3 +515,89 @@ class TestSelfTest(HooksBase):
 		r = self.api("post", "/v1/selftest", token="wrong", body={"send_webhook": True})
 		self.assertEqual(r.status_code, 401)
 		self.assertEqual(self.sent, [])
+
+
+class TestNoSubaccountWhileKycPending(HooksBase):
+	"""Test payments without a subaccount (spec 6, phase 3b): staging + flag + test only, and the record says so."""
+
+	def setUp(self):
+		super().setUp()
+		self.write_gamma()
+		(self.tmp / "secrets/sites/gamma.example.com.token").write_text("gamma-token-789")
+		self.licence("gamma", "gamma.example.com", expiry="2027-12-31")
+		self.h._loaded = 0
+
+	def write_gamma(self, flag=True, staging=True, environment="test"):
+		text = tenant_yaml("gamma", "GAM", "Gamma Estate", "gamma.example.com").replace("staging: true", f"staging: {str(staging).lower()}")
+		text += (f"  environment: {environment}\n" if environment else "") + ("  allow_no_subaccount: true\n" if flag else "")
+		(self.tmp / "tenants/gamma.yaml").write_text(text)
+		self.h._loaded = 0
+
+	def init(self, ref="GAM-0001"):
+		return self.api("post", "/v1/initialize", site="gamma.example.com", token="gamma-token-789",
+		                body={"reference": ref, "amount_kobo": 1010900, "email": "a@example.com", "flexsource_fee_kobo": 0})
+
+	def sent_init(self):
+		return [c for c in self.fake.calls if c[1] == "/transaction/initialize"][-1][2]
+
+	def test_a_staging_tenant_with_the_flag_pays_on_the_main_account_and_the_record_says_so(self):
+		r = self.init()
+		self.assertEqual(r.status_code, 200, r.get_json())
+		self.assertEqual(r.get_json()["split_note"], "split skipped (no subaccount, test)")
+		body = self.sent_init()
+		self.assertNotIn("subaccount", body)
+		self.assertNotIn("transaction_charge", body)
+		self.assertNotIn("bearer", body)
+		self.assertEqual(body["metadata"]["estavo_split"], "skipped")
+		# its webhook: routed by prefix, forwarded, both shares recorded with the note
+		data = {"id": 5, "status": "success", "reference": "GAM-0001", "amount": 1010900, "currency": "NGN", "fees": 15163,
+		        "metadata": body["metadata"]}
+		self.assertEqual(self.webhook({"event": "charge.success", "data": data}).status_code, 200)
+		self.assertEqual(len(self.site.posts), 1)
+		share = self.h.ledger.share("GAM-0001")
+		self.assertEqual((share["flexsource_share"], share["estate_share"], share["subaccount"]), (0, 1010900 - 15163, ""))
+		self.assertEqual(share["note"], "split skipped (no subaccount, test)")
+
+	def test_refused_without_the_flag_off_staging_on_live_or_with_a_live_key(self):
+		for kwargs in ({"flag": False}, {"staging": False}, {"environment": "live"}):
+			self.write_gamma(**kwargs)
+			r = self.init()
+			self.assertEqual(r.status_code, 409, kwargs)
+			self.assertIn("no Paystack subaccount", r.get_json()["error"])
+		self.write_gamma()
+		(self.tmp / "secrets/paystack_secret_key").write_text("sk_live_" + "z" * 40)
+		self.assertEqual(self.init().status_code, 409)
+
+	def test_once_a_subaccount_exists_the_split_is_used_whatever_the_flag(self):
+		self.h.ledger.set_subaccount("gamma", "ACCT_gamma", True)
+		r = self.init()
+		self.assertEqual(r.status_code, 200)
+		self.assertIsNone(r.get_json()["split_note"])
+		self.assertEqual(self.sent_init()["subaccount"], "ACCT_gamma")
+
+	def test_no_dedicated_account_without_a_subaccount(self):
+		self.cfg.dva_enabled = True
+		r = self.api("post", "/v1/dva", site="gamma.example.com", token="gamma-token-789", body={"customer": "C1", "email": "a@example.com"})
+		self.assertEqual(r.status_code, 409)
+		self.assertIn("needs the estate's Paystack subaccount", r.get_json()["error"])
+
+	def test_status_reports_the_mode(self):
+		r = self.api("get", "/v1/status", site="gamma.example.com", token="gamma-token-789")
+		self.assertTrue(r.get_json()["no_subaccount_test"])
+		r = self.api("get", "/v1/status")  # alpha has a subaccount
+		self.assertFalse(r.get_json()["no_subaccount_test"])
+
+	def test_an_existing_ledger_gains_the_note_column(self):
+		import sqlite3
+
+		path = self.tmp / "old.sqlite"
+		c = sqlite3.connect(path)
+		c.execute("create table shares (reference text primary key, tenant text not null, txn_id text, currency text, amount integer not null, "
+		          "paystack_fee integer not null, flexsource_share integer not null, estate_share integer not null, subaccount text, paid_at text, "
+		          "recorded_at real not null)")
+		c.execute("insert into shares values ('OLD-1','alpha','1','NGN',100,1,0,99,'ACCT_alpha','',0)")
+		c.commit()
+		c.close()
+		ledger = hooks_app.Ledger(path)
+		self.assertEqual(ledger.share("OLD-1")["note"], None)
+		self.assertEqual(ledger.share("OLD-1")["estate_share"], 99)

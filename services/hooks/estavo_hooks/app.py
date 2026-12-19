@@ -32,7 +32,8 @@ from estavo_hooks.paystack import Paystack, PaystackError, signature_ok
 log = logging.getLogger("estavo_hooks")
 PREFIX = re.compile(r"^([A-Z]{3,4})-")
 WEBHOOK_PATHS = {"/paystack/webhook": None, "/paystack/webhook/test": "test"}  # None: the key's own environment
-SELF_TEST_PREFIX = "SELFTEST-"  # matches no tenant prefix (3-4 letters), so a self-test can never be routed
+SELF_TEST_PREFIX = "SELFTEST-"
+SPLIT_SKIPPED = "split skipped (no subaccount, test)"  # test payments while Paystack KYC is pending (spec 6, phase 3b)  # matches no tenant prefix (3-4 letters), so a self-test can never be routed
 FORWARD_PATH = "/api/method/estate_ops.payments.hooks_client.event"
 MAX_BODY = 256 * 1024
 
@@ -290,12 +291,21 @@ class Hooks:
 			raise ApiError(f"reference is outside {tenant['short_code']}-", 403)
 		return reference
 
+	def no_subaccount_allowed(self, tenant) -> bool:
+		"""While Paystack KYC is pending (spec 6, phase 3b): test payments on the main account only, no split. Only with the
+		Master's per-tenant flag, on a staging tenant, on test (tenant and key), and only while it has no subaccount."""
+		return bool((tenant.get("payments") or {}).get("allow_no_subaccount") is True and tenant.get("staging") is True
+		            and self.cfg.tenant_environment(tenant) == "test" and self.cfg.key_mode() == "test"
+		            and not self.ledger.subaccount(tenant["id"]))
+
 	def collection(self, tenant) -> dict:
 		"""Why this tenant may not start a payment now, or the subaccount to start it with."""
 		st = self.licence(tenant)
 		if not st.payments_open:
 			raise ApiError("payments are closed for this estate's licence", 409)
 		sub = self.ledger.subaccount(tenant["id"])
+		if not sub and self.no_subaccount_allowed(tenant):
+			return {"subaccount": None, "method": st.method or "company"}
 		if not sub:
 			raise ApiError("this estate has no Paystack subaccount yet", 409)
 		if self.cfg.key_mode() == "live" and not sub["verified"]:
@@ -314,13 +324,20 @@ class Hooks:
 		request = {"email": str(body.get("email") or ""), "amount": amount, "reference": ref, "currency": "NGN",
 		           "subaccount": c["subaccount"], "transaction_charge": fee, "bearer": "subaccount",
 		           "metadata": {**(body.get("metadata") or {}), "tenant": tenant["id"]}}
+		split_note = None
+		if c["subaccount"] is None:  # KYC pending, staging, test only (no_subaccount_allowed): the main account takes it all
+			for k in ("subaccount", "transaction_charge", "bearer"):
+				request.pop(k)
+			split_note = SPLIT_SKIPPED
+			request["metadata"]["estavo_split"] = "skipped"
 		if body.get("callback_url"):
 			request["callback_url"] = str(body["callback_url"])
 		if body.get("channels"):
 			request["channels"] = [ch for ch in body["channels"] if ch in ("card", "bank", "ussd", "bank_transfer", "qr")]
 		data = self.paystack.initialize(**request)
 		return self.json({"authorization_url": data.get("authorization_url"), "access_code": data.get("access_code"),
-		                  "reference": data.get("reference") or ref, "subaccount": c["subaccount"], "transaction_charge": fee})
+		                  "reference": data.get("reference") or ref, "subaccount": c["subaccount"],
+		                  "transaction_charge": fee if c["subaccount"] else 0, "split_note": split_note})
 
 	def api_verify(self, tenant, body, reference):
 		ref = self.own_reference(tenant, reference)
@@ -343,6 +360,8 @@ class Hooks:
 		if not self.cfg.dva_enabled:
 			raise ApiError("bank transfer by dedicated account is not offered yet", 409)
 		c = self.collection(tenant)
+		if not c["subaccount"]:
+			raise ApiError("a dedicated account needs the estate's Paystack subaccount", 409)
 		mine = [d for d in self.ledger.dvas_of(tenant["id"]) if d["customer"] == str(body.get("customer") or "") and d["state"] == "active"]
 		if body.get("customer") and mine:  # the customer's current account (after a renewal it may be a new number)
 			return self.json({"account_number": mine[-1]["account_number"], "account_name": None, "bank": mine[-1]["bank"]})
@@ -403,7 +422,8 @@ class Hooks:
 		st = self.licence(tenant)
 		sub = self.ledger.subaccount(tenant["id"])
 		return self.json({"tenant": tenant["id"], "key": self.cfg.key_mode(), "licence": st.status, "payments_open": st.payments_open,
-		                  "subaccount": bool(sub), "subaccount_verified": bool(sub and sub["verified"]), "dva": self.cfg.dva_enabled})
+		                  "subaccount": bool(sub), "subaccount_verified": bool(sub and sub["verified"]), "dva": self.cfg.dva_enabled,
+		                  "no_subaccount_test": self.no_subaccount_allowed(tenant)})
 
 	# -- "Test Paystack" (spec 6, phase 3b) ------------------------------------------------------------------------
 	ACCOUNT_ENV = {"sandbox": "test", "test": "test", "live": "live"}

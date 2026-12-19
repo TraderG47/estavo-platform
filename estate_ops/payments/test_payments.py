@@ -1173,6 +1173,23 @@ class TestHooksClient(Base):
 		self.assertTrue(sent["body"]["reference"].startswith(frappe.db.get_value("Company", self.company, "abbr").upper() + "-"))
 		self.assertEqual(txn.checkout_url, "https://checkout.paystack.com/abc")
 
+	def test_a_payment_without_a_subaccount_records_the_split_note(self):
+		"""Test mode while Paystack KYC is pending (spec 6, phase 3b): estavo-hooks says the split was skipped; the session keeps it."""
+		self.bill(0, amount=10000)
+		self.account.db_set("mock_mode", 0)
+
+		def fake_call(method, path, body=None):
+			return {"authorization_url": "https://checkout.paystack.com/nosplit", "reference": body["reference"],
+			        "split_note": "split skipped (no subaccount, test)"}
+
+		with patch.object(hooks_client, "call", side_effect=fake_call):
+			txn = self.session("everything")
+		self.assertEqual(txn.split_note, "split skipped (no subaccount, test)")
+		with patch.object(hooks_client, "call", side_effect=lambda m, p, b=None: {"authorization_url": "https://checkout.paystack.com/s", "reference": b["reference"]}):
+			self.bill(0, amount=5000)
+			other = self.session("everything")
+		self.assertFalse(other.split_note)
+
 	def test_a_refused_session_is_recorded_as_failed(self):
 		self.bill(0)
 		self.account.db_set("mock_mode", 0)

@@ -154,6 +154,10 @@ class RegistryTest(unittest.TestCase):
 			('phone_number_id: "1234567890"', "phone_number_id: 1234567890", "must be quoted"),
 			("provider: paystack", "provider: stripe", "payments.provider must be one of"),
 			("provider: paystack", "provider: squad", "payments.provider must be one of"),
+			("provider: paystack", "provider: paystack, environment: sandbox", "payments.environment must be test or live"),
+			("provider: paystack", "provider: paystack, environment: live", "live is refused until test/live separation"),
+			("provider: paystack", "provider: paystack, allow_no_subaccount: yes please", "allow_no_subaccount must be true or false"),
+			("provider: paystack", "provider: paystack, allow_no_subaccount: true", "for staging tenants only"),
 			("bench: billing-main\n", "", "missing bench"),
 		]
 		for old, new, expected in cases:
