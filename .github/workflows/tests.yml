@@ -24,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - run: pip install --quiet "cryptography" "pyyaml"
@@ -61,13 +61,13 @@ jobs:
       DB_ROOT: ci-root
       CI: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: app
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "24"
       - name: Pins
@@ -78,7 +78,11 @@ jobs:
           echo "erpnext=$ERPNEXT_BRANCH" >> "$GITHUB_OUTPUT"
           echo "key=${{ hashFiles('app/ci/image/pins.env', 'app/ci/constraints.txt') }}" >> "$GITHUB_OUTPUT"
       - name: System packages
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mariadb-client libmariadb-dev pkg-config wkhtmltopdf >/dev/null
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mariadb-client libmariadb-dev pkg-config >/dev/null
+          # wkhtmltopdf left newer Ubuntu releases; only PDF rendering uses it, so it is optional here
+          sudo apt-get install -y -qq wkhtmltopdf >/dev/null 2>&1 || echo "wkhtmltopdf not available on this runner: skipped"
 
       - name: Restore the bench
         id: bench-cache
