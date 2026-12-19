@@ -27,6 +27,10 @@ SHORT_CODE = re.compile(r"^[A-Z]{3,4}$")  # the payment reference prefix: "DEM-.
 DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 R2_PREFIX = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 DIGITS = re.compile(r"^\d{5,20}$")
+E164 = re.compile(r"^\+[1-9]\d{7,14}$")  # a WhatsApp number as written in the registry: +2347070000939
+WA_EVENTS = ("assigned", "released", "transferred_in", "transferred_out")
+WA_LOG_KEYS = {"at", "event", "phone_number", "phone_number_id", "by", "reason"}
+WA_LOG_OPTIONAL = {"other_tenant", "reuse_confirmed"}
 # Values that look like credentials: Meta tokens, Paystack keys, PEM blocks, long opaque strings.
 SECRET_VALUE = re.compile(r"^(EAA[A-Za-z0-9]{20,}|sk_(live|test)_|pk_(live|test)_|sandbox_sk_|-----BEGIN)|^[A-Za-z0-9+/_=-]{40,}$")
 
@@ -35,8 +39,9 @@ SCHEMA = {
 	"id": "required", "display_name": "required", "short_code": "required", "tenant_type": "required",
 	"bench": "required", "site_name": "required", "extra_domains": "optional", "status": "required",
 	"staging": "optional", "notes": "optional", "prefix_locked": "optional", "licences": "optional",
+	"whatsapp_log": "optional",
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
-	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional",
+	"whatsapp": {"phone_number_id": "optional", "phone_number": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional",
 	             "staging_real_number": "optional", "note": "optional"},
 	"payments": {"provider": "optional"},
 	"backup": {"r2_prefix": "optional"},
@@ -82,7 +87,9 @@ def load(tenants_dir=TENANTS, platform_path=PLATFORM, committed=None) -> dict:
 		tenants[data.get("id") or path.stem] = data
 	platform = load_platform(platform_path)
 	problems += _check_across(tenants, platform)
-	problems += check_locks(tenants, committed_tenants(tenants_dir) if committed is None else committed)
+	before = committed_tenants(tenants_dir) if committed is None else committed
+	problems += check_locks(tenants, before)
+	problems += check_number_moves(tenants, before, platform)
 	if problems:
 		raise RegistryError(problems)
 	for t in tenants.values():
@@ -166,6 +173,7 @@ def _check_one(t: dict, stem: str) -> list:
 		if v is not None and not isinstance(v, str):
 			p.append(f"whatsapp.{key} must be quoted (a YAML number would lose digits)")
 	p += _check_whatsapp(wa, bool(t.get("staging")))
+	p += _check_wa_log(t.get("whatsapp_log"))
 	pay = t.get("payments") or {}
 	if pay.get("provider") is not None and pay["provider"] not in PROVIDERS:
 		p.append(f"payments.provider must be one of {', '.join(PROVIDERS)} (or left empty)")
@@ -206,10 +214,8 @@ def append_licence(tid: str, entry: dict, tenants_dir=TENANTS):
 	before = path.read_text()
 	entry = dict(entry, sha256=entry["sha256"] if str(entry["sha256"]).startswith("sha256:") else f"sha256:{entry['sha256']}")
 	block = "  - " + "\n    ".join(f"{k}: {yaml.safe_dump(entry[k], default_flow_style=True).strip().removesuffix(chr(10) + '...')}" for k in sorted(LICENCE_KEYS)) + "\n"
-	text = before if before.endswith("\n") else before + "\n"
-	if not any(line.startswith("licences:") for line in text.splitlines()):
-		text += "licences:   # written by ops/license.py: every licence issued, oldest first. Never edit by hand.\n"
-	path.write_text(text + block)
+	path.write_text(append_to_list_section(before, "licences",
+		"licences:   # written by ops/license.py: every licence issued, oldest first. Never edit by hand.", block))
 	try:
 		load(tenants_dir, pathlib.Path(tenants_dir).parent / "platform.yaml", committed={})
 	except RegistryError:
@@ -229,9 +235,14 @@ def _check_whatsapp(wa: dict, staging: bool) -> list:
 		if value is not None and not isinstance(value, bool):
 			p.append(f"whatsapp.{key} must be true or false")
 	if not wa.get("phone_number_id"):
-		if wa.get("waba_id") or waba or test or real:
-			p.append("whatsapp: waba_id, waba and test_number go with a phone_number_id (no number: email-only)")
+		if wa.get("waba_id") or wa.get("phone_number") or waba or test or real:
+			p.append("whatsapp: phone_number, waba_id, waba and test_number go with a phone_number_id (no number: email-only)")
 		return p
+	number = wa.get("phone_number")
+	if not number:
+		p.append("whatsapp: a phone_number_id needs its phone_number in E.164 (+2347070000939): both are checked for uniqueness")
+	elif not (isinstance(number, str) and E164.match(number)):
+		p.append(f"whatsapp.phone_number {number!r} must be E.164 written in quotes: '+', country code, number, no spaces")
 	if waba is None:
 		p.append("whatsapp: a phone_number_id needs its waba (flexsource or estate)")
 	if waba == "estate" and not wa.get("waba_id"):
@@ -246,6 +257,130 @@ def _check_whatsapp(wa: dict, staging: bool) -> list:
 	if not staging and (test or real):
 		p.append("whatsapp: a customer tenant never has test_number or staging_real_number")
 	return p
+
+
+def normalise_number(value) -> str:
+	"""A phone number in one form for comparing: no spaces, dots, dashes or brackets; 00 becomes +. '' if none."""
+	if value in (None, ""):
+		return ""
+	s = re.sub(r"[\s().-]", "", str(value))
+	return "+" + s[2:] if s.startswith("00") else s
+
+
+def _check_wa_log(log) -> list:
+	"""whatsapp_log: who assigned, released or transferred this tenant's number, when and why (ops/tenant.py writes it)."""
+	if log is None:
+		return []
+	if not isinstance(log, list):
+		return ["whatsapp_log must be a list (written by ops/tenant.py, never by hand)"]
+	p = []
+	for i, e in enumerate(log):
+		if not isinstance(e, dict) or not WA_LOG_KEYS <= set(e) or set(e) - WA_LOG_KEYS - WA_LOG_OPTIONAL:
+			p.append(f"whatsapp_log[{i}] must have the keys {sorted(WA_LOG_KEYS)} (and optionally {sorted(WA_LOG_OPTIONAL)})")
+			continue
+		if e["event"] not in WA_EVENTS:
+			p.append(f"whatsapp_log[{i}].event must be one of {', '.join(WA_EVENTS)}")
+		if e["event"].startswith("transferred") and not e.get("other_tenant"):
+			p.append(f"whatsapp_log[{i}]: a transfer names the other tenant")
+	return p
+
+
+def released_numbers(platform: dict) -> list:
+	"""platform.yaml whatsapp_released: every number a tenant gave up, oldest first (ops/tenant.py whatsapp-release)."""
+	return [e for e in (platform.get("whatsapp_released") or []) if isinstance(e, dict)]
+
+
+def _same_number(a: dict, b: dict) -> bool:
+	na, nb = normalise_number(a.get("phone_number")), normalise_number(b.get("phone_number"))
+	ia, ib = str(a.get("phone_number_id") or ""), str(b.get("phone_number_id") or "")
+	return bool((na and na == nb) or (ia and ia == ib))
+
+
+def _check_reuse(tenants: dict, platform: dict) -> list:
+	"""A released number goes to a tenant again only with --confirm: its log holds an assignment with
+	reuse_confirmed: true later than the number's last release (residents of the old estate may still write to it)."""
+	p = []
+	released = released_numbers(platform)
+	for tid, t in sorted(tenants.items()):
+		wa = t.get("whatsapp") or {}
+		if not wa.get("phone_number_id"):
+			continue
+		last = max((str(e.get("at")) for e in released if _same_number(e, wa)), default=None)
+		if last is None:
+			continue
+		ok = any(isinstance(e, dict) and e.get("event") == "assigned" and e.get("reuse_confirmed") is True
+		         and _same_number(e, wa) and str(e.get("at")) >= last for e in t.get("whatsapp_log") or [])
+		if not ok:
+			p.append(f"{tid}: WhatsApp number {wa.get('phone_number') or wa.get('phone_number_id')} was released on {last}; "
+			         "reusing it needs ops/tenant.py whatsapp-assign ... --confirm")
+	return p
+
+
+def check_number_moves(tenants: dict, committed: dict, platform: dict) -> list:
+	"""A committed number leaves its tenant only through ops/tenant.py: released (platform history) or transferred
+	(the new owner's log names the old one). Editing the files by hand is refused."""
+	p = []
+	released = released_numbers(platform)
+	for tid, old in sorted(committed.items()):
+		owa = (old or {}).get("whatsapp") or {}
+		if not owa.get("phone_number_id"):
+			continue
+		cur = (tenants.get(tid) or {}).get("whatsapp") or {}
+		if cur.get("phone_number_id") and _same_number(cur, owa) and str(cur.get("phone_number_id")) == str(owa.get("phone_number_id")):
+			continue
+		ref = {"phone_number_id": owa.get("phone_number_id"), "phone_number": owa.get("phone_number")}
+		if any(e.get("tenant") == tid and _same_number(e, ref) for e in released):
+			continue
+		if any(isinstance(e, dict) and e.get("event") == "transferred_in" and e.get("other_tenant") == tid and _same_number(e, ref)
+		       for t in tenants.values() for e in t.get("whatsapp_log") or []):
+			continue
+		p.append(f"{tid}: its WhatsApp number {owa.get('phone_number') or owa.get('phone_number_id')} changed by hand; "
+		         "use ops/tenant.py whatsapp-release or whatsapp-transfer")
+	return p
+
+
+# -- writing tenant and platform files, keeping their comments ------------------------------------------------------
+
+def _section(lines: list, key: str):
+	"""(start, end) of a top-level key's block in a YAML file's lines, or None."""
+	for i, line in enumerate(lines):
+		if line.startswith(f"{key}:"):
+			j = i + 1
+			while j < len(lines) and (lines[j].startswith((" ", "\t", "#")) or not lines[j].strip()):
+				j += 1
+			while j > i + 1 and not lines[j - 1].strip():  # trailing blank lines belong to the next block
+				j -= 1
+			return i, j
+	return None
+
+
+def set_section(text: str, key: str, block: str) -> str:
+	"""Replace a top-level key's block (its line and indented lines) with block, or append block at the end."""
+	lines = text.splitlines(keepends=True)
+	if lines and not lines[-1].endswith("\n"):
+		lines[-1] += "\n"
+	span = _section(lines, key)
+	new = block if block.endswith("\n") else block + "\n"
+	if span is None:
+		return "".join(lines) + new
+	return "".join(lines[:span[0]]) + new + "".join(lines[span[1]:])
+
+
+def append_to_list_section(text: str, key: str, header: str, item: str) -> str:
+	"""Add one list item to a top-level list block (created with header if missing), at the end of that block."""
+	lines = text.splitlines(keepends=True)
+	if lines and not lines[-1].endswith("\n"):
+		lines[-1] += "\n"
+	span = _section(lines, key)
+	if span is None:
+		return "".join(lines) + header + "\n" + item
+	return "".join(lines[:span[1]]) + item + "".join(lines[span[1]:])
+
+
+def flow(entry: dict, keys) -> str:
+	"""One list item, a key per line, values in YAML flow style."""
+	return "  - " + "\n    ".join(f"{k}: {yaml.safe_dump(entry[k], default_flow_style=True, width=1000).strip().removesuffix(chr(10) + '...').strip()}"
+	                                for k in keys if k in entry) + "\n"
 
 
 def related(code: str, company_name: str) -> bool:
@@ -316,11 +451,13 @@ def _check_across(tenants: dict, platform: dict) -> list:
 				p.append(f"{tid}: domain {d!r} is reserved for the platform")
 		wa = t.get("whatsapp") or {}
 		claim("WhatsApp phone_number_id", wa.get("phone_number_id"), tid)
+		claim("WhatsApp number", normalise_number(wa.get("phone_number")), tid)
 		if wa.get("waba") == "estate":  # an estate's own WABA is its alone; Flexsource's is shared
 			claim("WhatsApp estate WABA", wa.get("waba_id"), tid)
 		elif wa.get("waba") == "flexsource" and wa.get("waba_id"):
 			flex_wabas.add(str(wa["waba_id"]))
 		claim("R2 backup prefix", (t.get("backup") or {}).get("r2_prefix") or tid, tid)  # the default prefix is the id
+	p += _check_reuse(tenants, platform)
 	if len(flex_wabas) > 1:
 		p.append(f"whatsapp: tenants on Flexsource's WABA name different waba_ids: {sorted(flex_wabas)}")
 	for tid, t in sorted(tenants.items()):

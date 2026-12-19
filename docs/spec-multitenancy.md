@@ -93,7 +93,10 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
 Decided 18 Dec (replaces the earlier WhatsApp design).
 
 - **One number per estate.** Every estate has its own WhatsApp number, never shared with another estate.
-  - The registry refuses the same `phone_number_id` on two tenants.
+  - **A number belongs to one tenant platform-wide** (Gabriel, 19 Dec): both its `phone_number_id` and the number itself (`phone_number`, E.164 such as `+2347070000939`, compared after normalising) are unique across every tenant file, on every host, whatever the WABA. Enforced by registry validation (and CI), by `ops/tenant.py whatsapp-assign` when the Master assigns a number, and at runtime by estavo-hooks, which routes a number two tenant files claim to nobody, logs an error and lists it in `status`.
+  - Numbers change hands only through `ops/tenant.py whatsapp-assign | whatsapp-release | whatsapp-transfer <from> <to>` (each with `--requested-by` and `--reason`), which log who, when and why in the tenant files (`whatsapp_log`; a transfer in both). The registry refuses a number that left its tenant by a hand edit.
+  - Released numbers are kept in `ops/platform.yaml` (`whatsapp_released`); assigning one again needs `--confirm`, so an old estate's residents are not messaged by a new one by mistake.
+  - +234 707 000 0939 moves from demo-estate to the first customer tenant with `whatsapp-transfer`.
   - There is no resident-phone index and no "which estate?" menu: the number a message arrives on decides the estate.
 - **Routing**: the Meta app's callback is estavo-hooks (`hooks.flexsourceltd.com`).
   - Inbound messages and status updates are routed by `metadata.phone_number_id`, using the registry: one number, one estate.
@@ -115,7 +118,7 @@ Decided 18 Dec (replaces the earlier WhatsApp design).
   - **the mapping (template key → template name) is per estate and explicit**: provisioning seeds it from a starter set for the tenant type (estate or rental), and from then on each estate's mapping is independent. A change to the starter set never changes an existing estate.
 - **No number = email-only.** A tenant without an assigned number has WhatsApp sending disabled on its site: every notice goes by email, WhatsApp commands and links are not offered, and there is **no fallback to another number**, Flexsource's included.
 - **Staging tenants use Meta's test number** from the app dashboard, never a real number (`test_number: true`, which the registry requires for a staging tenant with a number and refuses for a customer tenant).
-  - **Recorded exception**: a real number may sit on a staging tenant only with `staging_real_number: true` and a `note` saying where it goes next. Today: +234 707 000 0939 (phone_number_id 1365884419946797) on demo-estate, Flexsource's WABA, "moves to the first customer tenant at onboarding".
+  - **Recorded exception**: a real number may sit on a staging tenant only with `staging_real_number: true` and a `note` saying where it goes next. Today: +234 707 000 0939 (phone_number_id 1365884419946797) on demo-estate, Flexsource's WABA, "moves to the first customer tenant at onboarding" (by `whatsapp-transfer`).
 - **Cost per tenant**: WhatsApp is billed per message per number. Each site's WhatsApp Status Event log gives its volume.
 - **Rental tenant at launch: email only** (open decision 2). Phase 2 comes after go-live unless the client needs it earlier.
 
@@ -535,6 +538,7 @@ Decision log (implementation choices within the spec, one line each):
 - *19 Dec, 1b*: "Auditor" is now also the name of ERPNext's built-in role, whose standard rows grant email and share on some doctypes. The auditor set-up overrides them on every such doctype, so the estate Auditor keeps read, print, export and report only. Approval Request and Master Action Log are system-written (read-only for everyone); System Manager reads the Master Action Log.
 - *19 Dec, 1b*: a changed app JSON record must carry a newer `modified` (Frappe skips it otherwise and the site keeps the old one, as 1b's report roles and workspaces did); CI checks it (`tools/check_json_stamps.py`). (Fixtures are imported with force on every migrate, so the check skips them.)
 - *19 Dec, 1b*: this Frappe refuses a User on the reserved `.invalid` domain outside tests, so the Master user is `master@estavo.example` and placeholder resident logins default to `@residents.example`; both are placeholder domains the email filter never mails, and `@residents.invalid` is still recognised. Found when migrate reached the after-migrate hooks for the first time on the test site (earlier migrates had stopped at the role-profile lock, unseen because the test runner discarded migrate's output; it now stops on a failed migrate).
+- *19 Dec, 2 (Gabriel)*: WhatsApp numbers are unique platform-wide by id and by E.164 number; they move only by the assign/release/transfer commands, which log both sides; reusing a released number needs `--confirm`; estavo-hooks routes a doubly claimed number to nobody. A registry `phone_number` is now required with every `phone_number_id`, so both can be checked. The history is per tenant file plus `platform.yaml`, so it survives a tenant file being removed.
 
 Open:
 1. **Generic template wording** (section 5): approve the template set before it is submitted to Meta.
