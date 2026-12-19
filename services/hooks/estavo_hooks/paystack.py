@@ -46,8 +46,8 @@ class Paystack:
 			raise PaystackError(f"Paystack answered HTTP {r.status_code} without JSON", r.status_code) from None
 		if r.status_code >= 400 or not isinstance(out, dict) or out.get("status") is False:
 			msg = out.get("message") if isinstance(out, dict) else None
-			if r.status_code in (401, 403):  # a key refused from this IP: the whitelist (spec 4.1)
-				msg = f"key refused (HTTP {r.status_code}); check the secret key's IP whitelist"
+			if r.status_code in (401, 403):  # keep Paystack's reason; the IP whitelist (spec 4.1) is one possible cause
+				msg = f"Paystack refused (HTTP {r.status_code}): {msg or 'no reason given'}; if the key is refused, check its IP whitelist"
 			raise PaystackError(str(msg or f"HTTP {r.status_code}")[:300], r.status_code)
 		return out.get("data") if "data" in out else out
 
