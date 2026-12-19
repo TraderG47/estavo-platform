@@ -38,7 +38,7 @@ SCHEMA = {
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
 	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional",
 	             "staging_real_number": "optional", "note": "optional"},
-	"payments": {"provider": "optional"},
+	"payments": {"provider": "optional", "environment": "optional", "allow_no_subaccount": "optional", "environment_log": "optional"},
 	"backup": {"r2_prefix": "optional"},
 }
 TENANT_TYPES = ("estate", "rental")
@@ -169,6 +169,24 @@ def _check_one(t: dict, stem: str) -> list:
 	pay = t.get("payments") or {}
 	if pay.get("provider") is not None and pay["provider"] not in PROVIDERS:
 		p.append(f"payments.provider must be one of {', '.join(PROVIDERS)} (or left empty)")
+	env = pay.get("environment", "test")
+	if env not in ("test", "live"):
+		p.append("payments.environment must be test or live")
+	elif env == "live":
+		# spec 6, phase 3b: only ESTAVO Master switches a tenant to live, by ops/tenant.py paystack-environment, which logs it
+		log = pay.get("environment_log") or []
+		last = log[-1] if isinstance(log, list) and log and isinstance(log[-1], dict) else {}
+		if t.get("staging"):
+			p.append("payments.environment: a staging tenant is never live")
+		if pay.get("allow_no_subaccount"):
+			p.append("payments.environment: live cannot be combined with allow_no_subaccount")
+		if last.get("to") != "live" or not str(last.get("requested_by") or "").strip():
+			p.append("payments.environment: live is set only by ops/tenant.py paystack-environment (its environment_log entry is missing)")
+	if "allow_no_subaccount" in pay:
+		if not isinstance(pay["allow_no_subaccount"], bool):
+			p.append("payments.allow_no_subaccount must be true or false")
+		elif pay["allow_no_subaccount"] and not t.get("staging"):
+			p.append("payments.allow_no_subaccount is for staging tenants only (test payments while Paystack KYC is pending)")
 	p += _check_licences(t.get("licences"))
 	prefix = (t.get("backup") or {}).get("r2_prefix")
 	if prefix is not None and not (isinstance(prefix, str) and R2_PREFIX.match(prefix)):

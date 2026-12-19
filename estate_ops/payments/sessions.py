@@ -285,7 +285,7 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 		{
 			"doctype": "Gateway Transaction", "our_ref": reference, "status": "PENDING", "gateway_account": account.name, "environment": account.environment, **session_fields,
 			"dva_account_number": dva.get("account_number"), "dva_account_name": dva.get("account_name"), "dva_bank": dva.get("bank"),
-			"checkout_url": dva.get("checkout_url"),
+			"checkout_url": dva.get("checkout_url"), "split_note": dva.get("split_note"),
 			"expires_at": _parse_expiry(dva.get("expires_at"), now_datetime() + timedelta(minutes=minutes)),
 		}
 	).insert(ignore_permissions=True)

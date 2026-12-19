@@ -49,6 +49,7 @@ class PaystackAdapter(GatewayAdapter):
 		try:
 			out = hooks_client.call("POST", "/v1/initialize", {
 				"reference": reference, "amount_kobo": int(amount_kobo), "email": email, "metadata": meta,
+				"account_environment": self.environment,
 				"flexsource_fee_kobo": int(meta.pop("flexsource_fee_kobo", 0) or 0), "callback_url": meta.pop("callback_url", None)})
 		except hooks_client.HooksError as e:
 			raise GatewayError(str(e)) from None
@@ -56,6 +57,7 @@ class PaystackAdapter(GatewayAdapter):
 			raise GatewayError("estavo-hooks returned no checkout link")
 		return {
 			"checkout_url": out["authorization_url"], "account_number": None, "account_name": None, "bank": "Paystack checkout",
+			"split_note": out.get("split_note"),
 			"expected_amount": f"{Decimal(amount_kobo) / 100:.2f}",
 			"expires_at": (now_datetime() + timedelta(seconds=seconds)).isoformat(),
 		}
@@ -122,6 +124,16 @@ class PaystackAdapter(GatewayAdapter):
 			st = hooks_client.call("GET", "/v1/status")
 		except hooks_client.HooksError as e:
 			raise GatewayError(str(e)) from None
+		tenant_env = st.get("environment")
+		mine = "live" if self.environment == "live" else "test"
+		if tenant_env and tenant_env != mine:
+			return (f"Environment mismatch: this estate is on Paystack {tenant_env}, but this gateway account is {self.environment}. "
+			        "Payments are refused until they match (ESTAVO Master switches either one).")
+		if st.get("key") not in ("test", "live"):
+			return f"estavo-hooks has no usable Paystack {tenant_env or mine} key ({st.get('key')}); ESTAVO Master installs it."
+		if not st.get("subaccount") and st.get("no_subaccount_test"):
+			return (f"OK: estavo-hooks on {st.get('key')} keys; licence {st.get('licence')}; no subaccount yet, so test payments go to "
+			        "the main account without a split while Paystack's checks are pending (staging only).")
 		if not st.get("subaccount"):
 			return "estavo-hooks answers, but this estate has no Paystack subaccount yet (ESTAVO Master creates it)."
 		if not st.get("subaccount_verified") and st.get("key") == "live":
