@@ -295,10 +295,11 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - Both texts are platform-level: not settings, not translatable and not overridable by branding.
   - Whitelisted and guest endpoints and the realtime connection refuse.
   - **Invoices keep being raised silently**, with no notices.
-  - Every other scheduled job and all notices stop: WhatsApp, email and the email queue.
+  - Every other scheduled job and all notices stop: WhatsApp, email and the email queue. The unit-suspension jobs are among those that stop.
+  - **One notice still goes out: the payment receipt to the resident** (WhatsApp and email, the email sent at once). Every other notice stays blocked (Gabriel, 19 Dec).
   - ESTAVO Master is not held. It records cash and transfer payments during hold (section 10).
   - **Exceptions**:
-    - payment webhooks are verified and recorded with no notices, so no money goes unrecorded;
+    - payment webhooks are verified, recorded and posted at once, so no money goes unrecorded; only the receipt is sent;
     - the gate falls back to **manual verification**: codes are not validated, and each entry is logged as manual.
   - All data is kept. A new licence restores everything at once.
 - **Renewal** is manual, by ESTAVO Master only.
@@ -330,7 +331,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - an Estate Administrator is locked out during hold;
   - a payment recorded by the Master during hold is posted;
   - renewal restores service;
-  - a webhook for a session started before the cut-off is recorded during grace and hold, with no notice;
+  - a webhook for a session started before the cut-off is recorded and posted during grace and hold; the only notice sent is the payment receipt;
   - no new session after the cut-off, at the site and at estavo-hooks;
   - the gate answers "manual verification" on hold;
   - the hold texts are exact and the same on every site;
@@ -397,7 +398,7 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - **Approvals (Estate President)**:
     - **waivers and discounts, write-offs, and refunds** above the estate's threshold for that kind (Estate Settings; default 0, so every one needs approval) are created as *pending approval* and take effect only when an Estate President approves them;
     - **changes to charge and levy definitions** (amounts, new levies, removed levies; a unit's amount raised above the schedule) always wait for approval;
-    - **no approval** for assigning units to existing charges, the estate's first charge set-up at onboarding, or routine occupant changes;
+    - **no approval** for assigning units to existing charges (adding or removing a unit's charge, who pays it, on or off), initial set-up at onboarding (the estate's first charge schedule, a new unit's first charge rows), or routine occupant changes;
     - the requester sees the request pending; the President approves or rejects with a reason; both are logged; a rejected request changes nothing; nobody approves their own request.
   - **Tests per role**:
     - each role can do its own job and is refused outside it;
@@ -468,6 +469,8 @@ Decided on 18 Dec:
 - **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
 
 Decision log (implementation choices within the spec, one line each):
+- *19 Dec, decision 4 (Gabriel)*: `hooks.flexsourceltd.com` stays **proxied (orange cloud)**. estavo-hooks believes `CF-Connecting-IP` only when the request comes from NPM's address **and** NPM's `X-Real-IP` (its own peer, `$remote_addr`, set by NPM and never passed on from the client) is inside Cloudflare's published ranges; the ranges are kept in estavo-hooks' config and refreshed by an ops command. Otherwise the source is the peer itself, which is never a Paystack IP, so the request gets the 404. The signature check stays. NPM notes: on the `hooks.flexsourceltd.com` proxy host, `proxy_set_header X-Real-IP $remote_addr;` and an access list of Cloudflare's ranges only; in Cloudflare, a WAF custom rule that skips Bot Fight Mode and challenges for that host on `/paystack/webhook` and `/whatsapp/webhook`.
+- *19 Dec, decision 6 (Gabriel)*: hold stays as 9.2: invoices are raised silently, payments are posted at once (webhooks, the Master's entries and the payment jobs), and the unit-suspension jobs pause. **Exception: the payment receipt to the resident is sent during hold**; every other notice stays blocked. Built as a scope around the receipt only (`enforce.receipt_on_hold`): inside it the notice guards let the receipt through and its email is sent at once, unmuted, since the email queue's flush job stays muted on hold. Tests (1a follow-up): a payment during hold posts exactly once, its receipt is sent, the invoice raised during hold sends nothing, every other notice is still suppressed, and a renewal restores the paused jobs with no manual step.
 - *18 Dec, stack*: the database health check gets a 600 s start period, because first initialisation took ~3 min on billing-main's disk.
 - *18 Dec, install*: System Settings session expiry is 170:00 (Frappe's default), not 72:00, because guard sessions need at least 168 h and 72:00 failed the setup wizard.
 - *18 Dec, 1a*: a licence is valid through its expiry date (estate calendar date); the cut-off starts on E − 7; a 1-month demo from 18 Dec runs to 17 Jan, so periods are whole months/years without overlap.
@@ -507,6 +510,8 @@ Decision log (implementation choices within the spec, one line each):
 - *18 Dec, 1b*: the Master user holds every estate role except Auditor, since an Auditor account holds no other role and expires.
 - *19 Dec, 1b*: the Estate Office writes and creates Units, while Blocks and Buildings (the estate's layout) stay the Estate Administrator's; the Administrator records refunds (full operations; the refund itself still needs the President's approval); the Former Residents report is for the President, Administrator, Office and Auditor.
 - *19 Dec, 1b*: "Auditor" is now also the name of ERPNext's built-in role, whose standard rows grant email and share on some doctypes. The auditor set-up overrides them on every such doctype, so the estate Auditor keeps read, print, export and report only. Approval Request and Master Action Log are system-written (read-only for everyone); System Manager reads the Master Action Log.
+- *19 Dec, 1b (Gabriel, confirmed)*: approval is not on every change to a unit's charge settings: only a unit's charge waived or set below the schedule (a waiver, above the threshold) or raised above it (a charge change) waits; a new unit's first charge rows are onboarding set-up and do not wait. Also no approval (Gabriel, 19 Dec, explicit): assigning or moving a unit between existing charge schedules (its unit type or building changes, its charge rows do not) and occupant changes (move-in, move-out, household and staff joining or leaving); the gate reads only a unit's charge rows. Tests cover each case: assigning, switching, re-billing and removing a unit's charge; a new unit's set-up; a move between schedules and buildings; move-in, household, staff and move-out; and a levy, a schedule change, a waiver above the threshold and a raise above the schedule still waiting.
+- *19 Dec, 1b*: two deliveries of one payment at once can deadlock in MariaDB (seen on GitHub's runners, never on the stack): the losing delivery's processing is rolled back and run again, up to three times, and then finds the session resolved. The stored event is committed before processing, so nothing received is lost. CI's site is set up like the stack's test site (emails muted, wkhtmltopdf, an empty front-end asset map).
 - *19 Dec, 1b*: a changed app JSON record must carry a newer `modified` (Frappe skips it otherwise and the site keeps the old one, as 1b's report roles and workspaces did); CI checks it (`tools/check_json_stamps.py`). (Fixtures are imported with force on every migrate, so the check skips them.)
 - *19 Dec, 1b*: this Frappe refuses a User on the reserved `.invalid` domain outside tests, so the Master user is `master@estavo.example` and placeholder resident logins default to `@residents.example`; both are placeholder domains the email filter never mails, and `@residents.invalid` is still recognised. Found when migrate reached the after-migrate hooks for the first time on the test site (earlier migrates had stopped at the role-profile lock, unseen because the test runner discarded migrate's output; it now stops on a failed migrate).
 
@@ -517,8 +522,9 @@ Open:
    - how a refund on a split transaction is split between Flexsource and the estate;
    - whether BVN is mandatory for DVAs in our case;
    - whether `transaction_charge: 0` is accepted.
-4. **Origin protection for estavo-hooks** (4.1): the webhook IP allowlist relies on the client IP that Cloudflare passes through NPM. If NPM's origin port is reachable from anywhere but Cloudflare, that IP can be forged. Confirm that NPM accepts only Cloudflare, or treat the signature as the only real control.
+4. ~~**Origin protection for estavo-hooks** (4.1)~~ **Settled 19 Dec (Gabriel): (a) proxied**, see the decision log. `hooks.flexsourceltd.com` stays orange-cloud; estavo-hooks believes `CF-Connecting-IP` only when NPM's own peer (`X-Real-IP`) is inside Cloudflare's ranges; NPM's access list on that proxy host admits Cloudflare's ranges only; a Cloudflare rule lets the webhook paths through Bot Fight Mode and challenges.
 5. ~~**DVAs at the licence cut-off**~~ Decided 19 Dec (Gabriel): deactivated at the cut-off, reactivated on renewal (section 6).
+6. ~~**Billing and payments during hold** (9.2)~~ **Settled 19 Dec (Gabriel): (a) keep 9.2**, with the payment receipt as the one notice allowed during hold; see the decision log.
 
 ## 14. Phases and estimates
 
@@ -547,6 +553,10 @@ Total: about 68–89 working days, or 61–80 without 3a, plus the Master consol
 - **Phase 1b** is 10–13 d, up from 9–12: the signed Master links, impersonation and the Master Action Log, with no migration of existing admins.
 - **Phase 3** is 9–12 d, up from 8–10: subaccounts, the split, recording both shares, DVA routing, the IP checks and the platform ledger replace the simpler clearing and payout path.
 - **Phase 3a** is 7–9 d, down from 13–17: the split mechanics move into phase 3, and it is no longer parked.
+
+**Added 19 Dec (Gabriel; specified here, no code yet)**:
+- **1a follow-up, licence hold tests** (decision 6 settled: (a) plus the receipt exception; built on `feature/phase1a-hold-receipts`), about 1 d. Tests that on hold: the unit-suspension jobs are skipped and run again after renewal with no manual step; the billing and payment jobs keep running; an invoice raised during hold sends nothing; a payment during hold (recorded by the Master; the webhook path in phase 3) is posted **exactly once** and its receipt is sent, at once; every other notice stays suppressed and the exception ends with the receipt.
+- **3 follow-up, estavo-hooks behind Cloudflare** (decision 4 settled: (a) proxied, so the DNS-only mode below is not built), about 0.5–1 d; required before Paystack live keys, not for staging on test keys. For (a): Cloudflare's IP ranges in config with an ops refresh command, the `X-Real-IP` check, and the NPM proxy-host settings documented (`X-Real-IP $remote_addr`, origin port Cloudflare-only). For (b): a DNS-only mode that ignores `CF-Connecting-IP`. Tests: a forged `CF-Connecting-IP` from a non-Cloudflare peer is refused; a Cloudflare peer with a Paystack `CF-Connecting-IP` passes; in DNS-only mode the header is ignored and only the peer address counts.
 
 **When the rental tenant could go live**: after phase 7, about 46–60 working days from Monday 21 Dec 2026. That is **between 25 February and 19 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
 - the DNS and NPM entries for the tenant domains and `hooks.flexsourceltd.com`;

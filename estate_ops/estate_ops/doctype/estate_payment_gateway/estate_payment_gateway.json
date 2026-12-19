@@ -108,27 +108,31 @@
    "fieldtype": "Percent",
    "label": "Fee %",
    "precision": "2",
-   "description": "Paystack: 1.5."
+   "description": "Paystack: 1.5.",
+   "default": "1.5"
   },
   {
    "fieldname": "fee_flat",
    "fieldtype": "Currency",
    "label": "Flat fee",
    "depends_on": "eval:doc.provider=='Paystack'",
-   "description": "Paystack: 100"
+   "description": "Paystack: 100",
+   "default": "100"
   },
   {
    "fieldname": "fee_flat_waived_below",
    "fieldtype": "Currency",
    "label": "Flat fee waived below",
    "depends_on": "eval:doc.provider=='Paystack'",
-   "description": "Paystack: 2,500 (transfers under this pay no flat fee)"
+   "description": "Paystack: 2,500 (transfers under this pay no flat fee)",
+   "default": "2500"
   },
   {
    "fieldname": "fee_cap",
    "fieldtype": "Currency",
    "label": "Fee cap",
-   "description": "Paystack: 2,000."
+   "description": "Paystack: 2,000.",
+   "default": "2000"
   },
   {
    "fieldname": "fee_vat_enabled",
@@ -156,7 +160,7 @@
    "label": "Settlement"
   }
  ],
- "modified": "2026-12-19 03:00:00.000000",
+ "modified": "2026-12-19 03:10:00.000000",
  "module": "Estate Ops",
  "name": "Estate Payment Gateway",
  "owner": "Administrator",

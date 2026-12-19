@@ -24,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - run: pip install --quiet "cryptography" "pyyaml" "werkzeug" "requests"
@@ -63,13 +63,13 @@ jobs:
       DB_ROOT: ci-root
       CI: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: app
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "24"
       - name: Pins
@@ -80,11 +80,18 @@ jobs:
           echo "erpnext=$ERPNEXT_BRANCH" >> "$GITHUB_OUTPUT"
           echo "key=${{ hashFiles('app/ci/image/pins.env', 'app/ci/constraints.txt') }}" >> "$GITHUB_OUTPUT"
       - name: System packages
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mariadb-client libmariadb-dev pkg-config wkhtmltopdf >/dev/null
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mariadb-client libmariadb-dev pkg-config >/dev/null
+          # wkhtmltopdf (PDFs): upstream's patched-Qt build, the same release as the image's; pinned by checksum
+          curl -fsSL -o /tmp/wkhtmltox.deb https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6.1-3/wkhtmltox_0.12.6.1-3.jammy_amd64.deb
+          echo "4f723b2691ad8638a9df960e0421d346d7315083e3583a334f33362280ddba15  /tmp/wkhtmltox.deb" | sha256sum -c -
+          sudo apt-get install -y -qq /tmp/wkhtmltox.deb >/dev/null
+          wkhtmltopdf --version
 
       - name: Restore the bench
         id: bench-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/frappe-bench
           key: bench-v1-${{ steps.pins.outputs.key }}
@@ -115,7 +122,7 @@ jobs:
 
       - name: Restore the fresh-site dump (Frappe + ERPNext installed)
         id: site-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/site-dump
           key: site-v1-${{ steps.pins.outputs.key }}
@@ -134,7 +141,7 @@ jobs:
         run: |
           set -eux
           cd ~/frappe-bench
-          mkdir -p "sites/$SITE"
+          mkdir -p "sites/$SITE"/{logs,locks,public/files,private/files,private/backups}  # what new-site makes besides the database
           cp ~/site-dump/site_config.json "sites/$SITE/"
           db=$(jq -r .db_name "sites/$SITE/site_config.json"); pw=$(jq -r .db_password "sites/$SITE/site_config.json")
           mariadb -h 127.0.0.1 -uroot -p"$DB_ROOT" -e "CREATE DATABASE \`$db\`; CREATE USER IF NOT EXISTS '$db'@'%' IDENTIFIED BY '$pw'; GRANT ALL ON \`$db\`.* TO '$db'@'%'; FLUSH PRIVILEGES;"
@@ -142,16 +149,29 @@ jobs:
 
       - name: Install the ESTAVO app
         run: |
+          # on failure, the last lines become an annotation (readable without signing in to GitHub)
+          trap 'rc=$?; [ $rc = 0 ] || { tail -c 3500 /tmp/install.log | sed -e "s/%/%25/g" | tr "\n" "\r" | sed -e "s/\r/%0A/g" | sed -e "s/^/::error title=install failed::/"; echo; }' EXIT
+          exec > >(tee /tmp/install.log) 2>&1
           set -eux
           cd ~/frappe-bench
           rm -rf apps/estate_ops && ln -s "$GITHUB_WORKSPACE/app" apps/estate_ops
-          grep -qx estate_ops sites/apps.txt || echo estate_ops >> sites/apps.txt
+          grep -qx estate_ops sites/apps.txt || { sed -i -e '$a\' sites/apps.txt; echo estate_ops >> sites/apps.txt; }  # apps.txt may lack its last newline
           env/bin/python -m uv pip install --python env/bin/python -c "$GITHUB_WORKSPACE/app/ci/constraints.txt" -e apps/estate_ops
           bench --site "$SITE" install-app estate_ops
           bench --site "$SITE" set-config allow_tests true
           bench --site "$SITE" set-config -p throttle_user_limit 100000  # the suite creates far more than 60 users a minute
           bench --site "$SITE" set-config host_name "https://$SITE"  # links are always https (test_auth_links)
+          bench --site "$SITE" set-config -p mute_emails 1  # as on the stack's test site: no outgoing Email Account needed
+          # PDFs: Frappe v16 prints with Chromium; the runner ships Google Chrome
+          bench set-config -g chromium_path "$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          # the bench is built without front-end assets: an empty asset map makes templates use the plain paths
+          mkdir -p sites/assets
+          for f in assets.json assets-rtl.json; do [ -s "sites/assets/$f" ] || echo '{}' > "sites/assets/$f"; done
       - name: App tests
         run: |
           cd ~/frappe-bench
-          bench --site "$SITE" run-tests --app estate_ops
+          # on failure: the summary, the failing modules and the distinct causes become annotations (readable without signing in)
+          report() { rc=$?; [ $rc = 0 ] || python3 "$GITHUB_WORKSPACE/app/tools/ci_test_report.py" /tmp/tests.log || true; }
+          trap report EXIT
+          set -o pipefail
+          bench --site "$SITE" run-tests --app estate_ops 2>&1 | tee /tmp/tests.log
