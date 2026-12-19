@@ -2238,6 +2238,7 @@ class TestConcurrentWebhooks(IntegrationTestCase):
 		for t in threads:
 			t.join(timeout=120)
 		frappe.db.rollback()
+		self.assertEqual([r for r in results if r[0] == "error"], [])  # a worker's exception, shown as it is
 		self.assertEqual(sorted(r[0] for r in results), [200, 200], results)
 		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_account": account.name, "docstatus": 1}), 1)
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "SUCCESS")
