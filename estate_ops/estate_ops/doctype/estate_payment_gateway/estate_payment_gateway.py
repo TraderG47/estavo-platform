@@ -19,11 +19,12 @@ class EstatePaymentGateway(Document):
 			row.clearing_account = accounting.ensure_for(row.company, self.name, self.environment, self.account_name, self.provider)["clearing"]
 
 	def check_fee_schedule(self):
-		"""The fee the payer adds on top lives on the account; blanks take Paystack's published schedule."""
+		"""The fee the payer adds on top lives on the account; blanks take Paystack's published schedule. A 0 is a value
+		(no flat fee, no waiver, no cap), never a blank."""
 		self.own_fee_schedule = 1
 		if self.is_new():
 			for field, value in fees.PAYSTACK_DEFAULTS.items():
-				if not self.get(field):
+				if self.get(field) in (None, ""):
 					self.set(field, value)
 		if not 0 <= float(self.fee_percent or 0) < 100:
 			frappe.throw("The fee percentage must be from 0 up to (not including) 100.")
