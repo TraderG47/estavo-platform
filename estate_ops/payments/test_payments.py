@@ -2181,6 +2181,22 @@ class TestSquadAdapter(Base):
 
 # --- two webhooks at the same instant: committed data, two real database connections ----------------------------------
 class TestConcurrentWebhooks(IntegrationTestCase):
+	def test_a_deadlocked_delivery_is_run_again(self):
+		calls = []
+
+		def flaky(account, norm, event):
+			calls.append(1)
+			if len(calls) == 1:
+				raise frappe.QueryDeadlockError("Deadlock found when trying to get lock")
+			return 200, "already resolved"
+
+		with patch.object(processing, "_process_event", flaky), patch.object(frappe.db, "rollback") as rollback, patch("time.sleep"):
+			self.assertEqual(processing.process_event(None, {"reference": "X"}, None), (200, "already resolved"))
+		self.assertEqual((len(calls), rollback.call_count), (2, 1))
+		with patch.object(processing, "_process_event", side_effect=frappe.QueryDeadlockError("again")), patch.object(frappe.db, "rollback"), patch("time.sleep"):
+			with self.assertRaises(frappe.QueryDeadlockError):  # not for ever
+				processing.process_event(None, {"reference": "X"}, None)
+
 	def test_two_concurrent_webhooks_post_once(self):
 		self.race()
 
