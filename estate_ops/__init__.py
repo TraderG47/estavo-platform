@@ -16,3 +16,11 @@ try:
 	_install_signin_message()
 except Exception:
 	pass
+
+# Administrator and the Master user never sign in with a password over HTTP (master.py, spec section 10).
+try:
+	from estate_ops.master import install_login_guard as _install_login_guard
+
+	_install_login_guard()
+except Exception:
+	pass
