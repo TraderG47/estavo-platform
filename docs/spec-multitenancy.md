@@ -523,7 +523,7 @@ Decided on 18 Dec:
   - phase 3a is un-parked; refund allocation is a question to Paystack.
 - **Business model** (18 Dec): Flexsource is the collector. Resident-paid tenants: Paystack subaccount split, Flexsource's fee to Flexsource and the estate's share directly to its subaccount, T+1. Otherwise company-paid on a term licence, typically 1 year. Phase 3 starts on Paystack test keys; live keys after Flexsource's Paystack approval.
 - **Accounts**: the ESTAVO Master, Administrator and Estate Administrator model of section 10. Impersonation notices are kept, with the mandatory reason shown to the user.
-- **estavo-master**: no published port, on its own `estavo_master` network, and Gabriel connects the Twingate connector.
+- **estavo-master**: ~~no published port, on its own `estavo_master` network, and Gabriel connects the Twingate connector~~ replaced on 19 Dec: served only on the admin channel (4.3).
 - **Unit suspension** is a status, and each enabled service decides what it withdraws (8.1).
 - **Repository**: no `upstream` remote and no sync (Gabriel updated `CLAUDE.md`).
 - **Rental go-live**: rental defaults (5r) first; email-only at launch.
