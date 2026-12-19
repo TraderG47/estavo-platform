@@ -383,6 +383,29 @@ class TestMaster(IntegrationTestCase):
 		admin = make_user([roles.ADMIN])
 		self.assertFalse(frappe.has_permission("User", "impersonate", user=admin))
 
+	def _login_as(self, usr, path="/api/method/login"):
+		from types import SimpleNamespace
+
+		before = (getattr(frappe.local, "request", None), frappe.local.form_dict)
+		frappe.local.request = SimpleNamespace(path=path)
+		frappe.local.form_dict = frappe._dict(cmd="login", usr=usr, pwd="x")
+		try:
+			master.refuse_protected_login()
+			return frappe.local.form_dict.usr
+		finally:
+			frappe.local.request, frappe.local.form_dict = before
+
+	def test_a_password_login_as_administrator_or_the_master_is_a_login_as_nobody(self):
+		"""Before 2FA can answer (it would tell a right password from a wrong one), the login becomes an unknown user's."""
+		master.ensure_master_user()
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		for usr in ("Administrator", "administrator", " Administrator ", master.MASTER_USER, admin_email):
+			if usr:
+				self.assertEqual(self._login_as(usr), master.LOGIN_AS_NOBODY, usr)
+		staff = make_user([roles.ADMIN])
+		self.assertEqual(self._login_as(staff), staff)  # everyone else logs in as before
+		self.assertFalse(frappe.db.exists("User", master.LOGIN_AS_NOBODY))
+
 	def test_hidden_from_estate_users(self):
 		master.ensure_master_user()
 		frappe.set_user(make_user([roles.ADMIN]))
