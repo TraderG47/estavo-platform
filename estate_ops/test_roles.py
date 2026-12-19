@@ -2,6 +2,8 @@
 Master user. One estate per site: a user of one estate not existing on another is checked across sites by
 ops/check_stack.sh (sessions and users are per site database)."""
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -383,28 +385,72 @@ class TestMaster(IntegrationTestCase):
 		admin = make_user([roles.ADMIN])
 		self.assertFalse(frappe.has_permission("User", "impersonate", user=admin))
 
-	def _login_as(self, usr, path="/api/method/login"):
+	def _login_as(self, usr, path="/api/method/login", response=None, as_user=None):
+		"""What refuse_protected_login does after Frappe's own login ran: (refused, response)."""
 		from types import SimpleNamespace
 
-		before = (getattr(frappe.local, "request", None), frappe.local.form_dict)
+		before = (getattr(frappe.local, "request", None), frappe.local.form_dict, frappe.local.response, frappe.session.user)
 		frappe.local.request = SimpleNamespace(path=path)
-		frappe.local.form_dict = frappe._dict(cmd="login", usr=usr, pwd="x")
+		frappe.local.form_dict = frappe._dict(cmd="login", usr=usr, pwd="right-or-wrong")
+		frappe.local.response = frappe._dict(response or {})
 		try:
-			master.refuse_protected_login()
-			return frappe.local.form_dict.usr
+			try:
+				master.refuse_protected_login()
+				return False, frappe.local.response
+			except frappe.AuthenticationError:
+				return True, frappe.local.response
 		finally:
-			frappe.local.request, frappe.local.form_dict = before
+			frappe.local.request, frappe.local.form_dict, frappe.local.response = before[:3]
+			frappe.set_user(before[3])
 
-	def test_a_password_login_as_administrator_or_the_master_is_a_login_as_nobody(self):
-		"""Before 2FA can answer (it would tell a right password from a wrong one), the login becomes an unknown user's."""
+	def test_a_password_login_as_administrator_or_the_master_ends_like_an_unknown_users(self):
+		"""Frappe has already run the login (2FA would tell a right password from a wrong one); the guard undoes it and
+		answers exactly as for an unknown user."""
 		master.ensure_master_user()
 		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		unknown = self._login_as("nobody-at-all@example.com")
+		self.assertEqual(unknown, (False, {}))  # not a protected user: the guard does nothing
 		for usr in ("Administrator", "administrator", " Administrator ", master.MASTER_USER, admin_email):
-			if usr:
-				self.assertEqual(self._login_as(usr), master.LOGIN_AS_NOBODY, usr)
+			if not usr:
+				continue
+			with self.subTest(usr=usr):
+				for suffix in master.TWO_FACTOR_CACHE:
+					frappe.cache.set_value(f"tmp123{suffix}", "x")
+				refused, response = self._login_as(usr, response={"verification": {"method": "Email"}, "tmp_id": "tmp123"})
+				self.assertTrue(refused)
+				self.assertEqual(dict(response), {"message": "Invalid login credentials"})  # no verification, no tmp_id
+				for suffix in master.TWO_FACTOR_CACHE:
+					self.assertIsNone(frappe.cache.get_value(f"tmp123{suffix}"), suffix)  # the OTP step cannot be finished
 		staff = make_user([roles.ADMIN])
-		self.assertEqual(self._login_as(staff), staff)  # everyone else logs in as before
+		self.assertEqual(self._login_as(staff, response={"message": "Logged In"}), (False, {"message": "Logged In"}))
 		self.assertFalse(frappe.db.exists("User", master.LOGIN_AS_NOBODY))
+
+	def test_the_first_guard_refuses_before_the_password_is_checked(self):
+		"""LoginManager.authenticate refuses Administrator and the Master over HTTP before looking at the password."""
+		from types import SimpleNamespace
+
+		from frappe.auth import LoginManager
+
+		master.ensure_master_user()
+		self.assertTrue(getattr(LoginManager.authenticate, master._GUARD_MARK, False))  # installed on import
+		manager = LoginManager.__new__(LoginManager)
+		before = (getattr(frappe.local, "request", None), frappe.local.form_dict, frappe.local.response)
+		frappe.local.request = SimpleNamespace(path="/api/method/login")
+		frappe.local.form_dict = frappe._dict(cmd="login")
+		frappe.local.response = frappe._dict()
+		checked = []
+		try:
+			with patch("frappe.core.doctype.user.user.User.find_by_credentials", side_effect=lambda *a, **k: checked.append(a)):
+				for usr in ("Administrator", " administrator", master.MASTER_USER):
+					with self.subTest(usr=usr), self.assertRaises(frappe.AuthenticationError):
+						manager.authenticate(usr, "the-right-password-or-not")
+					self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
+				self.assertEqual(checked, [])  # the password was never looked at
+				with self.assertRaises(frappe.AuthenticationError):  # an unknown user: Frappe's own path
+					manager.authenticate("nobody-at-all@example.com", "x")
+				self.assertEqual(len(checked), 1)
+		finally:
+			frappe.local.request, frappe.local.form_dict, frappe.local.response = before
 
 	def test_hidden_from_estate_users(self):
 		master.ensure_master_user()

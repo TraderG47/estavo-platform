@@ -107,14 +107,75 @@ def _login_user(usr: str) -> str | None:
 	return None
 
 
-def refuse_protected_login():
-	"""A password login as Administrator or the Master user is turned into a login as nobody before Frappe sees it, so the
-	answer is exactly an unknown user's: no 2FA prompt (which would tell a right password from a wrong one), no session.
-	on_login stays as the second guard for the other login paths."""
-	if frappe.form_dict.get("cmd") != "login" and getattr(frappe.local.request, "path", "") != "/api/method/login":
+_GUARD_MARK = "_estavo_protected_login_guard"
+
+
+def refuse_as_unknown(manager, usr: str):
+	"""Frappe's answer for a user that does not exist: a failure counted for the IP, then fail() (401 "Invalid login
+	credentials", the sign-in message, the authentication log under the name typed)."""
+	from frappe.auth import get_login_attempt_tracker
+
+	ip = getattr(frappe.local, "request_ip", None)
+	tracker = get_login_attempt_tracker(ip) if ip else None
+	tracker and tracker.add_failure_attempt()
+	frappe.local.message_log = []
+	manager.fail("Invalid login credentials", user=(usr or "").strip())  # raises
+
+
+def install_login_guard():
+	"""First guard (spec section 10): over HTTP, LoginManager.authenticate refuses Administrator and the Master user before
+	the password is looked at, so neither a 2FA prompt nor a session can tell a right password from a wrong one.
+	Installed when the app is imported, which Frappe does before it runs a login (like portal/signin.py)."""
+	from frappe.auth import LoginManager
+
+	if getattr(LoginManager.authenticate, _GUARD_MARK, False):
 		return
-	if _login_user(frappe.form_dict.get("usr")) in ("Administrator", MASTER_USER):
-		frappe.form_dict["usr"] = LOGIN_AS_NOBODY
+	original = LoginManager.authenticate
+
+	def authenticate(self, user=None, pwd=None):
+		if getattr(frappe.local, "request", None) is not None:
+			typed = user if user else frappe.form_dict.get("usr")
+			if typed and _login_user(typed) in ("Administrator", MASTER_USER):
+				refuse_as_unknown(self, typed)
+		return original(self, user, pwd)
+
+	authenticate.__wrapped__ = original
+	setattr(authenticate, _GUARD_MARK, True)
+	LoginManager.authenticate = authenticate
+
+
+TWO_FACTOR_CACHE = ("_usr", "_pwd", "_otp_secret", "_token")  # frappe.twofactor.cache_2fa_data's keys, per tmp_id
+
+
+def _is_login_request() -> bool:
+	return frappe.form_dict.get("cmd") == "login" or getattr(frappe.local.request, "path", "") == "/api/method/login"
+
+
+def refuse_protected_login():
+	"""Second guard: a password login as Administrator or the Master user ends exactly like an unknown user's: 401
+	"Invalid login credentials". (install_login_guard normally refuses it before this point.)
+
+	Frappe runs the login itself (HTTPRequest -> LoginManager) before any before_request hook, so this cannot stop it
+	starting: it undoes what a right password produced, whatever 2FA says - the cached 2FA data of the tmp_id (so the
+	OTP step cannot be finished) or a session (when 2FA is off) - and then runs Frappe's own failure path for a user that
+	does not exist. A wrong password already got that answer. on_login stays as the second guard for other login paths."""
+	if not _is_login_request():
+		return
+	usr = frappe.form_dict.get("usr")
+	if _login_user(usr) not in ("Administrator", MASTER_USER):
+		return
+	tmp_id = (frappe.local.response or {}).get("tmp_id")
+	if tmp_id:
+		for suffix in TWO_FACTOR_CACHE:
+			frappe.cache.delete_value(f"{tmp_id}{suffix}")
+	manager = getattr(frappe.local, "login_manager", None)
+	if frappe.session.user in ("Administrator", MASTER_USER) and manager:
+		manager.logout(user=frappe.session.user)
+	frappe.local.response = frappe._dict()
+	frappe.form_dict["usr"] = LOGIN_AS_NOBODY
+	from frappe.auth import LoginManager
+
+	refuse_as_unknown(manager or LoginManager.__new__(LoginManager), usr)
 
 
 def before_request():
