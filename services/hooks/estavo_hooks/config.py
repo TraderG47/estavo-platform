@@ -23,6 +23,7 @@ class Config:
 	dva_enabled: bool = False          # bank transfer by DVA, off until Paystack confirms BVN is not needed (spec 6)
 	bench: str = "billing-main"
 	paystack_base: str = "https://api.paystack.co"
+	public_url: str = "https://hooks.flexsourceltd.com"  # where Paystack reaches us (through Cloudflare and NPM)
 
 	@classmethod
 	def from_env(cls, env=os.environ) -> "Config":
@@ -42,6 +43,7 @@ class Config:
 			dva_enabled=env.get("HOOKS_DVA_ENABLED", "0") == "1",
 			bench=env.get("HOOKS_BENCH", "billing-main"),
 			paystack_base=env.get("HOOKS_PAYSTACK_BASE", "https://api.paystack.co"),
+			public_url=env.get("HOOKS_PUBLIC_URL", "https://hooks.flexsourceltd.com").rstrip("/"),
 		)
 
 	# -- secrets: read when needed, never logged ------------------------------------------------------------------
@@ -54,6 +56,11 @@ class Config:
 			return ""
 		p = self.secrets_dir / "sites" / f"{site}.token"
 		return p.read_text().strip() if p.exists() else ""
+
+	@staticmethod
+	def tenant_environment(tenant: dict) -> str:
+		"""The tenant's Paystack environment: test (the default) or live (spec 6, phase 3b)."""
+		return "live" if str((tenant.get("payments") or {}).get("environment") or "test").lower() == "live" else "test"
 
 	def key_mode(self) -> str:
 		key = self.paystack_key()

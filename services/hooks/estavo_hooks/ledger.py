@@ -24,6 +24,14 @@ create table if not exists dva_states (
 	id integer primary key, account_number text not null, tenant text not null, state text not null, reason text, at real not null);
 create table if not exists refunds (
 	id integer primary key, tenant text not null, reference text not null, amount integer, status text, at real not null, by text);
+create table if not exists self_tests (
+	nonce text primary key, tenant text not null, environment text not null, created_at real not null);
+create table if not exists self_test_results (
+	id integer primary key, nonce text not null unique, at real not null, result text not null);
+create trigger if not exists self_tests_no_update before update on self_tests begin select raise(abort, 'append-only'); end;
+create trigger if not exists self_tests_no_delete before delete on self_tests begin select raise(abort, 'append-only'); end;
+create trigger if not exists self_test_results_no_update before update on self_test_results begin select raise(abort, 'append-only'); end;
+create trigger if not exists self_test_results_no_delete before delete on self_test_results begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_update before update on shares begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_delete before delete on shares begin select raise(abort, 'append-only'); end;
 create trigger if not exists subaccounts_no_update before update on subaccounts begin select raise(abort, 'append-only'); end;
@@ -74,7 +82,33 @@ class Ledger:
 		return self.query("select * from events where valid = 1 and tenant != '' and forwarded = 0 order by id limit ?", (limit,))
 
 	def unrouted(self, limit=100):
-		return self.query("select id, received_at, event, reference, reason from events where valid = 1 and tenant = '' order by id desc limit ?", (limit,))
+		return self.query("select id, received_at, event, reference, reason from events where valid = 1 and tenant = '' and reason != 'self-test' "
+		                  "order by id desc limit ?", (limit,))
+
+	# -- self-tests (the "Test Paystack" button, spec 6 phase 3b) --------------------------------------------------
+	SELF_TEST_SECONDS = 120
+
+	def open_self_test(self, nonce: str, tenant: str, environment: str):
+		self._write("insert into self_tests values (?,?,?,?)", (nonce, tenant, environment, time.time()))
+
+	def open_self_tests(self, now: float | None = None) -> dict:
+		"""{nonce: row} of self-tests issued in the last 2 minutes and not yet used."""
+		since = (now or time.time()) - self.SELF_TEST_SECONDS
+		rows = self.query("select t.* from self_tests t left join self_test_results r on r.nonce = t.nonce "
+		                  "where t.created_at >= ? and r.nonce is null", (since,))
+		return {r["nonce"]: r for r in rows}
+
+	def add_self_test_result(self, nonce: str, result: dict) -> bool:
+		"""Once per nonce: a second use is refused (False)."""
+		try:
+			self._write("insert into self_test_results (nonce, at, result) values (?,?,?)", (nonce, time.time(), dumps(result)))
+			return True
+		except sqlite3.IntegrityError:
+			return False
+
+	def self_test_result(self, nonce: str) -> dict | None:
+		rows = self.query("select result from self_test_results where nonce = ?", (nonce,))
+		return json.loads(rows[0]["result"]) if rows else None
 
 	# -- shares ---------------------------------------------------------------------------------------------------
 	def record_shares(self, tenant: str, data: dict) -> dict | None:

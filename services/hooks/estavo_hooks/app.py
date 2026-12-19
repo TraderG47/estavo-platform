@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import threading
 import time
 
@@ -30,6 +31,8 @@ from estavo_hooks.paystack import Paystack, PaystackError, signature_ok
 
 log = logging.getLogger("estavo_hooks")
 PREFIX = re.compile(r"^([A-Z]{3,4})-")
+WEBHOOK_PATHS = {"/paystack/webhook": None, "/paystack/webhook/test": "test"}  # None: the key's own environment
+SELF_TEST_PREFIX = "SELFTEST-"  # matches no tenant prefix (3-4 letters), so a self-test can never be routed
 FORWARD_PATH = "/api/method/estate_ops.payments.hooks_client.event"
 MAX_BODY = 256 * 1024
 
@@ -93,13 +96,17 @@ class Hooks:
 	# == public listener ==========================================================================================
 	def public_app(self, environ, start_response):
 		request = Request(environ)
-		if request.path != "/paystack/webhook" or request.method != "POST":
+		if request.path not in WEBHOOK_PATHS or request.method != "POST":
 			return not_found()(environ, start_response)
-		return self.paystack_webhook(request)(environ, start_response)
+		return self.paystack_webhook(request, WEBHOOK_PATHS[request.path] or self.cfg.key_mode())(environ, start_response)
 
-	def paystack_webhook(self, request: Request) -> Response:
+	def paystack_webhook(self, request: Request, path_env: str = "test") -> Response:
 		ip = self.client_ip(request)
-		if ip not in self.cfg.webhook_ips:
+		from_paystack = ip in self.cfg.webhook_ips
+		# A source that is not Paystack's is read only while a self-test is open (a "Test Paystack" press, at most 2 min);
+		# otherwise it gets the 404 at once, as before.
+		open_tests = {} if from_paystack else self.ledger.open_self_tests()
+		if not from_paystack and not open_tests:
 			self.ledger.add_event(ip=ip, valid=False, reason="source IP not Paystack's")
 			return not_found()
 		if (request.content_length or 0) > MAX_BODY:
@@ -107,7 +114,7 @@ class Hooks:
 			return not_found()
 		raw = request.get_data(cache=False)
 		if not signature_ok(raw, request.headers.get("x-paystack-signature", ""), self.cfg.paystack_key()):
-			self.ledger.add_event(ip=ip, valid=False, reason="bad signature")
+			self.ledger.add_event(ip=ip, valid=False, reason="bad signature" if from_paystack else "source IP not Paystack's")
 			return not_found()
 		try:
 			payload = json.loads(raw)
@@ -117,6 +124,12 @@ class Hooks:
 			return not_found()
 		event = str(payload.get("event") or "")
 		reference = str(data.get("reference") or "")
+		meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+		if meta.get("estavo_self_test") or reference.startswith(SELF_TEST_PREFIX):
+			return self.self_test_arrived(request, ip, from_paystack, path_env, str(meta.get("estavo_self_test") or ""), event, reference, raw)
+		if not from_paystack:
+			self.ledger.add_event(ip=ip, valid=False, reason="source IP not Paystack's")
+			return not_found()
 		tenant, reason = self.route(event, data)
 		event_id = self.ledger.add_event(ip=ip, valid=True, reason=reason, event=event, reference=reference,
 		                                 tenant=tenant["id"] if tenant else "", raw=raw.decode("utf-8", "replace"))
@@ -126,6 +139,34 @@ class Hooks:
 		if event == "charge.success":
 			self.ledger.record_shares(tenant["id"], data)
 		self.forward(event_id, tenant, raw)
+		return Response("ok", status=200)
+
+	def self_test_arrived(self, request, ip, from_paystack, path_env, nonce, event, reference, raw) -> Response:
+		"""A signed self-test reached the public listener: record each check, and stop. Never routed, never forwarded."""
+		test = self.ledger.open_self_tests().get(nonce) if nonce else None
+		if not test:  # not ours, expired or already used: the same 404 as any other refused event
+			self.ledger.add_event(ip=ip, valid=False, reason="self-test without an open nonce")
+			return not_found()
+		remote = request.remote_addr or ""
+		via_npm = self._in(remote, self.cfg.trusted_proxies) and bool(request.headers.get("CF-Connecting-IP", "").strip())
+		paystack_ips = ", ".join(self.cfg.webhook_ips)
+		checks = [
+			check("path", via_npm, "Arrived through Cloudflare and NPM (from NPM's address, with Cloudflare's client-address header)."
+			      if via_npm else f"Did not arrive through NPM: the connection came from {remote or 'an unknown address'}."),
+			check("ip", True, (f"Source {ip} is one of Paystack's addresses." if from_paystack else
+			      f"IP check ran: the source was {ip}, which is not one of Paystack's addresses ({paystack_ips}), so a real event "
+			      "from there would be refused. This self-test was let through only because it carried a valid one-time code.")),
+			check("signature", True, f"Signature verified with the {self.cfg.key_mode()} secret key."),
+			check("environment", path_env == test["environment"],
+			      f"Sent to the {path_env} webhook path for a tenant on {test['environment']}."
+			      + ("" if path_env == test["environment"] else " They must match.")),
+			check("not posted", True, "Recorded as a self-test only: not routed to any estate and not forwarded, so nothing was posted."),
+		]
+		if not self.ledger.add_self_test_result(nonce, {"source_ip": ip, "checks": checks}):
+			self.ledger.add_event(ip=ip, valid=False, reason="self-test nonce used twice")
+			return not_found()
+		self.ledger.add_event(ip=ip, valid=True, reason="self-test", event=event, reference=reference, tenant="",
+		                      raw=raw.decode("utf-8", "replace"))
 		return Response("ok", status=200)
 
 	def route(self, event: str, data: dict):
@@ -208,6 +249,7 @@ class Hooks:
 		Rule("/v1/dva", endpoint="dva", methods=["POST"]),
 		Rule("/v1/status", endpoint="status", methods=["GET"]),
 		Rule("/v1/statement", endpoint="statement", methods=["GET"]),
+		Rule("/v1/selftest", endpoint="selftest", methods=["POST"]),
 		Rule("/health", endpoint="health", methods=["GET"]),
 	])
 
@@ -363,8 +405,73 @@ class Hooks:
 		return self.json({"tenant": tenant["id"], "key": self.cfg.key_mode(), "licence": st.status, "payments_open": st.payments_open,
 		                  "subaccount": bool(sub), "subaccount_verified": bool(sub and sub["verified"]), "dva": self.cfg.dva_enabled})
 
+	# -- "Test Paystack" (spec 6, phase 3b) ------------------------------------------------------------------------
+	ACCOUNT_ENV = {"sandbox": "test", "test": "test", "live": "live"}
+
+	def api_selftest(self, tenant, body):
+		"""Each check in plain words, pass or fail: the key, its environment, the webhook URL, and (when asked) a signed fake
+		charge.success sent to our own public URL through Cloudflare and NPM. The key is never in the answer."""
+		env = self.cfg.tenant_environment(tenant)
+		key_env = self.cfg.key_mode()
+		account_env = self.ACCOUNT_ENV.get(str(body.get("account_environment") or ""), "")
+		url = f"{self.cfg.public_url}/paystack/webhook/{env}"
+		checks = []
+		key_ok = False
+		if key_env == "none":
+			checks.append(check("key", False, "No Paystack secret key is installed in estavo-hooks."))
+		else:
+			try:
+				self.paystack.verify(SELF_TEST_PREFIX + "KEYCHECK-" + secrets.token_hex(4))
+				key_ok = True
+			except PaystackError as e:
+				key_ok = e.status == 400  # "Transaction reference not found": the key was accepted
+				if not key_ok:
+					checks.append(check("key", False, f"Paystack did not accept the key: {e}"))
+			if key_ok:
+				checks.append(check("key", True, "Paystack accepted the secret key (a harmless read: looking up a made-up payment)."))
+		env_ok = key_env == env and account_env == env
+		detail = f"The key is a {key_env} key; this estate is on {env}"
+		detail += f"; its gateway account is {account_env or 'not set'}." if account_env != env else "."
+		checks.append(check("environment", env_ok, detail + ("" if env_ok else " They must all match: refused.")))
+		checks.append(check("webhook url", True, f"Register this webhook URL in Paystack's {env} settings: {url}"))
+		out = {"environment": env, "key_environment": key_env, "webhook_url": url}
+		if body.get("send_webhook"):
+			if not (key_ok and env_ok):
+				checks.append(check("test webhook", False, "Not sent: fix the checks above first."))
+			else:
+				checks += self.send_self_test(tenant, env, url)
+		out.update(ok=all(c["ok"] for c in checks), checks=checks)
+		return self.json(out)
+
+	def send_self_test(self, tenant, env, url) -> list:
+		nonce = secrets.token_urlsafe(18)
+		self.ledger.open_self_test(nonce, tenant["id"], env)
+		payload = {"event": "charge.success", "data": {
+			"id": 0, "status": "success", "reference": SELF_TEST_PREFIX + nonce, "amount": 100, "currency": "NGN", "domain": env,
+			"metadata": {"estavo_self_test": nonce, "tenant": tenant["id"]}}}
+		raw = dumps(payload).encode()
+		sig = hmac.new(self.cfg.paystack_key().encode(), raw, hashlib.sha512).hexdigest()
+		try:
+			r = self.sender(url, raw, {"Content-Type": "application/json", "x-paystack-signature": sig})
+			status = r.status_code
+		except requests.RequestException as e:
+			return [check("test webhook", False, f"Could not reach {url}: {type(e).__name__}.")]
+		result = self.ledger.self_test_result(nonce)
+		if not result:
+			return [check("test webhook", False, f"Sent to {url}, answered HTTP {status}, but it never reached estavo-hooks' webhook "
+			              "listener (check Cloudflare, NPM and ESTAVO_NPM_ADDRESS).")]
+		return [check("test webhook", status == 200, f"Sent to {url} and answered HTTP {status}.")] + \
+			[dict(c, name="webhook " + c["name"]) for c in result["checks"]]
+
+	def sender(self, url, raw, headers):
+		return self.http.post(url, data=raw, headers=headers, timeout=20)
+
 	def api_statement(self, tenant, body):
 		return self.json(self.ledger.totals(tenant["id"]))
+
+
+def check(name: str, ok: bool, detail: str) -> dict:
+	return {"name": name, "ok": bool(ok), "detail": detail}
 
 
 class ApiError(Exception):

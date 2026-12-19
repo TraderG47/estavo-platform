@@ -66,3 +66,32 @@ class EstatePaymentGateway(Document):
 			return {"ok": True, "message": get_adapter(self).test_connection()}
 		except GatewayError as e:
 			return {"ok": False, "message": str(e)}
+
+	@frappe.whitelist()
+	def test_paystack(self, send_webhook: int = 0):
+		"""The "Test Paystack" button (spec 6, phase 3b): estavo-hooks checks the key, its environment against this estate's
+		and this account's, gives the webhook URL and, when asked, sends itself a signed self-test through Cloudflare and NPM.
+		ESTAVO Master and System Manager only; every press, with its result, goes in the Master Action Log."""
+		return run_paystack_test(self, int(send_webhook or 0))
+
+
+TEST_ROLES = {"ESTAVO Master", "System Manager"}
+
+
+def run_paystack_test(account, send_webhook: int = 0) -> dict:
+	import json
+
+	from estate_ops import master
+	from estate_ops.payments import hooks_client
+
+	if not TEST_ROLES & set(frappe.get_roles()):
+		frappe.throw("Only ESTAVO Master or a System Manager can test Paystack.", frappe.PermissionError)
+	try:
+		out = hooks_client.call("POST", "/v1/selftest", {"account_environment": account.environment, "send_webhook": bool(send_webhook)})
+	except hooks_client.HooksError as e:
+		out = {"ok": False, "checks": [{"name": "estavo-hooks", "ok": False, "detail": str(e)}]}
+	summary = "; ".join(f"{c.get('name')}: {'pass' if c.get('ok') else 'FAIL'}" for c in out.get("checks") or [])
+	master.log_action("Test Paystack" + (" (with test webhook)" if send_webhook else ""), target=account.name,
+	                  reason="ok" if out.get("ok") else "failed",
+	                  details=json.dumps({"by": frappe.session.user, "summary": summary, "checks": out.get("checks")}, default=str))
+	return out

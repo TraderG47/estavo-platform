@@ -1187,6 +1187,69 @@ class TestHooksClient(Base):
 			hooks_client.call("GET", "/v1/status")
 
 
+class TestPaystackSelfTest(Base):
+	"""The "Test Paystack" button on the gateway account (spec 6, phase 3b)."""
+
+	ANSWER = {"ok": True, "webhook_url": "https://hooks.flexsourceltd.com/paystack/webhook/test",
+	          "checks": [{"name": "key", "ok": True, "detail": "Paystack accepted the secret key."},
+	                     {"name": "environment", "ok": True, "detail": "The key is a test key; this estate is on test."}]}
+
+	def press(self, user, send=0, answer=None, error=None):
+		from estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway import run_paystack_test
+
+		sent = {}
+
+		def fake_call(method, path, body=None):
+			sent.update(method=method, path=path, body=body)
+			if error:
+				raise hooks_client.HooksError(error)
+			return answer or self.ANSWER
+
+		with patch.object(hooks_client, "call", side_effect=fake_call), as_user(user):
+			return run_paystack_test(self.account, send), sent
+
+	def last_log(self):
+		return frappe.get_all("Master Action Log", filters={"target": self.account.name}, fields=["action", "reason", "details"],
+		                      order_by="creation desc", limit=1)
+
+	def test_a_system_manager_runs_it_and_every_press_is_in_the_master_action_log(self):
+		from estate_ops.test_roles import make_user
+
+		manager = make_user(["System Manager"])
+		out, sent = self.press(manager, send=1)
+		self.assertTrue(out["ok"])
+		self.assertEqual((sent["method"], sent["path"]), ("POST", "/v1/selftest"))
+		self.assertEqual(sent["body"], {"account_environment": "sandbox", "send_webhook": True})
+		log = self.last_log()[0]
+		self.assertEqual((log.action, log.reason), ("Test Paystack (with test webhook)", "ok"))
+		self.assertIn("key: pass", log.details)
+		self.assertIn(manager, log.details)
+
+	def test_an_estate_administrator_may_not_run_it(self):
+		from estate_ops import roles
+		from estate_ops.test_roles import make_user
+
+		with self.assertRaises(frappe.PermissionError):
+			self.press(make_user([roles.ADMIN]))
+		self.assertFalse(self.last_log())
+
+	def test_a_failure_is_shown_and_logged(self):
+		from estate_ops.test_roles import make_user
+
+		out, _ = self.press(make_user(["System Manager"]), error="estavo-hooks unreachable: ConnectionError")
+		self.assertFalse(out["ok"])
+		self.assertIn("unreachable", out["checks"][0]["detail"])
+		self.assertEqual(self.last_log()[0].reason, "failed")
+
+	def test_a_forwarded_self_test_event_posts_nothing(self):
+		before = (frappe.db.count("Payment Entry"), frappe.db.count("Gateway Event"))
+		for data in ({"reference": "SELFTEST-abc", "status": "success", "amount": 100},
+		             {"reference": "DEM-0000001", "status": "success", "amount": 100, "metadata": {"estavo_self_test": "abc"}}):
+			status, detail = forward({"event": "charge.success", "data": data})
+			self.assertEqual((status, detail), (200, "self-test, ignored"))
+		self.assertEqual((frappe.db.count("Payment Entry"), frappe.db.count("Gateway Event")), before)
+
+
 class TestConcurrentWebhooks(IntegrationTestCase):
 	def test_a_deadlocked_delivery_is_run_again(self):
 		calls = []

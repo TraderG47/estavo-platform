@@ -19,6 +19,7 @@ import requests
 TIMEOUT = 30
 FORWARD_SKEW = 300  # seconds a forwarded event's timestamp may differ from our clock
 PREFIX = re.compile(r"^([A-Z]{3,4})-")
+SELF_TEST_PREFIX = "SELFTEST-"
 
 
 class HooksError(Exception):
@@ -108,6 +109,9 @@ def handle_event(raw: bytes, ts: str, sig: str) -> tuple:
 		return 400, "bad payload"
 	text = raw.decode("utf-8", "replace")
 	reference = str(payload["data"].get("reference") or "")
+	meta = payload["data"].get("metadata") if isinstance(payload["data"].get("metadata"), dict) else {}
+	if reference.startswith(SELF_TEST_PREFIX) or meta.get("estavo_self_test"):
+		return 200, "self-test, ignored"  # the "Test Paystack" self-test never posts anything (estavo-hooks stops it first)
 	event_type = str(payload.get("event") or "")[:60]
 	if reference and PREFIX.match(reference) and not is_own_reference(reference):
 		processing.record_rejection(reference, text, "foreign reference prefix (another tenant's payment)", "estavo-hooks", False)

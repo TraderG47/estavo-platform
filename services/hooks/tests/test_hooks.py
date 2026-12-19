@@ -50,6 +50,10 @@ class FakePaystack:
 			return FakeResponse(200, {"status": True, "data": {"authorization_url": "https://checkout.paystack.com/x", "access_code": "x", "reference": body["reference"]}})
 		if path.startswith("/transaction/verify/"):
 			ref = path.rsplit("/", 1)[1]
+			if getattr(self, "refuse_key", None):
+				return FakeResponse(self.refuse_key, {"status": False, "message": "Invalid key"})
+			if ref not in self.verify and "KEYCHECK" in ref:
+				return FakeResponse(400, {"status": False, "message": "Transaction reference not found."})
 			return FakeResponse(200, {"status": True, "data": self.verify.get(ref, {"status": "abandoned", "reference": ref})})
 		if path == "/refund":
 			return FakeResponse(200, {"status": True, "data": {"status": "pending", "id": 7}})
@@ -398,3 +402,116 @@ class TestPaystackClientErrors(unittest.TestCase):
 	def test_other_errors_carry_paystacks_message(self):
 		self.assertEqual(str(self.call(400, {"status": False, "message": "Transaction reference not found."})),
 		                 "Transaction reference not found.")
+
+
+class TestSelfTest(HooksBase):
+	"""The "Test Paystack" button (spec 6, phase 3b): key, environment, webhook URL and a signed self-test through NPM."""
+
+	def setUp(self):
+		super().setUp()
+		self.sent = []
+
+		def through_npm(url, raw, headers, source="41.184.231.151"):  # billing-main's own egress, seen via Cloudflare and NPM
+			self.sent.append((url, raw, headers))
+			path = url.split("hooks.flexsourceltd.com", 1)[1]
+			return self.public.post(path, data=raw, headers={**headers, "CF-Connecting-IP": source}, environ_base={"REMOTE_ADDR": NPM_IP})
+
+		self.h.sender = through_npm
+
+	def selftest(self, send=True, account="sandbox", site="alpha.example.com", token="alpha-token-123"):
+		r = self.api("post", "/v1/selftest", site=site, token=token, body={"account_environment": account, "send_webhook": send})
+		self.assertEqual(r.status_code, 200)
+		return r.get_json()
+
+	def by_name(self, out):
+		return {c["name"]: c for c in out["checks"]}
+
+	def test_every_check_passes_through_the_public_path_and_nothing_is_posted(self):
+		out = self.selftest()
+		self.assertTrue(out["ok"], out)
+		checks = self.by_name(out)
+		self.assertEqual(out["webhook_url"], "https://hooks.flexsourceltd.com/paystack/webhook/test")
+		self.assertIn("accepted the secret key", checks["key"]["detail"])
+		self.assertIn("41.184.231.151", checks["webhook ip"]["detail"])
+		self.assertIn("would be refused", checks["webhook ip"]["detail"])
+		self.assertTrue(all(checks[n]["ok"] for n in ("webhook path", "webhook signature", "webhook environment", "webhook not posted")))
+		self.assertEqual(self.sent[0][0], "https://hooks.flexsourceltd.com/paystack/webhook/test")
+		self.assertEqual(self.site.posts, [])  # never forwarded to any site
+		self.assertEqual(self.h.ledger.pending_forwards(), [])
+		self.assertEqual(self.h.ledger.unrouted(), [])
+		self.assertEqual(self.h.ledger.query("select count(*) n from shares")[0]["n"], 0)
+		self.assertNotIn(KEY, json.dumps(out))
+
+	def test_without_send_only_the_key_environment_and_url_are_checked(self):
+		out = self.selftest(send=False)
+		self.assertEqual(sorted(self.by_name(out)), ["environment", "key", "webhook url"])
+		self.assertEqual(self.sent, [])
+
+	def test_a_refused_key_is_reported_in_plain_words_and_nothing_is_sent(self):
+		self.fake.refuse_key = 401
+		out = self.selftest()
+		self.assertFalse(out["ok"])
+		self.assertIn("did not accept the key", self.by_name(out)["key"]["detail"])
+		self.assertFalse(self.by_name(out)["test webhook"]["ok"])
+		self.assertEqual(self.sent, [])
+
+	def test_an_environment_mismatch_is_refused(self):
+		out = self.selftest(account="live")
+		self.assertFalse(self.by_name(out)["environment"]["ok"])
+		self.assertIn("refused", self.by_name(out)["environment"]["detail"])
+		self.assertEqual(self.sent, [])
+		live_key = "sk_live_" + "y" * 40
+		(self.tmp / "secrets/paystack_secret_key").write_text(live_key)
+		out = self.selftest()
+		self.assertFalse(self.by_name(out)["environment"]["ok"])  # a live key on a test estate
+		self.assertNotIn(live_key, json.dumps(out))
+
+	def test_a_non_paystack_source_still_gets_the_404_when_no_self_test_is_open(self):
+		raw = json.dumps({"event": "charge.success", "data": {"reference": "SELFTEST-x", "metadata": {"estavo_self_test": "x"}}}).encode()
+		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={"x-paystack-signature": sig, "CF-Connecting-IP": "198.51.100.9"},
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
+		self.assertEqual(r.status_code, 404)
+
+	def test_a_self_test_with_an_unknown_used_or_expired_nonce_gets_the_404(self):
+		self.selftest()
+		url, raw, headers = self.sent[0]
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={**headers, "CF-Connecting-IP": "41.184.231.151"},
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
+		self.assertEqual(r.status_code, 404)  # the nonce was used once already
+		self.h.ledger.open_self_test("old-nonce", "alpha", "test")
+		self.h.ledger.SELF_TEST_SECONDS = -1  # every open nonce has expired
+		raw2 = json.dumps({"event": "charge.success", "data": {"reference": "SELFTEST-old-nonce", "metadata": {"estavo_self_test": "old-nonce"}}}).encode()
+		sig2 = hmac.new(KEY.encode(), raw2, hashlib.sha512).hexdigest()
+		r = self.public.post("/paystack/webhook/test", data=raw2, headers={"x-paystack-signature": sig2, "CF-Connecting-IP": "41.184.231.151"},
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
+		self.assertEqual(r.status_code, 404)
+
+	def test_while_a_self_test_is_open_an_unsigned_or_ordinary_event_from_outside_is_still_refused(self):
+		self.h.ledger.open_self_test("open-1", "alpha", "test")
+		ordinary = self.charge("ALP-OUT-1")
+		r = self.webhook(ordinary, ip="198.51.100.9", via_npm=True)
+		self.assertEqual(r.status_code, 404)
+		r = self.webhook({"event": "charge.success", "data": {"reference": "SELFTEST-open-1", "metadata": {"estavo_self_test": "open-1"}}},
+		                 ip="198.51.100.9", via_npm=True, sig="0" * 128)
+		self.assertEqual(r.status_code, 404)
+		self.assertEqual(self.site.posts, [])
+
+	def test_a_self_test_from_a_paystack_address_is_still_never_routed(self):
+		self.h.ledger.open_self_test("open-2", "alpha", "test")
+		r = self.webhook({"event": "charge.success", "data": {"reference": "SELFTEST-open-2", "status": "success",
+		                  "metadata": {"estavo_self_test": "open-2"}}})
+		self.assertEqual(r.status_code, 200)
+		self.assertEqual(self.site.posts, [])
+		self.assertIn("one of Paystack's addresses", json.dumps(self.h.ledger.self_test_result("open-2")))
+
+	def test_when_the_public_path_never_reaches_the_listener_the_report_says_so(self):
+		self.h.sender = lambda url, raw, headers: FakeResponse(525, {})
+		out = self.selftest()
+		self.assertFalse(out["ok"])
+		self.assertIn("never reached", self.by_name(out)["test webhook"]["detail"])
+
+	def test_only_an_authenticated_site_may_run_it(self):
+		r = self.api("post", "/v1/selftest", token="wrong", body={"send_webhook": True})
+		self.assertEqual(r.status_code, 401)
+		self.assertEqual(self.sent, [])
