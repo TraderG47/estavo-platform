@@ -160,6 +160,15 @@ jobs:
         run: |
           cd ~/frappe-bench
           # on failure, the failing tests' headers and the summary become an annotation (readable without signing in)
-          trap 'rc=$?; [ $rc = 0 ] || { sed "s/\x1b\[[0-9;]*m//g" /tmp/tests.log | grep -E "^ *(FAIL|ERROR)[: ] |^Ran |^FAILED" | tail -c 3500 | sed -e "s/%/%25/g" | tr "\n" "\r" | sed -e "s/\r/%0A/g" | sed -e "s/^/::error title=tests failed::/"; echo; sed "s/\x1b\[[0-9;]*m//g" /tmp/tests.log | awk '/^ *(FAIL|ERROR)[: ] /{n++} n>=1 && n<=2' | head -c 6000 | sed -e "s/%/%25/g" | tr "\n" "\r" | sed -e "s/\r/%0A/g" | sed -e "s/^/::error title=first failures::/"; echo; }' EXIT
+          annotate() {  # $1 title, stdin text: one annotation (newlines and % escaped)
+            head -c 6000 | sed -e "s/%/%25/g" | tr "\n" "\r" | sed -e "s/\r/%0A/g" -e "s/^/::error title=$1::/"; echo
+          }
+          report() {
+            rc=$?; [ $rc = 0 ] && return
+            sed "s/\x1b\[[0-9;]*m//g" /tmp/tests.log > /tmp/tests.txt
+            grep -E "^ *(FAIL|ERROR)[: ] |^Ran |^FAILED" /tmp/tests.txt | tail -c 3500 | annotate "tests failed"
+            awk '/^ *(FAIL|ERROR)[: ] /{n++} n>=1 && n<=2' /tmp/tests.txt | annotate "first failures"
+          }
+          trap report EXIT
           set -o pipefail
           bench --site "$SITE" run-tests --app estate_ops 2>&1 | tee /tmp/tests.log
