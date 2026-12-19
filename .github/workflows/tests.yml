@@ -86,7 +86,7 @@ jobs:
 
       - name: Restore the bench
         id: bench-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/frappe-bench
           key: bench-v1-${{ steps.pins.outputs.key }}
@@ -117,7 +117,7 @@ jobs:
 
       - name: Restore the fresh-site dump (Frappe + ERPNext installed)
         id: site-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/site-dump
           key: site-v1-${{ steps.pins.outputs.key }}
@@ -144,6 +144,9 @@ jobs:
 
       - name: Install the ESTAVO app
         run: |
+          # on failure, the last lines become an annotation (readable without signing in to GitHub)
+          trap 'rc=$?; [ $rc = 0 ] || { tail -c 3500 /tmp/install.log | sed -e "s/%/%25/g" | tr "\n" "\r" | sed -e "s/\r/%0A/g" | sed -e "s/^/::error title=install failed::/"; echo; }' EXIT
+          exec > >(tee /tmp/install.log) 2>&1
           set -eux
           cd ~/frappe-bench
           rm -rf apps/estate_ops && ln -s "$GITHUB_WORKSPACE/app" apps/estate_ops
