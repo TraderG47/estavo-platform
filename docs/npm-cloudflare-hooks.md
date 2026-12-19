@@ -29,34 +29,7 @@ ops/cloudflare_ranges.py refresh    # rewrite the reference file; commit it
 ```
 Then bring the webcontrol VPS firewall in line with the file. estavo-hooks itself doesn't use the list, so it needs no redeploy.
 
-## billing-main: DOCKER-USER (proposed; apply only when Gabriel says so)
-Docker's published ports bypass ufw's INPUT rules, so the rule goes in Docker's `DOCKER-USER` chain. By the time it runs, Docker has already rewritten the destination, so the original address and port are matched through conntrack.
+## billing-main: no DOCKER-USER rule (Gabriel, 19 Dec)
+A host-level rule limiting 8042–8043 to NPM's address was drafted and **not applied**: the 10.100.56.0/24 subnet is behind the gateway firewall at 10.100.56.1, which admits only what Gabriel allows. The same firewall admits NPM (100.67.133.46) to 8042–8043 only, never to the admin port 8044 (spec 4.3).
 
-The rule covers only traffic that arrives on `enp0s3` for **10.100.56.12:8042–8043** from anyone other than NPM. Unaffected:
-- billing-main itself, such as `check_stack` and `curl`: local traffic never passes FORWARD;
-- containers on the host's Docker networks: they arrive on `br-*`/`docker0`, not `enp0s3`;
-- every other port and service.
-
-One-off, which is lost at reboot or when Docker rebuilds its chains:
-```bash
-sudo iptables -I DOCKER-USER -i enp0s3 -p tcp \
-  -m conntrack --ctorigdst 10.100.56.12 --ctorigdstport 8042:8043 \
-  ! -s 100.67.133.46 -j DROP
-```
-
-Persistent through ufw: add this block **at the end of `/etc/ufw/after.rules`** (a separate `*filter` section), then run `sudo ufw reload`.
-```
-# ESTAVO (decision 4a): 8042/8043 on 10.100.56.12 only from NPM's Tailscale address
-*filter
-:DOCKER-USER - [0:0]
--A DOCKER-USER -i enp0s3 -p tcp -m conntrack --ctorigdst 10.100.56.12 --ctorigdstport 8042:8043 ! -s 100.67.133.46 -j DROP
--A DOCKER-USER -j RETURN
-COMMIT
-```
-Declaring `:DOCKER-USER` flushes that chain when ufw loads. Docker itself only puts a `RETURN` there, but check first with `sudo iptables -S DOCKER-USER` that nothing else has been added.
-
-To check: from another LAN host, `curl -m 5 http://10.100.56.12:8042/` should time out. From billing-main it still answers. `https://hooks.flexsourceltd.com/` still answers through NPM.
-
-To undo: `sudo iptables -D DOCKER-USER -i enp0s3 -p tcp -m conntrack --ctorigdst 10.100.56.12 --ctorigdstport 8042:8043 ! -s 100.67.133.46 -j DROP`, and remove the block from `after.rules`.
-
-If NPM's Tailscale address ever changes, for example after the node is re-registered, update both `ESTAVO_NPM_ADDRESS` and this rule. Otherwise every webhook and tenant site stops answering through NPM.
+If NPM's Tailscale address ever changes, for example after the node is re-registered, update `ESTAVO_NPM_ADDRESS` and the gateway firewall's rule. Otherwise every webhook and tenant site stops answering through NPM.
