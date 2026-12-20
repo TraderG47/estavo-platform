@@ -7,6 +7,8 @@
 #   ops/stack.sh admin-csr    the admin channel's TLS key (stays here, mode 600) and the certificate request to sign with Gabriel's CA
 #   ops/stack.sh admin-hosts  hosts-file lines (or the dnsmasq line) for the admin hostnames, from the registry
 #   ops/stack.sh admin-up     start the admin frontend (needs the certificate and ESTAVO_ADMIN_BIND, spec 4.3)
+#   ops/stack.sh admin-selfsign [remove]   a 2-day self-signed certificate for testing the admin frontend on loopback ONLY (never
+#                             overwrites a real certificate; admin-up refuses it on any other address)
 #   ops/stack.sh admin-enforce on|off   turn the channel rules on (admin-only accounts and Master links only on the admin channel);
 #                             `on` first checks that the admin frontend answers for every active tenant
 #   ops/stack.sh <compose args...>   e.g. up -d, ps, logs -f frontend, exec backend bench --site X ...
@@ -99,6 +101,23 @@ admin_hosts() {
 	python3 "$REPO/ops/registry.py" list --bench "$BENCH" | awk -v ip="${bind:-<ESTAVO_ADMIN_BIND>}" -F'\t' '$6 == "active" {printf "%s %s.admin.flexsource.internal\n", ip, $1}'
 }
 
+admin_selfsign() {
+	local dir="$STACK/secrets/admin-tls" bind
+	bind=$(grep '^ESTAVO_ADMIN_BIND=' "$STACK/.env" | head -1 | cut -d= -f2-)
+	mkdir -p "$dir"; chmod 700 "$dir"
+	if [ "${1:-}" = remove ]; then
+		[ -f "$dir/admin.crt.selfsigned" ] && rm -f "$dir/admin.crt" "$dir/admin.crt.selfsigned" && echo "the temporary certificate is removed" || echo "no temporary certificate to remove"
+		return 0
+	fi
+	case "$bind" in 127.*|"::1") ;; *) echo "REFUSED: a self-signed certificate is for testing on loopback only (ESTAVO_ADMIN_BIND=${bind:-unset})"; exit 3 ;; esac
+	[ -s "$dir/admin.crt" ] && [ ! -f "$dir/admin.crt.selfsigned" ] && { echo "REFUSED: a real certificate is installed; it is never overwritten"; exit 3; }
+	[ -f "$dir/admin.key" ] || (umask 077; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$dir/admin.key")
+	openssl req -x509 -key "$dir/admin.key" -sha256 -days 2 -subj "/O=Flexsource/CN=*.admin.flexsource.internal TEMPORARY" \
+		-addext "subjectAltName=DNS:*.admin.flexsource.internal" -out "$dir/admin.crt"
+	: > "$dir/admin.crt.selfsigned"
+	echo "temporary self-signed certificate installed (2 days, loopback only). Remove it with: ops/stack.sh admin-selfsign remove"
+}
+
 admin_enforce() {
 	local want=${1:-} bind port
 	[ "$want" = on ] || [ "$want" = off ] || { echo "usage: ops/stack.sh admin-enforce on|off"; exit 2; }
@@ -122,6 +141,10 @@ admin_enforce() {
 admin_up() {
 	check_admin_bind
 	grep -q '^ESTAVO_ADMIN_BIND=.\+' "$STACK/.env" || { echo "set ESTAVO_ADMIN_BIND in $STACK/.env first (the admin address on this host)"; exit 3; }
+	case "$(grep '^ESTAVO_ADMIN_BIND=' "$STACK/.env" | head -1 | cut -d= -f2-)" in
+		127.*|"::1") ;;
+		*) [ -f "$STACK/secrets/admin-tls/admin.crt.selfsigned" ] && { echo "REFUSED: the installed certificate is the temporary self-signed one; sign the request from ops/stack.sh admin-csr instead"; exit 3; } ;;
+	esac
 	[ -s "$STACK/secrets/admin-tls/admin.crt" ] && [ -s "$STACK/secrets/admin-tls/admin.key" ] || { echo "no certificate yet: ops/stack.sh admin-csr, sign it, put admin.crt in $STACK/secrets/admin-tls/"; exit 3; }
 	ss -tln | awk '{print $4}' | grep -q ":${ESTAVO_ADMIN_PORT:-8044}$" && ! compose ps --status running frontend-admin 2>/dev/null | grep -q frontend-admin && { echo "port ${ESTAVO_ADMIN_PORT:-8044} is in use by something else"; exit 3; }
 	compose --profile admin up -d frontend-admin
@@ -140,7 +163,8 @@ case "${1:-}" in
 	admin-hosts) admin_hosts ;;
 	admin-up) admin_up ;;
 	admin-enforce) admin_enforce "${2:-}" ;;
-	"") echo "usage: ops/stack.sh sync | reload-map | admin-csr | admin-hosts | admin-up | admin-enforce on|off | <docker compose args>"; exit 2 ;;
+	admin-selfsign) admin_selfsign "${2:-}" ;;
+	"") echo "usage: ops/stack.sh sync | reload-map | admin-csr | admin-hosts | admin-up | admin-selfsign | admin-enforce on|off | <docker compose args>"; exit 2 ;;
 	*)
 		for a in "$@"; do
 			case "$a" in -v|--volumes|--volumes=*) echo "REFUSED: removing the bench's volumes deletes every tenant's data (needs Gabriel's OK, by hand)"; exit 3;; esac

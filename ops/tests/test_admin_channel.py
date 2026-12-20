@@ -70,6 +70,31 @@ class TestStackSync(unittest.TestCase):
 		self.assertEqual(self.sync().returncode, 0)
 		self.assertEqual((self.stack / "secrets/admin-channel").read_text(), first)
 
+	def run_stack(self, *args, bind="127.0.0.1"):
+		self.sync(bind)
+		env = dict(os.environ, ESTAVO_STACK=str(self.stack), HOME=str(self.tmp))
+		return subprocess.run([str(REPO / "ops/stack.sh"), *args], capture_output=True, text=True, env=env)
+
+	def test_the_self_signed_certificate_is_loopback_only_and_never_replaces_a_real_one(self):
+		tls = self.stack / "secrets/admin-tls"
+		r = self.run_stack("admin-selfsign", bind="10.100.56.12")
+		self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+		self.assertFalse((tls / "admin.crt").exists())
+		r = self.run_stack("admin-selfsign")
+		self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+		self.assertTrue((tls / "admin.crt").exists() and (tls / "admin.crt.selfsigned").exists())
+		self.assertEqual(stat.S_IMODE((tls / "admin.key").stat().st_mode), 0o600)
+		self.assertNotIn("PRIVATE KEY", r.stdout + r.stderr)
+		r = self.run_stack("admin-up", bind="10.100.56.12")  # on a real address the temporary certificate is refused
+		self.assertEqual(r.returncode, 3)
+		self.assertIn("temporary self-signed", r.stdout)
+		self.assertEqual(self.run_stack("admin-selfsign", "remove").returncode, 0)
+		self.assertFalse((tls / "admin.crt").exists())
+		(tls / "admin.crt").write_text("a real certificate\n")  # a real one is never overwritten
+		r = self.run_stack("admin-selfsign")
+		self.assertEqual(r.returncode, 3)
+		self.assertEqual((tls / "admin.crt").read_text(), "a real certificate\n")
+
 	def test_a_wildcard_bind_is_refused(self):
 		for bind in ("0.0.0.0", "::", "[::]", "*"):
 			with self.subTest(bind=bind):
