@@ -384,7 +384,7 @@ def site_map(tenants: dict, bench: str) -> str:
 ADMIN_DOMAIN = "admin.flexsource.internal"  # <tenant-id>.admin.flexsource.internal reaches that tenant's site on the admin channel (spec 4.3)
 
 
-def admin_site_map(tenants: dict, bench: str, domain: str = ADMIN_DOMAIN) -> str:
+def admin_site_map(tenants: dict, bench: str, domain: str = ADMIN_DOMAIN, console_site: str | None = None) -> str:
 	"""nginx http-level map for the admin frontend: <tenant-id>.<domain> -> site folder. Only these names; an unknown Host gets 404.
 	A tenant's public domains are NOT in it, so the admin frontend never serves a site under its public name."""
 	lines = [
@@ -396,6 +396,8 @@ def admin_site_map(tenants: dict, bench: str, domain: str = ADMIN_DOMAIN) -> str
 	for tid, t in sorted(tenants.items()):
 		if t["bench"] == bench and t.get("status", "active") == "active":
 			lines.append(f"\t{tid}.{domain}\t{t['site_name']};")
+	if console_site:  # the Master console and the operators' single sign-on (spec 4.2, 4.4): only here, never on the public frontend
+		lines.append(f"\tmaster.{domain}\t{console_site};\t# the console")
 	lines.append("}")
 	return "\n".join(lines) + "\n"
 
@@ -455,7 +457,8 @@ def main(argv=None):
 		else:
 			print("" if value is None else value)
 	elif args.cmd == "site-map":
-		text = admin_site_map(tenants, args.bench) if args.admin else site_map(tenants, args.bench)
+		text = (admin_site_map(tenants, args.bench, console_site=(load_platform().get("console") or {}).get("site_name"))
+		        if args.admin else site_map(tenants, args.bench))
 		if args.out:
 			out = pathlib.Path(args.out)
 			out.parent.mkdir(parents=True, exist_ok=True)

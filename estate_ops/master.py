@@ -213,7 +213,9 @@ def session_refused(user: str | None) -> bool:
 
 def guard_session():
 	"""Called before the request (cookie sessions) and after authentication (API keys, tokens): see session_refused."""
-	if getattr(frappe.local, "request", None) is None or not session_refused(frappe.session.user):
+	if getattr(frappe.local, "request", None) is None:
+		return
+	if not session_refused(frappe.session.user) and not (frappe.session.user == MASTER_USER and operator_session_ended()):
 		return
 	if hasattr(frappe.local, "login_manager"):
 		frappe.local.login_manager.logout()
@@ -227,11 +229,55 @@ def auth_hook():
 
 # --- the signed link ---------------------------------------------------------------------------------------------
 
+def session_operator() -> str:
+	"""The Flexsource operator behind this session (single sign-on, spec 4.4), or ""."""
+	try:
+		return (frappe.session.data.get("estavo_operator") or {}).get("email") or ""
+	except Exception:
+		return ""
+
+
 def log_action(action: str, *, target: str = "", reason: str = "", link_id: str = "", details: str = ""):
 	frappe.get_doc({
 		"doctype": LOG, "action": action, "target": target[:140], "reason": (reason or "")[:500], "link_id": link_id,
 		"done_on": now_datetime(), "ip": getattr(frappe.local, "request_ip", None) or "", "details": details[:2000],
+		"operator": session_operator(),  # every entry of an operator's session names the operator
 	}).insert(ignore_permissions=True)
+
+
+def bind_operator(email: str, name: str, how: str, ttl: int):
+	"""Record who is behind this Master session and when it must end (8 hours): in the session itself, so the next requests,
+	the log and the revoke command all see it."""
+	import time
+
+	frappe.local.session.data["estavo_operator"] = {"email": email, "name": name, "how": how}
+	frappe.local.session.data["estavo_operator_until"] = int(time.time()) + ttl
+	if getattr(frappe.local, "session_obj", None) is not None:
+		frappe.local.session_obj.update(force=True)
+
+
+def operator_session_ended() -> bool:
+	import time
+
+	try:
+		until = frappe.session.data.get("estavo_operator_until")
+	except Exception:
+		return False
+	return bool(until) and time.time() > until
+
+
+def break_glass_alert(payload: dict):
+	"""A signed Master link was used: from single sign-on on, that is the break-glass path, so it is logged as such and alerted
+	(e-mail to `estavo_alert_email` in the common site config, when set)."""
+	body = (f"A signed Master link was used on {frappe.local.site}.\nLink id: {payload.get('nonce')}\nReason: {payload.get('reason')}\n"
+	        f"As: {payload.get('as') or '(the Master user)'}\nFrom: {getattr(frappe.local, 'request_ip', None) or 'unknown'}")
+	log_action("Break-glass: Master link used", target=payload.get("as") or "", reason=payload.get("reason") or "", link_id=payload["nonce"] + "/alert")
+	to = frappe.conf.get("estavo_alert_email")
+	if to:
+		try:
+			frappe.sendmail(recipients=[to], subject=f"ESTAVO break-glass: Master link used on {frappe.local.site}", message=body.replace("\n", "<br>"), now=True)
+		except Exception:
+			frappe.log_error(title="Break-glass alert could not be sent", message=body)
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
@@ -254,6 +300,8 @@ def enter(token: str):
 	frappe.db.commit()  # the nonce is spent even if what follows fails
 	frappe.flags.estavo_master_link = True
 	frappe.local.login_manager.login_as(MASTER_USER)
+	bind_operator("", "signed link", "link", 8 * 3600)  # no operator behind a link, but the same 8-hour limit
+	break_glass_alert(payload)
 	if payload.get("as"):
 		from frappe.core.doctype.user.user import impersonate
 

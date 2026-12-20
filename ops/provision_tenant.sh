@@ -95,6 +95,9 @@ if [ "$STATUS" != "suspended" ]; then
 	"$REPO/ops/license.py" ensure "$TENANT"  # a staging tenant gets a demo; any other tenant needs one issued first
 fi
 
+say "single sign-on (spec 4.4): the site's client on the console; the site's Master account has no password, SSO is the only way in"
+python3 "$REPO/ops/console.py" register-client "$TENANT" --if-console
+
 say "routing"
 "$STACK_SH" reload-map
 

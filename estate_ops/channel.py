@@ -15,7 +15,7 @@ import frappe
 
 HEADER = "X-Estavo-Channel"
 SECRET_FILE = "/run/estavo-channel/secret"
-ADMIN_ROLES = ("System Manager", "ESTAVO Master")  # a user holding either is an admin-only account (with Administrator and the Master user)
+ADMIN_ROLES = ("System Manager", "ESTAVO Master", "Flexsource Operations Master")  # a user holding either is an admin-only account (with Administrator and the Master user)
 
 _cache = {"path": None, "mtime": None, "secret": ""}
 
