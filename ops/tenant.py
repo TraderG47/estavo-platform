@@ -5,9 +5,12 @@
     ops/tenant.py create-estate-admin <tenant> --email E --name "Full Name" [--additional]
     ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
-    ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A
-    ops/tenant.py paystack-subaccount refresh|status <tenant>
-    ops/tenant.py paystack-subaccount set <tenant> --code ACCT_x [--verified]
+    ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
+        (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
+    ops/tenant.py paystack-subaccount refresh|status|history <tenant>
+    ops/tenant.py paystack-subaccount set <tenant> --code ACCT_x --reason R [--verified]
+    ops/tenant.py paystack-subaccount disable|enable <tenant> --reason R     the estate's split: a disabled one stops collections
+    ops/tenant.py payment-alerts [--ack N --note TEXT]                       payments whose split or environment did not match
     ops/tenant.py lock-prefixes                             mark prefix_locked: true on every tenant that has been paid
     ops/tenant.py paystack-key test|live                    store estavo-hooks' Paystack key (asked without echo, never printed)
     ops/tenant.py paystack-key migrate                      move phase 3's paystack_secret_key to paystack-test.env (test keys only)
@@ -228,13 +231,18 @@ def main(argv=None):
 	h.add_argument("tenant")
 	h.add_argument("--rotate", action="store_true")
 	ps = sub.add_parser("paystack-subaccount")
-	ps.add_argument("action", choices=["create", "refresh", "status", "set"])
+	ps.add_argument("action", choices=["create", "refresh", "status", "set", "disable", "enable", "history"])
 	ps.add_argument("tenant")
 	ps.add_argument("--business-name")
 	ps.add_argument("--bank-code")
 	ps.add_argument("--account-number")
 	ps.add_argument("--code")
 	ps.add_argument("--verified", action="store_true")
+	ps.add_argument("--confirm-name")
+	ps.add_argument("--reason", default="")
+	pa = sub.add_parser("payment-alerts")
+	pa.add_argument("--ack", type=int)
+	pa.add_argument("--note", default="")
 	sub.add_parser("lock-prefixes")
 	pk = sub.add_parser("paystack-key")
 	pk.add_argument("which", choices=["test", "live", "migrate"])
@@ -246,6 +254,10 @@ def main(argv=None):
 	args = ap.parse_args(argv)
 	if args.cmd == "paystack-key":
 		print(json.dumps(paystack_key_migrate() if args.which == "migrate" else paystack_key(args.which)))
+		return None
+	if args.cmd == "payment-alerts":
+		extra = ["--ack", str(args.ack), "--note", args.note] if args.ack is not None else []
+		print(hooks_cli("alerts", *extra).strip())
 		return None
 	tenants = registry.load()
 	if args.cmd == "lock-prefixes":
@@ -269,11 +281,15 @@ def main(argv=None):
 			if not (args.business_name and args.bank_code and args.account_number):
 				die("create needs --business-name, --bank-code and --account-number")
 			print(hooks_cli("subaccount-create", t["id"], "--business-name", args.business_name, "--bank-code", args.bank_code,
-			                "--account-number", args.account_number).strip())
+			                "--account-number", args.account_number, *(["--confirm-name", args.confirm_name] if args.confirm_name else [])).strip())
 		elif args.action == "set":
 			if not args.code:
 				die("set needs --code")
-			print(hooks_cli("subaccount-set", t["id"], "--code", args.code, *(["--verified"] if args.verified else [])).strip())
+			print(hooks_cli("subaccount-set", t["id"], "--code", args.code, "--reason", args.reason, *(["--verified"] if args.verified else [])).strip())
+		elif args.action in ("disable", "enable"):
+			print(hooks_cli("subaccount-" + args.action, t["id"], "--reason", args.reason).strip())
+		elif args.action == "history":
+			print(hooks_cli("history", t["id"]).strip())
 		elif args.action == "refresh":
 			print(hooks_cli("subaccount-refresh", t["id"]).strip())
 		else:
