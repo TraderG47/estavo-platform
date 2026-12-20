@@ -59,7 +59,8 @@ for site in "${SITES[@]}"; do
 	path="/${url#https://*/}"
 	if [ "$ENFORCED" = 1 ]; then  # the rules are on: the link works only on the admin channel (and is not spent by a public attempt)
 		code=$(req "$site" "$path" -c "$W/public.jar")
-		[ "$code" = 404 ] && ! grep -q sid "$W/public.jar" 2>/dev/null && ok "a Master link on the public path is refused" || bad "Master link on the public path -> $code"
+		# (every visitor gets a cookie sid=Guest; a real session is any other value)
+		[ "$code" = 404 ] && ! awk '$6 == "sid" && $7 != "Guest" {f = 1} END {exit !f}' "$W/public.jar" 2>/dev/null && ok "a Master link on the public path is refused" || bad "Master link on the public path -> $code"
 		code=$(areq "$tenant" "$path" -c "$jar")
 		[ "$code" = 302 ] || [ "$code" = 303 ] || [ "$code" = 200 ] && grep -q sid "$jar" && ok "Master link opens a session on the admin channel" || { bad "admin Master link -> $code $(head -c 160 "$W/body")"; continue; }
 		code=$(areq "$tenant" "$path")
