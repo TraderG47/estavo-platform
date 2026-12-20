@@ -423,6 +423,8 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
 
 ### 9.3 Method 2: resident-paid (Technology Service Fee)
 
+> **Superseded in part by 9.5 (Gabriel, 20 Dec).** Where this section differs from 9.5 (fee set per fee type, online-only fee line, no monthly statement of offline fees, no part-payments, the lockout in place of "unpaid fee", refunds as credit notes, fee-only payments), 9.5 wins.
+
 **Un-parked (18 Dec)**: the split mechanics are the same path as company-paid, built in phase 3. Phase 3a adds only what is specific to the fee. Flexsource is the collector (section 6); refund allocation stays an open question to Paystack (open decision 3).
 - ESTAVO is always on for the estate. The licence has no expiry, but the platform can still suspend a tenant through the registry.
 - **Invoice line** "Technology Service Fee" on every invoice for estate services:
@@ -434,6 +436,39 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
 - **Part-payments**: the fee is settled first, tracked per invoice.
 - **Unpaid fee**: a fee still outstanding N days after its invoice's due date (configurable, default 14). The resident then loses portal self-service and notices, but not access codes.
 - **Refunds** reverse both legs in ESTAVO's books. The money split of a refund follows Paystack's answer (open decision 3).
+
+### 9.5 Final licensing and revenue models (Gabriel, 20 Dec; supersedes all earlier notes)
+**Exactly one model per estate.** Flexsource is always in the collection path, and the per-payment split stays (Q37 = a): every online collection carries the estate's subaccount.
+
+| Model | In the licence (9.1) | Who pays ESTAVO | Collections |
+|---|---|---|---|
+| **A. Annual licence (estate-paid)** | method company, mode term (N years) | the estate, outside ESTAVO | subaccount, `transaction_charge` = 0, `bearer` = subaccount: Flexsource never pays Paystack fees on estate money |
+| **B. Resident-paid ("Technology Service Fee")** | method resident, no expiry | each resident, per payment | subaccount plus Flexsource's charge = the ESTAVO fee lines being paid; Paystack's fee shared in proportion between Flexsource and the estate |
+| **C. Perpetual** | mode perpetual | outside ESTAVO | as A |
+
+- **A**: the licence is paid outside ESTAVO. The Master activates it for N years, **referencing the payment**, and every activation is audit-logged (`ops/license.py` records the reference with who asked). On expiry, services go on hold per 9.2.
+- **C**: ESTAVO treats it as never expiring. Maintenance and feature agreements are handled outside ESTAVO. New features still ship **disabled**; the Master enables them per estate (8.3).
+- **B, the fee**:
+  - It is configured **per fee type**, not globally: mode **percent | fixed**, a value, an optional minimum and maximum. For example, the monthly contribution carries +₦300; waste, levies and access codes carry no ESTAVO fee.
+  - It is shown as **its own line on the invoice**. VAT on the ESTAVO fee is **configurable** and applies (confirmed).
+  - **Billable unit: residents.** A live-in landlord counts as a resident.
+  - **Arrears**: each month's ESTAVO fee is owed separately, and access returns once all are settled.
+  - **Online amounts are predetermined, so there are no online part-payments.**
+  - **Governance**: the estate's approval of the ESTAVO fee line (approver, date, document) is stored on the estate record. **Model B cannot be activated without it.**
+- **B, the fee line is online-only.**
+  - A tenant admin cannot mark it paid, waive it or record it offline. Only a **successful Paystack payment** or **ESTAVO Master** (audited, with a reason) can clear it.
+  - Offline payments, in full or in part, apply **only to the estate's lines**; the ESTAVO fee line stays open.
+  - A resident can pay open ESTAVO fee lines on their own online: the **full amount goes to Flexsource, no estate share**.
+  - There is **no** estate-share netting, recovery ledger, monthly statement of offline fees or estate invoicing for offline payments.
+- **B, lockout.** While any ESTAVO fee line (or other outstanding bill, per the estate's rules) is open, the resident can sign in **only to view and pay outstanding bills**; everything else is locked until settled. **"Features kept during lockout"** is a per-estate, **Master-only** setting; the default is the pay page only.
+- **Refunds.** The ESTAVO fee on a refunded payment is returned by Flexsource as a **credit note** (or a process outside ESTAVO). It is **not** netted against later online payments. ESTAVO records the credit note against the resident and the original payment.
+- **Safeguards (from Q37)**:
+  - the estate's bank account is checked with Paystack's `/bank/resolve` before a subaccount is created;
+  - a `split_status` (not configured, active, disabled) that only the Master edits;
+  - a **logged history of every payment-configuration change** (who, when, old and new values);
+  - an alert to the Master when a payment's split does not match the tenant's;
+  - a README section on per-estate payment set-up;
+  - **the no-split exception fails closed**: a charge without a subaccount is allowed only if the tenant is a staging tenant **and** the key is a test key (and the flag of 3b is set). A test covers each way of failing it.
 
 ### 9.4 Tests
 
@@ -584,6 +619,10 @@ Decided on 18 Dec:
 - **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
 
 Decision log (implementation choices within the spec, one line each):
+- *20 Dec, licensing and revenue, final (Gabriel; details mine)*: models A, B and C and the rules of section 9.5; the per-payment split is kept (Q37 = a). My choices:
+  - A, B and C map onto the existing licence fields (method and mode), so `ops/license.py` and the signed licence need no new model, only the fee schedule, the payment reference and the approval record;
+  - section 9.3 stays for history with a pointer to 9.5, and the "monthly statement", "unpaid fee after N days" and "refunds reverse both legs" rules in it are dropped;
+  - the safeguards of Q37 become their own small phase (3e), before 3a.
 - *20 Dec, bank transfer = PWT on our page (Gabriel; design mine)*: permanent virtual accounts need BVN, so they are not used; "Pay with transfer" uses Paystack's one-time Charge-API account shown on the site's own page, as Squad's flow did (section 6). My choices:
   - estavo-hooks gets one new internal call, `/v1/transfer`, beside `/v1/initialize`, and the site's existing Squad-era fields on Gateway Transaction (account number, name, bank, expiry) and mismatch handling are reused;
   - the card button gets a channel list of cards only;
@@ -714,6 +753,8 @@ Total: about 68–89 working days, or 61–80 without 3a, plus the Master consol
   3. test and live separated (two key files and `ops/tenant.py paystack-key`, the tenant environment and its Master-only switch, per-environment subaccounts, DVAs and ledger rows, the two webhook paths and the retired phase 3 path, the environment in the signed forward, the site's checks; tests for every refusal and cross-environment case): about 2–2.5 d.
   No tenant is switched to live before step 3 is merged with its tests green.
 - **3c, Pay with Transfer on our page** (section 6; Gabriel 20 Dec), about 2–2.5 d: hooks `/v1/transfer` (Charge API, subaccount, charge and bearer as for checkout, no-subaccount test mode, the environment checks of 3b), the site's transfer session (account shown on the pay page and pay link with amount and countdown, "I've paid" and polling, expiry, mismatch kept for the right transfer), cards-only checkout, the DVA path left off, tests for each of those and for the cross-environment refusals: about 2–2.5 d. A real test-mode transfer end to end on staging closes it.
+- **3e, payment-configuration safeguards** (9.5; Gabriel 20 Dec), about 1.5–2 d: `/bank/resolve` before a subaccount is created, `split_status` with Master-only edits, the change history, the mismatch alert to the Master, the README section, and the fail-closed tests for the no-split exception. Queued right after 3c.
+- **3a, revised for 9.5** (Gabriel 20 Dec), about 9–11 d (was 7–9 d): the fee schedule per fee type with percent or fixed, minimum and maximum, and VAT; the fee as its own invoice line; the online-only rule and its guards; Flexsource-only payments of open fee lines; the proportional sharing of Paystack's fee on the initialize and transfer calls (the mechanism is to be confirmed in test mode, which needs a test subaccount, so it waits on Paystack's KYC); arrears per month; the lockout and its per-estate setting; refunds as credit notes; the approval record that gates model B; tests. It drops the monthly statement and the netting.
 - **A, the admin channel** (4.3; Gabriel 19 Dec), about 4–5 d, queued right after 3b:
   1. the admin frontend on `ESTAVO_ADMIN_BIND:8044` (compose service, nginx template, map from the registry, TLS from the internal CA, the refusal to bind 0.0.0.0), the header cleared on the public frontend: about 1 d;
   2. Frappe's channel check and the guards (logins, email links, resets, API keys, Master links, impersonation, channel-bound sessions) for the admin-only accounts: about 1.5–2 d;
