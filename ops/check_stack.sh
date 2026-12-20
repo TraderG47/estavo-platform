@@ -59,7 +59,8 @@ for site in "${SITES[@]}"; do
 	path="/${url#https://*/}"
 	if [ "$ENFORCED" = 1 ]; then  # the rules are on: the link works only on the admin channel (and is not spent by a public attempt)
 		code=$(req "$site" "$path" -c "$W/public.jar")
-		[ "$code" = 404 ] && ! grep -q sid "$W/public.jar" 2>/dev/null && ok "a Master link on the public path is refused" || bad "Master link on the public path -> $code"
+		# (every visitor gets a cookie sid=Guest; a real session is any other value)
+		[ "$code" = 404 ] && ! awk '$6 == "sid" && $7 != "Guest" {f = 1} END {exit !f}' "$W/public.jar" 2>/dev/null && ok "a Master link on the public path is refused" || bad "Master link on the public path -> $code"
 		code=$(areq "$tenant" "$path" -c "$jar")
 		[ "$code" = 302 ] || [ "$code" = 303 ] || [ "$code" = 200 ] && grep -q sid "$jar" && ok "Master link opens a session on the admin channel" || { bad "admin Master link -> $code $(head -c 160 "$W/body")"; continue; }
 		code=$(areq "$tenant" "$path")
@@ -98,7 +99,7 @@ if [ -n "${ESTAVO_ADMIN_BIND:-}" ] && curl -sk -m 5 -o /dev/null "https://$ESTAV
 		code=$(req "$tid.admin.flexsource.internal" /api/method/ping)
 		[ "$code" = 404 ] && ok "$tid's admin name is a 404 on the public frontend" || bad "admin name on the public frontend -> $code"
 		a=$(req "$site" /api/method/login --data-urlencode usr=Administrator --data-urlencode "pwd@$STACK/secrets/sites/$site.admin" -H "X-Estavo-Channel: forged-by-a-client"; echo " $(cat "$W/body")")
-		u=$(req "$site" /api/method/login --data-urlencode usr=nobody@unknown.invalid --data-urlencode pwd=wrong-password-x; echo " $(cat "$W/body")")
+		u=$(req "$site" /api/method/login --data-urlencode usr="nobody-$RANDOM-$tid@unknown.invalid" --data-urlencode pwd=wrong-password-x; echo " $(cat "$W/body")")  # a fresh name each time: Frappe locks a name after a few failures
 		[ "${a%% *}" != 200 ] && [ "$a" = "$u" ] && ok "Administrator with a forged channel header on the public path is refused like an unknown user" || bad "forged header: '$a' vs '$u'"
 	done
 fi

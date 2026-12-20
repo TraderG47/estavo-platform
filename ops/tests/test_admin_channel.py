@@ -70,6 +70,31 @@ class TestStackSync(unittest.TestCase):
 		self.assertEqual(self.sync().returncode, 0)
 		self.assertEqual((self.stack / "secrets/admin-channel").read_text(), first)
 
+	def run_stack(self, *args, bind="127.0.0.1"):
+		self.sync(bind)
+		env = dict(os.environ, ESTAVO_STACK=str(self.stack), HOME=str(self.tmp))
+		return subprocess.run([str(REPO / "ops/stack.sh"), *args], capture_output=True, text=True, env=env)
+
+	def test_the_self_signed_certificate_is_loopback_only_and_never_replaces_a_real_one(self):
+		tls = self.stack / "secrets/admin-tls"
+		r = self.run_stack("admin-selfsign", bind="10.100.56.12")
+		self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+		self.assertFalse((tls / "admin.crt").exists())
+		r = self.run_stack("admin-selfsign")
+		self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+		self.assertTrue((tls / "admin.crt").exists() and (tls / "admin.crt.selfsigned").exists())
+		self.assertEqual(stat.S_IMODE((tls / "admin.key").stat().st_mode), 0o600)
+		self.assertNotIn("PRIVATE KEY", r.stdout + r.stderr)
+		r = self.run_stack("admin-up", bind="10.100.56.12")  # on a real address the temporary certificate is refused
+		self.assertEqual(r.returncode, 3)
+		self.assertIn("temporary self-signed", r.stdout)
+		self.assertEqual(self.run_stack("admin-selfsign", "remove").returncode, 0)
+		self.assertFalse((tls / "admin.crt").exists())
+		(tls / "admin.crt").write_text("a real certificate\n")  # a real one is never overwritten
+		r = self.run_stack("admin-selfsign")
+		self.assertEqual(r.returncode, 3)
+		self.assertEqual((tls / "admin.crt").read_text(), "a real certificate\n")
+
 	def test_a_wildcard_bind_is_refused(self):
 		for bind in ("0.0.0.0", "::", "[::]", "*"):
 			with self.subTest(bind=bind):
@@ -81,12 +106,27 @@ class TestStackSync(unittest.TestCase):
 		text = (REPO / "ops/stack/compose.yaml").read_text()
 		block = text[text.index("  frontend-admin:"):text.index("  websocket:")]
 		self.assertIn("profiles: [admin]", block)  # a plain `up -d` never starts it
-		self.assertIn("${ESTAVO_ADMIN_BIND:?", block)  # compose refuses an empty bind
-		self.assertNotIn("0.0.0.0", block.replace("never 0.0.0.0", ""))
+		self.assertIn("${ESTAVO_ADMIN_BIND:-127.0.0.1}", block)  # never empty and never a wildcard by default (compose reads every service, profile or not)
+		self.assertNotIn("0.0.0.0", block)
 		self.assertIn("admin-nginx:/etc/nginx/estavo-secret", block)
 		public = text[text.index("  frontend:"):text.index("  frontend-admin:")]
 		self.assertNotIn("admin-nginx", public)  # the public frontend never mounts the secret
 		self.assertNotIn("admin-channel", public)
+
+	@unittest.skipUnless(shutil.which("docker"), "docker is not installed")
+	def test_compose_accepts_the_file_with_and_without_the_admin_address(self):
+		"""A compose error here breaks every `ops/stack.sh` command (20 Dec: a colon in an error text did), so parse it for real."""
+		import json
+
+		base = dict(os.environ, ESTAVO_STACK="/tmp/estavo-stack-test", ESTAVO_HTTP_PORT="8042", ESTAVO_HOOKS_PORT="8043", ESTAVO_IMAGE="img:test")
+		for admin_bind, expected in (("", "127.0.0.1"), ("10.100.56.12", "10.100.56.12")):
+			with self.subTest(admin_bind=admin_bind):
+				env = dict(base, ESTAVO_ADMIN_BIND=admin_bind)
+				r = subprocess.run(["docker", "compose", "--profile", "admin", "-f", str(REPO / "ops/stack/compose.yaml"), "config", "--format", "json"],
+				                   capture_output=True, text=True, env=env)
+				self.assertEqual(r.returncode, 0, r.stderr)
+				ports = json.loads(r.stdout)["services"]["frontend-admin"]["ports"]
+				self.assertEqual([(p["host_ip"], p["published"], p["target"]) for p in ports], [(expected, "8044", 8443)])
 
 	def test_the_public_template_clears_the_header_in_every_proxy_location(self):
 		text = (REPO / "ops/stack/nginx/frappe.conf.template").read_text()
