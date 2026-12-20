@@ -52,6 +52,9 @@ def _compute(today: dt.date) -> core.State:
 	if not raw and frappe.flags.in_test:
 		# a test site has no licence: tests run as if licensed and set the state they test themselves
 		return core.State(status="active", valid=True, serial="TEST", method="company", mode="perpetual")
+	if conf.get("estavo_console"):
+		# the Master console is the platform's own site, not a licensed estate: never in grace, never held, never alerting
+		return core.State(status="active", valid=True, serial="CONSOLE", method="company", mode="perpetual")
 	try:
 		if not raw:
 			raise core.LicenceInvalid("no licence installed")

@@ -84,7 +84,12 @@ def operator_otp_uri(email: str) -> str:
 	import pyotp
 	from frappe.twofactor import get_otpsecret_for_
 
-	return pyotp.TOTP(get_otpsecret_for_(email)).provisioning_uri(name=email, issuer_name="ESTAVO Operators")
+	uri = pyotp.TOTP(get_otpsecret_for_(email)).provisioning_uri(name=email, issuer_name="ESTAVO Operators")
+	# Frappe e-mails a QR code on a user's first login until it has seen the authenticator work (`<user>_otplogin`). The URI is handed
+	# over here directly, so there is nothing to e-mail: the console has no outgoing mail and must not need it.
+	frappe.db.set_default(email + "_otplogin", 1)
+	frappe.db.commit()
+	return uri
 
 
 def operator_reset_link(email: str) -> str:

@@ -333,6 +333,18 @@ class TestConsole(SsoBase):
 		super().setUp()
 		frappe.local.conf["estavo_console"] = 1
 
+	def test_the_console_is_never_held_and_never_raises_the_licence_alert(self):
+		import datetime as dt
+
+		from estate_ops.licensing import api
+
+		frappe.flags.in_test = False  # the test site is otherwise licensed by default; this checks the real path
+		self.addCleanup(setattr, frappe.flags, "in_test", True)
+		with patch.object(api, "_alert_flexsource") as alert, patch("frappe.get_site_config", return_value=frappe._dict(estavo_console=1)):
+			st = api._compute(dt.date(2030, 1, 1))
+		alert.assert_not_called()
+		self.assertEqual((st.status, st.valid, st.on_hold, st.payments_open), ("active", True, False, True))
+
 	def test_only_on_the_console_site(self):
 		frappe.local.conf["estavo_console"] = 0
 		for call in (sso.setup_console, lambda: sso.add_operator("a@flexsourceltd.com", "A"), lambda: sso.remove_operator("a@flexsourceltd.com")):
