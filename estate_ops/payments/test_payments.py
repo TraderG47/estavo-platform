@@ -2,6 +2,7 @@
 through hooks_client.handle_event, signed with a test credential exactly as estavo-hooks signs them."""
 
 import json
+import pathlib
 import threading
 from decimal import Decimal
 from unittest.mock import patch
@@ -1266,6 +1267,23 @@ class TestTestAndLiveOnTheSite(Base):
 		finally:
 			frappe.set_user("Administrator")
 		self.assertEqual(self.make_account(environment="live").environment, "live")  # Administrator (bench) may
+
+
+class TestPayPage(Base):
+	def test_the_pay_page_gives_the_widget_the_sessions_csrf_token(self):
+		"""The widget sends it with its POST; a signed-in resident without it got Frappe's "Invalid Request" (20 Dec 2026)."""
+		import importlib
+
+		page = importlib.import_module("estate_ops.www.my-estate.pay")
+		account = {"customer": self.customer.name, "contact": self.contact.name, "kind": "Resident"}
+		frappe.local.session.data.csrf_token = None  # a session that has not made one yet
+		with patch("estate_ops.portal.accounts.require_account", return_value=account):
+			context = page.get_context(frappe._dict())
+		self.assertTrue(context.csrf_token)
+		self.assertEqual(context.csrf_token, frappe.local.session.data.csrf_token)
+		# and the widget reads that name for its POST header
+		source = (pathlib.Path(frappe.get_app_path("estate_ops")) / "templates/includes/estate_pay_widget.html").read_text()
+		self.assertIn('"X-Frappe-CSRF-Token": "{{ csrf_token }}"', source)
 
 
 class TestPaystackSelfTest(Base):
