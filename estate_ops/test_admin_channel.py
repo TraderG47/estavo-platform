@@ -25,7 +25,8 @@ class ChannelBase(IntegrationTestCase):
 		frappe.local.conf["estavo_channel_secret_file"] = self.file.name
 		self.addCleanup(frappe.local.conf.pop, "estavo_channel_secret_file", None)
 		self.addCleanup(frappe.local.conf.pop, "estavo_admin_enforce", None)
-		self.before = (getattr(frappe.local, "request", None), frappe.local.form_dict)
+		self.before = (getattr(frappe.local, "request", None), frappe.local.form_dict, getattr(frappe.local, "response", None),
+		               getattr(frappe.local, "login_manager", None))
 		self.addCleanup(self.restore)
 		master.ensure_master_user()
 		self.sm = make_user(["System Manager"])
@@ -34,7 +35,16 @@ class ChannelBase(IntegrationTestCase):
 		frappe.local.session_user = None
 
 	def restore(self):
-		frappe.local.request, frappe.local.form_dict = self.before
+		"""Put back everything these tests replace on frappe.local: a fake login manager left behind breaks later tests."""
+		frappe.local.request, frappe.local.form_dict, response, login_manager = self.before
+		for name, value in (("response", response), ("login_manager", login_manager)):
+			if value is None:
+				if hasattr(frappe.local, name):
+					delattr(frappe.local, name)
+			else:
+				setattr(frappe.local, name, value)
+		if hasattr(frappe.local, "logged_out"):
+			delattr(frappe.local, "logged_out")
 		frappe.local.estavo_on_admin_channel = None
 		frappe.set_user("Administrator")
 
@@ -182,7 +192,7 @@ class TestSessions(ChannelBase):
 		self.enforce()
 		self.public()
 		frappe.set_user(self.sm)
-		frappe.local.login_manager = SimpleNamespace(logout=lambda: setattr(frappe.local, "logged_out", True))
+		frappe.local.login_manager = SimpleNamespace(logout=lambda user=None: setattr(frappe.local, "logged_out", True))
 		frappe.local.logged_out = False
 		with self.assertRaises(frappe.AuthenticationError):
 			master.guard_session()
@@ -197,7 +207,7 @@ class TestSessions(ChannelBase):
 		self.enforce()
 		self.public()
 		frappe.set_user(self.sm)
-		frappe.local.login_manager = SimpleNamespace(logout=lambda: None)
+		frappe.local.login_manager = SimpleNamespace(logout=lambda user=None: None)
 		with self.assertRaises(frappe.AuthenticationError):
 			master.auth_hook()
 		self.assertIn("estate_ops.master.auth_hook", frappe.get_module("estate_ops.hooks").auth_hooks)  # (get_hooks is cached)
