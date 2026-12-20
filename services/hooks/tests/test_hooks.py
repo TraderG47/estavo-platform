@@ -48,6 +48,13 @@ class FakePaystack:
 		path = url.split("api.paystack.co")[-1]
 		if path == "/transaction/initialize":
 			return FakeResponse(200, {"status": True, "data": {"authorization_url": "https://checkout.paystack.com/x", "access_code": "x", "reference": body["reference"]}})
+		if path == "/charge" and body.get("bank_transfer") is not None:
+			if getattr(self, "charge_refused", None):
+				return FakeResponse(200, {"status": True, "data": {"status": "failed", "display_text": self.charge_refused, "reference": body["reference"]}})
+			return FakeResponse(200, {"status": True, "message": "Charge attempted", "data": {
+				"reference": body["reference"], "status": "pending_bank_transfer", "display_text": "Please make a transfer to the account specified",
+				"account_name": "PAYSTACK CHECKOUT", "account_number": "1260482864", "bank": {"slug": "test-bank", "name": "Test Bank", "id": 24},
+				"account_expires_at": body["bank_transfer"].get("account_expires_at") or "2026-12-20T09:08:10.714Z", "amount": body["amount"]}})
 		if path.startswith("/transaction/verify/"):
 			ref = path.rsplit("/", 1)[1]
 			if getattr(self, "refuse_key", None):
@@ -737,3 +744,76 @@ class TestTestAndLiveApart(HooksBase):
 		out = r.get_json()
 		self.assertEqual(out["webhook_url"], "https://hooks.flexsourceltd.com/paystack/webhook/live")
 		self.assertTrue(out["ok"], out)
+
+
+class TestPayWithTransfer(HooksBase):
+	"""Spec 6, phase 3c: /v1/transfer opens a one-time account through Paystack's Charge API, on the same rules as a checkout."""
+
+	def write_gamma(self):
+		text = tenant_yaml("gamma", "GAM", "Gamma Estate", "gamma.example.com") + "  environment: test\n  allow_no_subaccount: true\n"
+		(self.tmp / "tenants/gamma.yaml").write_text(text)
+		(self.tmp / "secrets/sites/gamma.example.com.token").write_text("gamma-token-789")
+		self.licence("gamma", "gamma.example.com", expiry="2027-12-31")
+		self.h._loaded = 0
+
+	def transfer(self, site="alpha.example.com", token="alpha-token-123", **over):
+		body = {"reference": "ALP-U1-30", "amount_kobo": 250000, "email": "a@example.com", "expires_at": "2026-12-20T10:00:00Z",
+		        "account_environment": "sandbox", "metadata": {"unit": "U1"}}
+		body.update(over)
+		return self.api("post", "/v1/transfer", site, token, body, account_env=None)
+
+	def charge_call(self):
+		return [c for c in self.fake.calls if c[1] == "/charge"][-1]
+
+	def test_it_answers_with_the_one_time_account_and_charges_with_the_split(self):
+		r = self.transfer()
+		self.assertEqual(r.status_code, 200, r.get_json())
+		out = r.get_json()
+		self.assertEqual((out["account_number"], out["bank"], out["account_name"], out["status"]),
+		                 ("1260482864", "Test Bank", "PAYSTACK CHECKOUT", "pending_bank_transfer"))
+		self.assertEqual(out["expires_at"], "2026-12-20T10:00:00Z")
+		sent = self.charge_call()[2]
+		self.assertEqual((sent["subaccount"], sent["transaction_charge"], sent["bearer"], sent["reference"]), ("ACCT_alpha", 0, "subaccount", "ALP-U1-30"))  # company-paid: a 0 split
+		self.assertEqual(sent["bank_transfer"], {"account_expires_at": "2026-12-20T10:00:00Z"})
+		self.assertEqual(sent["metadata"]["tenant"], "alpha")
+		self.assertEqual(self.charge_call()[3]["Authorization"], f"Bearer {KEY}")
+
+	def test_the_same_refusals_as_a_checkout(self):
+		for body, status in (({"reference": "BET-U1-1"}, 403), ({"amount_kobo": 0}, 400), ({"account_environment": "live"}, 409),
+		                     ({"account_environment": None}, 400)):
+			with self.subTest(body=body):
+				r = self.transfer(**body)
+				self.assertEqual(r.status_code, status, (body, r.get_json()))
+		self.assertEqual([c for c in self.fake.calls if c[1] == "/charge"], [])
+		self.assertEqual(self.transfer(flexsource_fee_kobo=100).status_code, 400)  # company-paid: no per-payment share
+
+	def test_an_unrequested_expiry_is_left_to_paystack(self):
+		self.transfer(expires_at="")
+		self.assertEqual(self.charge_call()[2]["bank_transfer"], {})
+
+	def test_a_charge_that_gives_no_account_is_refused_with_its_reason(self):
+		self.fake.charge_refused = "Bank transfer is not available"
+		r = self.transfer()
+		self.assertEqual(r.status_code, 502)
+		self.assertIn("Bank transfer is not available", r.get_json()["error"])
+
+	def test_without_a_subaccount_while_kyc_is_pending_the_split_is_skipped(self):
+		self.write_gamma()
+		r = self.api("post", "/v1/transfer", "gamma.example.com", "gamma-token-789", account_env=None,
+		             body={"reference": "GAM-0002", "amount_kobo": 1010900, "email": "a@example.com", "account_environment": "sandbox"})
+		self.assertEqual(r.status_code, 200, r.get_json())
+		sent = self.charge_call()[2]
+		self.assertNotIn("subaccount", sent)
+		self.assertNotIn("transaction_charge", sent)
+		self.assertNotIn("bearer", sent)
+		self.assertEqual(sent["metadata"]["estavo_split"], "skipped")
+		self.assertEqual(r.get_json()["split_note"], "split skipped (no subaccount, test)")
+
+	def test_a_live_estate_charges_with_the_live_key_and_its_live_subaccount(self):
+		self.go_live("alpha")
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		r = self.transfer(account_environment="live")
+		self.assertEqual(r.status_code, 200, r.get_json())
+		sent = self.charge_call()
+		self.assertEqual((sent[2]["subaccount"], sent[3]["Authorization"]), ("ACCT_alpha_live", f"Bearer {self.LIVE_KEY}"))
+		self.assertEqual(sent[2]["metadata"]["estavo_environment"], "live")

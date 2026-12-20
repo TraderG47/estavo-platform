@@ -46,7 +46,8 @@
 			<tr><td>VAT on the fee</td><td id="q-vat" style="text-align:right"></td></tr>
 			<tr class="total"><td>Total to pay</td><td id="q-gross" style="text-align:right"></td></tr>
 		</table>
-		<button type="button" class="btn btn-primary" id="gw-go" disabled>Continue to payment</button>
+		<button type="button" class="btn btn-primary" id="gw-go" data-method="transfer" disabled>Pay with transfer</button>
+		<button type="button" class="btn btn-default" id="gw-card" data-method="card" disabled>Pay by card</button>
 		<p class="muted" id="gw-err" style="color:#b00020" hidden></p>
 	</div>
 	<div id="gw-session" hidden>
@@ -60,6 +61,8 @@
 			<div><strong id="s-number"></strong> — <span id="s-bank"></span></div>
 			<div id="s-name"></div>
 			<div class="muted" style="color:#bcd">Within <span id="s-clock"></span> · Reference <span id="s-ref"></span></div>
+			<div class="muted" style="color:#bcd">This account is for this payment only. Pay the exact amount from your banking app.</div>
+			<button type="button" class="btn btn-default" id="s-paid">I've paid</button>
 		</div>
 		<table class="gw-table">
 			<tr><td>Amount being paid</td><td id="s-net" style="text-align:right"></td></tr>
@@ -95,15 +98,16 @@
 		if (btn.dataset.amount) return null;
 		var input = q('.gw-extra[data-for="' + btn.dataset.purpose + '"] .gw-amount', el); return input ? input.value : null;
 	}
+	function goOff(off) { q("#gw-go").disabled = off; q("#gw-card").disabled = off; }
 	function refresh() {
 		var u = unitEl(); var btn = q(".gw-opt.on", u.el); var err = q("#gw-err"); err.hidden = true;
-		if (!btn) { q("#gw-quote").hidden = true; q("#gw-go").disabled = true; return; }
+		if (!btn) { q("#gw-quote").hidden = true; goOff(true); return; }
 		var amount = amountFor(btn, u.el);
-		if (!btn.dataset.amount && !amount) { q("#gw-quote").hidden = true; q("#gw-go").disabled = true; return; }
+		if (!btn.dataset.amount && !amount) { q("#gw-quote").hidden = true; goOff(true); return; }
 		call("quote", {unit: u.unit, purpose: btn.dataset.purpose, amount: amount || ""}).then(function (r) {
 			q("#q-net").textContent = naira(r.net); q("#q-base").textContent = naira(r.base_fee); q("#q-vat").textContent = naira(r.vat); q("#q-gross").textContent = naira(r.gross);
-			q("#gw-quote").hidden = false; q("#gw-go").disabled = false; chosen = {unit: u.unit, purpose: btn.dataset.purpose, amount: amount};
-		}).catch(function (e) { q("#gw-quote").hidden = true; q("#gw-go").disabled = true; err.textContent = errText(e); err.hidden = false; });
+			q("#gw-quote").hidden = false; goOff(false); chosen = {unit: u.unit, purpose: btn.dataset.purpose, amount: amount};
+		}).catch(function (e) { q("#gw-quote").hidden = true; goOff(true); err.textContent = errText(e); err.hidden = false; });
 	}
 	qa(".gw-opt").forEach(function (b) {
 		b.addEventListener("click", function () {
@@ -114,7 +118,7 @@
 		});
 	});
 	qa(".gw-amount").forEach(function (i) { i.addEventListener("input", function () { clearTimeout(i._t); i._t = setTimeout(refresh, 300); }); i.addEventListener("change", refresh); });
-	var sel = q("#gw-unit"); if (sel) sel.addEventListener("change", function () { qa(".gw-unit").forEach(function (d) { d.hidden = d.dataset.unit !== sel.value; }); q("#gw-quote").hidden = true; q("#gw-go").disabled = true; refresh(); });
+	var sel = q("#gw-unit"); if (sel) sel.addEventListener("change", function () { qa(".gw-unit").forEach(function (d) { d.hidden = d.dataset.unit !== sel.value; }); q("#gw-quote").hidden = true; goOff(true); refresh(); });
 	function clock() {
 		if (!session) return; var s = Math.max(0, session.seconds_left - Math.round((Date.now() - session.at) / 1000));
 		q("#s-clock").textContent = Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); if (s <= 0) clearInterval(timer);
@@ -123,9 +127,9 @@
 		q("#s-mismatch").hidden = st !== "MISMATCH"; q("#s-done").hidden = st !== "SUCCESS"; q("#s-expired").hidden = st !== "EXPIRED"; q("#s-review").hidden = st !== "NEEDS_REVIEW";
 		if (st === "SUCCESS" || st === "EXPIRED") { clearInterval(poll); clearInterval(timer); }
 	}
-	q("#gw-go").addEventListener("click", function () {
-		var go = this; go.disabled = true; // no double submit
-		call("confirm", {unit: chosen.unit, purpose: chosen.purpose, amount: chosen.amount || ""}, true).then(function (s) {
+	function start(go) {
+		var method = go.dataset.method; goOff(true); // no double submit
+		call("confirm", {unit: chosen.unit, purpose: chosen.purpose, amount: chosen.amount || "", method: method}, true).then(function (s) {
 			session = s; session.at = Date.now();
 			q("#s-gross").textContent = naira(s.gross); qa(".s-gross2").forEach(function (e) { e.textContent = naira(s.gross); });
 			qa(".s-ref2").forEach(function (e) { e.textContent = s.ref; });
@@ -140,7 +144,13 @@
 			q("#gw-choose").hidden = true; q("#gw-session").hidden = false; showStatus(s.status);
 			timer = setInterval(clock, 1000); clock();
 			poll = setInterval(function () { call("status", {ref: s.ref}).then(function (r) { showStatus(r.status); }).catch(function () {}); }, 5000);
-		}).catch(function (e) { var err = q("#gw-err"); err.textContent = errText(e); err.hidden = false; go.disabled = false; });
+		}).catch(function (e) { var err = q("#gw-err"); err.textContent = errText(e); err.hidden = false; goOff(false); });
+	}
+	q("#gw-go").addEventListener("click", function () { start(this); });
+	q("#gw-card").addEventListener("click", function () { start(this); });
+	q("#s-paid").addEventListener("click", function () {  // verify now (through estavo-hooks) instead of waiting for the next poll
+		var b = this; b.disabled = true;
+		call("returned", {ref: session.ref}).then(function (r) { showStatus(r.status); if (r.status === "PENDING") q("#s-review").hidden = false; }).catch(function () {}).then(function () { b.disabled = false; });
 	});
 	// Back from Paystack's checkout (?reference=...): show that payment's status until it is settled.
 	var back = new URLSearchParams(window.location.search).get("reference");

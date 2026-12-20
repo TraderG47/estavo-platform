@@ -275,6 +275,7 @@ class Hooks:
 	# == internal listener ========================================================================================
 	URLS = Map([
 		Rule("/v1/initialize", endpoint="initialize", methods=["POST"]),
+		Rule("/v1/transfer", endpoint="transfer", methods=["POST"]),
 		Rule("/v1/verify/<reference>", endpoint="verify", methods=["GET"]),
 		Rule("/v1/refund", endpoint="refund", methods=["POST"]),
 		Rule("/v1/dva", endpoint="dva", methods=["POST"]),
@@ -356,7 +357,9 @@ class Hooks:
 			raise ApiError("subaccount awaiting verification", 409)
 		return {"subaccount": sub["code"], "method": st.method or "company"}
 
-	def api_initialize(self, tenant, body):
+	def _payment_request(self, tenant, body):
+		"""What a card checkout and a transfer have in common: our reference, the environment checks, the licence, the split
+		(or its absence while KYC is pending) and the metadata. Returns (reference, Paystack request, collection, split note, fee)."""
 		ref = self.own_reference(tenant, str(body.get("reference") or ""))
 		if body.get("account_environment") is None:
 			raise ApiError("the site must say which environment its gateway account is on", 400)
@@ -377,14 +380,35 @@ class Hooks:
 				request.pop(k)
 			split_note = SPLIT_SKIPPED
 			request["metadata"]["estavo_split"] = "skipped"
+		request["metadata"]["estavo_environment"] = self.env_of(tenant)
+		return ref, request, c, split_note, fee
+
+	def api_initialize(self, tenant, body):
+		"""A card payment on Paystack's hosted checkout (the site asks for channels ["card"]; bank transfer is /v1/transfer)."""
+		ref, request, c, split_note, fee = self._payment_request(tenant, body)
 		if body.get("callback_url"):
 			request["callback_url"] = str(body["callback_url"])
 		if body.get("channels"):
 			request["channels"] = [ch for ch in body["channels"] if ch in ("card", "bank", "ussd", "bank_transfer", "qr")]
-		request["metadata"]["estavo_environment"] = self.env_of(tenant)
 		data = self.client(self.env_of(tenant)).initialize(**request)
 		return self.json({"authorization_url": data.get("authorization_url"), "access_code": data.get("access_code"),
 		                  "reference": data.get("reference") or ref, "subaccount": c["subaccount"],
+		                  "transaction_charge": fee if c["subaccount"] else 0, "split_note": split_note})
+
+	def api_transfer(self, tenant, body):
+		"""Pay with Transfer (spec section 6, phase 3c): Paystack's Charge API with `bank_transfer` answers with a one-time
+		account for this payment, which the site shows on its own page. Same checks and split as the card checkout."""
+		ref, request, c, split_note, fee = self._payment_request(tenant, body)
+		expires = str(body.get("expires_at") or "")
+		request["bank_transfer"] = {"account_expires_at": expires} if expires else {}
+		data = self.client(self.env_of(tenant)).charge(**request)
+		bank = data.get("bank") if isinstance(data.get("bank"), dict) else {}
+		number = str(data.get("account_number") or "")
+		if not number:
+			raise ApiError(f"Paystack gave no transfer account ({data.get('status') or 'no status'}: {data.get('display_text') or 'no reason'})", 502)
+		return self.json({"reference": data.get("reference") or ref, "account_number": number, "account_name": data.get("account_name") or "",
+		                  "bank": bank.get("name") or str(data.get("bank") or ""), "expires_at": data.get("account_expires_at"),
+		                  "status": data.get("status"), "subaccount": c["subaccount"],
 		                  "transaction_charge": fee if c["subaccount"] else 0, "split_note": split_note})
 
 	def api_verify(self, tenant, body, reference):

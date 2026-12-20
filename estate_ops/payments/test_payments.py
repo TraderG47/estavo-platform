@@ -4,12 +4,13 @@ through hooks_client.handle_event, signed with a test credential exactly as esta
 import json
 import pathlib
 import threading
+from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, add_to_date, add_months, flt, get_first_day, now_datetime, today
+from frappe.utils import add_days, add_to_date, add_months, flt, get_datetime, get_first_day, now_datetime, today
 
 from estate_ops.estate_ops.doctype.gateway_event.gateway_event import GatewayEvent
 from estate_ops.billing import credit as credit_mod
@@ -145,12 +146,12 @@ class Base(IntegrationTestCase):
 	def user(self, role="Customer"):
 		return frappe.get_doc({"doctype": "User", "email": f"p.{frappe.generate_hash(length=6)}@example.com", "first_name": "P", "send_welcome_email": 0, "roles": [{"role": role}]}).insert(ignore_permissions=True).name
 
-	def session(self, purpose="everything", amount=None, mode="Demo", user=None):
+	def session(self, purpose="everything", amount=None, mode="Demo", user=None, method="transfer"):
 		user = user or self.user("Estate Administrator")
 		self.last_user = user
 		self.mode(mode, [user] if mode == "Demo" else [])
 		frappe.set_user("Administrator")
-		return sessions.start_session(self.customer.name, self.unit.name, purpose, amount, user=user)
+		return sessions.start_session(self.customer.name, self.unit.name, purpose, amount, user=user, method=method)
 
 	def pay(self, txn, amount=None, status="SUCCESS", ref=None, token=TOKEN, share=None, env=None):
 		"""A Paystack event for a session, forwarded by estavo-hooks (signed with the site's credential), with Paystack's verify
@@ -1159,7 +1160,7 @@ class TestSharesAndFees(Base):
 
 
 class TestHooksClient(Base):
-	def test_initialise_goes_through_estavo_hooks_with_the_tenants_prefix(self):
+	def test_a_card_payment_goes_to_the_hosted_checkout_with_the_tenants_prefix_and_cards_only(self):
 		self.bill(0, amount=10000)
 		self.account.db_set("mock_mode", 0)
 		sent = {}
@@ -1169,13 +1170,75 @@ class TestHooksClient(Base):
 			return {"authorization_url": "https://checkout.paystack.com/abc", "reference": body["reference"]}
 
 		with patch.object(hooks_client, "call", side_effect=fake_call):
-			txn = self.session("everything")
+			txn = self.session("everything", method="card")
 		self.assertEqual((sent["method"], sent["path"]), ("POST", "/v1/initialize"))
-		self.assertEqual(sent["body"]["flexsource_fee_kobo"], 0)  # company-paid
+		self.assertEqual(sent["body"]["channels"], ["card"])
 		self.assertEqual(sent["body"]["account_environment"], "sandbox")  # estavo-hooks checks it against the tenant's
+		self.assertEqual(sent["body"]["flexsource_fee_kobo"], 0)  # company-paid
 		self.assertEqual(sent["body"]["amount_kobo"], 1010900)
 		self.assertTrue(sent["body"]["reference"].startswith(frappe.db.get_value("Company", self.company, "abbr").upper() + "-"))
-		self.assertEqual(txn.checkout_url, "https://checkout.paystack.com/abc")
+		self.assertEqual((txn.checkout_url, txn.dva_account_number), ("https://checkout.paystack.com/abc", None))
+
+	def test_pay_with_transfer_shows_a_one_time_account_on_our_page(self):
+		self.bill(0, amount=10000)
+		self.account.db_set("mock_mode", 0)
+		sent = {}
+
+		def fake_call(method, path, body=None):
+			sent.update(method=method, path=path, body=body)
+			return {"reference": body["reference"], "account_number": "1260482864", "account_name": "PAYSTACK CHECKOUT", "bank": "Test Bank",
+			        "expires_at": "2099-01-01T00:00:00.000Z", "status": "pending_bank_transfer"}
+
+		with patch.object(hooks_client, "call", side_effect=fake_call):
+			txn = self.session("everything")  # the default is the transfer
+		self.assertEqual((sent["method"], sent["path"]), ("POST", "/v1/transfer"))
+		self.assertEqual(sent["body"]["amount_kobo"], 1010900)
+		self.assertEqual(sent["body"]["account_environment"], "sandbox")
+		self.assertNotIn("channels", sent["body"])
+		self.assertRegex(sent["body"]["expires_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+		self.assertEqual((txn.dva_account_number, txn.dva_account_name, txn.dva_bank, txn.checkout_url),
+		                 ("1260482864", "PAYSTACK CHECKOUT", "Test Bank", None))
+		view = pay_portal._session_view(txn)
+		self.assertEqual((view["account_number"], view["bank"], view["checkout_url"], view["gross"]), ("1260482864", "Test Bank", None, 10109.0))
+
+	def test_the_account_never_outlives_what_paystack_says(self):
+		self.bill(0, amount=10000)
+		self.account.db_set("mock_mode", 0)
+		soon = (now_datetime() - timedelta(hours=1) + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")  # 5 min ahead, as UTC
+
+		def fake_call(method, path, body=None):
+			return {"account_number": "1", "account_name": "A", "bank": "B", "expires_at": soon}
+
+		with patch.object(hooks_client, "call", side_effect=fake_call):
+			txn = self.session("everything")
+		left = (get_datetime(txn.expires_at) - now_datetime()).total_seconds()
+		self.assertLess(left, 15 * 60)  # Paystack's earlier time wins over our 40 minutes
+
+	def test_card_and_transfer_sessions_are_kept_apart(self):
+		self.bill(0, amount=10000)
+		self.account.db_set("mock_mode", 0)
+
+		def fake_call(method, path, body=None):
+			if path == "/v1/transfer":
+				return {"account_number": "1260482864", "account_name": "A", "bank": "B", "expires_at": "2099-01-01T00:00:00Z"}
+			return {"authorization_url": "https://checkout.paystack.com/c", "reference": body["reference"]}
+
+		with patch.object(hooks_client, "call", side_effect=fake_call) as call:
+			card = self.session("everything", method="card")
+			transfer = self.session("everything", method="transfer")
+			again = self.session("everything", method="transfer")
+			card_again = self.session("everything", method="card")
+		self.assertNotEqual(card.name, transfer.name)
+		self.assertEqual((again.name, card_again.name), (transfer.name, card.name))  # each reused for its own method only
+		self.assertEqual([c.args[1] for c in call.call_args_list], ["/v1/initialize", "/v1/transfer"])
+
+	def test_a_transfer_the_gateway_refuses_is_recorded_as_failed(self):
+		self.bill(0)
+		self.account.db_set("mock_mode", 0)
+		with patch.object(hooks_client, "call", side_effect=hooks_client.HooksError("Paystack gave no transfer account (failed: x)")):
+			with self.assertRaises(frappe.ValidationError):
+				self.session("everything")
+		self.assertTrue(frappe.db.exists("Gateway Transaction", {"customer": self.customer.name, "status": "FAILED"}))
 
 	def test_a_payment_without_a_subaccount_records_the_split_note(self):
 		"""Test mode while Paystack KYC is pending (spec 6, phase 3b): estavo-hooks says the split was skipped; the session keeps it."""
@@ -1183,13 +1246,13 @@ class TestHooksClient(Base):
 		self.account.db_set("mock_mode", 0)
 
 		def fake_call(method, path, body=None):
-			return {"authorization_url": "https://checkout.paystack.com/nosplit", "reference": body["reference"],
+			return {"account_number": "1260482864", "account_name": "A", "bank": "B", "expires_at": "2099-01-01T00:00:00Z",
 			        "split_note": "split skipped (no subaccount, test)"}
 
 		with patch.object(hooks_client, "call", side_effect=fake_call):
 			txn = self.session("everything")
 		self.assertEqual(txn.split_note, "split skipped (no subaccount, test)")
-		with patch.object(hooks_client, "call", side_effect=lambda m, p, b=None: {"authorization_url": "https://checkout.paystack.com/s", "reference": b["reference"]}):
+		with patch.object(hooks_client, "call", side_effect=lambda m, p, b=None: {"account_number": "2", "account_name": "A", "bank": "B", "expires_at": "2099-01-01T00:00:00Z"}):
 			self.bill(0, amount=5000)
 			other = self.session("everything")
 		self.assertFalse(other.split_note)

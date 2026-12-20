@@ -65,13 +65,13 @@ def quote(unit, purpose, amount=None, customer=None, token=None):
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def confirm(unit, purpose, amount=None, customer=None, token=None):
-	"""Issue (or reuse) one transfer account for what the payer chose."""
+def confirm(unit, purpose, amount=None, customer=None, token=None, method="transfer"):
+	"""Issue (or reuse) one session for what the payer chose: a one-time transfer account (the default) or a card checkout."""
 	who, user = _resolve(customer, token)
 	if user != "Guest":  # a logged-in resident or landlord is already named
-		return _session_view(sessions.start_session(who, unit, purpose, amount, user=user))
+		return _session_view(sessions.start_session(who, unit, purpose, amount, user=user, method=method))
 	with system_user.acting_as(system_user.LINK):
-		return _session_view(sessions.start_session(who, unit, purpose, amount, user=user))
+		return _session_view(sessions.start_session(who, unit, purpose, amount, user=user, method=method))
 
 
 @frappe.whitelist(allow_guest=True)
