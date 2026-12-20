@@ -19,6 +19,14 @@ create table if not exists shares (
 create table if not exists subaccounts (
 	id integer primary key, tenant text not null, code text not null, verified integer not null, at real not null, by text,
 	environment text not null default 'test');
+create table if not exists alerts (
+	id integer primary key, at real not null, kind text not null, tenant text, environment text, reference text, detail text);
+create table if not exists alert_acks (
+	id integer primary key, alert_id integer not null unique, at real not null, by text, note text);
+create trigger if not exists alerts_no_update before update on alerts begin select raise(abort, 'append-only'); end;
+create trigger if not exists alerts_no_delete before delete on alerts begin select raise(abort, 'append-only'); end;
+create trigger if not exists alert_acks_no_update before update on alert_acks begin select raise(abort, 'append-only'); end;
+create trigger if not exists alert_acks_no_delete before delete on alert_acks begin select raise(abort, 'append-only'); end;
 create table if not exists dvas (
 	account_number text primary key, tenant text not null, customer_code text, customer text, bank text, at real not null,
 	paystack_id text, preferred_bank text, environment text not null default 'test');
@@ -59,6 +67,8 @@ class Ledger:
 			c.executescript(SCHEMA)
 			added = [("shares", "note text")] + [(t, "environment text not null default 'test'")  # phase 3b: test and live apart
 			         for t in ("events", "shares", "subaccounts", "dvas", "refunds")]
+			added += [("subaccounts", "status text not null default 'active'"), ("subaccounts", "bank_code text"),  # phase 3e: each row is a
+			          ("subaccounts", "account_number text"), ("subaccounts", "account_name text"), ("subaccounts", "reason text")]  # full state
 			for table, column in added:  # columns added after the first deployment (every existing row was made on test keys)
 				if column.split()[0] not in {r["name"] for r in c.execute(f"pragma table_info({table})")}:
 					c.execute(f"alter table {table} add column {column}")
@@ -162,9 +172,44 @@ class Ledger:
 		return r
 
 	# -- subaccounts and DVAs -------------------------------------------------------------------------------------
-	def set_subaccount(self, tenant: str, code: str, verified: bool, by: str = "", environment: str = "test"):
-		self._write("insert into subaccounts (tenant, code, verified, at, by, environment) values (?,?,?,?,?,?)",
-		            (tenant, code, int(verified), time.time(), by, environment))
+	def set_subaccount(self, tenant: str, code: str, verified: bool, by: str = "", environment: str = "test", status: str = "active",
+	                   bank_code: str = "", account_number: str = "", account_name: str = "", reason: str = ""):
+		"""Append a configuration state (the table is append-only: the latest row is current, all of them are the history)."""
+		self._write("insert into subaccounts (tenant, code, verified, at, by, environment, status, bank_code, account_number, account_name, reason) "
+		            "values (?,?,?,?,?,?,?,?,?,?,?)",
+		            (tenant, code, int(verified), time.time(), by, environment, status, bank_code, account_number, account_name, reason))
+
+	def change_subaccount(self, tenant: str, environment: str, by: str, reason: str, **changes):
+		"""A new state that carries over everything of the current one except `changes` (verified, status, code ...)."""
+		cur = self.subaccount(tenant, environment)
+		if not cur:
+			raise ValueError("no subaccount to change")
+		keep = {k: cur[k] for k in ("code", "verified", "status", "bank_code", "account_number", "account_name")}
+		keep.update(changes)
+		self.set_subaccount(tenant, keep["code"], bool(keep["verified"]), by, environment, keep["status"], keep["bank_code"] or "",
+		                    keep["account_number"] or "", keep["account_name"] or "", reason)
+
+	def subaccount_history(self, tenant: str, environment: str | None = None) -> list:
+		where, args = "where tenant = ?", [tenant]
+		if environment:
+			where += " and environment = ?"
+			args.append(environment)
+		return self.query(f"select id, at, by, environment, code, verified, status, bank_code, account_name, account_number, reason from subaccounts {where} order by id", args)
+
+	# -- alerts: a payment whose split or environment does not match the tenant's (spec 9.5) ------------------------
+	def add_alert(self, kind: str, tenant: str = "", environment: str = "", reference: str = "", detail: str = "") -> int:
+		return self._write("insert into alerts (at, kind, tenant, environment, reference, detail) values (?,?,?,?,?,?)",
+		                   (time.time(), kind, tenant, environment, reference, detail))
+
+	def open_alerts(self) -> list:
+		return self.query("select a.id, a.at, a.kind, a.tenant, a.environment, a.reference, a.detail from alerts a "
+		                  "where not exists (select 1 from alert_acks k where k.alert_id = a.id) order by a.id")
+
+	def ack_alert(self, alert_id: int, by: str, note: str) -> bool:
+		if not self.query("select 1 from alerts where id = ?", (alert_id,)):
+			return False
+		self._write("insert or ignore into alert_acks (alert_id, at, by, note) values (?,?,?,?)", (alert_id, time.time(), by, note))
+		return True
 
 	def subaccount(self, tenant: str, environment: str = "test") -> dict | None:
 		"""The tenant's current subaccount in that Paystack environment (test and live ones are separate objects)."""

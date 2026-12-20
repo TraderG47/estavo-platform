@@ -161,6 +161,7 @@ class Hooks:
 		                                 tenant=tenant["id"] if tenant else "", raw=raw.decode("utf-8", "replace"), environment=env)
 		if not tenant:
 			log.warning("unrouted Paystack %s event %s (%s): %s", env, event_id, event, reason)
+			self.alert_if_mismatch(reason, env, reference, data)
 			return Response("ok", status=200)  # kept and reported, never dropped (spec 4.1)
 		if event == "charge.success":
 			self.ledger.record_shares(tenant["id"], data, env)
@@ -226,6 +227,20 @@ class Hooks:
 				if t and self.env_of(t) == env and self._subaccount_matches(t, data, env):
 					return t, "dva customer"
 		return None, "no prefix and no known DVA"
+
+	MISMATCH_REASONS = ("subaccount does not match", "environment mismatch")
+
+	def alert_if_mismatch(self, reason: str, env: str, reference: str, data: dict, tenant_id: str = ""):
+		"""A payment whose split or environment does not belong to its tenant: an alert for the Master (spec 9.5). Kept in the
+		ledger and shown by `cli alerts` and the platform digest; also a WARNING in the log."""
+		if not any(reason.startswith(r) for r in self.MISMATCH_REASONS):
+			return
+		code = prefix_of(reference or "")
+		tenant = next((t for t in self.tenants().values() if t["short_code"] == code), None)
+		sub = (data.get("subaccount") or {}).get("subaccount_code") if isinstance(data.get("subaccount"), dict) else None
+		self.ledger.add_alert("payment mismatch", tenant_id or (tenant["id"] if tenant else ""), env, reference or "",
+		                      f"{reason} (event subaccount: {sub or 'none'}; amount {data.get('amount')})")
+		log.warning("PAYMENT ALERT %s %s: %s", env, reference, reason)
 
 	def _subaccount_matches(self, tenant, data, env: str | None = None) -> bool:
 		sub = data.get("subaccount") if isinstance(data.get("subaccount"), dict) else {}
@@ -353,6 +368,8 @@ class Hooks:
 			return {"subaccount": None, "method": st.method or "company"}
 		if not sub:
 			raise ApiError("this estate has no Paystack subaccount yet", 409)
+		if sub["status"] == "disabled":  # never falls back to a charge without a split: a disabled split stops collections
+			raise ApiError("this estate's payment split is disabled", 409)
 		if env == "live" and not sub["verified"]:
 			raise ApiError("subaccount awaiting verification", 409)
 		return {"subaccount": sub["code"], "method": st.method or "company"}
@@ -419,6 +436,7 @@ class Hooks:
 		if domain and domain != env:
 			raise ApiError(f"a {domain} transaction for an estate on {env}: refused", 409)
 		if not self._subaccount_matches(tenant, data, env):
+			self.alert_if_mismatch("subaccount does not match", env, ref, data, tenant["id"])
 			raise ApiError("the transaction belongs to another subaccount", 409)
 		share = self.ledger.record_shares(tenant["id"], data, env) if str(data.get("status")).lower() == "success" else None
 		keep = ("id", "status", "reference", "amount", "currency", "paid_at", "channel", "gateway_response", "fees",
@@ -505,6 +523,7 @@ class Hooks:
 		return self.json({"tenant": tenant["id"], "environment": env, "key": env if self.cfg.key_status(env) == "ok" else self.cfg.key_status(env),
 		                  "licence": st.status, "payments_open": st.payments_open,
 		                  "subaccount": bool(sub), "subaccount_verified": bool(sub and sub["verified"]), "dva": self.cfg.dva_enabled,
+		                  "split_status": ("disabled" if sub["status"] == "disabled" else "active") if sub else "not_configured",
 		                  "no_subaccount_test": self.no_subaccount_allowed(tenant)})
 
 	# -- "Test Paystack" (spec 6, phase 3b) ------------------------------------------------------------------------

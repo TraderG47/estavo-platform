@@ -68,6 +68,12 @@ class FakePaystack:
 			if path.endswith("/fail"):
 				return FakeResponse(500, {"status": False, "message": "upstream error"})
 			return FakeResponse(200, {"status": True, "data": {"id": int(path.rsplit("/", 1)[1]), "active": False}})
+		if method == "GET" and path == "/bank/resolve":
+			if getattr(self, "resolve_fails", None):
+				return FakeResponse(422, {"status": False, "message": "Could not resolve account name. Check parameters or try again."})
+			return FakeResponse(200, {"status": True, "data": {"account_number": "0123456789", "account_name": "ALPHA ESTATE RESIDENTS ASSOCIATION"}})
+		if method == "POST" and path == "/subaccount":
+			return FakeResponse(200, {"status": True, "data": {"subaccount_code": "ACCT_new1", "is_verified": False}})
 		if method == "POST" and path == "/dedicated_account":
 			number = getattr(self, "next_dva_number", "9930000001")
 			return FakeResponse(200, {"status": True, "data": {"id": 99, "account_number": number, "bank": {"name": "Wema Bank"}}})
@@ -817,3 +823,158 @@ class TestPayWithTransfer(HooksBase):
 		sent = self.charge_call()
 		self.assertEqual((sent[2]["subaccount"], sent[3]["Authorization"]), ("ACCT_alpha_live", f"Bearer {self.LIVE_KEY}"))
 		self.assertEqual(sent[2]["metadata"]["estavo_environment"], "live")
+
+
+class TestPaymentSafeguards(HooksBase):
+	"""Spec 9.5 (phase 3e): the bank account is resolved first, the split has a status, every change is kept, a mismatch raises an
+	alert, and the no-split exception fails closed."""
+
+	def cli(self, *argv, by="gabriel"):
+		from estavo_hooks import cli
+		return cli.run(self.h, list(argv), by=by)
+
+	def fail(self, *argv):
+		with self.assertRaises(SystemExit) as cm:
+			self.cli(*argv)
+		return str(cm.exception)
+
+	CREATE = ("subaccount-create", "gamma", "--business-name", "Gamma Estate", "--bank-code", "058", "--account-number", "0123456789")
+
+	def write_gamma(self, extra="  environment: test\n", staging=True):
+		text = tenant_yaml("gamma", "GAM", "Gamma Estate", "gamma.example.com").replace("staging: true", f"staging: {str(staging).lower()}")
+		(self.tmp / "tenants/gamma.yaml").write_text(text + extra)
+		(self.tmp / "secrets/sites/gamma.example.com.token").write_text("gamma-token-789")
+		self.licence("gamma", "gamma.example.com", expiry="2027-12-31")
+		self.h._loaded = 0
+
+	# -- the bank account is resolved before a subaccount exists --------------------------------------------------------
+	def test_create_first_asks_the_bank_and_creates_nothing(self):
+		self.write_gamma()
+		out = self.cli(*self.CREATE)
+		self.assertEqual((out["created"], out["resolved_account_name"]), (False, "ALPHA ESTATE RESIDENTS ASSOCIATION"))
+		self.assertIn("--confirm-name", out["next"])
+		self.assertEqual([c for c in self.fake.calls if c[1] == "/subaccount"], [])
+		self.assertIsNone(self.h.ledger.subaccount("gamma", "test"))
+
+	def test_create_needs_the_name_the_bank_gave(self):
+		self.write_gamma()
+		self.assertIn("does not match", self.fail(*self.CREATE, "--confirm-name", "Someone Else Ltd"))
+		self.assertIsNone(self.h.ledger.subaccount("gamma", "test"))
+		out = self.cli(*self.CREATE, "--confirm-name", "alpha  estate residents association")  # case and spacing do not matter
+		self.assertEqual((out["created"], out["subaccount"], out["account"]), (True, "ACCT_new1", "******6789"))
+		row = self.h.ledger.subaccount("gamma", "test")
+		self.assertEqual((row["code"], row["status"], row["bank_code"], row["account_name"], row["by"]),
+		                 ("ACCT_new1", "active", "058", "ALPHA ESTATE RESIDENTS ASSOCIATION", "gabriel"))
+
+	def test_an_account_the_bank_cannot_resolve_is_refused(self):
+		self.write_gamma()
+		self.fake.resolve_fails = True
+		self.assertIn("could not be verified", self.fail(*self.CREATE, "--confirm-name", "X"))
+		self.assertEqual([c for c in self.fake.calls if c[1] == "/subaccount"], [])
+
+	# -- split status ----------------------------------------------------------------------------------------------
+	def test_a_disabled_split_stops_every_collection_and_never_falls_back_to_no_split(self):
+		self.write_gamma(extra="  environment: test\n  allow_no_subaccount: true\n")
+		self.assertEqual(self.api("get", "/v1/status", "gamma.example.com", "gamma-token-789").get_json()["split_status"], "not_configured")
+		self.h.ledger.set_subaccount("gamma", "ACCT_g", True, "gabriel", "test", reason="set")
+		self.assertEqual(self.api("get", "/v1/status", "gamma.example.com", "gamma-token-789").get_json()["split_status"], "active")
+		self.assertEqual(self.cli("subaccount-disable", "gamma", "--reason", "bank details under review")["split_status"], "disabled")
+		for path, body in (("/v1/initialize", {}), ("/v1/transfer", {"expires_at": ""})):
+			r = self.api("post", path, "gamma.example.com", "gamma-token-789", account_env="sandbox",
+			             body={"reference": "GAM-0009", "amount_kobo": 1000, "email": "a@example.com", **body})
+			self.assertEqual((r.status_code, r.get_json()["error"]), (409, "this estate's payment split is disabled"), path)
+		self.assertEqual([c for c in self.fake.calls if c[1] in ("/transaction/initialize", "/charge")], [])
+		self.assertFalse(self.h.no_subaccount_allowed(self.h.tenants()["GAM"]))  # even with the KYC flag set
+		self.assertEqual(self.cli("subaccount-enable", "gamma", "--reason", "confirmed")["split_status"], "active")
+		r = self.api("post", "/v1/initialize", "gamma.example.com", "gamma-token-789", account_env="sandbox",
+		             body={"reference": "GAM-0010", "amount_kobo": 1000, "email": "a@example.com"})
+		self.assertEqual(r.status_code, 200)
+
+	def test_a_reason_is_required_for_every_change(self):
+		self.write_gamma()
+		self.h.ledger.set_subaccount("gamma", "ACCT_g", True, "gabriel", "test")
+		for argv in (("subaccount-disable", "gamma"), ("subaccount-disable", "gamma", "--reason", " "), ("subaccount-set", "gamma", "--code", "ACCT_h")):
+			with self.subTest(argv=argv):
+				self.assertIn("reason is required", self.fail(*argv))
+
+	def test_every_change_is_kept_with_who_when_and_why(self):
+		self.write_gamma()
+		self.cli(*self.CREATE, "--confirm-name", "ALPHA ESTATE RESIDENTS ASSOCIATION", by="gabriel")
+		self.cli("subaccount-disable", "gamma", "--reason", "under review", by="ops-1")
+		self.cli("subaccount-enable", "gamma", "--reason", "cleared", by="gabriel")
+		self.cli("subaccount-set", "gamma", "--code", "ACCT_other", "--verified", "--reason", "replaced by the estate", by="gabriel")
+		history = self.cli("history", "gamma")
+		self.assertEqual([(r["by"], r["status"], r["subaccount"], r["verified"], r["reason"]) for r in history], [
+			("gabriel", "active", "ACCT_new1", False, "created; the bank confirmed the account name: ALPHA ESTATE RESIDENTS ASSOCIATION"),
+			("ops-1", "disabled", "ACCT_new1", False, "under review"), ("gabriel", "active", "ACCT_new1", False, "cleared"),
+			("gabriel", "active", "ACCT_other", True, "replaced by the estate")])
+		self.assertTrue(all(r["at"] for r in history))
+		self.assertEqual(history[0]["account"], "******6789")  # never the full number
+		with self.assertRaises(Exception):  # append-only: the history cannot be edited
+			self.h.ledger._write("update subaccounts set reason = 'x'")
+
+	# -- the alert -------------------------------------------------------------------------------------------------
+	def test_a_payment_with_another_estates_subaccount_raises_an_alert_the_master_can_acknowledge(self):
+		self.webhook(self.charge("ALP-M-1", sub="ACCT_beta"))  # alpha's reference, beta's subaccount
+		alerts = self.cli("alerts")
+		self.assertEqual(len(alerts), 1)
+		self.assertEqual((alerts[0]["kind"], alerts[0]["tenant"], alerts[0]["reference"], alerts[0]["environment"]), ("payment mismatch", "alpha", "ALP-M-1", "test"))
+		self.assertIn("subaccount does not match", alerts[0]["detail"])
+		self.assertEqual(self.site.posts, [])
+		self.assertIn("note is required", self.fail("alerts", "--ack", str(alerts[0]["id"])))
+		self.assertEqual(self.cli("alerts", "--ack", str(alerts[0]["id"]), "--note", "checked: a test payment"), [])
+		self.assertEqual(self.cli("status")["alerts"], 0)
+
+	def test_a_test_event_for_a_live_tenant_raises_an_alert(self):
+		self.go_live("beta")
+		self.webhook(self.charge("BET-X-3", sub="ACCT_beta"))
+		self.assertIn("environment mismatch", self.cli("alerts")[0]["detail"])
+
+	def test_an_ordinary_unknown_prefix_is_not_an_alert(self):
+		self.webhook(self.charge("ZZQ-1"))
+		self.assertEqual(self.cli("alerts"), [])
+
+	def test_verify_of_a_transaction_on_another_subaccount_raises_an_alert(self):
+		self.fake.verify["ALP-V-9"] = {"status": "success", "reference": "ALP-V-9", "amount": 1000, "subaccount": {"subaccount_code": "ACCT_beta"}}
+		r = self.api("get", "/v1/verify/ALP-V-9")
+		self.assertEqual(r.status_code, 409)
+		self.assertEqual(self.cli("alerts")[0]["tenant"], "alpha")
+
+	# -- the no-split exception fails closed ----------------------------------------------------------------------
+	def no_split(self, **kw):
+		self.write_gamma(**kw)
+		return self.h.no_subaccount_allowed(self.h.tenants()["GAM"])
+
+	def test_the_no_split_exception_is_open_only_when_everything_holds(self):
+		self.assertTrue(self.no_split(extra="  environment: test\n  allow_no_subaccount: true\n"))
+
+	def test_every_other_case_is_closed(self):
+		on = "  allow_no_subaccount: true\n"
+		cases = {
+			"no flag": dict(extra="  environment: test\n"),
+			"flag is the text 'true'": dict(extra="  environment: test\n  allow_no_subaccount: 'true'\n"),
+			"flag is 1": dict(extra="  environment: test\n  allow_no_subaccount: 1\n"),
+			"not staging": dict(extra="  environment: test\n" + on, staging=False),
+			"environment live": dict(extra="  environment: live\n" + on),
+			"environment missing and a live key": dict(extra=on),
+		}
+		(self.tmp / "secrets/paystack-live.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}")
+		for name, kw in cases.items():
+			with self.subTest(name):
+				if name == "environment missing and a live key":
+					(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}")  # the test file holds a live key
+				self.assertFalse(self.no_split(**kw), name)
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={KEY}")
+
+	def test_a_missing_staging_key_in_the_registry_is_closed(self):
+		self.write_gamma(extra="  environment: test\n  allow_no_subaccount: true\n")
+		text = (self.tmp / "tenants/gamma.yaml").read_text().replace("staging: true\n", "")
+		(self.tmp / "tenants/gamma.yaml").write_text(text)
+		self.h._loaded = 0
+		self.assertFalse(self.h.no_subaccount_allowed(self.h.tenants()["GAM"]))
+
+	def test_no_test_key_installed_is_closed(self):
+		self.write_gamma(extra="  environment: test\n  allow_no_subaccount: true\n")
+		(self.tmp / "secrets/paystack-test.env").unlink()
+		self.assertFalse(self.h.no_subaccount_allowed(self.h.tenants()["GAM"]))
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={KEY}")

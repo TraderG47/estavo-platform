@@ -70,6 +70,10 @@ class Paystack:
 			body["merchant_note"] = note[:200]
 		return self.call("POST", "/refund", body)
 
+	def resolve_account(self, account_number: str, bank_code: str) -> dict:
+		"""GET /bank/resolve: the account name the bank holds for this number (before a subaccount is created)."""
+		return self.call("GET", "/bank/resolve", params={"account_number": account_number, "bank_code": bank_code})
+
 	def create_subaccount(self, business_name, settlement_bank, account_number, percentage_charge=0, **extra) -> dict:
 		return self.call("POST", "/subaccount", {"business_name": business_name, "settlement_bank": settlement_bank,
 		                                          "account_number": account_number, "percentage_charge": percentage_charge, **extra})
