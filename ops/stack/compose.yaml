@@ -128,7 +128,7 @@ services:
       - ${ESTAVO_STACK}/secrets/admin-nginx:/etc/nginx/estavo-secret:ro   # channel.conf: the secret header line (this container only)
       - ${ESTAVO_STACK}/secrets/admin-tls:/etc/nginx/tls:ro                # admin.crt and admin.key
     ports:
-      - ${ESTAVO_ADMIN_BIND:?set ESTAVO_ADMIN_BIND in .env: the admin address, never 0.0.0.0}:${ESTAVO_ADMIN_PORT:-8044}:8443
+      - ${ESTAVO_ADMIN_BIND:-127.0.0.1}:${ESTAVO_ADMIN_PORT:-8044}:8443   # loopback unless .env names the admin address; ops/stack.sh refuses a wildcard
     depends_on:
       - backend
       - websocket
