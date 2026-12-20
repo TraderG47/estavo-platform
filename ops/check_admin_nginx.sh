@@ -58,6 +58,8 @@ r=$(req $NET-admin https 8443 demo.admin.flexsource.internal); [ "${r%% *}" = 20
 [ "$(field "$r" x-estavo-channel)" = "$SECRET" ] && ok "the backend receives the secret channel header" || bad "channel header: $(field "$r" x-estavo-channel)"
 r=$(req $NET-admin https 8443 demo.admin.flexsource.internal "X-Estavo-Channel=forged-by-a-client")
 [ "$(field "$r" x-estavo-channel)" = "$SECRET" ] && ok "a client's own channel header is replaced by the secret" || bad "forged header got through: $(field "$r" x-estavo-channel)"
+r2=$(req $NET-admin https 8443 demo.admin.flexsource.internal:8443)
+[ "${r2%% *}" = 200 ] && [ "$(field "$r2" host)" = "demo.admin.flexsource.internal:8443" ] && ok "the backend sees the Host with its port (absolute URLs keep it)" || bad "host the backend saw: $(field "$r2" host) ($r2)"
 [ "$(field "$r" x-forwarded-proto)" = "https" ] && ok "the backend is told the request is https" || bad "x-forwarded-proto: $(field "$r" x-forwarded-proto)"
 r=$(req $NET-admin https 8443 demo.example.com); [ "${r%% *}" = 404 ] && ok "a public name on the admin frontend is a 404" || bad "public name on admin: $r"
 r=$(req $NET-admin https 8443 unknown.admin.flexsource.internal); [ "${r%% *}" = 404 ] && ok "an unknown admin name is a 404" || bad "unknown admin name: $r"

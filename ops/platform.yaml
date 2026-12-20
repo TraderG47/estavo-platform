@@ -2,3 +2,8 @@
 # Domains no tenant may use. hooks.flexsourceltd.com receives the Meta app's default WhatsApp callback (phase 2).
 reserved_domains:
   - hooks.flexsourceltd.com
+
+# The Master console (spec 4.2, 4.4): a Frappe site on this bench, served only on the admin channel as master.admin.flexsource.internal.
+# It holds the Flexsource operators and is their single sign-on. Created by `ops/console.py create`.
+console:
+  site_name: master.admin.flexsource.internal

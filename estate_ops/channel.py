@@ -15,9 +15,18 @@ import frappe
 
 HEADER = "X-Estavo-Channel"
 SECRET_FILE = "/run/estavo-channel/secret"
-ADMIN_ROLES = ("System Manager", "ESTAVO Master")  # a user holding either is an admin-only account (with Administrator and the Master user)
+ADMIN_ROLES = ("System Manager", "ESTAVO Master", "Flexsource Operations Master")  # a user holding either is an admin-only account (with Administrator and the Master user)
 
 _cache = {"path": None, "mtime": None, "secret": ""}
+
+
+def logger(name: str):
+	"""frappe.logger drops everything below ERROR unless told otherwise: these are warnings, and they must be written."""
+	import logging
+
+	log = frappe.logger(name)
+	log.setLevel(logging.INFO)
+	return log
 
 
 def secret() -> str:
@@ -44,7 +53,7 @@ def on_admin_channel() -> bool:
 	known = secret()
 	ok = bool(known) and bool(given) and hmac.compare_digest(given.encode(), known.encode())
 	if given and not ok:
-		frappe.logger("estavo_channel").warning("request with a wrong %s value from %s", HEADER, getattr(frappe.local, "request_ip", "?"))
+		logger("estavo_channel").warning("request with a wrong %s value from %s", HEADER, getattr(frappe.local, "request_ip", "?"))
 	frappe.local.estavo_on_admin_channel = ok
 	return ok
 
