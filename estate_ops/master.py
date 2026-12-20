@@ -82,12 +82,26 @@ def is_master_session() -> bool:
 
 # --- refusing Administrator and the Master over HTTP --------------------------------------------------------------
 
+def login_refused(user: str | None, master_link: bool = False) -> bool:
+	"""Whether a login as `user` over HTTP ends like an unknown user's (spec sections 4.3 and 10).
+	Rules off (before the admin channel is enforced): Administrator never, the Master only through its signed link.
+	Rules on: an admin-only account (Administrator, the Master, any System Manager or ESTAVO Master) only on the admin channel,
+	and the Master user still only through its signed link, since it has no password."""
+	from estate_ops import channel
+
+	if user == MASTER_USER and not master_link:
+		return True
+	if channel.enforcing():
+		return channel.refuse_on_public(user)
+	return user == "Administrator"
+
+
 def on_login(login_manager):
-	"""Password, login link and any other login: Administrator never, the Master user only through its signed link."""
+	"""Password, login link and any other login: see login_refused."""
 	user = login_manager.user
 	if not getattr(frappe.local, "request", None):
 		return  # bench, console, tests
-	if user == "Administrator" or (user == MASTER_USER and not frappe.flags.estavo_master_link):
+	if login_refused(user, bool(frappe.flags.estavo_master_link)):
 		login_manager.fail(UNKNOWN_USER, user=user)
 
 
@@ -135,7 +149,7 @@ def install_login_guard():
 	def authenticate(self, user=None, pwd=None):
 		if getattr(frappe.local, "request", None) is not None:
 			typed = user if user else frappe.form_dict.get("usr")
-			if typed and _login_user(typed) in ("Administrator", MASTER_USER):
+			if typed and login_refused(_login_user(typed)):
 				refuse_as_unknown(self, typed)
 		return original(self, user, pwd)
 
@@ -162,7 +176,7 @@ def refuse_protected_login():
 	if not _is_login_request():
 		return
 	usr = frappe.form_dict.get("usr")
-	if _login_user(usr) not in ("Administrator", MASTER_USER):
+	if not login_refused(_login_user(usr)):
 		return
 	tmp_id = (frappe.local.response or {}).get("tmp_id")
 	if tmp_id:
@@ -183,9 +197,32 @@ def before_request():
 	if getattr(frappe.local, "request", None) is None:
 		return
 	refuse_protected_login()
-	if frappe.session.user == "Administrator":
-		frappe.local.login_manager.logout() if hasattr(frappe.local, "login_manager") else None
-		frappe.throw(UNKNOWN_USER, frappe.AuthenticationError)
+	guard_session()
+
+
+def session_refused(user: str | None) -> bool:
+	"""A session of this user is not honoured on this request. Rules off: Administrator's, anywhere (as before). Rules on: an
+	admin-only account's session, unless the request came through the admin channel: a session replayed on the public path is
+	ended, so a public session never carries Master rights."""
+	from estate_ops import channel
+
+	if channel.enforcing():
+		return channel.refuse_on_public(user)
+	return user == "Administrator"
+
+
+def guard_session():
+	"""Called before the request (cookie sessions) and after authentication (API keys, tokens): see session_refused."""
+	if getattr(frappe.local, "request", None) is None or not session_refused(frappe.session.user):
+		return
+	if hasattr(frappe.local, "login_manager"):
+		frappe.local.login_manager.logout()
+	frappe.throw(UNKNOWN_USER, frappe.AuthenticationError)
+
+
+def auth_hook():
+	"""Frappe's auth_hooks run after API-key and token authentication has chosen the user: the same guard."""
+	guard_session()
 
 
 # --- the signed link ---------------------------------------------------------------------------------------------
@@ -200,7 +237,11 @@ def log_action(action: str, *, target: str = "", reason: str = "", link_id: str 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 def enter(token: str):
 	"""GET /api/method/estate_ops.master.enter?token=... : one use, then a desk session as the Master (and the target)."""
+	from estate_ops import channel
+
 	try:
+		if channel.enforcing() and not channel.on_admin_channel():
+			raise MasterLinkInvalid("not on the admin channel")  # a Master link is valid only on the admin channel (spec 4.3)
 		payload = _verify(token, site=frappe.local.site, keys=master_keys.PUBLIC_KEYS)
 		if frappe.db.exists(LOG, {"link_id": payload["nonce"]}):
 			raise MasterLinkInvalid("link already used")

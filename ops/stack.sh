@@ -7,6 +7,8 @@
 #   ops/stack.sh admin-csr    the admin channel's TLS key (stays here, mode 600) and the certificate request to sign with Gabriel's CA
 #   ops/stack.sh admin-hosts  hosts-file lines (or the dnsmasq line) for the admin hostnames, from the registry
 #   ops/stack.sh admin-up     start the admin frontend (needs the certificate and ESTAVO_ADMIN_BIND, spec 4.3)
+#   ops/stack.sh admin-enforce on|off   turn the channel rules on (admin-only accounts and Master links only on the admin channel);
+#                             `on` first checks that the admin frontend answers for every active tenant
 #   ops/stack.sh <compose args...>   e.g. up -d, ps, logs -f frontend, exec backend bench --site X ...
 #
 # Refuses `down -v` / `--volumes` and `rm -v`: removing the bench's volumes deletes every tenant's data and needs
@@ -97,6 +99,26 @@ admin_hosts() {
 	python3 "$REPO/ops/registry.py" list --bench "$BENCH" | awk -v ip="${bind:-<ESTAVO_ADMIN_BIND>}" -F'\t' '$6 == "active" {printf "%s %s.admin.flexsource.internal\n", ip, $1}'
 }
 
+admin_enforce() {
+	local want=${1:-} bind port
+	[ "$want" = on ] || [ "$want" = off ] || { echo "usage: ops/stack.sh admin-enforce on|off"; exit 2; }
+	bind=$(grep '^ESTAVO_ADMIN_BIND=' "$STACK/.env" | head -1 | cut -d= -f2-)
+	port=$(grep '^ESTAVO_ADMIN_PORT=' "$STACK/.env" | head -1 | cut -d= -f2-)
+	if [ "$want" = on ]; then
+		[ -n "$bind" ] || { echo "ESTAVO_ADMIN_BIND is not set"; exit 3; }
+		local fail=0 tid
+		for tid in $(python3 "$REPO/ops/registry.py" list --bench "$BENCH" | awk -F'\t' '$6 == "active" {print $1}'); do
+			code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --resolve "$tid.admin.flexsource.internal:${port:-8044}:$bind" "https://$tid.admin.flexsource.internal:${port:-8044}/api/method/ping" || true)
+			[ "$code" = 200 ] && echo "  ok    $tid.admin.flexsource.internal answers on the admin channel" || { echo "  FAIL  $tid.admin.flexsource.internal -> $code"; fail=1; }
+		done
+		[ $fail -eq 0 ] || { echo "REFUSED: the admin channel does not answer for every tenant; the rules stay off (public Master links keep working)"; exit 3; }
+	fi
+	local flag=0; [ "$want" = on ] && flag=1
+	compose exec -T backend bench set-config -gp estavo_admin_enforce $flag >/dev/null
+	grep -q '^ESTAVO_ADMIN_ENFORCE=' "$STACK/.env" && sed -i "s/^ESTAVO_ADMIN_ENFORCE=.*/ESTAVO_ADMIN_ENFORCE=$flag/" "$STACK/.env" || echo "ESTAVO_ADMIN_ENFORCE=$flag" >> "$STACK/.env"
+	echo "admin channel rules: $want (Master links $( [ $flag = 1 ] && echo 'now print admin URLs and work only there' || echo 'print public URLs again' ))"
+}
+
 admin_up() {
 	check_admin_bind
 	grep -q '^ESTAVO_ADMIN_BIND=.\+' "$STACK/.env" || { echo "set ESTAVO_ADMIN_BIND in $STACK/.env first (the admin address on this host)"; exit 3; }
@@ -117,7 +139,8 @@ case "${1:-}" in
 	admin-csr) admin_csr ;;
 	admin-hosts) admin_hosts ;;
 	admin-up) admin_up ;;
-	"") echo "usage: ops/stack.sh sync | reload-map | admin-csr | admin-hosts | admin-up | <docker compose args>"; exit 2 ;;
+	admin-enforce) admin_enforce "${2:-}" ;;
+	"") echo "usage: ops/stack.sh sync | reload-map | admin-csr | admin-hosts | admin-up | admin-enforce on|off | <docker compose args>"; exit 2 ;;
 	*)
 		for a in "$@"; do
 			case "$a" in -v|--volumes|--volumes=*) echo "REFUSED: removing the bench's volumes deletes every tenant's data (needs Gabriel's OK, by hand)"; exit 3;; esac

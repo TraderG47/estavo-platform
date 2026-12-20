@@ -21,6 +21,9 @@ fails=0
 ok() { echo "  ok    $*"; }
 bad() { echo "  FAIL  $*"; fails=$((fails + 1)); }
 req() { curl -s -g --max-time 30 -o "$W/body" -w '%{http_code}' -H "Host: $1" "${@:3}" "$BASE$2"; }
+# the admin channel (spec 4.3): https://<tenant-id>.admin.flexsource.internal on ESTAVO_ADMIN_BIND:ESTAVO_ADMIN_PORT, TLS unverified here
+ENFORCED=${ESTAVO_ADMIN_ENFORCE:-0}
+areq() { curl -sk -g --max-time 30 -o "$W/body" -w '%{http_code}' -H "Host: $1.admin.flexsource.internal" "${@:3}" "https://$ESTAVO_ADMIN_BIND:${ESTAVO_ADMIN_PORT:-8044}$2"; }
 
 mapfile -t SITES < <(python3 "$REPO/ops/registry.py" list --bench "$ESTAVO_BENCH" | awk -F'\t' '$6 == "active" {print $2}')
 [ "${#SITES[@]}" -ge 1 ] || { echo "no active tenants on $ESTAVO_BENCH"; exit 1; }
@@ -54,22 +57,51 @@ for site in "${SITES[@]}"; do
 	tenant=$(python3 "$REPO/ops/registry.py" list | awk -F'\t' -v s="$site" '$2 == s {print $1}')
 	url=$(python3 "$REPO/ops/master.py" open "$tenant" --reason "check_stack.sh" 2>/dev/null)
 	path="/${url#https://*/}"
-	code=$(req "$site" "$path" -c "$jar")
-	[ "$code" = 302 ] || [ "$code" = 303 ] || [ "$code" = 200 ] && grep -q sid "$jar" && ok "Master link opens a session" || { bad "Master link -> $code $(head -c 160 "$W/body")"; continue; }
-	code=$(req "$site" "$path")
-	[ "$code" = 404 ] && ok "a used Master link is refused" || bad "Master link reused -> $code"
-	code=$(req "$site" '/api/resource/Company?fields=["name"]' -b "$jar")
+	if [ "$ENFORCED" = 1 ]; then  # the rules are on: the link works only on the admin channel (and is not spent by a public attempt)
+		code=$(req "$site" "$path" -c "$W/public.jar")
+		[ "$code" = 404 ] && ! grep -q sid "$W/public.jar" 2>/dev/null && ok "a Master link on the public path is refused" || bad "Master link on the public path -> $code"
+		code=$(areq "$tenant" "$path" -c "$jar")
+		[ "$code" = 302 ] || [ "$code" = 303 ] || [ "$code" = 200 ] && grep -q sid "$jar" && ok "Master link opens a session on the admin channel" || { bad "admin Master link -> $code $(head -c 160 "$W/body")"; continue; }
+		code=$(areq "$tenant" "$path")
+		[ "$code" = 404 ] && ok "a used Master link is refused" || bad "Master link reused -> $code"
+		code=$(req "$site" /api/method/frappe.auth.get_logged_user -b "$jar")
+		grep -q 'master@estavo.example' "$W/body" && bad "the Master session works on the public path" || ok "the Master session is refused on the public path"
+		code=$(areq "$tenant" '/api/resource/Company?fields=["name"]' -b "$jar")
+	else
+		code=$(req "$site" "$path" -c "$jar")
+		[ "$code" = 302 ] || [ "$code" = 303 ] || [ "$code" = 200 ] && grep -q sid "$jar" && ok "Master link opens a session" || { bad "Master link -> $code $(head -c 160 "$W/body")"; continue; }
+		code=$(req "$site" "$path")
+		[ "$code" = 404 ] && ok "a used Master link is refused" || bad "Master link reused -> $code"
+		code=$(req "$site" '/api/resource/Company?fields=["name"]' -b "$jar")
+	fi
 	companies=$(python3 -c 'import json,sys; print(",".join(r["name"] for r in json.load(open(sys.argv[1]))["data"]))' "$W/body" 2>/dev/null)
 	expected=$(python3 "$REPO/ops/registry.py" get "$tenant" company.name)
 	[ "$companies" = "$expected" ] && ok "sees only its own Company ($companies)" || bad "Companies seen: '$companies', expected '$expected'"
 
 	for other in "${SITES[@]}"; do
 		[ "$other" = "$site" ] && continue
-		req "$other" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null
+		if [ "$ENFORCED" = 1 ]; then areq "${other%%.*}" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null; else req "$other" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null; fi
 		if grep -q 'master@estavo.example' "$W/body"; then bad "$site's session is valid on $other"; else ok "$site's session is refused on $other"; fi
 	done
-	req "$site" /api/method/logout -b "$jar" >/dev/null
+	if [ "$ENFORCED" = 1 ]; then areq "$tenant" /api/method/logout -b "$jar" >/dev/null; else req "$site" /api/method/logout -b "$jar" >/dev/null; fi
 done
+
+# the admin channel, when it runs: answers for every tenant, refuses a public name, and a forged header changes nothing on the public path
+if [ -n "${ESTAVO_ADMIN_BIND:-}" ] && curl -sk -m 5 -o /dev/null "https://$ESTAVO_ADMIN_BIND:${ESTAVO_ADMIN_PORT:-8044}/" 2>/dev/null; then
+	echo "== admin channel (rules enforced: $ENFORCED)"
+	for site in "${SITES[@]}"; do
+		tid=$(python3 "$REPO/ops/registry.py" list --bench "$ESTAVO_BENCH" | awk -F'\t' -v s="$site" '$2 == s {print $1}')
+		code=$(areq "$tid" /api/method/ping)
+		[ "$code" = 200 ] && grep -q pong "$W/body" && ok "$tid.admin.flexsource.internal answers" || bad "$tid admin ping -> $code"
+		code=$(curl -sk --max-time 10 -o "$W/body" -w '%{http_code}' -H "Host: $site" "https://$ESTAVO_ADMIN_BIND:${ESTAVO_ADMIN_PORT:-8044}/api/method/ping")
+		[ "$code" = 404 ] && ok "$site (a public name) is a 404 on the admin frontend" || bad "$site on the admin frontend -> $code"
+		code=$(req "$tid.admin.flexsource.internal" /api/method/ping)
+		[ "$code" = 404 ] && ok "$tid's admin name is a 404 on the public frontend" || bad "admin name on the public frontend -> $code"
+		a=$(req "$site" /api/method/login --data-urlencode usr=Administrator --data-urlencode "pwd@$STACK/secrets/sites/$site.admin" -H "X-Estavo-Channel: forged-by-a-client"; echo " $(cat "$W/body")")
+		u=$(req "$site" /api/method/login --data-urlencode usr=nobody@unknown.invalid --data-urlencode pwd=wrong-password-x; echo " $(cat "$W/body")")
+		[ "${a%% *}" != 200 ] && [ "$a" = "$u" ] && ok "Administrator with a forged channel header on the public path is refused like an unknown user" || bad "forged header: '$a' vs '$u'"
+	done
+fi
 
 echo
 [ "$fails" = 0 ] && echo "ALL CHECKS PASSED (${#SITES[@]} sites)" || { echo "$fails CHECK(S) FAILED"; exit 1; }

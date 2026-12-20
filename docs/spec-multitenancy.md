@@ -109,7 +109,7 @@ ESTAVO runs as **one bench (one image, one set of containers) with one Frappe si
 - **v1**: read-only, plus Open. **v2**: the actions.
 - Until v2, ESTAVO Master works through the `ops/` commands on the server (section 10).
 
-### 4.3 The admin channel (Gabriel, 19 Dec; design mine, building after 3b)
+### 4.3 The admin channel (Gabriel, 19 Dec; design mine; built 20 Dec, set-up steps in [`docs/admin-channel.md`](admin-channel.md))
 ESTAVO Master and Flexsource's own administration reach the sites **only through a private admin channel**: a separate port on billing-main, never behind NPM or Cloudflare, never through Twingate.
 
 - **Where**: `10.100.56.12:8044` (`ESTAVO_ADMIN_BIND=10.100.56.12`, `ESTAVO_ADMIN_PORT=8044`), HTTPS only. Compose refuses to start the admin frontend without an explicit bind address, so it can never listen on 0.0.0.0.
@@ -131,7 +131,9 @@ ESTAVO Master and Flexsource's own administration reach the sites **only through
   - Its key stays on Gabriel's Mac, like the age key. billing-main generates the key and a CSR for `*.admin.flexsource.internal`, Gabriel signs it (397 days), and the admin machines trust the CA.
   - Not plain HTTP: the last hop from 10.100.56.1 to billing-main is unencrypted LAN even when the admin machine comes in over Tailscale, and admin cookies and Master links must not cross it in clear. Cookies on the admin channel are `Secure`.
 - **Master links** (`ops/master.py open`) print the admin URL, `https://<tenant-id>.admin.flexsource.internal:8044/...`. Generated links that go to people (emails, WhatsApp) keep using the site's public `host_name`.
-- **Checks**: `ops/check_stack.sh` checks both channels.
+- **Checks**: `ops/check_stack.sh` checks both channels; `ops/check_admin_nginx.sh` checks the two nginx configurations in throwaway containers.
+- **Switch (my choice)**: the channel rules are enforced only after `ops/stack.sh admin-enforce on`, which first checks that the admin frontend answers for every active tenant. Until then the sites behave exactly as before, so Master access never depends on a half-built channel. A missing secret file means there is no admin channel at all.
+- **Password reset and the email login link** for an admin-only account on the public path are not wrapped: both already answer generically, and a login by link ends in the same refusal as a password login (every login passes the `on_login` guard).
 
 ### 4.4 Single sign-on for Flexsource operators (Gabriel, 19 Dec; design mine)
 It replaces per-site Master logins. Client users stay local to each site.
