@@ -135,7 +135,7 @@ ESTAVO Master and Flexsource's own administration reach the sites **only through
 - **Switch (my choice)**: the channel rules are enforced only after `ops/stack.sh admin-enforce on`, which first checks that the admin frontend answers for every active tenant. Until then the sites behave exactly as before, so Master access never depends on a half-built channel. A missing secret file means there is no admin channel at all.
 - **Password reset and the email login link** for an admin-only account on the public path are not wrapped: both already answer generically, and a login by link ends in the same refusal as a password login (every login passes the `on_login` guard).
 
-### 4.4 Single sign-on for Flexsource operators (Gabriel, 19 Dec; design mine)
+### 4.4 Single sign-on for Flexsource operators (Gabriel, 19 Dec; design mine; built 20 Dec, guide in [`docs/single-sign-on.md`](single-sign-on.md))
 It replaces per-site Master logins. Client users stay local to each site.
 - **One central operator identity, on the console site** (4.2), admin channel only.
   - Operators are users of the console site with the role profile **"Flexsource Operations Master"**. The first member is `gabriel.adeyemo@flexsourceltd.com`; further operators are added to that profile centrally.
@@ -627,6 +627,15 @@ Decided on 18 Dec:
 - **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
 
 Decision log (implementation choices within the spec, one line each):
+- *20 Dec, SSO as built (S; mine)*: tested end to end on the real stack (the console site, two tenants, a real 2FA login). Choices the build forced:
+  - **revoke goes through bench, not an endpoint**: `ops/console.py revoke` runs `estate_ops.sso.revoke_operator` on each tenant site through the backend container, so there is no network endpoint that can end sessions (spec 4.4 said "a signed request to an internal endpoint");
+  - **the ID token's issuer is the internal address the tenant called** (Frappe sets `iss` to the request's own URL), not the public console URL; the signature already ties the token to the console;
+  - **the console is exempt from licensing** (`estavo_console`): it is the platform's own site, never in grace or on hold;
+  - **the authenticator is marked set up when `operator-2fa` hands over the URI**, because Frappe otherwise e-mails a QR code on first login and the console has no outgoing mail; Frappe keeps that flag under its own `__2fa` parent;
+  - **the admin frontend passes `Host` with its port** (`$http_host`), or every absolute URL Frappe builds loses `:8044`;
+  - **warnings are written**: `frappe.logger` drops everything below ERROR, so a helper sets INFO (this also fixes phase A's forged-header warning);
+  - an operator's Master session and a signed-link session both end after 8 hours;
+  - the Master Action Log gains an `operator` field.
 - *20 Dec, licensing and revenue, final (Gabriel; details mine)*: models A, B and C and the rules of section 9.5; the per-payment split is kept (Q37 = a). My choices:
   - A, B and C map onto the existing licence fields (method and mode), so `ops/license.py` and the signed licence need no new model, only the fee schedule, the payment reference and the approval record;
   - section 9.3 stays for history with a pointer to 9.5, and the "monthly statement", "unpaid fee after N days" and "refunds reverse both legs" rules in it are dropped;
