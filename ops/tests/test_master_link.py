@@ -105,6 +105,33 @@ class LinkAll(unittest.TestCase):
 		with self.assertRaises(SystemExit):
 			master.main(["link", "--all", "--reason", " "])
 
+	def links(self, env_text, *flags):
+		import tempfile
+		from unittest import mock
+
+		key = Ed25519PrivateKey.generate()
+		tenants = {"a": {"id": "a", "site_name": "a.example.com", "bench": "billing-main", "status": "active"}}
+		with tempfile.TemporaryDirectory() as tmp, mock.patch.object(master, "STACK", pathlib.Path(tmp)), \
+				mock.patch.object(master.registry, "load", return_value=tenants), mock.patch.object(master, "load_key", return_value=("m1", key)), \
+				mock.patch("builtins.print") as out:
+			if env_text is not None:
+				(pathlib.Path(tmp) / ".env").write_text(env_text)
+			master.main(["link", "--all", "--reason", "walkthrough", *flags])
+		return [c.args[0] for c in out.call_args_list if not c.kwargs.get("file")][0].split()[1]
+
+	def test_before_the_rules_are_on_links_keep_their_public_url(self):
+		self.assertTrue(self.links(None).startswith("https://a.example.com/api/method/estate_ops.master.enter?token="))
+		self.assertTrue(self.links("ESTAVO_ADMIN_ENFORCE=0\n").startswith("https://a.example.com/"))
+
+	def test_once_the_rules_are_on_links_point_at_the_admin_channel_whatever_was_asked(self):
+		env = "ESTAVO_ADMIN_ENFORCE=1\nESTAVO_ADMIN_PORT=8044\n"
+		for flags in ((), ("--lan",)):
+			with self.subTest(flags=flags):
+				self.assertTrue(self.links(env, *flags).startswith("https://a.admin.flexsource.internal:8044/api/method/estate_ops.master.enter?token="))
+
+	def test_the_admin_flag_points_there_before_the_rules_are_on(self):
+		self.assertTrue(self.links("ESTAVO_ADMIN_PORT=9444\n", "--admin").startswith("https://a.admin.flexsource.internal:9444/"))
+
 
 if __name__ == "__main__":
 	unittest.main()

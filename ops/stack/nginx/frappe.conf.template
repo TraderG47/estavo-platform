@@ -56,6 +56,7 @@ server {
 		proxy_set_header X-Frappe-Site-Name ${FRAPPE_SITE_NAME_HEADER};
 		proxy_set_header Origin $proxy_x_forwarded_proto://${FRAPPE_SITE_NAME_HEADER};
 		proxy_set_header Host $host;
+		proxy_set_header X-Estavo-Channel "";  # the admin channel's secret header (spec 4.3): never from a client on the public path
 
 		proxy_pass http://socketio-server;
 	}
@@ -81,6 +82,7 @@ server {
 		proxy_set_header X-Frappe-Site-Name ${FRAPPE_SITE_NAME_HEADER};
 		proxy_set_header Host $host;
 		proxy_set_header X-Use-X-Accel-Redirect True;
+		proxy_set_header X-Estavo-Channel "";  # the admin channel's secret header (spec 4.3): never from a client on the public path
 		proxy_read_timeout ${PROXY_READ_TIMEOUT};
 		proxy_redirect off;
 

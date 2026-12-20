@@ -80,6 +80,7 @@ services:
       - sites:/home/frappe/frappe-bench/sites
       - logs:/home/frappe/frappe-bench/logs
       - ${ESTAVO_STACK}/secrets/sites:/run/estavo-secrets:ro   # per-site admin passwords for provisioning (never printed)
+      - ${ESTAVO_STACK}/secrets/admin-channel:/run/estavo-channel/secret:ro   # the admin channel's secret: Frappe trusts the channel header only with it (spec 4.3)
 
   frontend:
     <<: *image
@@ -100,6 +101,34 @@ services:
       - ./generated:/etc/nginx/estavo:ro          # a directory, so an atomic rewrite of site-map.conf is seen on reload
     ports:
       - ${ESTAVO_BIND:-10.100.56.12}:${ESTAVO_HTTP_PORT:?set ESTAVO_HTTP_PORT in .env}:8080
+    depends_on:
+      - backend
+      - websocket
+
+  # The admin channel (spec 4.3): a second frontend on the admin address only, HTTPS, never behind NPM or Cloudflare. It is behind
+  # the `admin` profile, so a plain `up -d` never starts it; ops/stack.sh admin-up starts it once the certificate is installed.
+  frontend-admin:
+    <<: *image
+    profiles: [admin]
+    command: [nginx-entrypoint.sh]
+    environment:
+      BACKEND: backend:8000
+      SOCKETIO: websocket:9000
+      NGINX_LISTEN_PORT: 8443
+      FRAPPE_SITE_NAME_HEADER: $$estavo_site
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: 120
+      CLIENT_MAX_BODY_SIZE: 50m
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - ./nginx/frappe-admin.conf.template:/templates/nginx/frappe.conf.template:ro
+      - ./generated:/etc/nginx/estavo:ro                       # admin-site-map.conf (not secret)
+      - ${ESTAVO_STACK}/secrets/admin-nginx:/etc/nginx/estavo-secret:ro   # channel.conf: the secret header line (this container only)
+      - ${ESTAVO_STACK}/secrets/admin-tls:/etc/nginx/tls:ro                # admin.crt and admin.key
+    ports:
+      - ${ESTAVO_ADMIN_BIND:?set ESTAVO_ADMIN_BIND in .env: the admin address, never 0.0.0.0}:${ESTAVO_ADMIN_PORT:-8044}:8443
     depends_on:
       - backend
       - websocket
