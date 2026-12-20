@@ -215,7 +215,12 @@ Decided 18 Dec (replaces the earlier WhatsApp design).
   - A site asks estavo-hooks' internal API to start a session, verify a payment or refund one.
   - Paystack's webhook reaches estavo-hooks, which checks the IP and signature and forwards it to the site.
   - **Every site still rejects a foreign prefix** (logged, 200 returned).
-- **Bank transfers: dedicated virtual accounts (DVA)**, one per paying customer, assigned with the tenant's subaccount (or a split code). This applies **if Paystack confirms that BVN validation is not mandatory for our case**; until then, bank transfer is not offered.
+- **Bank transfers: Pay with Transfer (PWT), on our own page** (Gabriel, 20 Dec; replaces the DVA plan, because permanent virtual accounts require BVN and we will not use them).
+  - **How it works**: "Pay with transfer" asks estavo-hooks, which calls Paystack's Charge API with `bank_transfer` for that one payment (our reference, our prefix, the tenant's subaccount, `transaction_charge` and `bearer` as for checkout). Paystack answers with a **one-time account number, bank name, account name and an expiry**. The site shows them on its own page, with the exact amount and a countdown, and the payer pays from their banking app. The flow after that is the one Squad had: the `charge.success` webhook (routed by our prefix like a card payment), a verify when the payer taps "I've paid" or the page polls, a wrong amount held as a mismatch for the right transfer, expiry, and posting through the same payment entries. Checked in Paystack's test mode on 20 Dec: the call returns `pending_bank_transfer`, the account number, the bank and `account_expires_at`.
+  - **Card stays on Paystack's hosted checkout**, with the channel list restricted to cards, so the two buttons do what they say.
+  - **Permanent DVAs are not used.** The DVA code (assignment, `dva-sync`, the cut-off deactivation of decision 5) stays in the repository switched off (`HOOKS_DVA_ENABLED=0`) and is not to be enabled; removing it is left for Gabriel to decide.
+  - Open with Paystack (Q8): that PWT accepts a subaccount, `transaction_charge` and `bearer` in the same call, and what happens on an under- or overpayment. Until the subaccount exists, staging tests PWT in the no-subaccount mode.
+- **(superseded, kept for the record) Dedicated virtual accounts (DVA)**: one per paying customer, assigned with the tenant's subaccount (or a split code); applied only if Paystack confirmed BVN was not mandatory.
   - **Routing**: DVA payments carry Paystack's own reference, not our prefix. estavo-hooks therefore routes them by the DVA account number or customer code, from the map it keeps when it assigns them, and still checks the subaccount on the event.
   - **Licence cut-off** (decision 5, Gabriel 19 Dec): at the payment cut-off estavo-hooks **deactivates the tenant's DVAs** at Paystack; on renewal it **assigns them again** to the same customers and subaccount. If Paystack gives a new number, the old one is recorded as replaced and the site shows the customer's current account. Money that still reaches a deactivated account is routed and recorded (9.2). Checked hourly and by `cli dva-sync`; every change is kept in the ledger (`dva_states`).
 - **Per-estate statement** of collections and fees (gross collected, Paystack fees, Flexsource fees, net to the estate) on each site, and the platform digest totals Flexsource's fees.
@@ -579,6 +584,10 @@ Decided on 18 Dec:
 - **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
 
 Decision log (implementation choices within the spec, one line each):
+- *20 Dec, bank transfer = PWT on our page (Gabriel; design mine)*: permanent virtual accounts need BVN, so they are not used; "Pay with transfer" uses Paystack's one-time Charge-API account shown on the site's own page, as Squad's flow did (section 6). My choices:
+  - estavo-hooks gets one new internal call, `/v1/transfer`, beside `/v1/initialize`, and the site's existing Squad-era fields on Gateway Transaction (account number, name, bank, expiry) and mismatch handling are reused;
+  - the card button gets a channel list of cards only;
+  - the DVA code stays, switched off, until Gabriel says to remove it.
 - *19 Dec, SSO for operators (Gabriel; design mine)*: one central operator identity on the console site, with mandatory 2FA and the role profile "Flexsource Operations Master" (4.4). My choices:
   - the console site is the OIDC provider (Frappe's OAuth provider);
   - each tenant site has **its own OIDC client endpoint**, admin channel only, rather than Frappe's social login, which would match any local user by email;
@@ -704,6 +713,7 @@ Total: about 68–89 working days, or 61–80 without 3a, plus the Master consol
   2. test payments without a subaccount on staging tenants (the flag, the guards, the "split skipped" record, a real test-mode payment end to end): about 0.5–1 d;
   3. test and live separated (two key files and `ops/tenant.py paystack-key`, the tenant environment and its Master-only switch, per-environment subaccounts, DVAs and ledger rows, the two webhook paths and the retired phase 3 path, the environment in the signed forward, the site's checks; tests for every refusal and cross-environment case): about 2–2.5 d.
   No tenant is switched to live before step 3 is merged with its tests green.
+- **3c, Pay with Transfer on our page** (section 6; Gabriel 20 Dec), about 2–2.5 d: hooks `/v1/transfer` (Charge API, subaccount, charge and bearer as for checkout, no-subaccount test mode, the environment checks of 3b), the site's transfer session (account shown on the pay page and pay link with amount and countdown, "I've paid" and polling, expiry, mismatch kept for the right transfer), cards-only checkout, the DVA path left off, tests for each of those and for the cross-environment refusals: about 2–2.5 d. A real test-mode transfer end to end on staging closes it.
 - **A, the admin channel** (4.3; Gabriel 19 Dec), about 4–5 d, queued right after 3b:
   1. the admin frontend on `ESTAVO_ADMIN_BIND:8044` (compose service, nginx template, map from the registry, TLS from the internal CA, the refusal to bind 0.0.0.0), the header cleared on the public frontend: about 1 d;
   2. Frappe's channel check and the guards (logins, email links, resets, API keys, Master links, impersonation, channel-bound sessions) for the admin-only accounts: about 1.5–2 d;
