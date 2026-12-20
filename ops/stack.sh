@@ -3,7 +3,10 @@
 #
 #   ops/stack.sh sync         copy compose.yaml + nginx template into ~/estavo-stack, create missing secrets (never
 #                             printed), regenerate the site map from the registry
-#   ops/stack.sh reload-map   regenerate the site map and reload nginx in the frontend (no restart)
+#   ops/stack.sh reload-map   regenerate the site maps and reload nginx in the frontend (and the admin frontend if it runs)
+#   ops/stack.sh admin-csr    the admin channel's TLS key (stays here, mode 600) and the certificate request to sign with Gabriel's CA
+#   ops/stack.sh admin-hosts  hosts-file lines (or the dnsmasq line) for the admin hostnames, from the registry
+#   ops/stack.sh admin-up     start the admin frontend (needs the certificate and ESTAVO_ADMIN_BIND, spec 4.3)
 #   ops/stack.sh <compose args...>   e.g. up -d, ps, logs -f frontend, exec backend bench --site X ...
 #
 # Refuses `down -v` / `--volumes` and `rm -v`: removing the bench's volumes deletes every tenant's data and needs
@@ -29,6 +32,7 @@ sync() {
 	install -m 644 "$REPO"/ops/tenants/*.yaml "$STACK/generated/tenants/"
 	install -m 644 "$REPO/ops/stack/compose.yaml" "$STACK/compose.yaml"
 	install -m 644 "$REPO/ops/stack/nginx/frappe.conf.template" "$STACK/nginx/frappe.conf.template"
+	install -m 644 "$REPO/ops/stack/nginx/frappe-admin.conf.template" "$STACK/nginx/frappe-admin.conf.template"
 	if [ ! -f "$STACK/.env" ]; then
 		umask 077
 		cat > "$STACK/.env" <<-EOF
@@ -43,22 +47,77 @@ sync() {
 		EOF
 		echo "created $STACK/.env: set ESTAVO_HTTP_PORT (a port free in ss -tlnp and not forwarded by NPM)"
 	fi
-	for key in ESTAVO_HOOKS_PORT ESTAVO_NPM_ADDRESS ESTAVO_HOOKS_IMAGE; do  # settings added since the file was created
+	for key in ESTAVO_HOOKS_PORT ESTAVO_NPM_ADDRESS ESTAVO_HOOKS_IMAGE ESTAVO_ADMIN_BIND; do  # settings added since the file was created
 		grep -q "^$key=" "$STACK/.env" || { echo "$key=" >> "$STACK/.env"; echo "added $key= to $STACK/.env: set it (ESTAVO_HOOKS_PORT: a port free in ss -tlnp)"; }
 	done
+	grep -q "^ESTAVO_ADMIN_PORT=" "$STACK/.env" || echo "ESTAVO_ADMIN_PORT=8044" >> "$STACK/.env"
+	check_admin_bind
+	# the admin channel (spec 4.3): its secret, the nginx line that carries it (only the admin frontend mounts it), the TLS folder
+	mkdir -p "$STACK/secrets/admin-nginx" "$STACK/secrets/admin-tls"
+	chmod 700 "$STACK/secrets/admin-nginx" "$STACK/secrets/admin-tls"
+	new_secret "$STACK/secrets/admin-channel"
+	(umask 077; printf 'proxy_set_header X-Estavo-Channel "%s";\n' "$(cat "$STACK/secrets/admin-channel")" > "$STACK/secrets/admin-nginx/channel.conf")
 	new_secret "$STACK/secrets/db_root_password"
 	# MariaDB reads it after dropping to its own user (uid 999), so the file is 644; secrets/ itself is 700, so no other
 	# account on this host can reach it.
 	chmod 644 "$STACK/secrets/db_root_password"
 	python3 "$REPO/ops/registry.py" site-map --bench "$BENCH" --out "$STACK/generated/site-map.conf"
+	python3 "$REPO/ops/registry.py" site-map --bench "$BENCH" --admin --out "$STACK/generated/admin-site-map.conf"
+}
+
+# The admin frontend listens on ESTAVO_ADMIN_BIND only: never empty, never 0.0.0.0 / ::, and not the public bind's wildcard.
+check_admin_bind() {
+	local bind
+	bind=$(grep '^ESTAVO_ADMIN_BIND=' "$STACK/.env" | head -1 | cut -d= -f2-)
+	case "$bind" in
+		""|0.0.0.0|"::"|"[::]"|"*") [ -z "$bind" ] || { echo "REFUSED: ESTAVO_ADMIN_BIND=$bind: the admin channel is bound to one address, never a wildcard"; exit 3; } ;;
+	esac
+}
+
+admin_csr() {
+	local dir="$STACK/secrets/admin-tls"
+	mkdir -p "$dir"; chmod 700 "$dir"
+	[ -f "$dir/admin.key" ] || (umask 077; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$dir/admin.key")
+	openssl req -new -key "$dir/admin.key" -subj "/O=Flexsource/CN=*.admin.flexsource.internal" \
+		-addext "subjectAltName=DNS:*.admin.flexsource.internal" -out "$STACK/admin.csr"
+	echo "the key stays in $dir/admin.key (mode 600, never leaves this host)"
+	echo "certificate request: $STACK/admin.csr (public). Copy it to your Mac and sign it with the CA:"
+	cat <<-'EOF'
+		printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:*.admin.flexsource.internal\n' > admin.ext
+		openssl x509 -req -in admin.csr -CA estavo-admin-ca.crt -CAkey estavo-admin-ca.key -CAcreateserial -days 397 -sha256 -extfile admin.ext -out admin.crt
+	EOF
+	echo "then put admin.crt in $dir/ and run: ops/stack.sh admin-up"
+}
+
+admin_hosts() {
+	local bind
+	bind=$(grep '^ESTAVO_ADMIN_BIND=' "$STACK/.env" | head -1 | cut -d= -f2-)
+	echo "# one dnsmasq line covers every tenant:  address=/admin.flexsource.internal/${bind:-<ESTAVO_ADMIN_BIND>}"
+	echo "# or hosts-file lines on each admin machine:"
+	python3 "$REPO/ops/registry.py" list --bench "$BENCH" | awk -v ip="${bind:-<ESTAVO_ADMIN_BIND>}" -F'\t' '$6 == "active" {printf "%s %s.admin.flexsource.internal\n", ip, $1}'
+}
+
+admin_up() {
+	check_admin_bind
+	grep -q '^ESTAVO_ADMIN_BIND=.\+' "$STACK/.env" || { echo "set ESTAVO_ADMIN_BIND in $STACK/.env first (the admin address on this host)"; exit 3; }
+	[ -s "$STACK/secrets/admin-tls/admin.crt" ] && [ -s "$STACK/secrets/admin-tls/admin.key" ] || { echo "no certificate yet: ops/stack.sh admin-csr, sign it, put admin.crt in $STACK/secrets/admin-tls/"; exit 3; }
+	ss -tln | awk '{print $4}' | grep -q ":${ESTAVO_ADMIN_PORT:-8044}$" && ! compose ps --status running frontend-admin 2>/dev/null | grep -q frontend-admin && { echo "port ${ESTAVO_ADMIN_PORT:-8044} is in use by something else"; exit 3; }
+	compose --profile admin up -d frontend-admin
 }
 
 case "${1:-}" in
 	sync) sync ;;
 	reload-map)
 		python3 "$REPO/ops/registry.py" site-map --bench "$BENCH" --out "$STACK/generated/site-map.conf"
-		compose exec -T frontend nginx -t -q && compose exec -T frontend nginx -s reload && echo "nginx reloaded" ;;
-	"") echo "usage: ops/stack.sh sync | reload-map | <docker compose args>"; exit 2 ;;
+		python3 "$REPO/ops/registry.py" site-map --bench "$BENCH" --admin --out "$STACK/generated/admin-site-map.conf"
+		compose exec -T frontend nginx -t -q && compose exec -T frontend nginx -s reload && echo "nginx reloaded"
+		if compose ps --status running frontend-admin 2>/dev/null | grep -q frontend-admin; then
+			compose exec -T frontend-admin nginx -t -q && compose exec -T frontend-admin nginx -s reload && echo "admin nginx reloaded"
+		fi ;;
+	admin-csr) admin_csr ;;
+	admin-hosts) admin_hosts ;;
+	admin-up) admin_up ;;
+	"") echo "usage: ops/stack.sh sync | reload-map | admin-csr | admin-hosts | admin-up | <docker compose args>"; exit 2 ;;
 	*)
 		for a in "$@"; do
 			case "$a" in -v|--volumes|--volumes=*) echo "REFUSED: removing the bench's volumes deletes every tenant's data (needs Gabriel's OK, by hand)"; exit 3;; esac
