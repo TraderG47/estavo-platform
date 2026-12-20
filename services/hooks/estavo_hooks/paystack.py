@@ -55,6 +55,10 @@ class Paystack:
 	def initialize(self, **body) -> dict:
 		return self.call("POST", "/transaction/initialize", body)
 
+	def charge(self, **body) -> dict:
+		"""POST /charge: with `bank_transfer` it opens a one-time transfer account for the payment (Pay with Transfer)."""
+		return self.call("POST", "/charge", body)
+
 	def verify(self, reference: str) -> dict:
 		return self.call("GET", "/transaction/verify/" + urllib.parse.quote(reference, safe=""))
 

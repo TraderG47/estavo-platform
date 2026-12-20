@@ -238,9 +238,13 @@ def _parse_expiry(value, fallback):
 		return fallback
 
 
-def start_session(customer: str, unit: str, purpose: str, amount=None, user: str | None = None, requested_by_token: bool = False):
-	"""Issue (or reuse) a transfer session. Returns the Gateway Transaction document.
-	The Customer row is locked so a double-click or two tabs cannot burn a second transfer account."""
+def start_session(customer: str, unit: str, purpose: str, amount=None, user: str | None = None, requested_by_token: bool = False,
+                  method: str = "transfer"):
+	"""Issue (or reuse) a session: method "transfer" (a one-time account on our page, the default) or "card" (the gateway's
+	hosted checkout). Returns the Gateway Transaction document. The Customer row is locked so a double-click or two tabs
+	cannot burn a second transfer account."""
+	if method not in ("transfer", "card"):
+		frappe.throw("Choose transfer or card.")
 	if unit not in units_of(customer):
 		frappe.throw("That unit isn't on this account.", frappe.PermissionError)
 	from estate_ops.licensing import enforce
@@ -256,7 +260,8 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 	net = amount_for(customer, unit, purpose, amount)
 	live = frappe.db.sql(
 		"""select name from `tabGateway Transaction` where customer = %s and unit = %s and purpose = %s and gateway_account = %s
-		and status in ('PENDING', 'MISMATCH') and expires_at > %s and abs(net_amount - %s) < 0.005 order by creation desc limit 1 for update""",
+		and status in ('PENDING', 'MISMATCH') and expires_at > %s and abs(net_amount - %s) < 0.005
+		and ifnull({} , '') != '' order by creation desc limit 1 for update""".format("checkout_url" if method == "card" else "dva_account_number"),
 		(customer, unit, purpose, account.name, now_datetime() + timedelta(seconds=60), net),
 	)
 	if live:
@@ -276,6 +281,7 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 			breakdown["gross"], minutes * 60, reference, payer_email(customer, company),
 			metadata={"unit": unit, "purpose": purpose, "gateway_account": account.name, "environment": account.environment,
 			          "callback_url": callback_url(), "flexsource_fee_kobo": 0},  # company-paid: 0 (resident-paid fee: phase 3a)
+			method=method,
 		)
 	except GatewayError as e:
 		record_failed(account, session_fields, reference, str(e))

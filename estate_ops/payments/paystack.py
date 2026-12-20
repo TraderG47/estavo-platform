@@ -33,7 +33,8 @@ class PaystackAdapter(GatewayAdapter):
 		self.last_raw = None  # the last decoded JSON answer (for reporting the response shape; it never holds our key)
 
 	# -- the interface -------------------------------------------------------
-	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str, metadata: dict | None = None) -> dict:
+	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str, metadata: dict | None = None,
+	                            method: str = "transfer") -> dict:
 		seconds = max(MIN_SECONDS, min(MAX_SECONDS, int(duration_seconds)))
 		if self.mock:
 			return {
@@ -46,20 +47,39 @@ class PaystackAdapter(GatewayAdapter):
 		from estate_ops.payments import hooks_client
 
 		meta = dict(metadata or {})
+		ours = now_datetime() + timedelta(seconds=seconds)  # in the site's time zone
+		body = {"reference": reference, "amount_kobo": int(amount_kobo), "email": email, "metadata": meta,
+		        "account_environment": self.environment, "flexsource_fee_kobo": int(meta.pop("flexsource_fee_kobo", 0) or 0)}
+		callback = meta.pop("callback_url", None)
+		if method == "card":  # Paystack's hosted checkout, cards only (bank transfer is the other button)
+			try:
+				out = hooks_client.call("POST", "/v1/initialize", dict(body, callback_url=callback, channels=["card"]))
+			except hooks_client.HooksError as e:
+				raise GatewayError(str(e)) from None
+			if not out.get("authorization_url"):
+				raise GatewayError("estavo-hooks returned no checkout link")
+			return {
+				"checkout_url": out["authorization_url"], "account_number": None, "account_name": None, "bank": "Paystack checkout",
+				"split_note": out.get("split_note"), "expected_amount": f"{Decimal(amount_kobo) / 100:.2f}", "expires_at": ours.isoformat(),
+			}
+		# Pay with Transfer: a one-time account for this payment, shown on our own page (spec 6, phase 3c)
+		import datetime as dt
+
+		from estate_ops.payments.sessions import _parse_expiry
+
+		asked = (dt.datetime.now(dt.UTC) + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 		try:
-			out = hooks_client.call("POST", "/v1/initialize", {
-				"reference": reference, "amount_kobo": int(amount_kobo), "email": email, "metadata": meta,
-				"account_environment": self.environment,
-				"flexsource_fee_kobo": int(meta.pop("flexsource_fee_kobo", 0) or 0), "callback_url": meta.pop("callback_url", None)})
+			out = hooks_client.call("POST", "/v1/transfer", dict(body, expires_at=asked))
 		except hooks_client.HooksError as e:
 			raise GatewayError(str(e)) from None
-		if not out.get("authorization_url"):
-			raise GatewayError("estavo-hooks returned no checkout link")
+		if not out.get("account_number"):
+			raise GatewayError("estavo-hooks returned no transfer account")
+		given = _parse_expiry(out.get("expires_at"), None) if out.get("expires_at") else None
+		expires = given if given and given < ours else ours  # the account dies when Paystack says; never show a longer time than ours
 		return {
-			"checkout_url": out["authorization_url"], "account_number": None, "account_name": None, "bank": "Paystack checkout",
-			"split_note": out.get("split_note"),
-			"expected_amount": f"{Decimal(amount_kobo) / 100:.2f}",
-			"expires_at": (now_datetime() + timedelta(seconds=seconds)).isoformat(),
+			"checkout_url": None, "account_number": out["account_number"], "account_name": out.get("account_name"),
+			"bank": out.get("bank") or "Paystack", "split_note": out.get("split_note"),
+			"expected_amount": f"{Decimal(amount_kobo) / 100:.2f}", "expires_at": expires.isoformat(),
 		}
 
 	def verify_transaction(self, reference: str) -> dict:
