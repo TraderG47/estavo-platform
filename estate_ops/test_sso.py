@@ -86,7 +86,7 @@ class SsoBase(IntegrationTestCase):
 	# the stand-in console
 	def id_token(self, **over):
 		now = int(time.time())
-		claims = {"iss": CONSOLE, "aud": "site", "iat": now, "exp": now + 300, "nonce": self.nonce, "email": "op@flexsourceltd.com",
+		claims = {"iss": "http://backend:8000", "aud": "site", "iat": now, "exp": now + 300, "nonce": self.nonce, "email": "op@flexsourceltd.com",
 		          "name": "Op Erator", "roles": ["Guest", sso.OPERATOR_ROLE]}
 		claims["aud"] = frappe.local.site
 		claims.update(over)

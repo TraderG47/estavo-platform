@@ -224,8 +224,9 @@ def _verify_id_token(cfg: dict, id_token: str, nonce: str) -> dict:
 	                    options={"require": ["exp", "iat", "aud"]})
 	if claims.get("nonce") != nonce:
 		raise ValueError("nonce does not match")
-	if claims.get("iss") and claims["iss"].rstrip("/") != cfg["console"]:
-		raise ValueError("issuer does not match")
+	# Frappe sets `iss` to the URL of the request that asked for the token: the internal address this client called
+	if claims.get("iss") and claims["iss"].rstrip("/") != cfg["internal"]:
+		raise ValueError(f"issuer does not match (got {str(claims['iss'])[:80]})")
 	return claims
 
 
