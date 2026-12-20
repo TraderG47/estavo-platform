@@ -98,7 +98,7 @@ if [ -n "${ESTAVO_ADMIN_BIND:-}" ] && curl -sk -m 5 -o /dev/null "https://$ESTAV
 		code=$(req "$tid.admin.flexsource.internal" /api/method/ping)
 		[ "$code" = 404 ] && ok "$tid's admin name is a 404 on the public frontend" || bad "admin name on the public frontend -> $code"
 		a=$(req "$site" /api/method/login --data-urlencode usr=Administrator --data-urlencode "pwd@$STACK/secrets/sites/$site.admin" -H "X-Estavo-Channel: forged-by-a-client"; echo " $(cat "$W/body")")
-		u=$(req "$site" /api/method/login --data-urlencode usr=nobody@unknown.invalid --data-urlencode pwd=wrong-password-x; echo " $(cat "$W/body")")
+		u=$(req "$site" /api/method/login --data-urlencode usr="nobody-$RANDOM-$tid@unknown.invalid" --data-urlencode pwd=wrong-password-x; echo " $(cat "$W/body")")  # a fresh name each time: Frappe locks a name after a few failures
 		[ "${a%% *}" != 200 ] && [ "$a" = "$u" ] && ok "Administrator with a forged channel header on the public path is refused like an unknown user" || bad "forged header: '$a' vs '$u'"
 	done
 fi

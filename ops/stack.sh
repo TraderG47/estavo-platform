@@ -134,6 +134,15 @@ admin_enforce() {
 	fi
 	local flag=0; [ "$want" = on ] && flag=1
 	compose exec -T backend bench set-config -gp estavo_admin_enforce $flag >/dev/null
+	# Frappe caches the site config in each worker until it restarts: restart the backend and wait for it (a few seconds)
+	compose restart backend >/dev/null 2>&1
+	local up=0 i site
+	site=$(python3 "$REPO/ops/registry.py" list --bench "$BENCH" | awk -F'\t' '$6 == "active" {print $2; exit}')
+	for i in $(seq 1 40); do
+		[ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "Host: $site" "http://${ESTAVO_BIND:-10.100.56.12}:$(grep '^ESTAVO_HTTP_PORT=' "$STACK/.env" | cut -d= -f2-)/api/method/ping")" = 200 ] && { up=1; break; }
+		sleep 2
+	done
+	[ $up = 1 ] || echo "WARNING: the backend did not answer within 80 s of its restart; check ops/stack.sh ps"
 	grep -q '^ESTAVO_ADMIN_ENFORCE=' "$STACK/.env" && sed -i "s/^ESTAVO_ADMIN_ENFORCE=.*/ESTAVO_ADMIN_ENFORCE=$flag/" "$STACK/.env" || echo "ESTAVO_ADMIN_ENFORCE=$flag" >> "$STACK/.env"
 	echo "admin channel rules: $want (Master links $( [ $flag = 1 ] && echo 'now print admin URLs and work only there' || echo 'print public URLs again' ))"
 }
