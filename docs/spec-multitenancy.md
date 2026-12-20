@@ -455,6 +455,12 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
   - **Arrears**: each month's ESTAVO fee is owed separately, and access returns once all are settled.
   - **Online amounts are predetermined, so there are no online part-payments.**
   - **Governance**: the estate's approval of the ESTAVO fee line (approver, date, document) is stored on the estate record. **Model B cannot be activated without it.**
+- **B, the mechanism for proportional bearing (tested in Paystack's test mode on 20 Dec, Q38)**: use a **split group** (`split_code`) with `bearer_type: all-proportional`, not `subaccount` plus `transaction_charge`.
+  - A split group with flat shares for the payment (the estate's amount to its subaccount; Flexsource keeps the remainder) shares Paystack's fee in proportion to each party's share. It is created per payment by `POST /split` and attached by `split_code`. The shape of a paid transaction is `data.split.shares` (what each party nets, with the fee each bore).
+  - The `split_code` is accepted by `/transaction/initialize` and by `/charge`, for a card and for `bank_transfer`.
+  - A `split` **object** (dynamic split) is accepted by initialize but **ignored by `/charge`**, so it is not used. A `bearer` value on `/charge` made no difference in the test.
+  - Models A and C keep `subaccount` + `transaction_charge: 0` + `bearer: subaccount`: the estate bears all of Paystack's fee, Flexsource none.
+  - Not proved in test mode: a completed transfer (Paystack's test mode cannot complete one, so the proportional fee on a transfer is checked only once, in live mode) and a completed hosted-checkout payment with a split group (a card charge through `/charge` stood in for it).
 - **B, the fee line is online-only.**
   - A tenant admin cannot mark it paid, waive it or record it offline. Only a **successful Paystack payment** or **ESTAVO Master** (audited, with a reason) can clear it.
   - Offline payments, in full or in part, apply **only to the estate's lines**; the ESTAVO fee line stays open.
