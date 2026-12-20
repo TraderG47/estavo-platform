@@ -87,7 +87,9 @@ def operator_otp_uri(email: str) -> str:
 	uri = pyotp.TOTP(get_otpsecret_for_(email)).provisioning_uri(name=email, issuer_name="ESTAVO Operators")
 	# Frappe e-mails a QR code on a user's first login until it has seen the authenticator work (`<user>_otplogin`). The URI is handed
 	# over here directly, so there is nothing to e-mail: the console has no outgoing mail and must not need it.
-	frappe.db.set_default(email + "_otplogin", 1)
+	from frappe.twofactor import set_default as set_2fa_default  # Frappe keeps its 2FA flags under their own parent, "__2fa"
+
+	set_2fa_default(email + "_otplogin", 1)
 	frappe.db.commit()
 	return uri
 
@@ -160,7 +162,9 @@ def _config() -> dict | None:
 
 def _refuse(reason: str):
 	"""The same answer as a link that does not exist; the reason goes to the log, never to the visitor."""
-	frappe.logger("estavo_sso").warning("sign-in refused: %s", reason)
+	from estate_ops import channel
+
+	channel.logger("estavo_sso").warning("sign-in refused: %s", reason)
 	frappe.local.response["http_status_code"] = 404
 	frappe.local.response["message"] = "Not found"
 	_clear_state_cookie()

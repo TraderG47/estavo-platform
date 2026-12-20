@@ -259,6 +259,25 @@ class TestSignIn(SsoBase):
 		self.assertEqual(set(frappe.local.response), {"http_status_code", "message"})
 
 
+class TestTheWarningsAreWritten(SsoBase):
+	def test_a_refusal_really_lands_in_the_log_file(self):
+		"""frappe.logger defaults to ERROR and silently dropped these warnings (20 Dec): read the file back."""
+		import logging
+
+		log = frappe.logger("estavo_sso")
+		path = next(h.baseFilename for h in log.handlers if hasattr(h, "baseFilename"))
+		before = os.path.getsize(path) if os.path.exists(path) else 0
+		marker = f"probe-{frappe.generate_hash(length=8)}"
+		self.request()
+		sso._refuse(marker)
+		for h in log.handlers:
+			h.flush()
+		with open(path) as f:
+			f.seek(before)
+			self.assertIn(marker, f.read())
+		self.assertLessEqual(log.level, logging.INFO)
+
+
 class TestSessionsAndRevoke(SsoBase):
 	def test_an_operator_session_ends_after_eight_hours(self):
 		self.request()
@@ -371,6 +390,9 @@ class TestConsole(SsoBase):
 		self.assertIn(sso.OPERATOR_ROLE, frappe.get_roles(email))
 		self.assertIsNone(get_decrypted_password("User", email, "password", raise_exception=False))
 		self.assertTrue(sso.operator_otp_uri(email).startswith("otpauth://totp/"))
+		from frappe.twofactor import get_default
+
+		self.assertTrue(get_default(email + "_otplogin"))  # so Frappe asks for the code and does not try to e-mail a QR code
 		self.assertEqual(sso.operator_otp_uri(email), sso.operator_otp_uri(email))  # the same secret every time
 
 	def test_removing_an_operator_takes_the_role_and_the_account(self):
