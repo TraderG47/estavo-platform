@@ -12,7 +12,7 @@ from frappe.utils import get_url
 
 PRODUCT = "ESTAVO"
 DEFAULT_COLOUR = "#0e1b2c"
-SERVICE_DOMAIN = "estavo.invalid"  # the platform's own service users; never a mailbox
+SERVICE_DOMAIN = "estavo.example"  # the platform's own service users; never a mailbox
 
 FIELDS = ("estate_display_name", "brand_color", "estate_logo", "estate_favicon", "portal_title", "login_text",
 	"email_sender_name", "email_footer", "meta_description", "office_email", "whatsapp_display_number")
@@ -75,7 +75,7 @@ def office_email(company: str | None = None) -> str:
 
 
 def service_user(local: str) -> str:
-	"""A platform service user's address, e.g. payment.gateway@estavo.invalid: the same on every site, never mailed."""
+	"""A platform service user's address, e.g. payment.gateway@estavo.example: the same on every site, never mailed."""
 	return f"{local}@{SERVICE_DOMAIN}"
 
 

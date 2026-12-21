@@ -2,6 +2,8 @@
 Master user. One estate per site: a user of one estate not existing on another is checked across sites by
 ops/check_stack.sh (sessions and users are per site database)."""
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -243,6 +245,123 @@ class TestApprovals(RoleBase):
 			doc.save()
 		self.assertEqual(frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": unit.name}).kind, approvals.CHARGE)
 
+	def _unit_on_schedule(self, amount=5000):
+		from estate_ops.utils.estate_test_fixtures import make_unit
+
+		item = self.item()
+		frappe.flags.estavo_test_approvals = False
+		settings = frappe.get_doc("Estate Settings", self.company)
+		settings.set("default_charges", [{"item": item, "amount": amount, "unit_type": "Standalone"}])
+		settings.save(ignore_permissions=True)
+		unit = make_unit(self.company, unit_type="Standalone", building_type="Standalone")
+		frappe.flags.estavo_test_approvals = True
+		return item, unit
+
+	def requests_for(self, name):
+		return frappe.db.count(approvals.DOCTYPE, {"reference_name": name})
+
+	def test_assigning_moving_and_switching_charges_need_no_approval(self):
+		item, unit = self._unit_on_schedule()
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 0)  # strictest
+		frappe.set_user(self.u[roles.ADMIN])
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.append("charge_settings", {"fee": item, "active": 1, "billed_party": "Occupant"})
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.charge_settings[0].billed_party = "Owner"  # who pays
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.charge_settings[0].active = 0  # switched off
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.set("charge_settings", [])  # removed from the charge
+		doc.save()
+		self.assertEqual(self.requests_for(unit.name), 0)
+
+	def test_a_new_units_first_charge_rows_are_set_up_not_a_waiver(self):
+		from estate_ops.utils.estate_test_fixtures import make_unit
+
+		item, _unit = self._unit_on_schedule()
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 0)
+		frappe.set_user(self.u[roles.ADMIN])
+		unit = make_unit(self.company, unit_type="Standalone", building_type="Standalone",
+		                 charge_settings=[{"fee": item, "active": 1, "amount_override": 4000}])
+		self.assertEqual(self.requests_for(unit.name), 0)
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.charge_settings[0].amount_override = 3000  # after set-up: a waiver again
+		with self.assertRaises(approvals.SentForApproval):
+			doc.save()
+
+	def test_moving_a_unit_between_existing_schedules_needs_no_approval(self):
+		from estate_ops.utils.estate_test_fixtures import make_unit
+
+		item = self.item()
+		frappe.flags.estavo_test_approvals = False
+		settings = frappe.get_doc("Estate Settings", self.company)
+		settings.set("default_charges", [{"item": item, "amount": 5000, "unit_type": "Flat"},
+		                                 {"item": item, "amount": 7000, "unit_type": "Terrace unit"}])
+		settings.save(ignore_permissions=True)
+		unit = make_unit(self.company, unit_type="Flat", building_type="Compound (mixed)",
+		                 charge_settings=[{"fee": item, "active": 1, "amount_override": 4500}])
+		other = frappe.get_doc({"doctype": "Building", "building_name": f"Approval Move {frappe.generate_hash(length=6)}",
+		                        "company": self.company, "building_type": "Compound (mixed)"}).insert(ignore_permissions=True)
+		frappe.flags.estavo_test_approvals = True
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 0)
+		frappe.set_user(self.u[roles.OFFICE])
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.unit_type = "Terrace unit"  # onto the other schedule row
+		doc.save()
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.building = other.name  # into another building
+		doc.save()
+		self.assertEqual(self.requests_for(unit.name), 0)
+
+	def test_occupant_changes_need_no_approval(self):
+		from frappe.utils import add_days, today
+
+		from estate_ops.utils.estate_test_fixtures import make_contact, make_customer
+
+		item, unit = self._unit_on_schedule()
+		frappe.flags.estavo_test_approvals = False
+		doc = frappe.get_doc("Unit", unit.name)
+		doc.append("charge_settings", {"fee": item, "active": 1, "waive": 1})  # a unit with a charge setting already
+		doc.save(ignore_permissions=True)
+		customer = make_customer(f"Approval Household {frappe.generate_hash(length=6)}")
+		people = {r: make_contact(f"Approval {r.title()}") for r in ("primary", "household", "staff")}
+		frappe.flags.estavo_test_approvals = True
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 0)
+		frappe.set_user(self.u[roles.OFFICE])
+		steps = [("move-in", "primary", "Primary Resident"), ("household", "household", "Household"), ("staff", "staff", "Staff")]
+		for step, who, role in steps:
+			with self.subTest(step=step):
+				doc = frappe.get_doc("Unit", unit.name)
+				doc.append("occupants", {"contact": people[who].name, "customer": customer.name, "role": role,
+				                         "active_from": add_days(today(), -1)})
+				doc.save()
+		for step, role in (("staff leaves", "Staff"), ("household leaves", "Household"), ("move-out", "Primary Resident")):
+			with self.subTest(step=step):
+				doc = frappe.get_doc("Unit", unit.name)
+				next(r for r in doc.occupants if r.role == role).active_to = today()
+				doc.save()
+		self.assertEqual(self.requests_for(unit.name), 0)
+
+	def test_a_levy_always_waits(self):
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_waiver", 10**9)
+		run = frappe.get_doc({"doctype": "Levy Run", "company": self.company, "levy": "Road repair", "amount": 1, "target": "All units",
+		                      "billed_party": "Owner", "due_date": frappe.utils.today()})
+		run.flags.ignore_links = True  # a draft to point the request at; no Item fixture needed
+		run.insert(ignore_permissions=True, ignore_mandatory=True)  # (as Administrator: not itself held)
+		frappe.set_user(self.u[roles.ADMIN])
+		with self.assertRaises(approvals.SentForApproval):
+			approvals.levy_run_check(run)
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": run.name})
+		self.assertEqual(req.kind, approvals.CHARGE)
+		frappe.set_user(self.u[roles.PRESIDENT])
+		approvals.approve(req.name)
+		frappe.set_user(self.u[roles.ADMIN])
+		approvals.levy_run_check(run)  # approved: the levy runs
+		self.assertEqual(frappe.db.get_value(approvals.DOCTYPE, req.name, "status"), approvals.APPLIED)
+
 	def test_requests_are_never_deleted(self):
 		frappe.set_user(self.u[roles.FINANCE])
 		with self.assertRaises(approvals.SentForApproval):
@@ -265,6 +384,97 @@ class TestMaster(IntegrationTestCase):
 		self.assertTrue(frappe.has_permission("User", "impersonate", user=master.MASTER_USER))
 		admin = make_user([roles.ADMIN])
 		self.assertFalse(frappe.has_permission("User", "impersonate", user=admin))
+
+	def _login_as(self, usr, path="/api/method/login", response=None, as_user=None):
+		"""What refuse_protected_login does after Frappe's own login ran: (refused, response)."""
+		from types import SimpleNamespace
+
+		before = (getattr(frappe.local, "request", None), frappe.local.form_dict, frappe.local.response, frappe.session.user)
+		frappe.local.request = SimpleNamespace(path=path)
+		frappe.local.form_dict = frappe._dict(cmd="login", usr=usr, pwd="right-or-wrong")
+		frappe.local.response = frappe._dict(response or {})
+		try:
+			try:
+				master.refuse_protected_login()
+				return False, frappe.local.response
+			except frappe.AuthenticationError:
+				return True, frappe.local.response
+		finally:
+			frappe.local.request, frappe.local.form_dict, frappe.local.response = before[:3]
+			frappe.set_user(before[3])
+
+	def test_a_password_login_as_administrator_or_the_master_ends_like_an_unknown_users(self):
+		"""Frappe has already run the login (2FA would tell a right password from a wrong one); the guard undoes it and
+		answers exactly as for an unknown user."""
+		master.ensure_master_user()
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		unknown = self._login_as("nobody-at-all@example.com")
+		self.assertEqual(unknown, (False, {}))  # not a protected user: the guard does nothing
+		for usr in ("Administrator", "administrator", " Administrator ", master.MASTER_USER, admin_email):
+			if not usr:
+				continue
+			with self.subTest(usr=usr):
+				for suffix in master.TWO_FACTOR_CACHE:
+					frappe.cache.set_value(f"tmp123{suffix}", "x")
+				refused, response = self._login_as(usr, response={"verification": {"method": "Email"}, "tmp_id": "tmp123"})
+				self.assertTrue(refused)
+				self.assertEqual(dict(response), {"message": "Invalid login credentials"})  # no verification, no tmp_id
+				for suffix in master.TWO_FACTOR_CACHE:
+					self.assertIsNone(frappe.cache.get_value(f"tmp123{suffix}"), suffix)  # the OTP step cannot be finished
+		staff = make_user([roles.ADMIN])
+		self.assertEqual(self._login_as(staff, response={"message": "Logged In"}), (False, {"message": "Logged In"}))
+		self.assertFalse(frappe.db.exists("User", master.LOGIN_AS_NOBODY))
+
+	def test_the_first_guard_refuses_before_the_password_is_checked(self):
+		"""LoginManager.authenticate refuses Administrator and the Master over HTTP before looking at the password."""
+		from types import SimpleNamespace
+
+		from frappe.auth import LoginManager
+
+		master.ensure_master_user()
+		self.assertTrue(getattr(LoginManager.authenticate, master._GUARD_MARK, False))  # installed on import
+		manager = LoginManager.__new__(LoginManager)
+		before = (getattr(frappe.local, "request", None), frappe.local.form_dict, frappe.local.response)
+		frappe.local.request = SimpleNamespace(path="/api/method/login")
+		frappe.local.form_dict = frappe._dict(cmd="login")
+		frappe.local.response = frappe._dict()
+		checked = []
+		try:
+			with patch("frappe.core.doctype.user.user.User.find_by_credentials", side_effect=lambda *a, **k: checked.append(a)):
+				for usr in ("Administrator", " administrator", master.MASTER_USER):
+					with self.subTest(usr=usr), self.assertRaises(frappe.AuthenticationError):
+						manager.authenticate(usr, "the-right-password-or-not")
+					self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
+				self.assertEqual(checked, [])  # the password was never looked at
+				with self.assertRaises(frappe.AuthenticationError):  # an unknown user: Frappe's own path
+					manager.authenticate("nobody-at-all@example.com", "x")
+				self.assertEqual(len(checked), 1)
+		finally:
+			frappe.local.request, frappe.local.form_dict, frappe.local.response = before
+
+	def test_onboarding_with_a_reset_link_sends_nothing_and_sets_no_password(self):
+		from frappe.utils.password import get_decrypted_password
+
+		from estate_ops import onboarding_people
+
+		email = f"onboard-{frappe.generate_hash(length=6)}@example.com"
+		with patch("frappe.core.doctype.user.user.User.send_welcome_mail_to_user") as welcome, \
+				patch("frappe.core.doctype.user.user.User.password_reset_mail") as reset_mail:
+			out = onboarding_people.create(roles.ADMIN, email, "Test Person", additional=1, reset_link=1)
+		self.assertTrue(out["created"])
+		self.assertIn(roles.ADMIN, out["roles"])
+		self.assertIn("/update-password?key=", out["reset_link"])
+		welcome.assert_not_called()
+		reset_mail.assert_not_called()
+		self.assertIsNone(get_decrypted_password("User", email, "password", raise_exception=False))  # no password set
+		self.assertTrue(frappe.db.get_value("User", email, "reset_password_key"))  # the link's key, usable once
+		with patch("frappe.core.doctype.user.user.User.password_reset_mail") as reset_mail:
+			again = onboarding_people.reset_link(email)
+		reset_mail.assert_not_called()
+		self.assertNotEqual(again["reset_link"], out["reset_link"])  # a fresh key; the old link no longer works
+		for protected in ("Administrator", master.MASTER_USER):
+			with self.subTest(protected=protected), self.assertRaises(frappe.ValidationError):
+				onboarding_people.reset_link(protected)
 
 	def test_hidden_from_estate_users(self):
 		master.ensure_master_user()

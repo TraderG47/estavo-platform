@@ -154,11 +154,24 @@ class RegistryTest(unittest.TestCase):
 			('phone_number_id: "1234567890"', "phone_number_id: 1234567890", "must be quoted"),
 			("provider: paystack", "provider: stripe", "payments.provider must be one of"),
 			("provider: paystack", "provider: squad", "payments.provider must be one of"),
+			("provider: paystack", "provider: paystack, environment: sandbox", "payments.environment must be test or live"),
+			("provider: paystack", "provider: paystack, environment: live", "set only by ops/tenant.py paystack-environment"),
+			("provider: paystack", "provider: paystack, environment: live, environment_log: [{to: test, requested_by: x}]",
+			 "set only by ops/tenant.py paystack-environment"),
+			("provider: paystack", "provider: paystack, environment: live, allow_no_subaccount: true", "cannot be combined with allow_no_subaccount"),
+			("provider: paystack", "provider: paystack, allow_no_subaccount: yes please", "allow_no_subaccount must be true or false"),
+			("provider: paystack", "provider: paystack, allow_no_subaccount: true", "for staging tenants only"),
 			("bench: billing-main\n", "", "missing bench"),
 		]
 		for old, new, expected in cases:
 			with self.subTest(new=new):
 				self.assertIn(expected, self.problems(self.change("alpha", old, new)))
+
+	def test_a_logged_switch_to_live_is_valid(self):
+		new = ("provider: paystack, environment: live, environment_log: "
+		       "[{at: '2026-12-19T00:00:00+00:00', from: test, to: live, by: gabriel, requested_by: Gabriel}]")
+		tenants = self.registry(self.change("alpha", "provider: paystack", new))  # loads without a problem
+		self.assertEqual(tenants["alpha"]["payments"]["environment"], "live")
 
 	def test_prefix_relates_to_company(self):
 		self.assertTrue(registry.related("LCT", "Lagoon Court"))

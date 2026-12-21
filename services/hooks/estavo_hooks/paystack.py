@@ -46,14 +46,18 @@ class Paystack:
 			raise PaystackError(f"Paystack answered HTTP {r.status_code} without JSON", r.status_code) from None
 		if r.status_code >= 400 or not isinstance(out, dict) or out.get("status") is False:
 			msg = out.get("message") if isinstance(out, dict) else None
-			if r.status_code in (401, 403):  # a key refused from this IP: the whitelist (spec 4.1)
-				msg = f"key refused (HTTP {r.status_code}); check the secret key's IP whitelist"
+			if r.status_code in (401, 403):  # keep Paystack's reason; the IP whitelist (spec 4.1) is one possible cause
+				msg = f"Paystack refused (HTTP {r.status_code}): {msg or 'no reason given'}; if the key is refused, check its IP whitelist"
 			raise PaystackError(str(msg or f"HTTP {r.status_code}")[:300], r.status_code)
 		return out.get("data") if "data" in out else out
 
 	# -- the calls estavo-hooks makes -----------------------------------------------------------------------------
 	def initialize(self, **body) -> dict:
 		return self.call("POST", "/transaction/initialize", body)
+
+	def charge(self, **body) -> dict:
+		"""POST /charge: with `bank_transfer` it opens a one-time transfer account for the payment (Pay with Transfer)."""
+		return self.call("POST", "/charge", body)
 
 	def verify(self, reference: str) -> dict:
 		return self.call("GET", "/transaction/verify/" + urllib.parse.quote(reference, safe=""))
@@ -65,6 +69,10 @@ class Paystack:
 		if note:
 			body["merchant_note"] = note[:200]
 		return self.call("POST", "/refund", body)
+
+	def resolve_account(self, account_number: str, bank_code: str) -> dict:
+		"""GET /bank/resolve: the account name the bank holds for this number (before a subaccount is created)."""
+		return self.call("GET", "/bank/resolve", params={"account_number": account_number, "bank_code": bank_code})
 
 	def create_subaccount(self, business_name, settlement_bank, account_number, percentage_charge=0, **extra) -> dict:
 		return self.call("POST", "/subaccount", {"business_name": business_name, "settlement_bank": settlement_bank,
@@ -78,3 +86,6 @@ class Paystack:
 
 	def dedicated_account(self, **body) -> dict:
 		return self.call("POST", "/dedicated_account", body)
+
+	def deactivate_dedicated_account(self, paystack_id) -> dict:
+		return self.call("DELETE", "/dedicated_account/" + urllib.parse.quote(str(paystack_id), safe=""))

@@ -6,4 +6,10 @@ reserved_domains:
 # Backups (spec 11): every tenant's backup is encrypted with age to Flexsource's PUBLIC key; the private key stays
 # off the server (on Gabriel's Mac), so this host can write backups but never read them. Public keys only here.
 backup:
-  age_recipients: []   # e.g. - age1... (the line age-keygen prints as "Public key:")
+  age_recipients:   # public keys only (age-keygen -y); the private key is on Gabriel's Mac, never on this host
+    - age1283f9cfsww8j575fpk4jghughsvfkljcqckpn6cdkj5heny8994s80ex8j   # Flexsource backup key, 19 Dec 2026
+
+# The Master console (spec 4.2, 4.4): a Frappe site on this bench, served only on the admin channel as master.admin.flexsource.internal.
+# It holds the Flexsource operators and is their single sign-on. Created by `ops/console.py create`.
+console:
+  site_name: master.admin.flexsource.internal

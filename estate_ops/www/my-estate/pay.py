@@ -11,6 +11,9 @@ def get_context(context):
 	account = accounts.require_account(frappe.form_dict.get("customer"))
 	customer = account["customer"]
 	context.no_cache = 1
+	# the pay widget's POST (payments.portal.confirm) sends this as X-Frappe-CSRF-Token; without it a signed-in resident
+	# got "Invalid Request" (20 Dec 2026)
+	context.csrf_token = frappe.sessions.get_csrf_token()
 	context.account, context.customer = account, customer
 	context.customer_name = frappe.db.get_value("Customer", customer, "customer_name")
 	context.update(pay_data(customer))

@@ -34,7 +34,7 @@ class TestMask(IntegrationTestCase):
 		masked = m.value("content", "Ada.Obi@gmail.com wrote")
 		self.assertRegex(masked, r"^u[0-9a-f]{14}@masked\.invalid wrote$")
 		self.assertEqual(m.value("email", "ada.obi@gmail.com"), masked.split()[0])
-		for text in ("payment.gateway@estavo.invalid", "whatsapp.service@estavo.invalid", "resident.link@estavo.invalid", "x@residents.invalid", "admin@example.com", "TST-AB12-20261213120000-abcde", "INV-2026-0803123456789", "N12,500,000.00"):
+		for text in ("payment.gateway@estavo.example", "whatsapp.service@estavo.example", "resident.link@estavo.example", "x@residents.invalid", "admin@example.com", "TST-AB12-20261213120000-abcde", "INV-2026-0803123456789", "N12,500,000.00"):
 			self.assertEqual(m.value("content", text), text, text)
 
 	def test_it_rewrites_the_database_and_keeps_links_together(self):

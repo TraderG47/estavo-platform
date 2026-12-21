@@ -13,6 +13,7 @@
   "reason",
   "link_id",
   "ip",
+  "operator",
   "details"
  ],
  "fields": [
@@ -59,6 +60,14 @@
    "read_only": 1
   },
   {
+   "fieldname": "operator",
+   "fieldtype": "Data",
+   "label": "Operator",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "The Flexsource operator behind this action, when the session came from single sign-on (spec 4.4)."
+  },
+  {
    "fieldname": "details",
    "fieldtype": "Small Text",
    "label": "Details",
@@ -68,7 +77,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-19 02:00:00.000000",
+ "modified": "2026-12-20 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Master Action Log",

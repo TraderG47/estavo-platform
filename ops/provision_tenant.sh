@@ -101,6 +101,9 @@ if [ "$STATUS" != "suspended" ] && grep -q '"staging": true' <<<"$CFG"; then
 	bexec bench --site "$SITE" execute estate_ops.demo_seed.seed
 fi
 
+say "single sign-on (spec 4.4): the site's client on the console; the site's Master account has no password, SSO is the only way in"
+python3 "$REPO/ops/console.py" register-client "$TENANT" --if-console
+
 say "routing"
 "$STACK_SH" reload-map
 

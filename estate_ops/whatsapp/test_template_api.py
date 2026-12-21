@@ -40,6 +40,8 @@ def portal_url():
 
 class TemplateApiBase(IntegrationTestCase):
 	def setUp(self):
+		frappe.conf["estavo_support_email"] = "support@example.com"  # the platform's support address (phase 4: not hard-coded)
+		self.addCleanup(frappe.conf.pop, "estavo_support_email", None)
 		frappe.conf.whatsapp_business_account_id = "999000111"
 		frappe.conf.whatsapp_access_token = "test-token"
 		self.company = make_company()

@@ -35,12 +35,14 @@ class TestHomeScreen(IntegrationTestCase):
 			self.assertNotIn(word, source)
 
 	def test_the_pages_link_them_in_the_head(self):
-		for template, manifest, title in (("templates/estate_page.html", "manifest.json", "ESTAVO"), ("www/gate/index.html", "manifest-gate.json", "ESTAVO Gate")):
+		# the manifest is per site (the estate's own name and colour): a route, not a shared static file (phase 4)
+		for template, app in (("templates/estate_page.html", "portal"), ("www/gate/index.html", "gate")):
 			source = (APP / template).read_text()
 			self.assertIn("{% block head_include %}", source)
-			self.assertIn(f'app_name="{title}", manifest="{manifest}"', source)
-		html = frappe.render_template("templates/includes/estate_app_head.html", {"app_name": "ESTAVO", "manifest": "manifest.json"})
-		for text in (f'href="{BASE}manifest.json"', f'href="{BASE}apple-touch-icon-180.png"', 'name="apple-mobile-web-app-title" content="ESTAVO"'):
+			self.assertIn(f'manifest_app="{app}"', source)
+		html = frappe.render_template("templates/includes/estate_app_head.html", {"manifest_app": "portal", "estavo_brand": {"estate_name": "ESTAVO"}})
+		for text in ('href="/api/method/estate_ops.branding.manifest?app=portal"', f'href="{BASE}apple-touch-icon-180.png"',
+		             'name="apple-mobile-web-app-title" content="ESTAVO"'):
 			self.assertIn(text, html)
 
 	def test_a_resident_page_really_renders_the_tags(self):
@@ -56,7 +58,7 @@ class TestHomeScreen(IntegrationTestCase):
 		finally:
 			frappe.local.request = request
 			frappe.set_user("Administrator")
-		self.assertIn(f'<link rel="manifest" href="{BASE}manifest.json">', html)
+		self.assertIn('<link rel="manifest" href="/api/method/estate_ops.branding.manifest?app=portal">', html)  # per site (phase 4)
 		self.assertIn(f'href="{BASE}apple-touch-icon-180.png"', html)
 
 	def test_the_tab_icon_is_ours_unless_one_is_chosen_in_website_settings(self):

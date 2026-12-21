@@ -48,11 +48,35 @@ class FakePaystack:
 		path = url.split("api.paystack.co")[-1]
 		if path == "/transaction/initialize":
 			return FakeResponse(200, {"status": True, "data": {"authorization_url": "https://checkout.paystack.com/x", "access_code": "x", "reference": body["reference"]}})
+		if path == "/charge" and body.get("bank_transfer") is not None:
+			if getattr(self, "charge_refused", None):
+				return FakeResponse(200, {"status": True, "data": {"status": "failed", "display_text": self.charge_refused, "reference": body["reference"]}})
+			return FakeResponse(200, {"status": True, "message": "Charge attempted", "data": {
+				"reference": body["reference"], "status": "pending_bank_transfer", "display_text": "Please make a transfer to the account specified",
+				"account_name": "PAYSTACK CHECKOUT", "account_number": "1260482864", "bank": {"slug": "test-bank", "name": "Test Bank", "id": 24},
+				"account_expires_at": body["bank_transfer"].get("account_expires_at") or "2026-12-20T09:08:10.714Z", "amount": body["amount"]}})
 		if path.startswith("/transaction/verify/"):
 			ref = path.rsplit("/", 1)[1]
+			if getattr(self, "refuse_key", None):
+				return FakeResponse(self.refuse_key, {"status": False, "message": "Invalid key"})
+			if ref not in self.verify and "KEYCHECK" in ref:
+				return FakeResponse(400, {"status": False, "message": "Transaction reference not found."})
 			return FakeResponse(200, {"status": True, "data": self.verify.get(ref, {"status": "abandoned", "reference": ref})})
 		if path == "/refund":
 			return FakeResponse(200, {"status": True, "data": {"status": "pending", "id": 7}})
+		if method == "DELETE" and path.startswith("/dedicated_account/"):
+			if path.endswith("/fail"):
+				return FakeResponse(500, {"status": False, "message": "upstream error"})
+			return FakeResponse(200, {"status": True, "data": {"id": int(path.rsplit("/", 1)[1]), "active": False}})
+		if method == "GET" and path == "/bank/resolve":
+			if getattr(self, "resolve_fails", None):
+				return FakeResponse(422, {"status": False, "message": "Could not resolve account name. Check parameters or try again."})
+			return FakeResponse(200, {"status": True, "data": {"account_number": "0123456789", "account_name": "ALPHA ESTATE RESIDENTS ASSOCIATION"}})
+		if method == "POST" and path == "/subaccount":
+			return FakeResponse(200, {"status": True, "data": {"subaccount_code": "ACCT_new1", "is_verified": False}})
+		if method == "POST" and path == "/dedicated_account":
+			number = getattr(self, "next_dva_number", "9930000001")
+			return FakeResponse(200, {"status": True, "data": {"id": 99, "account_number": number, "bank": {"name": "Wema Bank"}}})
 		return FakeResponse(404, {"status": False, "message": "no route"})
 
 
@@ -77,7 +101,7 @@ class HooksBase(unittest.TestCase):
 			(self.tmp / d).mkdir(parents=True)
 		(self.tmp / "tenants/alpha.yaml").write_text(tenant_yaml("alpha", "ALP", "Alpha Estate", "alpha.example.com"))
 		(self.tmp / "tenants/beta.yaml").write_text(tenant_yaml("beta", "BET", "Beta Estate", "beta.example.com"))
-		(self.tmp / "secrets/paystack_secret_key").write_text(KEY)
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={KEY}\n")
 		(self.tmp / "secrets/sites/alpha.example.com.token").write_text("alpha-token-123")
 		(self.tmp / "secrets/sites/beta.example.com.token").write_text("beta-token-456")
 		self.cfg = Config(tenants_dir=self.tmp / "tenants", licences_dir=self.tmp / "licences", secrets_dir=self.tmp / "secrets",
@@ -90,7 +114,8 @@ class HooksBase(unittest.TestCase):
 			self.licence(tid, site, expiry="2027-12-31")
 		self.fake = FakePaystack()
 		self.site = FakeSite()
-		self.h = hooks_app.Hooks(self.cfg, paystack=Paystack(self.cfg.paystack_key, session=self.fake), http=self.site, today=TODAY)
+		clients = {env: Paystack(lambda env=env: self.cfg.paystack_key(env), session=self.fake) for env in ("test", "live")}
+		self.h = hooks_app.Hooks(self.cfg, paystack=clients, http=self.site, today=TODAY)
 		self.h.ledger.set_subaccount("alpha", "ACCT_alpha", True)
 		self.h.ledger.set_subaccount("beta", "ACCT_beta", False)
 		self.public = Client(self.h.public_app)
@@ -109,18 +134,30 @@ class HooksBase(unittest.TestCase):
 		(folder / f"{payload['serial']}.json").write_text(json.dumps(doc))
 
 	# -- helpers --------------------------------------------------------------------------------------------------
-	def webhook(self, payload, ip=PAYSTACK_IP, via_npm=False, key=KEY, sig=None):
+	LIVE_KEY = "sk_live_" + "L" * 40
+
+	def go_live(self, tid, with_key=True):
+		"""Put a test tenant on live (the hooks tests write their own registry, so the validator's rule does not apply)."""
+		f = self.tmp / f"tenants/{tid}.yaml"
+		f.write_text(f.read_text() + "  environment: live\n")
+		if with_key:
+			(self.tmp / "secrets/paystack-live.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}\n")
+		self.h._loaded = 0
+
+	def webhook(self, payload, ip=PAYSTACK_IP, via_npm=False, key=KEY, sig=None, path="/paystack/webhook/test"):
 		raw = json.dumps(payload).encode()
 		sig = sig if sig is not None else hmac.new(key.encode(), raw, hashlib.sha512).hexdigest()
 		headers = {"x-paystack-signature": sig, "Content-Type": "application/json"}
 		remote = ip
-		if via_npm:
+		if via_npm:  # Cloudflare -> NPM -> hooks: Cloudflare sets CF-Connecting-IP; the VPS firewall admits only Cloudflare
 			headers["CF-Connecting-IP"] = ip
 			remote = NPM_IP
-		return self.public.post("/paystack/webhook", data=raw, headers=headers, environ_base={"REMOTE_ADDR": remote})
+		return self.public.post(path, data=raw, headers=headers, environ_base={"REMOTE_ADDR": remote})
 
-	def api(self, method, path, site="alpha.example.com", token="alpha-token-123", body=None):
+	def api(self, method, path, site="alpha.example.com", token="alpha-token-123", body=None, account_env="sandbox"):
 		headers = {"X-Estavo-Site": site, "Authorization": f"Bearer {token}"}
+		if path == "/v1/initialize" and body is not None and account_env is not None and "account_environment" not in body:
+			body = dict(body, account_environment=account_env)  # the site always says which environment its account is on
 		return getattr(self.internal, method)(path, json=body, headers=headers)
 
 	def charge(self, ref, amount=100000, sub="ACCT_alpha", split=None):
@@ -144,7 +181,7 @@ class TestPublicListener(HooksBase):
 		self.assertEqual((len(ev), ev[0]["tenant"], ev[0]["forwarded"]), (1, "alpha", 1))
 		url, body, headers = self.site.posts[0]
 		self.assertEqual(headers["Host"], "alpha.example.com")
-		expected = hmac.new(b"alpha-token-123", headers["X-Estavo-Timestamp"].encode() + b"." + body, hashlib.sha256).hexdigest()
+		expected = hmac.new(b"alpha-token-123", headers["X-Estavo-Timestamp"].encode() + b".test." + body, hashlib.sha256).hexdigest()
 		self.assertEqual(headers["X-Estavo-Signature"], expected)
 		self.assertEqual(self.h.ledger.share("ALP-U1-1")["estate_share"], 98500)
 
@@ -159,8 +196,28 @@ class TestPublicListener(HooksBase):
 	def test_forged_header_from_outside_npm_is_not_believed(self):
 		raw = json.dumps(self.charge("ALP-U1-3")).encode()
 		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
-		r = self.public.post("/paystack/webhook", data=raw, headers={"x-paystack-signature": sig, "CF-Connecting-IP": PAYSTACK_IP},
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={"x-paystack-signature": sig, "CF-Connecting-IP": PAYSTACK_IP},
 		                     environ_base={"REMOTE_ADDR": "198.51.100.7"})
+		self.assertEqual(r.status_code, 404)
+
+	def test_through_npm_cf_connecting_ip_is_the_source(self):
+		"""Decision 4: the webcontrol VPS firewall admits only Cloudflare to NPM, so CF-Connecting-IP from NPM is trusted."""
+		self.assertEqual(self.webhook(self.charge("ALP-CF-1"), via_npm=True).status_code, 200)
+		self.assertEqual(self.webhook(self.charge("ALP-CF-2"), ip="198.51.100.7", via_npm=True).status_code, 404)  # not Paystack
+		raw = json.dumps(self.charge("ALP-CF-3")).encode()
+		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={"x-paystack-signature": sig},  # NPM without the header
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
+		self.assertEqual(r.status_code, 404)
+		bad = self.h.ledger.query("select ip from events where valid = 0")
+		self.assertEqual(sorted(r["ip"] for r in bad), ["172.30.0.9", "198.51.100.7"])
+
+	def test_x_real_ip_is_ignored(self):
+		"""Only CF-Connecting-IP from NPM counts; an X-Real-IP header never names the source."""
+		raw = json.dumps(self.charge("ALP-CF-5")).encode()
+		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={"x-paystack-signature": sig, "X-Real-IP": PAYSTACK_IP},
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
 		self.assertEqual(r.status_code, 404)
 
 	def test_bad_signature_gets_404(self):
@@ -246,9 +303,10 @@ class TestInternalApi(HooksBase):
 
 	def test_unverified_subaccount_blocks_live_payments_only(self):
 		body = {"reference": "BET-U1-2", "amount_kobo": 1000, "email": "b@example.com"}
-		self.assertEqual(self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", body).status_code, 200)  # test key
-		(self.tmp / "secrets/paystack_secret_key").write_text("sk_live_" + "y" * 40)
-		r = self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", dict(body, reference="BET-U1-3"))
+		self.assertEqual(self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", body).status_code, 200)  # test
+		self.go_live("beta")
+		self.h.ledger.set_subaccount("beta", "ACCT_beta_live", False, environment="live")
+		r = self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", dict(body, reference="BET-U1-3"), account_env="live")
 		self.assertEqual((r.status_code, r.json["error"]), (409, "subaccount awaiting verification"))
 
 	def test_verify_records_both_shares(self):
@@ -283,3 +341,640 @@ class TestLedger(HooksBase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestDvaFollowsTheLicence(HooksBase):
+	"""Open decision 5 (Gabriel, 19 Dec): DVAs are deactivated at the licence payment cut-off and reactivated on renewal."""
+
+	def setUp(self):
+		super().setUp()
+		self.h.ledger.add_dva("9930000001", "alpha", "CUS_1", "Cust 1", "Wema Bank", paystack_id="11", preferred_bank="wema-bank")
+		self.h.ledger.add_dva("9930000002", "beta", "CUS_2", "Cust 2", "Wema Bank", paystack_id="22", preferred_bank="wema-bank")
+
+	def calls(self, method):
+		return [(m, p) for m, p, _, _ in self.fake.calls if m == method]
+
+	def test_cutoff_deactivates_only_that_tenants_accounts_once(self):
+		self.licence("beta", "beta.example.com", expiry="2028-12-31", issued="2027-06-01T00:00:00Z")  # beta renewed already
+		self.h.today = dt.date(2027, 12, 26)  # alpha: expiry 31 Dec, cut-off from the 24th
+		out = self.h.sync_dvas()
+		self.assertEqual(out["deactivated"], ["9930000001"])
+		self.assertEqual(self.calls("DELETE"), [("DELETE", "/dedicated_account/11")])
+		self.assertEqual(self.h.ledger.dva_state("9930000001"), "deactivated")
+		self.assertEqual(self.h.ledger.dva_state("9930000002"), "active")
+		self.assertEqual(self.h.sync_dvas()["deactivated"], [])  # idempotent
+		self.assertEqual(len(self.calls("DELETE")), 1)
+
+	def test_money_still_arriving_after_deactivation_is_routed_and_recorded(self):
+		self.h.today = dt.date(2027, 12, 26)
+		self.h.sync_dvas()
+		tenant, reason = self.h.route("charge.success", {"reference": "T123", "metadata": {"receiver_account_number": "9930000001"},
+		                                                 "dedicated_account": {"account_number": "9930000001"}})
+		self.assertEqual((tenant["id"], reason), ("alpha", "dva"))
+
+	def test_renewal_reactivates_with_the_same_number(self):
+		self.h.today = dt.date(2027, 12, 26)
+		self.h.sync_dvas()
+		self.licence("alpha", "alpha.example.com", expiry="2028-12-31", issued="2027-12-27T00:00:00Z")  # renewed
+		self.fake.next_dva_number = "9930000001"
+		out = self.h.sync_dvas()
+		self.assertEqual(out["reactivated"], ["9930000001"])
+		self.assertEqual(self.h.ledger.dva_state("9930000001"), "active")
+		post = [b for m, p, b, _ in self.fake.calls if m == "POST" and p == "/dedicated_account"][-1]
+		self.assertEqual(post, {"customer": "CUS_1", "preferred_bank": "wema-bank", "subaccount": "ACCT_alpha"})
+
+	def test_renewal_with_a_new_number_replaces_the_old_and_the_site_gets_the_new_one(self):
+		self.h.today = dt.date(2027, 12, 26)
+		self.h.sync_dvas()
+		self.licence("alpha", "alpha.example.com", expiry="2028-12-31", issued="2027-12-27T00:00:00Z")
+		self.fake.next_dva_number = "9930000777"
+		self.assertEqual(self.h.sync_dvas()["replaced"], [["9930000001", "9930000777"]])
+		self.assertEqual(self.h.ledger.dva_state("9930000001"), "replaced")
+		self.assertEqual(self.h.ledger.dva_state("9930000777"), "active")
+		self.h.cfg.dva_enabled = True
+		r = self.api("post", "/v1/dva", body={"customer": "Cust 1", "email": "a@example.com"})
+		self.assertEqual(r.json["account_number"], "9930000777")
+
+	def test_one_failure_does_not_stop_the_others_and_is_retried(self):
+		self.h.ledger.add_dva("9930000003", "alpha", "CUS_3", "Cust 3", "Wema Bank", paystack_id="fail", preferred_bank="wema-bank")
+		self.h.today = dt.date(2027, 12, 26)
+		out = self.h.sync_dvas()
+		self.assertEqual(out["deactivated"], ["9930000001", "9930000002"])  # both tenants are past the cut-off here
+		self.assertEqual(len(out["errors"]), 1)
+		self.assertEqual(self.h.ledger.dva_state("9930000003"), "active")  # not recorded as done: tried again next run
+
+
+class TestPaystackClientErrors(unittest.TestCase):
+	class OneAnswer:
+		def __init__(self, status, body):
+			self.answer = FakeResponse(status, body)
+
+		def request(self, *a, **kw):
+			return self.answer
+
+	def call(self, status, body):
+		from estavo_hooks.paystack import PaystackError
+		client = Paystack(lambda: KEY, session=self.OneAnswer(status, body))
+		with self.assertRaises(PaystackError) as caught:
+			client.verify("ref")
+		return caught.exception
+
+	def test_a_403_keeps_paystacks_reason_and_mentions_the_whitelist(self):
+		e = self.call(403, {"status": False, "message": "Sorry, We cannot add subaccount at the moment"})
+		self.assertEqual(e.status, 403)
+		self.assertIn("Sorry, We cannot add subaccount at the moment", str(e))
+		self.assertIn("IP whitelist", str(e))
+		self.assertNotIn(KEY, str(e))
+
+	def test_other_errors_carry_paystacks_message(self):
+		self.assertEqual(str(self.call(400, {"status": False, "message": "Transaction reference not found."})),
+		                 "Transaction reference not found.")
+
+
+class TestSelfTest(HooksBase):
+	"""The "Test Paystack" button (spec 6, phase 3b): key, environment, webhook URL and a signed self-test through NPM."""
+
+	def setUp(self):
+		super().setUp()
+		self.sent = []
+
+		def through_npm(url, raw, headers, source="41.184.231.151"):  # billing-main's own egress, seen via Cloudflare and NPM
+			self.sent.append((url, raw, headers))
+			path = url.split("hooks.flexsourceltd.com", 1)[1]
+			return self.public.post(path, data=raw, headers={**headers, "CF-Connecting-IP": source}, environ_base={"REMOTE_ADDR": NPM_IP})
+
+		self.h.sender = through_npm
+
+	def selftest(self, send=True, account="sandbox", site="alpha.example.com", token="alpha-token-123"):
+		r = self.api("post", "/v1/selftest", site=site, token=token, body={"account_environment": account, "send_webhook": send})
+		self.assertEqual(r.status_code, 200)
+		return r.get_json()
+
+	def by_name(self, out):
+		return {c["name"]: c for c in out["checks"]}
+
+	def test_every_check_passes_through_the_public_path_and_nothing_is_posted(self):
+		out = self.selftest()
+		self.assertTrue(out["ok"], out)
+		checks = self.by_name(out)
+		self.assertEqual(out["webhook_url"], "https://hooks.flexsourceltd.com/paystack/webhook/test")
+		self.assertIn("accepted the secret key", checks["key"]["detail"])
+		self.assertIn("41.184.231.151", checks["webhook ip"]["detail"])
+		self.assertIn("would be refused", checks["webhook ip"]["detail"])
+		self.assertTrue(all(checks[n]["ok"] for n in ("webhook path", "webhook signature", "webhook environment", "webhook not posted")))
+		self.assertEqual(self.sent[0][0], "https://hooks.flexsourceltd.com/paystack/webhook/test")
+		self.assertEqual(self.site.posts, [])  # never forwarded to any site
+		self.assertEqual(self.h.ledger.pending_forwards(), [])
+		self.assertEqual(self.h.ledger.unrouted(), [])
+		self.assertEqual(self.h.ledger.query("select count(*) n from shares")[0]["n"], 0)
+		self.assertNotIn(KEY, json.dumps(out))
+
+	def test_without_send_only_the_key_environment_and_url_are_checked(self):
+		out = self.selftest(send=False)
+		self.assertEqual(sorted(self.by_name(out)), ["environment", "key", "webhook url"])
+		self.assertEqual(self.sent, [])
+
+	def test_a_refused_key_is_reported_in_plain_words_and_nothing_is_sent(self):
+		self.fake.refuse_key = 401
+		out = self.selftest()
+		self.assertFalse(out["ok"])
+		self.assertIn("did not accept the key", self.by_name(out)["key"]["detail"])
+		self.assertFalse(self.by_name(out)["test webhook"]["ok"])
+		self.assertEqual(self.sent, [])
+
+	def test_an_environment_mismatch_is_refused(self):
+		out = self.selftest(account="live")
+		self.assertFalse(self.by_name(out)["environment"]["ok"])
+		self.assertIn("refused", self.by_name(out)["environment"]["detail"])
+		self.assertEqual(self.sent, [])
+		live_key = "sk_live_" + "y" * 40
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={live_key}\n")
+		out = self.selftest()
+		self.assertFalse(self.by_name(out)["key"]["ok"])  # a live key in the test file: refused
+		self.assertIn("holds a live key", self.by_name(out)["key"]["detail"])
+		self.assertNotIn(live_key, json.dumps(out))
+
+	def test_a_non_paystack_source_still_gets_the_404_when_no_self_test_is_open(self):
+		raw = json.dumps({"event": "charge.success", "data": {"reference": "SELFTEST-x", "metadata": {"estavo_self_test": "x"}}}).encode()
+		sig = hmac.new(KEY.encode(), raw, hashlib.sha512).hexdigest()
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={"x-paystack-signature": sig, "CF-Connecting-IP": "198.51.100.9"},
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
+		self.assertEqual(r.status_code, 404)
+
+	def test_a_self_test_with_an_unknown_used_or_expired_nonce_gets_the_404(self):
+		self.selftest()
+		url, raw, headers = self.sent[0]
+		r = self.public.post("/paystack/webhook/test", data=raw, headers={**headers, "CF-Connecting-IP": "41.184.231.151"},
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
+		self.assertEqual(r.status_code, 404)  # the nonce was used once already
+		self.h.ledger.open_self_test("old-nonce", "alpha", "test")
+		self.h.ledger.SELF_TEST_SECONDS = -1  # every open nonce has expired
+		raw2 = json.dumps({"event": "charge.success", "data": {"reference": "SELFTEST-old-nonce", "metadata": {"estavo_self_test": "old-nonce"}}}).encode()
+		sig2 = hmac.new(KEY.encode(), raw2, hashlib.sha512).hexdigest()
+		r = self.public.post("/paystack/webhook/test", data=raw2, headers={"x-paystack-signature": sig2, "CF-Connecting-IP": "41.184.231.151"},
+		                     environ_base={"REMOTE_ADDR": NPM_IP})
+		self.assertEqual(r.status_code, 404)
+
+	def test_while_a_self_test_is_open_an_unsigned_or_ordinary_event_from_outside_is_still_refused(self):
+		self.h.ledger.open_self_test("open-1", "alpha", "test")
+		ordinary = self.charge("ALP-OUT-1")
+		r = self.webhook(ordinary, ip="198.51.100.9", via_npm=True)
+		self.assertEqual(r.status_code, 404)
+		r = self.webhook({"event": "charge.success", "data": {"reference": "SELFTEST-open-1", "metadata": {"estavo_self_test": "open-1"}}},
+		                 ip="198.51.100.9", via_npm=True, sig="0" * 128)
+		self.assertEqual(r.status_code, 404)
+		self.assertEqual(self.site.posts, [])
+
+	def test_a_self_test_from_a_paystack_address_is_still_never_routed(self):
+		self.h.ledger.open_self_test("open-2", "alpha", "test")
+		r = self.webhook({"event": "charge.success", "data": {"reference": "SELFTEST-open-2", "status": "success",
+		                  "metadata": {"estavo_self_test": "open-2"}}})
+		self.assertEqual(r.status_code, 200)
+		self.assertEqual(self.site.posts, [])
+		self.assertIn("one of Paystack's addresses", json.dumps(self.h.ledger.self_test_result("open-2")))
+
+	def test_when_the_public_path_never_reaches_the_listener_the_report_says_so(self):
+		self.h.sender = lambda url, raw, headers: FakeResponse(525, {})
+		out = self.selftest()
+		self.assertFalse(out["ok"])
+		self.assertIn("never reached", self.by_name(out)["test webhook"]["detail"])
+
+	def test_only_an_authenticated_site_may_run_it(self):
+		r = self.api("post", "/v1/selftest", token="wrong", body={"send_webhook": True})
+		self.assertEqual(r.status_code, 401)
+		self.assertEqual(self.sent, [])
+
+
+class TestNoSubaccountWhileKycPending(HooksBase):
+	"""Test payments without a subaccount (spec 6, phase 3b): staging + flag + test only, and the record says so."""
+
+	def setUp(self):
+		super().setUp()
+		self.write_gamma()
+		(self.tmp / "secrets/sites/gamma.example.com.token").write_text("gamma-token-789")
+		self.licence("gamma", "gamma.example.com", expiry="2027-12-31")
+		self.h._loaded = 0
+
+	def write_gamma(self, flag=True, staging=True, environment="test"):
+		text = tenant_yaml("gamma", "GAM", "Gamma Estate", "gamma.example.com").replace("staging: true", f"staging: {str(staging).lower()}")
+		text += (f"  environment: {environment}\n" if environment else "") + ("  allow_no_subaccount: true\n" if flag else "")
+		(self.tmp / "tenants/gamma.yaml").write_text(text)
+		self.h._loaded = 0
+
+	def init(self, ref="GAM-0001", account_env="sandbox"):
+		return self.api("post", "/v1/initialize", site="gamma.example.com", token="gamma-token-789", account_env=account_env,
+		                body={"reference": ref, "amount_kobo": 1010900, "email": "a@example.com", "flexsource_fee_kobo": 0})
+
+	def sent_init(self):
+		return [c for c in self.fake.calls if c[1] == "/transaction/initialize"][-1][2]
+
+	def test_a_staging_tenant_with_the_flag_pays_on_the_main_account_and_the_record_says_so(self):
+		r = self.init()
+		self.assertEqual(r.status_code, 200, r.get_json())
+		self.assertEqual(r.get_json()["split_note"], "split skipped (no subaccount, test)")
+		body = self.sent_init()
+		self.assertNotIn("subaccount", body)
+		self.assertNotIn("transaction_charge", body)
+		self.assertNotIn("bearer", body)
+		self.assertEqual(body["metadata"]["estavo_split"], "skipped")
+		# its webhook: routed by prefix, forwarded, both shares recorded with the note
+		data = {"id": 5, "status": "success", "reference": "GAM-0001", "amount": 1010900, "currency": "NGN", "fees": 15163,
+		        "metadata": body["metadata"]}
+		self.assertEqual(self.webhook({"event": "charge.success", "data": data}).status_code, 200)
+		self.assertEqual(len(self.site.posts), 1)
+		share = self.h.ledger.share("GAM-0001")
+		self.assertEqual((share["flexsource_share"], share["estate_share"], share["subaccount"]), (0, 1010900 - 15163, ""))
+		self.assertEqual(share["note"], "split skipped (no subaccount, test)")
+
+	def test_refused_without_the_flag_off_staging_on_live_or_with_a_live_key(self):
+		(self.tmp / "secrets/paystack-live.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}")
+		for kwargs in ({"flag": False}, {"staging": False}, {"environment": "live"}):
+			self.write_gamma(**kwargs)
+			r = self.init(account_env="live" if kwargs.get("environment") == "live" else "sandbox")
+			self.assertEqual(r.status_code, 409, kwargs)
+			self.assertIn("no Paystack subaccount", r.get_json()["error"])
+		self.write_gamma()
+		(self.tmp / "secrets/paystack-test.env").write_text("PAYSTACK_SECRET_KEY=sk_live_" + "z" * 40)
+		r = self.init()
+		self.assertEqual(r.status_code, 503)  # the test key file holds a live key: nothing runs on it
+		self.assertIn("other environment", r.get_json()["error"])
+
+	def test_once_a_subaccount_exists_the_split_is_used_whatever_the_flag(self):
+		self.h.ledger.set_subaccount("gamma", "ACCT_gamma", True)
+		r = self.init()
+		self.assertEqual(r.status_code, 200)
+		self.assertIsNone(r.get_json()["split_note"])
+		self.assertEqual(self.sent_init()["subaccount"], "ACCT_gamma")
+
+	def test_no_dedicated_account_without_a_subaccount(self):
+		self.cfg.dva_enabled = True
+		r = self.api("post", "/v1/dva", site="gamma.example.com", token="gamma-token-789", body={"customer": "C1", "email": "a@example.com"})
+		self.assertEqual(r.status_code, 409)
+		self.assertIn("needs the estate's Paystack subaccount", r.get_json()["error"])
+
+	def test_status_reports_the_mode(self):
+		r = self.api("get", "/v1/status", site="gamma.example.com", token="gamma-token-789")
+		self.assertTrue(r.get_json()["no_subaccount_test"])
+		r = self.api("get", "/v1/status")  # alpha has a subaccount
+		self.assertFalse(r.get_json()["no_subaccount_test"])
+
+	def test_an_existing_ledger_gains_the_note_column(self):
+		import sqlite3
+
+		path = self.tmp / "old.sqlite"
+		c = sqlite3.connect(path)
+		c.execute("create table shares (reference text primary key, tenant text not null, txn_id text, currency text, amount integer not null, "
+		          "paystack_fee integer not null, flexsource_share integer not null, estate_share integer not null, subaccount text, paid_at text, "
+		          "recorded_at real not null)")
+		c.execute("insert into shares values ('OLD-1','alpha','1','NGN',100,1,0,99,'ACCT_alpha','',0)")
+		c.commit()
+		c.close()
+		ledger = hooks_app.Ledger(path)
+		self.assertEqual(ledger.share("OLD-1")["note"], None)
+		self.assertEqual(ledger.share("OLD-1")["estate_share"], 99)
+
+
+class TestTestAndLiveApart(HooksBase):
+	"""Spec 6, phase 3b step 3: two keys, two paths, per-environment objects, and no event crossing over."""
+
+	def test_key_files_and_the_wrong_kind_of_key(self):
+		from estavo_hooks import config
+
+		self.assertEqual(config.parse_key_file("# a comment\n\nPAYSTACK_SECRET_KEY='sk_test_abc'\n"), "sk_test_abc")
+		self.assertEqual(config.parse_key_file("export PAYSTACK_SECRET_KEY=sk_live_abc"), "sk_live_abc")
+		self.assertEqual(config.parse_key_file("sk_test_bare\n"), "sk_test_bare")
+		self.assertEqual(self.cfg.key_statuses(), {"test": "ok", "live": "none"})
+		(self.tmp / "secrets/paystack-live.env").write_text(f"PAYSTACK_SECRET_KEY={KEY}")  # a test key as the live key
+		self.assertEqual(self.cfg.key_status("live"), "mismatch")
+		self.assertEqual(self.cfg.paystack_key("live"), "")
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}")  # a live key as the test key
+		self.assertEqual(self.cfg.key_status("test"), "mismatch")
+		self.assertEqual(self.cfg.paystack_key("test"), "")
+
+	def test_the_phase_3_file_counts_as_the_test_key_only(self):
+		(self.tmp / "secrets/paystack-test.env").unlink()
+		(self.tmp / "secrets/paystack_secret_key").write_text(KEY)
+		self.assertEqual((self.cfg.key_status("test"), self.cfg.paystack_key("test")), ("ok", KEY))
+		self.assertEqual(self.cfg.key_status("live"), "none")
+		(self.tmp / "secrets/paystack_secret_key").write_text(self.LIVE_KEY)
+		self.assertEqual(self.cfg.key_status("test"), "mismatch")
+
+	def test_the_phase_3_path_is_retired(self):
+		self.assertEqual(self.webhook(self.charge("ALP-R-1"), path="/paystack/webhook").status_code, 404)
+		self.assertEqual(self.site.posts, [])
+
+	def test_each_path_verifies_with_its_own_key_only(self):
+		self.go_live("alpha")
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		live = self.charge("ALP-L-1", sub="ACCT_alpha_live")
+		self.assertEqual(self.webhook(live, path="/paystack/webhook/live", key=KEY).status_code, 404)  # test-signed, live path
+		self.assertEqual(self.webhook(live, path="/paystack/webhook/live", key=self.LIVE_KEY).status_code, 200)
+		self.assertEqual(self.webhook(self.charge("BET-T-1", sub="ACCT_beta"), path="/paystack/webhook/test", key=self.LIVE_KEY).status_code, 404)
+		self.assertEqual(len(self.site.posts), 1)
+
+	def test_paystacks_domain_must_match_the_path(self):
+		event = self.charge("ALP-D-1")
+		event["data"]["domain"] = "live"
+		self.assertEqual(self.webhook(event).status_code, 404)
+		self.assertEqual(self.site.posts, [])
+
+	def test_a_test_event_never_reaches_a_live_tenant_nor_the_reverse(self):
+		self.go_live("beta")
+		r = self.webhook(self.charge("BET-X-1", sub="ACCT_beta"))  # a test event, beta is live now
+		self.assertEqual(r.status_code, 200)  # kept, reported
+		self.assertEqual(self.site.posts, [])
+		self.assertIn("environment mismatch", self.h.ledger.unrouted()[0]["reason"])
+		r = self.webhook(self.charge("ALP-X-2"), path="/paystack/webhook/live", key=self.LIVE_KEY)  # alpha is on test
+		self.assertEqual(self.site.posts, [])
+		self.assertEqual(self.h.ledger.unrouted()[0]["environment"], "live")
+
+	def test_the_forward_is_signed_with_its_environment(self):
+		self.webhook(self.charge("ALP-F-1"))
+		url, raw, headers = self.site.posts[0]
+		self.assertEqual(headers["X-Estavo-Environment"], "test")
+		_, as_test = hooks_app.sign_for_site("alpha-token-123", raw, int(headers["X-Estavo-Timestamp"]), env="test")
+		_, as_live = hooks_app.sign_for_site("alpha-token-123", raw, int(headers["X-Estavo-Timestamp"]), env="live")
+		self.assertEqual(headers["X-Estavo-Signature"], as_test)
+		self.assertNotEqual(as_test, as_live)
+
+	def test_the_sites_account_must_be_on_the_tenants_environment(self):
+		body = {"reference": "ALP-E-1", "amount_kobo": 1000, "email": "a@example.com"}
+		r = self.api("post", "/v1/initialize", body=body, account_env="live")
+		self.assertEqual(r.status_code, 409)
+		self.assertIn("is on Paystack test, but the site's gateway account is live", r.get_json()["error"])
+		r = self.api("post", "/v1/initialize", body=body, account_env=None)
+		self.assertEqual(r.status_code, 400)
+		self.go_live("alpha")
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		r = self.api("post", "/v1/initialize", body=dict(body, reference="ALP-E-2"), account_env="sandbox")
+		self.assertEqual(r.status_code, 409)
+		r = self.api("post", "/v1/initialize", body=dict(body, reference="ALP-E-3"), account_env="live")
+		self.assertEqual(r.status_code, 200, r.get_json())
+		sent = [c for c in self.fake.calls if c[1] == "/transaction/initialize"][-1]
+		self.assertEqual(sent[2]["subaccount"], "ACCT_alpha_live")
+		self.assertEqual(sent[2]["metadata"]["estavo_environment"], "live")
+		self.assertEqual(sent[3]["Authorization"], f"Bearer {self.LIVE_KEY}")  # the live client, with the live key
+
+	def test_subaccounts_are_kept_per_environment(self):
+		self.go_live("alpha")  # alpha's subaccount is a test one: on live it has none
+		r = self.api("post", "/v1/initialize", body={"reference": "ALP-S-1", "amount_kobo": 1000, "email": "a@example.com"}, account_env="live")
+		self.assertEqual((r.status_code, r.get_json()["error"]), (409, "this estate has no Paystack subaccount yet"))
+		self.assertEqual(self.h.ledger.subaccount("alpha", "test")["code"], "ACCT_alpha")
+		self.assertIsNone(self.h.ledger.subaccount("alpha", "live"))
+
+	def test_a_live_tenant_without_a_live_key_is_refused(self):
+		self.go_live("alpha", with_key=False)
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		r = self.api("post", "/v1/initialize", body={"reference": "ALP-K-1", "amount_kobo": 1000, "email": "a@example.com"}, account_env="live")
+		self.assertEqual(r.status_code, 503)
+		self.assertIn("no Paystack live key", r.get_json()["error"])
+
+	def test_verify_refuses_a_transaction_of_the_other_environment(self):
+		self.fake.verify["ALP-V-1"] = {"status": "success", "reference": "ALP-V-1", "amount": 1000, "domain": "live"}
+		r = self.api("get", "/v1/verify/ALP-V-1")
+		self.assertEqual(r.status_code, 409)
+		self.assertIsNone(self.h.ledger.share("ALP-V-1"))
+
+	def test_ledger_rows_carry_their_environment(self):
+		self.go_live("alpha")
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		self.webhook(self.charge("ALP-G-1", sub="ACCT_alpha_live"), path="/paystack/webhook/live", key=self.LIVE_KEY)
+		self.assertEqual(self.h.ledger.share("ALP-G-1")["environment"], "live")
+		self.assertEqual(self.h.ledger.query("select environment from events where reference = 'ALP-G-1'")[0]["environment"], "live")
+		self.assertEqual(self.h.ledger.totals("alpha", environment="test")["n"], 0)
+		self.assertEqual(self.h.ledger.totals("alpha", environment="live")["n"], 1)
+
+	def test_a_self_test_on_a_live_tenant_uses_the_live_path_and_key(self):
+		self.go_live("alpha")
+		r = self.api("post", "/v1/selftest", body={"account_environment": "live", "send_webhook": False})
+		out = r.get_json()
+		self.assertEqual(out["webhook_url"], "https://hooks.flexsourceltd.com/paystack/webhook/live")
+		self.assertTrue(out["ok"], out)
+
+
+class TestPayWithTransfer(HooksBase):
+	"""Spec 6, phase 3c: /v1/transfer opens a one-time account through Paystack's Charge API, on the same rules as a checkout."""
+
+	def write_gamma(self):
+		text = tenant_yaml("gamma", "GAM", "Gamma Estate", "gamma.example.com") + "  environment: test\n  allow_no_subaccount: true\n"
+		(self.tmp / "tenants/gamma.yaml").write_text(text)
+		(self.tmp / "secrets/sites/gamma.example.com.token").write_text("gamma-token-789")
+		self.licence("gamma", "gamma.example.com", expiry="2027-12-31")
+		self.h._loaded = 0
+
+	def transfer(self, site="alpha.example.com", token="alpha-token-123", **over):
+		body = {"reference": "ALP-U1-30", "amount_kobo": 250000, "email": "a@example.com", "expires_at": "2026-12-20T10:00:00Z",
+		        "account_environment": "sandbox", "metadata": {"unit": "U1"}}
+		body.update(over)
+		return self.api("post", "/v1/transfer", site, token, body, account_env=None)
+
+	def charge_call(self):
+		return [c for c in self.fake.calls if c[1] == "/charge"][-1]
+
+	def test_it_answers_with_the_one_time_account_and_charges_with_the_split(self):
+		r = self.transfer()
+		self.assertEqual(r.status_code, 200, r.get_json())
+		out = r.get_json()
+		self.assertEqual((out["account_number"], out["bank"], out["account_name"], out["status"]),
+		                 ("1260482864", "Test Bank", "PAYSTACK CHECKOUT", "pending_bank_transfer"))
+		self.assertEqual(out["expires_at"], "2026-12-20T10:00:00Z")
+		sent = self.charge_call()[2]
+		self.assertEqual((sent["subaccount"], sent["transaction_charge"], sent["bearer"], sent["reference"]), ("ACCT_alpha", 0, "subaccount", "ALP-U1-30"))  # company-paid: a 0 split
+		self.assertEqual(sent["bank_transfer"], {"account_expires_at": "2026-12-20T10:00:00Z"})
+		self.assertEqual(sent["metadata"]["tenant"], "alpha")
+		self.assertEqual(self.charge_call()[3]["Authorization"], f"Bearer {KEY}")
+
+	def test_the_same_refusals_as_a_checkout(self):
+		for body, status in (({"reference": "BET-U1-1"}, 403), ({"amount_kobo": 0}, 400), ({"account_environment": "live"}, 409),
+		                     ({"account_environment": None}, 400)):
+			with self.subTest(body=body):
+				r = self.transfer(**body)
+				self.assertEqual(r.status_code, status, (body, r.get_json()))
+		self.assertEqual([c for c in self.fake.calls if c[1] == "/charge"], [])
+		self.assertEqual(self.transfer(flexsource_fee_kobo=100).status_code, 400)  # company-paid: no per-payment share
+
+	def test_an_unrequested_expiry_is_left_to_paystack(self):
+		self.transfer(expires_at="")
+		self.assertEqual(self.charge_call()[2]["bank_transfer"], {})
+
+	def test_a_charge_that_gives_no_account_is_refused_with_its_reason(self):
+		self.fake.charge_refused = "Bank transfer is not available"
+		r = self.transfer()
+		self.assertEqual(r.status_code, 502)
+		self.assertIn("Bank transfer is not available", r.get_json()["error"])
+
+	def test_without_a_subaccount_while_kyc_is_pending_the_split_is_skipped(self):
+		self.write_gamma()
+		r = self.api("post", "/v1/transfer", "gamma.example.com", "gamma-token-789", account_env=None,
+		             body={"reference": "GAM-0002", "amount_kobo": 1010900, "email": "a@example.com", "account_environment": "sandbox"})
+		self.assertEqual(r.status_code, 200, r.get_json())
+		sent = self.charge_call()[2]
+		self.assertNotIn("subaccount", sent)
+		self.assertNotIn("transaction_charge", sent)
+		self.assertNotIn("bearer", sent)
+		self.assertEqual(sent["metadata"]["estavo_split"], "skipped")
+		self.assertEqual(r.get_json()["split_note"], "split skipped (no subaccount, test)")
+
+	def test_a_live_estate_charges_with_the_live_key_and_its_live_subaccount(self):
+		self.go_live("alpha")
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		r = self.transfer(account_environment="live")
+		self.assertEqual(r.status_code, 200, r.get_json())
+		sent = self.charge_call()
+		self.assertEqual((sent[2]["subaccount"], sent[3]["Authorization"]), ("ACCT_alpha_live", f"Bearer {self.LIVE_KEY}"))
+		self.assertEqual(sent[2]["metadata"]["estavo_environment"], "live")
+
+
+class TestPaymentSafeguards(HooksBase):
+	"""Spec 9.5 (phase 3e): the bank account is resolved first, the split has a status, every change is kept, a mismatch raises an
+	alert, and the no-split exception fails closed."""
+
+	def cli(self, *argv, by="gabriel"):
+		from estavo_hooks import cli
+		return cli.run(self.h, list(argv), by=by)
+
+	def fail(self, *argv):
+		with self.assertRaises(SystemExit) as cm:
+			self.cli(*argv)
+		return str(cm.exception)
+
+	CREATE = ("subaccount-create", "gamma", "--business-name", "Gamma Estate", "--bank-code", "058", "--account-number", "0123456789")
+
+	def write_gamma(self, extra="  environment: test\n", staging=True):
+		text = tenant_yaml("gamma", "GAM", "Gamma Estate", "gamma.example.com").replace("staging: true", f"staging: {str(staging).lower()}")
+		(self.tmp / "tenants/gamma.yaml").write_text(text + extra)
+		(self.tmp / "secrets/sites/gamma.example.com.token").write_text("gamma-token-789")
+		self.licence("gamma", "gamma.example.com", expiry="2027-12-31")
+		self.h._loaded = 0
+
+	# -- the bank account is resolved before a subaccount exists --------------------------------------------------------
+	def test_create_first_asks_the_bank_and_creates_nothing(self):
+		self.write_gamma()
+		out = self.cli(*self.CREATE)
+		self.assertEqual((out["created"], out["resolved_account_name"]), (False, "ALPHA ESTATE RESIDENTS ASSOCIATION"))
+		self.assertIn("--confirm-name", out["next"])
+		self.assertEqual([c for c in self.fake.calls if c[1] == "/subaccount"], [])
+		self.assertIsNone(self.h.ledger.subaccount("gamma", "test"))
+
+	def test_create_needs_the_name_the_bank_gave(self):
+		self.write_gamma()
+		self.assertIn("does not match", self.fail(*self.CREATE, "--confirm-name", "Someone Else Ltd"))
+		self.assertIsNone(self.h.ledger.subaccount("gamma", "test"))
+		out = self.cli(*self.CREATE, "--confirm-name", "alpha  estate residents association")  # case and spacing do not matter
+		self.assertEqual((out["created"], out["subaccount"], out["account"]), (True, "ACCT_new1", "******6789"))
+		row = self.h.ledger.subaccount("gamma", "test")
+		self.assertEqual((row["code"], row["status"], row["bank_code"], row["account_name"], row["by"]),
+		                 ("ACCT_new1", "active", "058", "ALPHA ESTATE RESIDENTS ASSOCIATION", "gabriel"))
+
+	def test_an_account_the_bank_cannot_resolve_is_refused(self):
+		self.write_gamma()
+		self.fake.resolve_fails = True
+		self.assertIn("could not be verified", self.fail(*self.CREATE, "--confirm-name", "X"))
+		self.assertEqual([c for c in self.fake.calls if c[1] == "/subaccount"], [])
+
+	# -- split status ----------------------------------------------------------------------------------------------
+	def test_a_disabled_split_stops_every_collection_and_never_falls_back_to_no_split(self):
+		self.write_gamma(extra="  environment: test\n  allow_no_subaccount: true\n")
+		self.assertEqual(self.api("get", "/v1/status", "gamma.example.com", "gamma-token-789").get_json()["split_status"], "not_configured")
+		self.h.ledger.set_subaccount("gamma", "ACCT_g", True, "gabriel", "test", reason="set")
+		self.assertEqual(self.api("get", "/v1/status", "gamma.example.com", "gamma-token-789").get_json()["split_status"], "active")
+		self.assertEqual(self.cli("subaccount-disable", "gamma", "--reason", "bank details under review")["split_status"], "disabled")
+		for path, body in (("/v1/initialize", {}), ("/v1/transfer", {"expires_at": ""})):
+			r = self.api("post", path, "gamma.example.com", "gamma-token-789", account_env="sandbox",
+			             body={"reference": "GAM-0009", "amount_kobo": 1000, "email": "a@example.com", **body})
+			self.assertEqual((r.status_code, r.get_json()["error"]), (409, "this estate's payment split is disabled"), path)
+		self.assertEqual([c for c in self.fake.calls if c[1] in ("/transaction/initialize", "/charge")], [])
+		self.assertFalse(self.h.no_subaccount_allowed(self.h.tenants()["GAM"]))  # even with the KYC flag set
+		self.assertEqual(self.cli("subaccount-enable", "gamma", "--reason", "confirmed")["split_status"], "active")
+		r = self.api("post", "/v1/initialize", "gamma.example.com", "gamma-token-789", account_env="sandbox",
+		             body={"reference": "GAM-0010", "amount_kobo": 1000, "email": "a@example.com"})
+		self.assertEqual(r.status_code, 200)
+
+	def test_a_reason_is_required_for_every_change(self):
+		self.write_gamma()
+		self.h.ledger.set_subaccount("gamma", "ACCT_g", True, "gabriel", "test")
+		for argv in (("subaccount-disable", "gamma"), ("subaccount-disable", "gamma", "--reason", " "), ("subaccount-set", "gamma", "--code", "ACCT_h")):
+			with self.subTest(argv=argv):
+				self.assertIn("reason is required", self.fail(*argv))
+
+	def test_every_change_is_kept_with_who_when_and_why(self):
+		self.write_gamma()
+		self.cli(*self.CREATE, "--confirm-name", "ALPHA ESTATE RESIDENTS ASSOCIATION", by="gabriel")
+		self.cli("subaccount-disable", "gamma", "--reason", "under review", by="ops-1")
+		self.cli("subaccount-enable", "gamma", "--reason", "cleared", by="gabriel")
+		self.cli("subaccount-set", "gamma", "--code", "ACCT_other", "--verified", "--reason", "replaced by the estate", by="gabriel")
+		history = self.cli("history", "gamma")
+		self.assertEqual([(r["by"], r["status"], r["subaccount"], r["verified"], r["reason"]) for r in history], [
+			("gabriel", "active", "ACCT_new1", False, "created; the bank confirmed the account name: ALPHA ESTATE RESIDENTS ASSOCIATION"),
+			("ops-1", "disabled", "ACCT_new1", False, "under review"), ("gabriel", "active", "ACCT_new1", False, "cleared"),
+			("gabriel", "active", "ACCT_other", True, "replaced by the estate")])
+		self.assertTrue(all(r["at"] for r in history))
+		self.assertEqual(history[0]["account"], "******6789")  # never the full number
+		with self.assertRaises(Exception):  # append-only: the history cannot be edited
+			self.h.ledger._write("update subaccounts set reason = 'x'")
+
+	# -- the alert -------------------------------------------------------------------------------------------------
+	def test_a_payment_with_another_estates_subaccount_raises_an_alert_the_master_can_acknowledge(self):
+		self.webhook(self.charge("ALP-M-1", sub="ACCT_beta"))  # alpha's reference, beta's subaccount
+		alerts = self.cli("alerts")
+		self.assertEqual(len(alerts), 1)
+		self.assertEqual((alerts[0]["kind"], alerts[0]["tenant"], alerts[0]["reference"], alerts[0]["environment"]), ("payment mismatch", "alpha", "ALP-M-1", "test"))
+		self.assertIn("subaccount does not match", alerts[0]["detail"])
+		self.assertEqual(self.site.posts, [])
+		self.assertIn("note is required", self.fail("alerts", "--ack", str(alerts[0]["id"])))
+		self.assertEqual(self.cli("alerts", "--ack", str(alerts[0]["id"]), "--note", "checked: a test payment"), [])
+		self.assertEqual(self.cli("status")["alerts"], 0)
+
+	def test_a_test_event_for_a_live_tenant_raises_an_alert(self):
+		self.go_live("beta")
+		self.webhook(self.charge("BET-X-3", sub="ACCT_beta"))
+		self.assertIn("environment mismatch", self.cli("alerts")[0]["detail"])
+
+	def test_an_ordinary_unknown_prefix_is_not_an_alert(self):
+		self.webhook(self.charge("ZZQ-1"))
+		self.assertEqual(self.cli("alerts"), [])
+
+	def test_verify_of_a_transaction_on_another_subaccount_raises_an_alert(self):
+		self.fake.verify["ALP-V-9"] = {"status": "success", "reference": "ALP-V-9", "amount": 1000, "subaccount": {"subaccount_code": "ACCT_beta"}}
+		r = self.api("get", "/v1/verify/ALP-V-9")
+		self.assertEqual(r.status_code, 409)
+		self.assertEqual(self.cli("alerts")[0]["tenant"], "alpha")
+
+	# -- the no-split exception fails closed ----------------------------------------------------------------------
+	def no_split(self, **kw):
+		self.write_gamma(**kw)
+		return self.h.no_subaccount_allowed(self.h.tenants()["GAM"])
+
+	def test_the_no_split_exception_is_open_only_when_everything_holds(self):
+		self.assertTrue(self.no_split(extra="  environment: test\n  allow_no_subaccount: true\n"))
+
+	def test_every_other_case_is_closed(self):
+		on = "  allow_no_subaccount: true\n"
+		cases = {
+			"no flag": dict(extra="  environment: test\n"),
+			"flag is the text 'true'": dict(extra="  environment: test\n  allow_no_subaccount: 'true'\n"),
+			"flag is 1": dict(extra="  environment: test\n  allow_no_subaccount: 1\n"),
+			"not staging": dict(extra="  environment: test\n" + on, staging=False),
+			"environment live": dict(extra="  environment: live\n" + on),
+			"environment missing and a live key": dict(extra=on),
+		}
+		(self.tmp / "secrets/paystack-live.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}")
+		for name, kw in cases.items():
+			with self.subTest(name):
+				if name == "environment missing and a live key":
+					(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={self.LIVE_KEY}")  # the test file holds a live key
+				self.assertFalse(self.no_split(**kw), name)
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={KEY}")
+
+	def test_a_missing_staging_key_in_the_registry_is_closed(self):
+		self.write_gamma(extra="  environment: test\n  allow_no_subaccount: true\n")
+		text = (self.tmp / "tenants/gamma.yaml").read_text().replace("staging: true\n", "")
+		(self.tmp / "tenants/gamma.yaml").write_text(text)
+		self.h._loaded = 0
+		self.assertFalse(self.h.no_subaccount_allowed(self.h.tenants()["GAM"]))
+
+	def test_no_test_key_installed_is_closed(self):
+		self.write_gamma(extra="  environment: test\n  allow_no_subaccount: true\n")
+		(self.tmp / "secrets/paystack-test.env").unlink()
+		self.assertFalse(self.h.no_subaccount_allowed(self.h.tenants()["GAM"]))
+		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={KEY}")

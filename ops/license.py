@@ -232,6 +232,18 @@ def ensure(args):
 	issue(args)
 
 
+def payment_alerts() -> int:
+	"""Open payment alerts in estavo-hooks' ledger; 0 when the stack is not reachable (the digest never fails because of it)."""
+	import subprocess
+	try:
+		out = subprocess.run([str(REPO / "ops/stack.sh"), "exec", "-T", "hooks", "/home/frappe/frappe-bench/env/bin/python", "-c",
+		                      "import sys; sys.path.insert(0, '/home/frappe/frappe-bench/apps/estate_ops/services/hooks'); "
+		                      "from estavo_hooks.cli import main; main(sys.argv[1:])", "alerts"], capture_output=True, text=True, timeout=60)
+		return len(json.loads(out.stdout)) if out.returncode == 0 else 0
+	except Exception:
+		return 0
+
+
 def digest(args):
 	"""One line per tenant on this bench within 30 days of expiry, in cut-off, in grace, on hold, or invalid."""
 	try:
@@ -247,6 +259,9 @@ def digest(args):
 			lines.append(f"{t['id']}: INVALID licence ({s.get('reason')}); hold from {s.get('hold_from')}")
 		elif s.get("status") != "active":
 			lines.append(f"{t['id']}: {s['status']}, {s.get('mode')} expiry {s.get('expiry')}, hold from {s.get('hold_from')}")
+	alerts = payment_alerts()
+	if alerts:
+		lines.append(f"payments: {alerts} open alert(s): a payment's split or environment did not match its tenant (ops/tenant.py payment-alerts)")
 	print("\n".join(lines) or "all licences active")
 
 

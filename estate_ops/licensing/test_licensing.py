@@ -70,7 +70,7 @@ class TestHold(LicenceTestCase):
 
 	def test_webhooks_and_gate_answer_on_hold(self):
 		self.set_state(st("hold"))
-		for path in ("/api/method/estate_ops.payments.paystack.webhook", "/gate", "/gate/",
+		for path in ("/api/method/estate_ops.payments.hooks_client.event", "/gate", "/gate/",
 		             "/api/method/estate_ops.licensing.gate.manual_entry", "/api/method/ping"):
 			with self.subTest(path=path):
 				self.request(path)

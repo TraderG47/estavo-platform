@@ -13,7 +13,7 @@ add_to_apps_screen = [
 ]
 app_publisher = "Flexsource"
 app_description = "ESTAVO: estate management, billing and resident services"
-app_email = "support@estavo.invalid"
+app_email = "support@estavo.example"
 app_license = "mit"
 
 after_install = "estate_ops.install.after_install"
@@ -378,5 +378,5 @@ has_permission = {
 on_login = ["estate_ops.master.on_login", "estate_ops.auditor.setup.on_login", "estate_ops.access.guard_keys.on_login"]
 before_login = ["estate_ops.access.guard_keys.before_login"]
 on_logout = ["estate_ops.access.guard_keys.on_logout"]
-auth_hooks = ["estate_ops.auditor.setup.auth_hook"]
+auth_hooks = ["estate_ops.auditor.setup.auth_hook", "estate_ops.master.auth_hook"]
 update_website_context = ["estate_ops.portal.resident_site.update_website_context", "estate_ops.portal.brand.website_icons"]

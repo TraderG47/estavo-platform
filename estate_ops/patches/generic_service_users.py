@@ -1,12 +1,12 @@
-"""Phase 4 (generic release): the platform's service users move from the forked estate's domain to estavo.invalid.
+"""Phase 4 (generic release): the platform's service users move from the forked estate's domain to estavo.example.
 Renamed, not recreated, so every record that names them (owner, modified_by, comments) follows. Idempotent."""
 
 import frappe
 
 RENAMES = {
-	"payment.gateway@kingsbayestate.com.ng": "payment.gateway@estavo.invalid",
-	"whatsapp.service@kingsbayestate.com.ng": "whatsapp.service@estavo.invalid",
-	"resident.link@kingsbayestate.com.ng": "resident.link@estavo.invalid",
+	"payment.gateway@kingsbayestate.com.ng": "payment.gateway@estavo.example",
+	"whatsapp.service@kingsbayestate.com.ng": "whatsapp.service@estavo.example",
+	"resident.link@kingsbayestate.com.ng": "resident.link@estavo.example",
 }
 
 

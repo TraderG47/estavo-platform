@@ -10,8 +10,10 @@ class GatewayError(Exception):
 
 class GatewayAdapter(ABC):
 	@abstractmethod
-	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str, metadata: dict | None = None) -> dict:
-		"""{checkout_url, account_number, account_name, bank, expected_amount (naira str), expires_at (datetime str)}."""
+	def create_transfer_session(self, amount_kobo: int, duration_seconds: int, reference: str, email: str, metadata: dict | None = None,
+	                            method: str = "transfer") -> dict:
+		"""{checkout_url, account_number, account_name, bank, expected_amount (naira str), expires_at (datetime str)}.
+		method "transfer": a one-time account shown on our page; "card": the gateway's hosted checkout."""
 
 	@abstractmethod
 	def parse_webhook(self, payload: dict) -> dict:
