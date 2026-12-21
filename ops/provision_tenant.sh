@@ -77,7 +77,8 @@ import registry
 t = registry.load()[sys.argv[2]]
 print(json.dumps({"site": t["site_name"], "company": t["company"]["name"], "abbr": t["short_code"],
 	"country": t["company"]["country"], "currency": t["company"]["currency"], "time_zone": t["company"]["time_zone"],
-	"tenant_type": t["tenant_type"], "short_code": t["short_code"], "tenant_id": t["id"]}))
+	"tenant_type": t["tenant_type"], "short_code": t["short_code"], "tenant_id": t["id"],
+	"staging": bool(t["staging"])}))
 PY
 )
 bexec bash -c 'cd sites && ../env/bin/python - "$@"' _ "$SITE" "$CFG" < "$REPO/ops/provision/setup_tenant.py"
@@ -93,6 +94,11 @@ fi
 say "licence"
 if [ "$STATUS" != "suspended" ]; then
 	"$REPO/ops/license.py" ensure "$TENANT"  # a staging tenant gets a demo; any other tenant needs one issued first
+fi
+
+if [ "$STATUS" != "suspended" ] && grep -q '"staging": true' <<<"$CFG"; then
+	say "demo data (staging only, made-up people, once)"
+	bexec bench --site "$SITE" execute estate_ops.demo_seed.seed
 fi
 
 say "single sign-on (spec 4.4): the site's client on the console; the site's Master account has no password, SSO is the only way in"
