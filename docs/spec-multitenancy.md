@@ -364,6 +364,8 @@ The LAWMA-specific service becomes the generic service `garbage_collection`, wit
 
 ## 9. Licensing and subscription
 
+> **Current model (Gabriel, 21 Dec): the licence wallet, in [`spec-licence-wallet.md`](spec-licence-wallet.md)** (plan: [`plan-licence-wallet-3w.md`](plan-licence-wallet-3w.md)). It replaces 9.3 and 9.5 below; 9.1 (the signed licence) and 9.2 (grace and hold) stay, and the wallet drives them. 9.3 and 9.5 are kept for the record.
+
 Every tenant runs under exactly one of two methods, set only by ESTAVO Master. The method and its terms are in a **signed licence**. Estate Administrators see it read-only on the Subscription page (section 10) and cannot change it. Switching methods is a new licence with an effective date.
 
 ### 9.1 The signed licence
@@ -440,6 +442,8 @@ Every tenant runs under exactly one of two methods, set only by ESTAVO Master. T
 - **Refunds** reverse both legs in ESTAVO's books. The money split of a refund follows Paystack's answer (open decision 3).
 
 ### 9.5 Final licensing and revenue models (Gabriel, 20 Dec; supersedes all earlier notes)
+
+> **SUPERSEDED on 21 Dec by [`spec-licence-wallet.md`](spec-licence-wallet.md)** (the client pays Flexsource from a prepaid wallet; residents never see an ESTAVO fee). Kept for the record only. Not built.
 **Exactly one model per estate.** Flexsource is always in the collection path, and the per-payment split stays (Q37 = a): every online collection carries the estate's subaccount.
 
 | Model | In the licence (9.1) | Who pays ESTAVO | Collections |
@@ -627,6 +631,7 @@ Decided on 18 Dec:
 - **Working mode**: phases are built in order without pausing; implementation decisions within the spec are made by Claude and logged below with a reason.
 
 Decision log (implementation choices within the spec, one line each):
+- *21 Dec, billing redesign: the licence wallet (Gabriel's decision)*: [`spec-licence-wallet.md`](spec-licence-wallet.md) replaces spec 9.5 (models A/B/C) and phase 3a's resident-paid fee. The client owes Flexsource, from a prepaid wallet debited on the 1st; a capped sweep from each online payment refills it; an empty wallet leads to grace and hold, never to a lockout of residents. Phase 3a is superseded by **3w** (plan in [`plan-licence-wallet-3w.md`](plan-licence-wallet-3w.md)). My choices in the plan: the wallet lives in estavo-hooks' ledger (one source of truth, the site reads it); 3w is split into 3w-1 and 3w-2 (WhatsApp metering) because the status log it meters is in phase 2; the monthly jobs run in hooks' own scheduler; the site reports unit counts and a peak per month (`Licence Unit Month`).
 - *20 Dec, SSO as built (S; mine)*: tested end to end on the real stack (the console site, two tenants, a real 2FA login). Choices the build forced:
   - **revoke goes through bench, not an endpoint**: `ops/console.py revoke` runs `estate_ops.sso.revoke_operator` on each tenant site through the backend container, so there is no network endpoint that can end sessions (spec 4.4 said "a signed request to an internal endpoint");
   - **the ID token's issuer is the internal address the tenant called** (Frappe sets `iss` to the request's own URL), not the public console URL; the signature already ties the token to the console;
@@ -636,7 +641,7 @@ Decision log (implementation choices within the spec, one line each):
   - **warnings are written**: `frappe.logger` drops everything below ERROR, so a helper sets INFO (this also fixes phase A's forged-header warning);
   - an operator's Master session and a signed-link session both end after 8 hours;
   - the Master Action Log gains an `operator` field.
-- *20 Dec, licensing and revenue, final (Gabriel; details mine)*: models A, B and C and the rules of section 9.5; the per-payment split is kept (Q37 = a). My choices:
+- *20 Dec, licensing and revenue, final (Gabriel; details mine)* **(SUPERSEDED 21 Dec by the licence wallet, the entry above)**: models A, B and C and the rules of section 9.5; the per-payment split is kept (Q37 = a). My choices:
   - A, B and C map onto the existing licence fields (method and mode), so `ops/license.py` and the signed licence need no new model, only the fee schedule, the payment reference and the approval record;
   - section 9.3 stays for history with a pointer to 9.5, and the "monthly statement", "unpaid fee after N days" and "refunds reverse both legs" rules in it are dropped;
   - the safeguards of Q37 become their own small phase (3e), before 3a.
@@ -734,7 +739,7 @@ Open:
 
 ## 14. Phases and estimates
 
-Working days of build and test. Phases are built one after another without pausing, each reported once when it is done. **Order (Gabriel, 19 Dec evening): 3b → A + S (admin channel and SSO) → 8 v1 → 8 v2 → rentals R1–R6 → rental go-live, with phases 4, 5r, 6 (+ the 01:30 backup cron), 7, 2, 5 and 3a merged as their suites pass.** Phases 0–3 and 3b are merged.
+Working days of build and test. Phases are built one after another without pausing, each reported once when it is done. **Order (Gabriel, 19 Dec evening): (21 Dec: 3w-1 goes after the merges of 6, 4, 5r and 7 and before console v1; 3w-2 with console v2; 3a is superseded) 3b → A + S (admin channel and SSO) → 8 v1 → 8 v2 → rentals R1–R6 → rental go-live, with phases 4, 5r, 6 (+ the 01:30 backup cron), 7, 2, 5 and 3a merged as their suites pass.** Phases 0–3 and 3b are merged.
 
 | Order | # | Phase | Estimate |
 |---|---|---|---|
@@ -749,7 +754,7 @@ Working days of build and test. Phases are built one after another without pausi
 | 9 | 7 | Staging tenants: seeded demo estate (no real residents) and the rental tenant | 1–2 d |
 | 10 | 2 | WhatsApp per tenant (section 5) on estavo-hooks: one number per estate routed by phone_number_id, estate-owned or Flexsource WABA (WABA events by WABA id or at platform level), credentials set by Master (`ops/tenant.py whatsapp`), explicit per-estate template mapping seeded by tenant type, email-only without a number (no fallback), staging on Meta's test number; tests: routing, unknown number, split POST, own/shared WABA events, email-only site sends nothing by WhatsApp, mapping independent after seeding | 5–7 d |
 | 11 | 5 | **The rest of the switches, features and entitlements** (8.1–8.3): signed entitlements and `ops/features.py`, feature declarations and guards, `on_enable` hooks, estate switches within entitlements, `access_codes` switchable on estates, `garbage_collection`, levies, fines, move-out, ownership change and short-let switches, recurring-service model, tests | 7–9 d |
-| 12 | 3a | **Technology Service Fee** (9.3), on the split path built in phase 3: fee line and per-charge basis, fee-first allocation per invoice, fee as `transaction_charge`, offline fees owed and the monthly statement, unpaid-fee restrictions, refunds reversing both legs; tests. Refund allocation waits on Paystack's answer | 7–9 d |
+| 12 | ~~3a~~ | ~~**Technology Service Fee** (9.3), on the split path built in phase 3: fee line and per-charge basis, fee-first allocation per invoice, fee as `transaction_charge`, offline fees owed and the monthly statement, unpaid-fee restrictions, refunds reversing both legs; tests. Refund allocation waits on Paystack's answer | 7–9 d |
 | — | R | **Rentals module** ([`docs/spec-rentals-module.md`](spec-rentals-module.md)): queued after the Paystack test/live work (3b); phases and estimates to be planned and reported before building | — |
 | — | 8 | estavo-master console (4.2): not yet scheduled; until then ops commands | about 6–8 d |
 
@@ -771,7 +776,8 @@ Total: about 68–89 working days, or 61–80 without 3a, plus the Master consol
   No tenant is switched to live before step 3 is merged with its tests green.
 - **3c, Pay with Transfer on our page** (section 6; Gabriel 20 Dec), about 2–2.5 d: hooks `/v1/transfer` (Charge API, subaccount, charge and bearer as for checkout, no-subaccount test mode, the environment checks of 3b), the site's transfer session (account shown on the pay page and pay link with amount and countdown, "I've paid" and polling, expiry, mismatch kept for the right transfer), cards-only checkout, the DVA path left off, tests for each of those and for the cross-environment refusals: about 2–2.5 d. A real test-mode transfer end to end on staging closes it.
 - **3e, payment-configuration safeguards** (9.5; Gabriel 20 Dec), about 1.5–2 d: `/bank/resolve` before a subaccount is created, `split_status` with Master-only edits, the change history, the mismatch alert to the Master, the README section, and the fail-closed tests for the no-split exception. Queued right after 3c.
-- **3a, revised for 9.5** (Gabriel 20 Dec), about 9–11 d (was 7–9 d): the fee schedule per fee type with percent or fixed, minimum and maximum, and VAT; the fee as its own invoice line; the online-only rule and its guards; Flexsource-only payments of open fee lines; the proportional sharing of Paystack's fee on the initialize and transfer calls (the mechanism is to be confirmed in test mode, which needs a test subaccount, so it waits on Paystack's KYC); arrears per month; the lockout and its per-estate setting; refunds as credit notes; the approval record that gates model B; tests. It drops the monthly statement and the netting.
+- ~~**3a, revised for 9.5** (Gabriel 20 Dec)~~ **SUPERSEDED on 21 Dec by 3w** (below). The branch `feature/phase3a-tech-fee` is retired and never merged.
+- **3w, the licence wallet** ([`spec-licence-wallet.md`](spec-licence-wallet.md); Gabriel 21 Dec; plan in [`plan-licence-wallet-3w.md`](plan-licence-wallet-3w.md)), about **18–23 d**: **3w-1** (licence fields, the wallet ledger in hooks, the sweep, unit counting and the true-up, the monthly jobs, wallet-driven grace and hold, statements and the VAT invoice, the client's wallet page, integration in test mode) 16–20 d; **3w-2** (WhatsApp metering and the rate table; needs phase 2 merged) 2–3 d. It must be done before any live client. Rentals R3 shrinks by 2–3 d (no fee modes or VAT lines). Proposed place: after the merges of 6, 4, 5r and 7 and before console v1; 3w-2 with console v2.
 - **A, the admin channel** (4.3; Gabriel 19 Dec), about 4–5 d, queued right after 3b:
   1. the admin frontend on `ESTAVO_ADMIN_BIND:8044` (compose service, nginx template, map from the registry, TLS from the internal CA, the refusal to bind 0.0.0.0), the header cleared on the public frontend: about 1 d;
   2. Frappe's channel check and the guards (logins, email links, resets, API keys, Master links, impersonation, channel-bound sessions) for the admin-only accounts: about 1.5–2 d;
@@ -797,6 +803,8 @@ Total: about 68–89 working days, or 61–80 without 3a, plus the Master consol
   - **It needs phase 5 (catalogue and entitlements) merged for modules, and phase 2 for WhatsApp.**
 
 **When the rental tenant could go live, in the order of 19 Dec evening** (A + S 8.5–10.5 d, console v1 5–7 d, v2 8–10 d, the merges of the already-coded 4, 5r, 6 and 7 about 3–5 d, rentals R1–R6 19.5–26 d): about 44–58.5 working days from Monday 21 Dec 2026, that is **between 23 February and 18 March 2027** (Nigerian holidays counted, including Good Friday and Easter Monday; no waiting between phases). With console v2 after go-live: 11 Feb – 2 Mar. With v2 after go-live and only R1–R3 before it (Q25): 1–12 Feb. The paragraph below is the earlier estimate, kept for the record.
+
+**Updated 21 Dec for the licence wallet (3w)**: 3w adds 18–23 d before any live client and R3 shrinks by 2–3 d, a net +15–21 d on the 44–58.5 above: about 59–79.5 working days from Monday 21 Dec 2026, that is **between 18 March and 22 April 2027**. (Phase 3a, which was after go-live, no longer exists.) The proposed order is in [`plan-licence-wallet-3w.md`](plan-licence-wallet-3w.md).
 
 *Earlier estimate (18 Dec order)*: after phase 7, about 46–60 working days from Monday 21 Dec 2026. That is **between 25 February and 19 March 2027**, counting Nigerian public holidays (25 and 28 Dec, 1 Jan, and Eid al-Fitr around 10–11 Mar) but no waiting between phases for review. It also needs:
 - the DNS and NPM entries for the tenant domains and `hooks.flexsourceltd.com`;
