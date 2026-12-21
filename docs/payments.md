@@ -25,7 +25,7 @@ The design is in `docs/spec-multitenancy.md` sections 4.1 and 6. This page is th
 3. Paystack sends `charge.success` to estavo-hooks. It checks the signature and source address, stores the event,
    records both shares from `fees_split`, and forwards the event to the site that owns the prefix.
 4. The site verifies the payment through estavo-hooks, then posts the Payment Entry as the "Payment Gateway" service
-   user (`payment.gateway@estavo.invalid`) and books Paystack's fee and Flexsource's share in a Journal Entry.
+   user (`payment.gateway@estavo.example`) and books Paystack's fee and Flexsource's share in a Journal Entry.
 5. If the webhook never arrives, the site's own check (every few minutes) verifies open sessions and posts what
    Paystack confirms, under the same rules: confirmed success, NGN, our reference, the exact amount, nothing recorded
    yet. Anything else is flagged for a person, never posted.

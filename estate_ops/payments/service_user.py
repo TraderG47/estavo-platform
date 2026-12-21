@@ -23,7 +23,7 @@ import frappe
 
 from estate_ops.utils.system_user import create_once
 
-USER = "payment.gateway@estavo.invalid"  # a platform service user, the same on every site
+USER = "payment.gateway@estavo.example"  # a platform service user, the same on every site
 FULL_NAME = "Payment Gateway"
 ROLE = "Payment Gateway Service"
 STANDARD_ROLES = ()  # none: the standard "Accounts User" role (desk access, 100+ doctypes) is no longer given

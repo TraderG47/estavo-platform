@@ -13,7 +13,7 @@ add_to_apps_screen = [
 ]
 app_publisher = "Flexsource"
 app_description = "ESTAVO: estate management, billing and resident services"
-app_email = "support@estavo.invalid"
+app_email = "support@estavo.example"
 app_license = "mit"
 
 after_install = "estate_ops.install.after_install"
