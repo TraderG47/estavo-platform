@@ -136,6 +136,8 @@ For each client that has it enabled:
 
 ## 8. ESTAVO fee and VAT
 
+> **REPLACED on 21 Dec by [`spec-licence-wallet.md`](spec-licence-wallet.md), section 9**: rentals use the same licence wallet (basis `percent_of_rent`, swept from each online rent payment; a landlord paying a negotiated fee offline uses the `flat` basis). Fee modes 1 and 2 are dropped, no ESTAVO fee or VAT line ever appears on a renter's invoice, and Q43 is answered. The text below is kept for the record.
+
 - **The rate is set per client**: a percentage of rent. There's no override per building or per lease.
 - **Base:** the rent line only. Each rent period carries its own fee, so monthly rent incurs a fee every month and yearly rent a fee each year it's paid. Levies, service charges, late fees and deposits are excluded.
 - **VAT is charged on the ESTAVO fee** at a rate configured on the platform (default 7.5%). It's shown as its own line or amount. The fee and the VAT together go to Flexsource.
