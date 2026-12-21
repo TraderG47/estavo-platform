@@ -2,13 +2,15 @@
 through hooks_client.handle_event, signed with a test credential exactly as estavo-hooks signs them."""
 
 import json
+import pathlib
 import threading
+from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, add_to_date, add_months, get_first_day, now_datetime, today
+from frappe.utils import add_days, add_to_date, add_months, flt, get_datetime, get_first_day, now_datetime, today
 
 from estate_ops.estate_ops.doctype.gateway_event.gateway_event import GatewayEvent
 from estate_ops.billing import credit as credit_mod
@@ -33,16 +35,17 @@ def verified(txn, amount=None, status="success", ref="PSKVERIFY1") -> dict:
 		"paid_at": "2026-11-12T10:00:00.000Z", "authorization": {"sender_name": "LATE PAYER"}}
 
 
-def forward(payload: dict, token: str = TOKEN, ts: int | None = None) -> tuple:
-	"""An event as estavo-hooks forwards it: (status, detail) from the site's handler."""
+def forward(payload: dict, token: str = TOKEN, ts: int | None = None, env: str = "test", signed_env: str | None = None) -> tuple:
+	"""An event as estavo-hooks forwards it: (status, detail) from the site's handler. signed_env lets a test sign one
+	environment and claim another."""
 	import hashlib
 	import hmac
 	import time
 
 	raw = json.dumps(payload).encode()
 	ts = str(int(time.time()) if ts is None else ts)
-	sig = hmac.new(token.encode(), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
-	return hooks_client.handle_event(raw, ts, sig)
+	sig = hmac.new(token.encode(), f"{ts}.{signed_env or env}.".encode() + raw, hashlib.sha256).hexdigest()
+	return hooks_client.handle_event(raw, ts, sig, env=env)
 COMPANY = "Phase5 Payments Test Co"
 NOTHING_SENT = patch("estate_ops.whatsapp.notify._enqueue")
 
@@ -103,7 +106,8 @@ class Base(IntegrationTestCase):
 			{
 				"doctype": "Estate Payment Gateway", "account_name": f"Test Paystack {(tag := frappe.generate_hash(length=6))}", "gateway_id": f"test-paystack-{tag}", "provider": "Paystack",
 				"environment": environment, "mock_mode": mock, "enabled": 1, "companies": [{"company": self.company}],
-				# the schedule these tests' amounts were worked out with: 1 % + 7.5 % VAT on the fee, capped at 1,000
+				# the schedule these tests' amounts were worked out with: 1 % + 7.5 % VAT on the fee, capped at 1,000, no flat fee;
+				# Paystack's model rounds the total up to the naira: 10,000 net is 10,109 (fee 101.40 + VAT 7.60)
 				"fee_percent": 1, "fee_flat": 0, "fee_flat_waived_below": 0, "fee_cap": 1000, "fee_vat_enabled": 1, "fee_vat_percent": 7.5,
 			}
 		).insert(ignore_permissions=True)
@@ -142,27 +146,37 @@ class Base(IntegrationTestCase):
 	def user(self, role="Customer"):
 		return frappe.get_doc({"doctype": "User", "email": f"p.{frappe.generate_hash(length=6)}@example.com", "first_name": "P", "send_welcome_email": 0, "roles": [{"role": role}]}).insert(ignore_permissions=True).name
 
-	def session(self, purpose="everything", amount=None, mode="Demo", user=None):
+	def session(self, purpose="everything", amount=None, mode="Demo", user=None, method="transfer"):
 		user = user or self.user("Estate Administrator")
 		self.last_user = user
 		self.mode(mode, [user] if mode == "Demo" else [])
 		frappe.set_user("Administrator")
-		return sessions.start_session(self.customer.name, self.unit.name, purpose, amount, user=user)
+		return sessions.start_session(self.customer.name, self.unit.name, purpose, amount, user=user, method=method)
 
-	def pay(self, txn, amount=None, status="SUCCESS", ref=None, token=TOKEN, share=None):
+	def pay(self, txn, amount=None, status="SUCCESS", ref=None, token=TOKEN, share=None, env=None):
 		"""A Paystack event for a session, forwarded by estavo-hooks (signed with the site's credential), with Paystack's verify
-		answer set to match: charge.success with the amount paid, or charge.failed. Runs as Guest, like a real forwarded event."""
+		answer set to match: charge.success with the amount paid, or charge.failed. Runs as Guest, like a real forwarded event.
+		The site answers "queued" and works on the stored event afterwards (at once under tests): the (status, detail) returned
+		here is that processing's outcome when there was one, else the site's answer."""
 		amount = txn.gross_amount if amount is None else amount
 		data = {"id": ref or f"PSK{frappe.generate_hash(length=10)}", "reference": txn.our_ref, "amount": int(round(float(amount) * 100)), "currency": "NGN",
 			"status": "success" if status == "SUCCESS" else "failed", "gateway_response": "Approved" if status == "SUCCESS" else "Declined",
 			"paid_at": "2026-11-12T10:00:00.000Z", "authorization": {"sender_name": "A PAYER", "sender_bank": "Test Bank"}}
 		paystack.MOCK_VERIFY[txn.our_ref] = dict(data)
 		payload = {"event": "charge.success" if status == "SUCCESS" else "charge.failed", "data": data}
+		outcome = []
+
+		def run_now(_account, _reference, _event_type, event):
+			outcome.append(paystack.process_stored_event(event))
+
 		frappe.set_user("Guest")  # a forwarded event has no user: the processing chain must work as Guest
 		try:
-			return forward(payload, token), payload
+			with patch.object(paystack, "_enqueue", run_now):
+				# estavo-hooks forwards on the path of the issuing account's environment (sandbox = test)
+				answer = forward(payload, token, env=env or ("live" if txn.environment == "live" else "test"))
 		finally:
 			frappe.set_user("Administrator")
+		return (tuple(outcome[0]) if answer == (200, "queued") and outcome and outcome[0] else answer), payload
 
 
 # --- configurable missed-payment checks (Estate Settings) and the sandbox outage switch --------------------------------
@@ -341,6 +355,14 @@ class TestFees(IntegrationTestCase):
 
 # --- the gateway account, its key and the payment mode ---------------------------------------------
 class TestGatewayAccount(Base):
+	def test_blank_fees_take_paystacks_schedule_and_a_zero_is_kept(self):
+		tag = frappe.generate_hash(length=6)
+		blank = frappe.get_doc({"doctype": "Estate Payment Gateway", "account_name": f"Blank {tag}", "gateway_id": f"blank-{tag}",
+		                        "environment": "sandbox", "mock_mode": 1, "companies": [{"company": self.company}]}).insert(ignore_permissions=True)
+		self.assertEqual((blank.fee_percent, blank.fee_flat, blank.fee_flat_waived_below, blank.fee_cap), (1.5, 100, 2500, 2000))
+		zero = self.make_account()  # fee_flat, its waiver threshold set to 0 on purpose
+		self.assertEqual((zero.fee_percent, zero.fee_flat, zero.fee_flat_waived_below, zero.fee_cap), (1, 0, 0, 1000))
+
 	def test_the_id_is_a_slug_set_once_and_the_label_is_separate(self):
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc({"doctype": "Estate Payment Gateway", "gateway_id": "Bad Id!", "account_name": "Whatever", "environment": "sandbox", "mock_mode": 1}).insert(ignore_permissions=True)
@@ -545,7 +567,7 @@ class TestOptions(Base):
 		txn = self.session("everything")
 		self.settings(gateway_surcharge_percent=0)
 		txn.reload()
-		self.assertEqual(txn.gross_amount, 10108.67)
+		self.assertEqual(txn.gross_amount, 10109.0)
 		self.assertEqual(json.loads(txn.settings_snapshot)["percent"], 1)
 		self.assertTrue(processing._consistent(txn))
 
@@ -557,7 +579,7 @@ class TestOptions(Base):
 		self.assertTrue(txn.dva_account_number.startswith("9100"))
 		self.assertIn("MOCK", txn.dva_account_name)
 		self.assertGreater(txn.expires_at, now_datetime())
-		self.assertEqual((txn.net_amount, txn.base_fee, txn.fee_vat, txn.gross_amount), (10000, 101.09, 7.58, 10108.67))
+		self.assertEqual((txn.net_amount, txn.base_fee, txn.fee_vat, txn.gross_amount), (10000, 101.4, 7.6, 10109.0))
 
 	def test_transfer_window_is_configurable(self):
 		self.bill(0)
@@ -645,6 +667,25 @@ class TestWebhook(Base):
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "SUCCESS")
 		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_account": self.account.name, "gateway_reference": "SQDSAME1", "docstatus": 1}), 1)
 
+	def test_a_webhook_during_licence_hold_posts_once_and_queues_only_the_receipt(self):
+		"""Decision 6 (spec 9.2): a session issued before the cut-off is paid during hold: posted at once, exactly once,
+		and the receipt is the notice queued (it is let through on hold; tests in licensing/test_hold_follow_up.py)."""
+		from estate_ops.licensing import api as licence_api
+		from estate_ops.licensing.test_licensing import st
+		from estate_ops.whatsapp import notify
+
+		inv = self.bill(0, amount=10000)
+		txn = self.session("everything")  # before the cut-off
+		queued = []
+		with patch.object(licence_api, "state", return_value=st("hold")), \
+				patch.object(notify, "_enqueue", side_effect=lambda method, **kw: queued.append(method)):
+			(code, detail), payload = self.pay(txn, ref="PSKHOLD1")
+			forward(payload)  # Paystack delivers it again
+		self.assertEqual((code, detail), (200, "applied"))
+		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_account": self.account.name, "gateway_reference": "PSKHOLD1", "docstatus": 1}), 1)
+		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 0)
+		self.assertEqual(queued, ["send_payment_receipt"])
+
 	def test_payment_entry_is_unique_per_gateway_reference(self):
 		self.bill(0, amount=10000)
 		txn = self.session("everything")
@@ -660,7 +701,7 @@ class TestWebhook(Base):
 		self.pay(txn, ref="SQDPOST")
 		txn.reload()
 		pe = frappe.get_doc("Payment Entry", txn.payment_entry)
-		self.assertEqual((pe.docstatus, pe.party, pe.paid_amount, pe.mode_of_payment), (1, self.customer.name, 10108.67, "Paystack (Test)"))
+		self.assertEqual((pe.docstatus, pe.party, pe.paid_amount, pe.mode_of_payment), (1, self.customer.name, 10109.0, "Paystack (Test)"))
 		self.assertEqual((pe.gateway_account, pe.gateway_environment, pe.gateway_reference, pe.gateway_payment_mode, pe.gateway_transaction), (self.account.name, "sandbox", "SQDPOST", "Demo", txn.name))
 		self.assertEqual([(r.reference_name, r.allocated_amount) for r in pe.references], [(inv.name, 10000)])
 		self.assertEqual(pe.unallocated_amount, 0)
@@ -678,16 +719,16 @@ class TestWebhook(Base):
 		clearing = frappe.db.get_value("Estate Payment Gateway Company", {"parent": self.account.name, "company": self.company}, "clearing_account")
 		recovered = frappe.db.get_value("Account", {"company": self.company, "account_name": accounting.RECOVERED}, "name")
 		vat = frappe.db.get_value("Account", {"company": self.company, "account_name": accounting.VAT}, "name")
-		self.assertEqual(gl[clearing], (10108.67, 0))  # all the money that arrived
-		self.assertEqual(gl[recovered], (0, 101.09))
-		self.assertEqual(gl[vat], (0, 7.58))
+		self.assertEqual(gl[clearing], (10109.0, 0))  # all the money that arrived
+		self.assertEqual(gl[recovered], (0, 101.4))
+		self.assertEqual(gl[vat], (0, 7.6))
 		lawma_payable = [a for a in gl if "LAWMA Fees Payable" in a]
 		self.assertEqual(lawma_payable, [])
 		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 0)  # the invoice was reduced by the net only
 		self.assertEqual(credit_mod.credit(self.customer.name), 0)  # the surcharge did not become credit
 
 	def test_a_surcharge_free_payment_posts_without_deductions(self):
-		self.settings(gateway_surcharge_percent=0)
+		frappe.db.set_value("Estate Payment Gateway", self.account.name, {"fee_percent": 0, "fee_flat": 0})  # the account's schedule: no fee
 		self.bill(0, amount=10000)
 		txn = self.session("everything")
 		self.pay(txn)
@@ -724,11 +765,14 @@ class TestWebhook(Base):
 		(code, detail), _ = self.pay(txn, amount=txn.gross_amount + 0.01)
 		self.assertEqual(detail, "mismatch recorded")
 
-	def test_non_success_statuses_are_recorded_and_change_nothing(self):
-		self.bill(0)
+	def test_a_failed_charge_is_recorded_posts_nothing_and_the_session_stays_open(self):
+		inv = self.bill(0)
 		txn = self.session("everything")
-		self.assertEqual(self.pay(txn, status="EXPIRED")[0], (200, "recorded"))
-		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "PENDING")
+		self.assertEqual(self.pay(txn, status="FAILED")[0], (200, "rejected recorded"))  # charge.failed, confirmed by verify
+		row = frappe.db.get_value("Gateway Transaction", txn.name, ["status", "payment_entry"], as_dict=True)
+		self.assertEqual((row.status, row.payment_entry), ("MISMATCH", None))  # open: the payer can try again on it
+		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 1000)
+		self.assertEqual(sessions.start_session(self.customer.name, self.unit.name, "everything", user=self.last_user).name, txn.name)
 
 	def test_lawma_only_pays_only_lawma(self):
 		estate = self.bill(2, amount=1000)
@@ -874,7 +918,7 @@ class TestWebhook(Base):
 		self.pay(txn)
 		data = documents.receipt_data(frappe.db.get_value("Gateway Transaction", txn.name, "payment_entry"))
 		self.assertEqual(data["breakdown"]["net"], "₦10,000")
-		self.assertEqual((data["breakdown"]["fee"], data["breakdown"]["vat"], data["breakdown"]["gross"]), ("₦101.09", "₦7.58", "₦10,108.67"))
+		self.assertEqual((data["breakdown"]["fee"], data["breakdown"]["vat"], data["breakdown"]["gross"]), ("₦101.40", "₦7.60", "₦10,109"))
 		html = documents.receipt_html(data)
 		self.assertIn("Total transferred", html)
 		self.assertIn("DEMO - no real money", html)
@@ -907,9 +951,9 @@ class TestPortalApi(Base):
 		self.live()
 		frappe.set_user("Guest")
 		quote = pay_portal.quote(self.unit.name, "everything", token=self.token())
-		self.assertEqual((quote["net"], quote["base_fee"], quote["vat"], quote["gross"]), (10000, 101.09, 7.58, 10108.67))
+		self.assertEqual((quote["net"], quote["base_fee"], quote["vat"], quote["gross"]), (10000, 101.4, 7.6, 10109.0))
 		session = pay_portal.confirm(self.unit.name, "everything", token=self.token())
-		self.assertEqual((session["status"], session["gross"], session["net"], session["banner"]), ("PENDING", 10108.67, 10000, None))
+		self.assertEqual((session["status"], session["gross"], session["net"], session["banner"]), ("PENDING", 10109.0, 10000, None))
 		self.assertTrue(session["account_number"])
 		self.assertEqual(pay_portal.status(session["ref"], token=self.token())["status"], "PENDING")
 
@@ -996,7 +1040,7 @@ class TestPortalApi(Base):
 			{"gateway": state, "owed": 5000, "credit_text": "", "choices": [], "customer": self.customer.name, "naira": fmt, "csrf_token": "tok",
 			 "payment": {"type": "none"}},
 		)
-		for text in ("Pay online", "DEMO - no real money", "Pay everything owed", "Pay another amount", "Total to transfer", "Payment processing fee"):
+		for text in ("Pay online", "DEMO - no real money", "Pay everything owed", "Pay another amount", "Total to pay", "Payment processing fee"):
 			self.assertIn(text, html)
 		off = frappe.render_template(
 			"templates/includes/estate_pay_screen.html",
@@ -1050,7 +1094,7 @@ class TestJobs(Base):
 		paystack.MOCK_VERIFY[old.our_ref] = verified(old, status="abandoned")
 		jobs.expire_and_query()
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", old.name, "status"), "EXPIRED")
-		fresh = self.session("ahead", amount=23000)
+		fresh = self.session("everything")  # (not pay ahead: the bill is still owed)
 		self.expire(fresh, minutes=2)  # within the 5-minute grace
 		paystack.MOCK_VERIFY[fresh.our_ref] = verified(fresh, status="abandoned")
 		jobs.expire_and_query()
@@ -1102,17 +1146,21 @@ class TestSharesAndFees(Base):
 	def test_the_statement_shows_gross_fees_and_net(self):
 		from estate_ops.estate_ops.report.collections_and_fees import collections_and_fees as report
 
+		def this_month():  # (sessions commit, so the shared test estate holds earlier tests' payments: compare before and after)
+			_, rows = report.execute({"company": self.company})
+			row = rows[-1] if rows else frappe._dict(gross=0, paystack_fee=0, net=0)
+			return [round(flt(row.get(k)), 2) for k in ("gross", "paystack_fee", "net")]
+
+		before = this_month()
 		self.bill(0, amount=10000)
 		txn = self.session("everything")
 		self.pay(txn)
 		paystack.record_share(txn.our_ref, {"paystack_fee": 15163, "flexsource_share": 0, "estate_share": 995704})
-		_, rows = report.execute({"company": self.company})
-		self.assertEqual(len(rows), 1)
-		self.assertEqual((rows[0].gross, rows[0].paystack_fee, rows[0].net), (10108.67, 151.63, 9957.04))
+		self.assertEqual([round(a - b, 2) for a, b in zip(this_month(), before)], [10109.0, 151.63, 9957.04])
 
 
 class TestHooksClient(Base):
-	def test_initialise_goes_through_estavo_hooks_with_the_tenants_prefix(self):
+	def test_a_card_payment_goes_to_the_hosted_checkout_with_the_tenants_prefix_and_cards_only(self):
 		self.bill(0, amount=10000)
 		self.account.db_set("mock_mode", 0)
 		sent = {}
@@ -1122,12 +1170,92 @@ class TestHooksClient(Base):
 			return {"authorization_url": "https://checkout.paystack.com/abc", "reference": body["reference"]}
 
 		with patch.object(hooks_client, "call", side_effect=fake_call):
-			txn = self.session("everything")
+			txn = self.session("everything", method="card")
 		self.assertEqual((sent["method"], sent["path"]), ("POST", "/v1/initialize"))
+		self.assertEqual(sent["body"]["channels"], ["card"])
+		self.assertEqual(sent["body"]["account_environment"], "sandbox")  # estavo-hooks checks it against the tenant's
 		self.assertEqual(sent["body"]["flexsource_fee_kobo"], 0)  # company-paid
-		self.assertEqual(sent["body"]["amount_kobo"], 1010867)
+		self.assertEqual(sent["body"]["amount_kobo"], 1010900)
 		self.assertTrue(sent["body"]["reference"].startswith(frappe.db.get_value("Company", self.company, "abbr").upper() + "-"))
-		self.assertEqual(txn.checkout_url, "https://checkout.paystack.com/abc")
+		self.assertEqual((txn.checkout_url, txn.dva_account_number), ("https://checkout.paystack.com/abc", None))
+
+	def test_pay_with_transfer_shows_a_one_time_account_on_our_page(self):
+		self.bill(0, amount=10000)
+		self.account.db_set("mock_mode", 0)
+		sent = {}
+
+		def fake_call(method, path, body=None):
+			sent.update(method=method, path=path, body=body)
+			return {"reference": body["reference"], "account_number": "1260482864", "account_name": "PAYSTACK CHECKOUT", "bank": "Test Bank",
+			        "expires_at": "2099-01-01T00:00:00.000Z", "status": "pending_bank_transfer"}
+
+		with patch.object(hooks_client, "call", side_effect=fake_call):
+			txn = self.session("everything")  # the default is the transfer
+		self.assertEqual((sent["method"], sent["path"]), ("POST", "/v1/transfer"))
+		self.assertEqual(sent["body"]["amount_kobo"], 1010900)
+		self.assertEqual(sent["body"]["account_environment"], "sandbox")
+		self.assertNotIn("channels", sent["body"])
+		self.assertRegex(sent["body"]["expires_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+		self.assertEqual((txn.dva_account_number, txn.dva_account_name, txn.dva_bank, txn.checkout_url),
+		                 ("1260482864", "PAYSTACK CHECKOUT", "Test Bank", None))
+		view = pay_portal._session_view(txn)
+		self.assertEqual((view["account_number"], view["bank"], view["checkout_url"], view["gross"]), ("1260482864", "Test Bank", None, 10109.0))
+
+	def test_the_account_never_outlives_what_paystack_says(self):
+		self.bill(0, amount=10000)
+		self.account.db_set("mock_mode", 0)
+		soon = (now_datetime() - timedelta(hours=1) + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")  # 5 min ahead, as UTC
+
+		def fake_call(method, path, body=None):
+			return {"account_number": "1", "account_name": "A", "bank": "B", "expires_at": soon}
+
+		with patch.object(hooks_client, "call", side_effect=fake_call):
+			txn = self.session("everything")
+		left = (get_datetime(txn.expires_at) - now_datetime()).total_seconds()
+		self.assertLess(left, 15 * 60)  # Paystack's earlier time wins over our 40 minutes
+
+	def test_card_and_transfer_sessions_are_kept_apart(self):
+		self.bill(0, amount=10000)
+		self.account.db_set("mock_mode", 0)
+
+		def fake_call(method, path, body=None):
+			if path == "/v1/transfer":
+				return {"account_number": "1260482864", "account_name": "A", "bank": "B", "expires_at": "2099-01-01T00:00:00Z"}
+			return {"authorization_url": "https://checkout.paystack.com/c", "reference": body["reference"]}
+
+		with patch.object(hooks_client, "call", side_effect=fake_call) as call:
+			card = self.session("everything", method="card")
+			transfer = self.session("everything", method="transfer")
+			again = self.session("everything", method="transfer")
+			card_again = self.session("everything", method="card")
+		self.assertNotEqual(card.name, transfer.name)
+		self.assertEqual((again.name, card_again.name), (transfer.name, card.name))  # each reused for its own method only
+		self.assertEqual([c.args[1] for c in call.call_args_list], ["/v1/initialize", "/v1/transfer"])
+
+	def test_a_transfer_the_gateway_refuses_is_recorded_as_failed(self):
+		self.bill(0)
+		self.account.db_set("mock_mode", 0)
+		with patch.object(hooks_client, "call", side_effect=hooks_client.HooksError("Paystack gave no transfer account (failed: x)")):
+			with self.assertRaises(frappe.ValidationError):
+				self.session("everything")
+		self.assertTrue(frappe.db.exists("Gateway Transaction", {"customer": self.customer.name, "status": "FAILED"}))
+
+	def test_a_payment_without_a_subaccount_records_the_split_note(self):
+		"""Test mode while Paystack KYC is pending (spec 6, phase 3b): estavo-hooks says the split was skipped; the session keeps it."""
+		self.bill(0, amount=10000)
+		self.account.db_set("mock_mode", 0)
+
+		def fake_call(method, path, body=None):
+			return {"account_number": "1260482864", "account_name": "A", "bank": "B", "expires_at": "2099-01-01T00:00:00Z",
+			        "split_note": "split skipped (no subaccount, test)"}
+
+		with patch.object(hooks_client, "call", side_effect=fake_call):
+			txn = self.session("everything")
+		self.assertEqual(txn.split_note, "split skipped (no subaccount, test)")
+		with patch.object(hooks_client, "call", side_effect=lambda m, p, b=None: {"account_number": "2", "account_name": "A", "bank": "B", "expires_at": "2099-01-01T00:00:00Z"}):
+			self.bill(0, amount=5000)
+			other = self.session("everything")
+		self.assertFalse(other.split_note)
 
 	def test_a_refused_session_is_recorded_as_failed(self):
 		self.bill(0)
@@ -1143,7 +1271,164 @@ class TestHooksClient(Base):
 			hooks_client.call("GET", "/v1/status")
 
 
+class TestTestAndLiveOnTheSite(Base):
+	"""Spec 6, phase 3b step 3: a test event never posts on a live account, nor the reverse; only ESTAVO Master sets live."""
+
+	def test_a_live_event_for_a_test_session_is_refused_and_logged(self):
+		self.bill(0, amount=10000)
+		txn = self.session("everything")  # issued by the sandbox account
+		self.assertEqual(self.pay(txn, env="live")[0], (200, "environment mismatch, logged"))
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "PENDING")
+		self.assertTrue(frappe.db.exists("Gateway Event", {"merchant_reference": txn.our_ref, "event_status": processing.REJECTED}))
+		self.assertEqual(self.pay(txn)[0], (200, "applied"))  # the right environment still posts
+
+	def test_a_test_event_never_posts_on_a_live_session(self):
+		self.bill(0, amount=10000)
+		live = self.make_account(environment="live")
+		self.settings(payment_mode="Off", active_gateway_account=live.name)
+		self.settings(payment_mode="Live")
+		frappe.set_user("Administrator")
+		txn = sessions.start_session(self.customer.name, self.unit.name, "everything", user=self.user())
+		self.assertEqual(self.pay(txn, env="test")[0], (200, "environment mismatch, logged"))
+		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "PENDING")
+
+	def test_the_environment_is_inside_the_signature(self):
+		self.bill(0, amount=10000)
+		txn = self.session("everything")
+		payload = {"event": "charge.success", "data": {"id": 7, "reference": txn.our_ref, "amount": 100, "currency": "NGN", "status": "success"}}
+		self.assertEqual(forward(payload, env="live", signed_env="test")[0], 404)  # signed for test, claimed live
+		self.assertEqual(forward(payload, env="staging")[0], 404)  # no such environment
+
+	def test_an_unknown_reference_only_matches_accounts_of_the_events_environment(self):
+		ref = frappe.db.get_value("Company", self.company, "abbr").upper() + "-NOPE-20261112100001-abcde"
+		code, detail = forward({"event": "charge.success", "data": {"id": 8, "reference": ref, "amount": 100, "currency": "NGN", "status": "success"}},
+		                       env="live")
+		self.assertEqual((code, detail), (200, "no gateway account"))  # the site has only a sandbox account
+
+	def test_test_connection_shows_an_environment_mismatch_in_plain_words(self):
+		self.account.db_set("mock_mode", 0)
+		adapter = paystack.PaystackAdapter(frappe.get_doc("Estate Payment Gateway", self.account.name))
+		for status, expected in (({"environment": "live", "key": "live", "licence": "active"}, "Environment mismatch: this estate is on Paystack live"),
+		                         ({"environment": "test", "key": "mismatch", "licence": "active"}, "no usable Paystack test key (mismatch)"),
+		                         ({"environment": "test", "key": "test", "licence": "active", "subaccount": "ACCT_x", "subaccount_verified": True},
+		                          "OK: estavo-hooks on test keys")):
+			with self.subTest(status=status), patch.object(hooks_client, "call", return_value=status):
+				self.assertIn(expected, adapter.test_connection())
+
+	def test_only_the_master_puts_an_account_on_live(self):
+		user = f"sm-{frappe.generate_hash(length=6)}@example.com"
+		frappe.get_doc({"doctype": "User", "email": user, "first_name": "SM", "send_welcome_email": 0,
+		                "roles": [{"role": "System Manager"}]}).insert(ignore_permissions=True)
+		frappe.set_user(user)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				self.make_account(environment="live")
+			doc = frappe.get_doc("Estate Payment Gateway", self.make_account().name)
+			doc.environment = "live"
+			with self.assertRaises(frappe.PermissionError):
+				doc.save(ignore_permissions=True)
+		finally:
+			frappe.set_user("Administrator")
+		self.assertEqual(self.make_account(environment="live").environment, "live")  # Administrator (bench) may
+
+
+class TestPayPage(Base):
+	def test_the_pay_page_gives_the_widget_the_sessions_csrf_token(self):
+		"""The widget sends it with its POST; a signed-in resident without it got Frappe's "Invalid Request" (20 Dec 2026)."""
+		import importlib
+
+		page = importlib.import_module("estate_ops.www.my-estate.pay")
+		account = {"customer": self.customer.name, "contact": self.contact.name, "kind": "Resident"}
+		frappe.local.session.data.csrf_token = None  # a session that has not made one yet
+		with patch("estate_ops.portal.accounts.require_account", return_value=account):
+			context = page.get_context(frappe._dict())
+		self.assertTrue(context.csrf_token)
+		self.assertEqual(context.csrf_token, frappe.local.session.data.csrf_token)
+		# and the widget reads that name for its POST header
+		source = (pathlib.Path(frappe.get_app_path("estate_ops")) / "templates/includes/estate_pay_widget.html").read_text()
+		self.assertIn('"X-Frappe-CSRF-Token": "{{ csrf_token }}"', source)
+
+
+class TestPaystackSelfTest(Base):
+	"""The "Test Paystack" button on the gateway account (spec 6, phase 3b)."""
+
+	ANSWER = {"ok": True, "webhook_url": "https://hooks.flexsourceltd.com/paystack/webhook/test",
+	          "checks": [{"name": "key", "ok": True, "detail": "Paystack accepted the secret key."},
+	                     {"name": "environment", "ok": True, "detail": "The key is a test key; this estate is on test."}]}
+
+	def press(self, user, send=0, answer=None, error=None):
+		from estate_ops.estate_ops.doctype.estate_payment_gateway.estate_payment_gateway import run_paystack_test
+
+		sent = {}
+
+		def fake_call(method, path, body=None):
+			sent.update(method=method, path=path, body=body)
+			if error:
+				raise hooks_client.HooksError(error)
+			return answer or self.ANSWER
+
+		with patch.object(hooks_client, "call", side_effect=fake_call), as_user(user):
+			return run_paystack_test(self.account, send), sent
+
+	def last_log(self):
+		return frappe.get_all("Master Action Log", filters={"target": self.account.name}, fields=["action", "reason", "details"],
+		                      order_by="creation desc", limit=1)
+
+	def test_a_system_manager_runs_it_and_every_press_is_in_the_master_action_log(self):
+		from estate_ops.test_roles import make_user
+
+		manager = make_user(["System Manager"])
+		out, sent = self.press(manager, send=1)
+		self.assertTrue(out["ok"])
+		self.assertEqual((sent["method"], sent["path"]), ("POST", "/v1/selftest"))
+		self.assertEqual(sent["body"], {"account_environment": "sandbox", "send_webhook": True})
+		log = self.last_log()[0]
+		self.assertEqual((log.action, log.reason), ("Test Paystack (with test webhook)", "ok"))
+		self.assertIn("key: pass", log.details)
+		self.assertIn(manager, log.details)
+
+	def test_an_estate_administrator_may_not_run_it(self):
+		from estate_ops import roles
+		from estate_ops.test_roles import make_user
+
+		with self.assertRaises(frappe.PermissionError):
+			self.press(make_user([roles.ADMIN]))
+		self.assertFalse(self.last_log())
+
+	def test_a_failure_is_shown_and_logged(self):
+		from estate_ops.test_roles import make_user
+
+		out, _ = self.press(make_user(["System Manager"]), error="estavo-hooks unreachable: ConnectionError")
+		self.assertFalse(out["ok"])
+		self.assertIn("unreachable", out["checks"][0]["detail"])
+		self.assertEqual(self.last_log()[0].reason, "failed")
+
+	def test_a_forwarded_self_test_event_posts_nothing(self):
+		before = (frappe.db.count("Payment Entry"), frappe.db.count("Gateway Event"))
+		for data in ({"reference": "SELFTEST-abc", "status": "success", "amount": 100},
+		             {"reference": "DEM-0000001", "status": "success", "amount": 100, "metadata": {"estavo_self_test": "abc"}}):
+			status, detail = forward({"event": "charge.success", "data": data})
+			self.assertEqual((status, detail), (200, "self-test, ignored"))
+		self.assertEqual((frappe.db.count("Payment Entry"), frappe.db.count("Gateway Event")), before)
+
+
 class TestConcurrentWebhooks(IntegrationTestCase):
+	def test_a_deadlocked_delivery_is_run_again(self):
+		calls = []
+
+		def flaky(account, norm, event):
+			calls.append(1)
+			if len(calls) == 1:
+				raise frappe.QueryDeadlockError("Deadlock found when trying to get lock")
+			return 200, "already resolved"
+
+		with patch.object(processing, "_process_event", flaky), patch.object(frappe.db, "rollback") as rollback, patch("time.sleep"):
+			self.assertEqual(processing.process_event(None, {"reference": "X"}, None), (200, "already resolved"))
+		self.assertEqual((len(calls), rollback.call_count), (2, 1))
+		with patch.object(processing, "_process_event", side_effect=frappe.QueryDeadlockError("again")), patch.object(frappe.db, "rollback"), patch("time.sleep"):
+			with self.assertRaises(frappe.QueryDeadlockError):  # not for ever
+				processing.process_event(None, {"reference": "X"}, None)
+
 	def test_two_concurrent_webhooks_post_once(self):
 		self.race()
 
@@ -1205,6 +1490,7 @@ class TestConcurrentWebhooks(IntegrationTestCase):
 		for t in threads:
 			t.join(timeout=120)
 		frappe.db.rollback()
+		self.assertEqual([r for r in results if r[0] == "error"], [])  # a worker's exception, shown as it is
 		self.assertEqual(sorted(r[0] for r in results), [200, 200], results)
 		self.assertEqual(frappe.db.count("Payment Entry", {"gateway_account": account.name, "docstatus": 1}), 1)
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "SUCCESS")
@@ -1305,10 +1591,10 @@ def call_endpoint(payload, token=TOKEN, ip="172.30.0.5"):
 
 	raw = json.dumps(payload).encode()
 	ts = str(int(time.time()))
-	sig = hmac.new(token.encode(), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
+	sig = hmac.new(token.encode(), f"{ts}.test.".encode() + raw, hashlib.sha256).hexdigest()  # as estavo-hooks signs a test event
 	frappe.set_user("Guest")
 	try:
-		builder = EnvironBuilder(method="POST", data=raw, headers={"X-Estavo-Timestamp": ts, "X-Estavo-Signature": sig, "Content-Type": "application/json"},
+		builder = EnvironBuilder(method="POST", data=raw, headers={"X-Estavo-Timestamp": ts, "X-Estavo-Signature": sig, "X-Estavo-Environment": "test", "Content-Type": "application/json"},
 			environ_base={"REMOTE_ADDR": ip})
 		frappe.local.request = Request(builder.get_environ())
 		frappe.local.request_ip = ip
@@ -1476,6 +1762,7 @@ class TestTransactionIds(Base):
 		self.bill(0, amount=10000)
 		txn = self.session("everything")
 		frappe.db.set_value("Gateway Transaction", txn.name, "expires_at", add_to_date(now_datetime(), minutes=-10))
+		paystack.MOCK_VERIFY[txn.our_ref] = verified(txn, status="abandoned")  # Paystack: never paid
 		jobs.expire_and_query()
 		self.assertEqual(frappe.db.get_value("Gateway Transaction", txn.name, "status"), "EXPIRED")
 		self.assertEqual(self.history(txn), ["PENDING", "EXPIRED"])
@@ -1526,7 +1813,11 @@ class TestTransactionIds(Base):
 		self.bill(0, amount=10000)
 		paid = self.session("everything")
 		self.pay(paid, ref="REFLOG1")
-		frappe.db.set_value("Gateway Transaction", self.session("ahead", amount=23000).name, "expires_at", add_to_date(now_datetime(), minutes=-10))
+		paid.reload()
+		self.assertEqual(paid.status, "SUCCESS")
+		ahead = self.session("ahead", amount=23000)
+		frappe.db.set_value("Gateway Transaction", ahead.name, "expires_at", add_to_date(now_datetime(), minutes=-10))
+		paystack.MOCK_VERIFY[ahead.our_ref] = verified(ahead, status="abandoned")  # Paystack: never paid
 		jobs.expire_and_query()
 		columns, rows = report.execute({"customer": self.customer.name})
 		self.assertEqual([c["fieldname"] for c in columns], ["date", "customer", "unit", "our_ref", "squad_transaction_ref", "net_amount", "fee", "vat", "gross_amount", "status", "sender_name", "payment_entry", "receipt"])

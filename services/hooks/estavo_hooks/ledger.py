@@ -10,23 +10,47 @@ import time
 SCHEMA = """
 create table if not exists events (
 	id integer primary key, received_at real not null, ip text, valid integer not null, reason text,
-	event text, reference text, tenant text, raw text, forwarded integer not null default 0, forward_error text);
+	event text, reference text, tenant text, raw text, forwarded integer not null default 0, forward_error text,
+	environment text not null default 'test');
 create table if not exists shares (
 	reference text primary key, tenant text not null, txn_id text, currency text, amount integer not null,
 	paystack_fee integer not null, flexsource_share integer not null, estate_share integer not null,
-	subaccount text, paid_at text, recorded_at real not null);
+	subaccount text, paid_at text, recorded_at real not null, note text, environment text not null default 'test');
 create table if not exists subaccounts (
-	id integer primary key, tenant text not null, code text not null, verified integer not null, at real not null, by text);
+	id integer primary key, tenant text not null, code text not null, verified integer not null, at real not null, by text,
+	environment text not null default 'test');
+create table if not exists alerts (
+	id integer primary key, at real not null, kind text not null, tenant text, environment text, reference text, detail text);
+create table if not exists alert_acks (
+	id integer primary key, alert_id integer not null unique, at real not null, by text, note text);
+create trigger if not exists alerts_no_update before update on alerts begin select raise(abort, 'append-only'); end;
+create trigger if not exists alerts_no_delete before delete on alerts begin select raise(abort, 'append-only'); end;
+create trigger if not exists alert_acks_no_update before update on alert_acks begin select raise(abort, 'append-only'); end;
+create trigger if not exists alert_acks_no_delete before delete on alert_acks begin select raise(abort, 'append-only'); end;
 create table if not exists dvas (
-	account_number text primary key, tenant text not null, customer_code text, customer text, bank text, at real not null);
+	account_number text primary key, tenant text not null, customer_code text, customer text, bank text, at real not null,
+	paystack_id text, preferred_bank text, environment text not null default 'test');
+create table if not exists dva_states (
+	id integer primary key, account_number text not null, tenant text not null, state text not null, reason text, at real not null);
 create table if not exists refunds (
-	id integer primary key, tenant text not null, reference text not null, amount integer, status text, at real not null, by text);
+	id integer primary key, tenant text not null, reference text not null, amount integer, status text, at real not null, by text,
+	environment text not null default 'test');
+create table if not exists self_tests (
+	nonce text primary key, tenant text not null, environment text not null, created_at real not null);
+create table if not exists self_test_results (
+	id integer primary key, nonce text not null unique, at real not null, result text not null);
+create trigger if not exists self_tests_no_update before update on self_tests begin select raise(abort, 'append-only'); end;
+create trigger if not exists self_tests_no_delete before delete on self_tests begin select raise(abort, 'append-only'); end;
+create trigger if not exists self_test_results_no_update before update on self_test_results begin select raise(abort, 'append-only'); end;
+create trigger if not exists self_test_results_no_delete before delete on self_test_results begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_update before update on shares begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_delete before delete on shares begin select raise(abort, 'append-only'); end;
 create trigger if not exists subaccounts_no_update before update on subaccounts begin select raise(abort, 'append-only'); end;
 create trigger if not exists subaccounts_no_delete before delete on subaccounts begin select raise(abort, 'append-only'); end;
 create trigger if not exists dvas_no_update before update on dvas begin select raise(abort, 'append-only'); end;
 create trigger if not exists dvas_no_delete before delete on dvas begin select raise(abort, 'append-only'); end;
+create trigger if not exists dva_states_no_update before update on dva_states begin select raise(abort, 'append-only'); end;
+create trigger if not exists dva_states_no_delete before delete on dva_states begin select raise(abort, 'append-only'); end;
 create trigger if not exists refunds_no_delete before delete on refunds begin select raise(abort, 'append-only'); end;
 create trigger if not exists events_no_delete before delete on events begin select raise(abort, 'append-only'); end;
 create trigger if not exists events_only_forwarding before update on events
@@ -41,6 +65,13 @@ class Ledger:
 		self._lock = threading.Lock()
 		with self._conn() as c:
 			c.executescript(SCHEMA)
+			added = [("shares", "note text")] + [(t, "environment text not null default 'test'")  # phase 3b: test and live apart
+			         for t in ("events", "shares", "subaccounts", "dvas", "refunds")]
+			added += [("subaccounts", "status text not null default 'active'"), ("subaccounts", "bank_code text"),  # phase 3e: each row is a
+			          ("subaccounts", "account_number text"), ("subaccounts", "account_name text"), ("subaccounts", "reason text")]  # full state
+			for table, column in added:  # columns added after the first deployment (every existing row was made on test keys)
+				if column.split()[0] not in {r["name"] for r in c.execute(f"pragma table_info({table})")}:
+					c.execute(f"alter table {table} add column {column}")
 
 	def _conn(self):
 		c = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -58,9 +89,9 @@ class Ledger:
 			return [dict(r) for r in c.execute(sql, args).fetchall()]
 
 	# -- events ---------------------------------------------------------------------------------------------------
-	def add_event(self, *, ip, valid, reason="", event="", reference="", tenant="", raw=None) -> int:
-		return self._write("insert into events (received_at, ip, valid, reason, event, reference, tenant, raw) values (?,?,?,?,?,?,?,?)",
-		                   (time.time(), ip, int(valid), reason, event, reference, tenant, raw))
+	def add_event(self, *, ip, valid, reason="", event="", reference="", tenant="", raw=None, environment="test") -> int:
+		return self._write("insert into events (received_at, ip, valid, reason, event, reference, tenant, raw, environment) values (?,?,?,?,?,?,?,?,?)",
+		                   (time.time(), ip, int(valid), reason, event, reference, tenant, raw, environment))
 
 	def mark_forwarded(self, event_id: int, ok: bool, error: str = ""):
 		self._write("update events set forwarded = ?, forward_error = ? where id = ?", (1 if ok else 0, error[:300], event_id))
@@ -69,10 +100,36 @@ class Ledger:
 		return self.query("select * from events where valid = 1 and tenant != '' and forwarded = 0 order by id limit ?", (limit,))
 
 	def unrouted(self, limit=100):
-		return self.query("select id, received_at, event, reference, reason from events where valid = 1 and tenant = '' order by id desc limit ?", (limit,))
+		return self.query("select id, received_at, environment, event, reference, reason from events where valid = 1 and tenant = '' and reason != 'self-test' "
+		                  "order by id desc limit ?", (limit,))
+
+	# -- self-tests (the "Test Paystack" button, spec 6 phase 3b) --------------------------------------------------
+	SELF_TEST_SECONDS = 120
+
+	def open_self_test(self, nonce: str, tenant: str, environment: str):
+		self._write("insert into self_tests values (?,?,?,?)", (nonce, tenant, environment, time.time()))
+
+	def open_self_tests(self, now: float | None = None) -> dict:
+		"""{nonce: row} of self-tests issued in the last 2 minutes and not yet used."""
+		since = (now or time.time()) - self.SELF_TEST_SECONDS
+		rows = self.query("select t.* from self_tests t left join self_test_results r on r.nonce = t.nonce "
+		                  "where t.created_at >= ? and r.nonce is null", (since,))
+		return {r["nonce"]: r for r in rows}
+
+	def add_self_test_result(self, nonce: str, result: dict) -> bool:
+		"""Once per nonce: a second use is refused (False)."""
+		try:
+			self._write("insert into self_test_results (nonce, at, result) values (?,?,?)", (nonce, time.time(), dumps(result)))
+			return True
+		except sqlite3.IntegrityError:
+			return False
+
+	def self_test_result(self, nonce: str) -> dict | None:
+		rows = self.query("select result from self_test_results where nonce = ?", (nonce,))
+		return json.loads(rows[0]["result"]) if rows else None
 
 	# -- shares ---------------------------------------------------------------------------------------------------
-	def record_shares(self, tenant: str, data: dict) -> dict | None:
+	def record_shares(self, tenant: str, data: dict, environment: str = "test") -> dict | None:
 		"""Both shares of a successful transaction, from Paystack's fees_split (or, without a split, all to the estate).
 		Recorded once per reference."""
 		ref = str(data.get("reference") or "")
@@ -90,46 +147,105 @@ class Ledger:
 		else:
 			flex, estate = 0, amount - fee
 		sub = data.get("subaccount") if isinstance(data.get("subaccount"), dict) else {}
-		self._write("insert into shares values (?,?,?,?,?,?,?,?,?,?,?)",
+		meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+		note = "split skipped (no subaccount, test)" if meta.get("estavo_split") == "skipped" and not sub.get("subaccount_code") else ""
+		self._write("insert into shares (reference, tenant, txn_id, currency, amount, paystack_fee, flexsource_share, estate_share, "
+		            "subaccount, paid_at, recorded_at, note, environment) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
 		            (ref, tenant, str(data.get("id") or ""), str(data.get("currency") or ""), amount, fee, flex, estate,
-		             sub.get("subaccount_code") or "", str(data.get("paid_at") or ""), time.time()))
+		             sub.get("subaccount_code") or "", str(data.get("paid_at") or ""), time.time(), note, environment))
 		return self.share(ref)
 
 	def share(self, reference: str) -> dict | None:
 		rows = self.query("select * from shares where reference = ?", (reference,))
 		return rows[0] if rows else None
 
-	def totals(self, tenant: str | None = None, since: float = 0) -> dict:
+	def totals(self, tenant: str | None = None, since: float = 0, environment: str | None = None) -> dict:
 		where, args = "where recorded_at >= ?", [since]
 		if tenant:
 			where += " and tenant = ?"
 			args.append(tenant)
+		if environment:
+			where += " and environment = ?"
+			args.append(environment)
 		r = self.query(f"""select count(*) n, coalesce(sum(amount),0) gross, coalesce(sum(paystack_fee),0) paystack,
 			coalesce(sum(flexsource_share),0) flexsource, coalesce(sum(estate_share),0) estate from shares {where}""", args)[0]
 		return r
 
 	# -- subaccounts and DVAs -------------------------------------------------------------------------------------
-	def set_subaccount(self, tenant: str, code: str, verified: bool, by: str = ""):
-		self._write("insert into subaccounts (tenant, code, verified, at, by) values (?,?,?,?,?)", (tenant, code, int(verified), time.time(), by))
+	def set_subaccount(self, tenant: str, code: str, verified: bool, by: str = "", environment: str = "test", status: str = "active",
+	                   bank_code: str = "", account_number: str = "", account_name: str = "", reason: str = ""):
+		"""Append a configuration state (the table is append-only: the latest row is current, all of them are the history)."""
+		self._write("insert into subaccounts (tenant, code, verified, at, by, environment, status, bank_code, account_number, account_name, reason) "
+		            "values (?,?,?,?,?,?,?,?,?,?,?)",
+		            (tenant, code, int(verified), time.time(), by, environment, status, bank_code, account_number, account_name, reason))
 
-	def subaccount(self, tenant: str) -> dict | None:
-		rows = self.query("select * from subaccounts where tenant = ? order by id desc limit 1", (tenant,))
+	def change_subaccount(self, tenant: str, environment: str, by: str, reason: str, **changes):
+		"""A new state that carries over everything of the current one except `changes` (verified, status, code ...)."""
+		cur = self.subaccount(tenant, environment)
+		if not cur:
+			raise ValueError("no subaccount to change")
+		keep = {k: cur[k] for k in ("code", "verified", "status", "bank_code", "account_number", "account_name")}
+		keep.update(changes)
+		self.set_subaccount(tenant, keep["code"], bool(keep["verified"]), by, environment, keep["status"], keep["bank_code"] or "",
+		                    keep["account_number"] or "", keep["account_name"] or "", reason)
+
+	def subaccount_history(self, tenant: str, environment: str | None = None) -> list:
+		where, args = "where tenant = ?", [tenant]
+		if environment:
+			where += " and environment = ?"
+			args.append(environment)
+		return self.query(f"select id, at, by, environment, code, verified, status, bank_code, account_name, account_number, reason from subaccounts {where} order by id", args)
+
+	# -- alerts: a payment whose split or environment does not match the tenant's (spec 9.5) ------------------------
+	def add_alert(self, kind: str, tenant: str = "", environment: str = "", reference: str = "", detail: str = "") -> int:
+		return self._write("insert into alerts (at, kind, tenant, environment, reference, detail) values (?,?,?,?,?,?)",
+		                   (time.time(), kind, tenant, environment, reference, detail))
+
+	def open_alerts(self) -> list:
+		return self.query("select a.id, a.at, a.kind, a.tenant, a.environment, a.reference, a.detail from alerts a "
+		                  "where not exists (select 1 from alert_acks k where k.alert_id = a.id) order by a.id")
+
+	def ack_alert(self, alert_id: int, by: str, note: str) -> bool:
+		if not self.query("select 1 from alerts where id = ?", (alert_id,)):
+			return False
+		self._write("insert or ignore into alert_acks (alert_id, at, by, note) values (?,?,?,?)", (alert_id, time.time(), by, note))
+		return True
+
+	def subaccount(self, tenant: str, environment: str = "test") -> dict | None:
+		"""The tenant's current subaccount in that Paystack environment (test and live ones are separate objects)."""
+		rows = self.query("select * from subaccounts where tenant = ? and environment = ? order by id desc limit 1", (tenant, environment))
 		return rows[0] if rows else None
 
-	def add_dva(self, account_number: str, tenant: str, customer_code: str, customer: str, bank: str):
-		self._write("insert into dvas values (?,?,?,?,?,?)", (str(account_number), tenant, customer_code, customer, bank, time.time()))
+	def add_dva(self, account_number: str, tenant: str, customer_code: str, customer: str, bank: str, paystack_id="", preferred_bank="",
+	            environment="test"):
+		self._write("insert into dvas (account_number, tenant, customer_code, customer, bank, at, paystack_id, preferred_bank, environment) "
+		            "values (?,?,?,?,?,?,?,?,?)", (str(account_number), tenant, customer_code, customer, bank, time.time(),
+		                                          str(paystack_id or ""), preferred_bank or "", environment))
 
-	def dva(self, account_number: str) -> dict | None:
-		rows = self.query("select * from dvas where account_number = ?", (str(account_number),))
+	def set_dva_state(self, account_number: str, tenant: str, state: str, reason: str = ""):
+		"""active | deactivated | replaced (re-assigned with a new number): every change kept."""
+		self._write("insert into dva_states (account_number, tenant, state, reason, at) values (?,?,?,?,?)",
+		            (str(account_number), tenant, state, reason, time.time()))
+
+	def dva_state(self, account_number: str) -> str:
+		rows = self.query("select state from dva_states where account_number = ? order by id desc limit 1", (str(account_number),))
+		return rows[0]["state"] if rows else "active"
+
+	def dvas_of(self, tenant: str, environment: str = "test") -> list:
+		rows = self.query("select * from dvas where tenant = ? and environment = ? order by at", (tenant, environment))
+		return [dict(r, state=self.dva_state(r["account_number"])) for r in rows]
+
+	def dva(self, account_number: str, environment: str = "test") -> dict | None:
+		rows = self.query("select * from dvas where account_number = ? and environment = ?", (str(account_number), environment))
 		return rows[0] if rows else None
 
-	def dva_by_customer(self, customer_code: str) -> dict | None:
-		rows = self.query("select * from dvas where customer_code = ? limit 1", (customer_code,))
+	def dva_by_customer(self, customer_code: str, environment: str = "test") -> dict | None:
+		rows = self.query("select * from dvas where customer_code = ? and environment = ? limit 1", (customer_code, environment))
 		return rows[0] if rows else None
 
-	def add_refund(self, tenant, reference, amount, status, by=""):
-		return self._write("insert into refunds (tenant, reference, amount, status, at, by) values (?,?,?,?,?,?)",
-		                   (tenant, reference, amount, status, time.time(), by))
+	def add_refund(self, tenant, reference, amount, status, by="", environment="test"):
+		return self._write("insert into refunds (tenant, reference, amount, status, at, by, environment) values (?,?,?,?,?,?,?)",
+		                   (tenant, reference, amount, status, time.time(), by, environment))
 
 
 def dumps(obj) -> str:

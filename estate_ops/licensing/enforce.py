@@ -3,9 +3,11 @@
 Hold: every request is answered with the platform's hold page (HTML) or a 503 JSON error, except the few paths
 that must keep working: payment webhooks (recorded, no notices), the gate in manual-verification mode, ping and
 logout. Notices stop: e-mail is muted and new Email Queue rows are marked as not sent; WhatsApp refuses in its
-guard. Scheduled jobs stop except billing and payment recording (scheduler.py)."""
+guard. The one exception is a payment receipt to the resident (receipt_on_hold). Scheduled jobs stop except billing
+and payment recording (scheduler.py)."""
 
 import html
+from contextlib import contextmanager
 
 import frappe
 from werkzeug.exceptions import ServiceUnavailable
@@ -95,8 +97,9 @@ def before_job(method=None, kwargs=None, transaction_type=None):
 
 
 def email_queue_before_insert(doc, method=None):
-	"""Notices stop on hold: an e-mail queued now is marked as not sent, so it never goes out after a renewal."""
-	if api.state().on_hold:
+	"""Notices stop on hold: an e-mail queued now is marked as not sent, so it never goes out after a renewal
+	(a payment receipt sent inside receipt_on_hold excepted)."""
+	if api.state().on_hold and not frappe.flags.estavo_hold_receipt:
 		doc.status = "Error"
 		doc.error = "Not sent: ESTAVO licence on hold."
 
@@ -109,7 +112,23 @@ NOTICES_STOPPED_REASON = "ESTAVO licence on hold"
 
 
 def notices_stopped() -> bool:
-	return api.state().on_hold
+	return api.state().on_hold and not frappe.flags.estavo_hold_receipt
+
+
+@contextmanager
+def receipt_on_hold():
+	"""Spec 9.2 (Gabriel, 19 Dec): a payment receipt to the resident is the one notice that goes out during hold.
+	Inside this block the notice guards let it through and its e-mail is sent at once, unmuted (the queue's own
+	flush job stays muted on hold). Every other notice stays blocked. Yields whether the site is on hold."""
+	held = api.state().on_hold
+	before = (frappe.flags.estavo_hold_receipt, frappe.flags.mute_emails)
+	frappe.flags.estavo_hold_receipt = held
+	if held:
+		frappe.flags.mute_emails = False
+	try:
+		yield held
+	finally:
+		frappe.flags.estavo_hold_receipt, frappe.flags.mute_emails = before
 
 
 def payments_open() -> bool:

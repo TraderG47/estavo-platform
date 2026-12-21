@@ -1,8 +1,13 @@
-"""Commands run inside the estavo-hooks container by ops/tenant.py (ESTAVO Master; spec 6). Output never includes a key.
+"""Commands run inside the estavo-hooks container by ops/tenant.py (ESTAVO Master; spec 6 and 9.5). Output never includes a key.
 
-    python -m estavo_hooks.cli subaccount-create <tenant> --business-name N --bank-code C --account-number A
+    python -m estavo_hooks.cli subaccount-create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
+        without --confirm-name: asks the bank who holds the account (GET /bank/resolve) and creates nothing;
+        with it: the name must match what the bank answered, then the subaccount is created
     python -m estavo_hooks.cli subaccount-refresh <tenant>     # reads Paystack's verification state
-    python -m estavo_hooks.cli subaccount-set <tenant> --code ACCT_x [--verified]   # an existing subaccount
+    python -m estavo_hooks.cli subaccount-set <tenant> --code ACCT_x --reason R [--verified]   # an existing subaccount
+    python -m estavo_hooks.cli subaccount-disable|subaccount-enable <tenant> --reason R         # the split's status
+    python -m estavo_hooks.cli history <tenant>                # every payment-configuration change, oldest first
+    python -m estavo_hooks.cli alerts [--ack ID --note N]      # payments whose split or environment did not match
     python -m estavo_hooks.cli status | unrouted | retry-forwards | statement [<tenant>]
 """
 
@@ -12,9 +17,25 @@ import json
 import sys
 
 from estavo_hooks.app import build
+from estavo_hooks.paystack import PaystackError
 
 
-def main(argv=None):
+def norm(name: str) -> str:
+	return " ".join((name or "").upper().split())
+
+
+def mask(number: str) -> str:
+	number = str(number or "")
+	return ("*" * max(0, len(number) - 4)) + number[-4:]
+
+
+def need_reason(reason):
+	if len((reason or "").strip()) < 3:
+		sys.exit("a reason is required (it is kept in the change history)")
+	return reason.strip()
+
+
+def parser():
 	ap = argparse.ArgumentParser()
 	sub = ap.add_subparsers(dest="cmd", required=True)
 	c = sub.add_parser("subaccount-create")
@@ -22,20 +43,36 @@ def main(argv=None):
 	c.add_argument("--business-name", required=True)
 	c.add_argument("--bank-code", required=True)
 	c.add_argument("--account-number", required=True)
+	c.add_argument("--confirm-name")
 	r = sub.add_parser("subaccount-refresh")
 	r.add_argument("tenant")
 	s = sub.add_parser("subaccount-set")
 	s.add_argument("tenant")
 	s.add_argument("--code", required=True)
 	s.add_argument("--verified", action="store_true")
+	s.add_argument("--reason", default="")
+	for name in ("subaccount-disable", "subaccount-enable"):
+		d = sub.add_parser(name)
+		d.add_argument("tenant")
+		d.add_argument("--reason", default="")
+	hs = sub.add_parser("history")
+	hs.add_argument("tenant")
+	al = sub.add_parser("alerts")
+	al.add_argument("--ack", type=int)
+	al.add_argument("--note", default="")
 	sub.add_parser("status")
 	sub.add_parser("unrouted")
 	sub.add_parser("retry-forwards")
+	sub.add_parser("dva-sync")  # deactivate DVAs past the licence cut-off, re-assign them on renewal (runs hourly anyway)
 	st = sub.add_parser("statement")
 	st.add_argument("tenant", nargs="?")
-	a = ap.parse_args(argv)
-	h = build()
-	by = getpass.getuser()
+	return ap
+
+
+def run(h, argv, by=None) -> object:
+	"""The command's answer as data (main prints it as JSON). `h` is the Hooks object."""
+	a = parser().parse_args(argv)
+	by = by or getpass.getuser()
 	tenants = {t["id"]: t for t in h.tenants().values()}
 
 	def tenant(tid):
@@ -43,36 +80,86 @@ def main(argv=None):
 			sys.exit(f"unknown tenant {tid!r} (not on this bench, or payments.provider is not paystack)")
 		return tenants[tid]
 
+	# every subaccount command works in the tenant's own Paystack environment (spec 6, phase 3b)
 	if a.cmd == "subaccount-create":
 		t = tenant(a.tenant)
-		if h.ledger.subaccount(t["id"]):
-			sys.exit(f"{t['id']} already has a subaccount: {h.ledger.subaccount(t['id'])['code']}")
-		data = h.paystack.create_subaccount(a.business_name, a.bank_code, a.account_number, percentage_charge=0,
-		                                    description=f"ESTAVO {t['id']}", metadata=json.dumps({"tenant": t["id"]}))
-		h.ledger.set_subaccount(t["id"], data["subaccount_code"], bool(data.get("is_verified")), by)
-		out = {"tenant": t["id"], "subaccount": data["subaccount_code"], "verified": bool(data.get("is_verified"))}
-	elif a.cmd == "subaccount-refresh":
+		env = h.env_of(t)
+		if h.ledger.subaccount(t["id"], env):
+			sys.exit(f"{t['id']} already has a {env} subaccount: {h.ledger.subaccount(t['id'], env)['code']}")
+		try:  # who holds the account? the bank answers before anything is created (spec 9.5)
+			resolved = h.client(env).resolve_account(a.account_number, a.bank_code)
+		except PaystackError as e:
+			sys.exit(f"refused: the bank account could not be verified ({e})")
+		holder = str(resolved.get("account_name") or "")
+		if not holder:
+			sys.exit("refused: the bank gave no account name for that number")
+		if not a.confirm_name:
+			return {"tenant": t["id"], "environment": env, "resolved_account_name": holder, "created": False,
+			        "next": "check the name is the estate's account, then repeat the command with --confirm-name \"<that name>\""}
+		if norm(a.confirm_name) != norm(holder):
+			sys.exit(f"refused: --confirm-name does not match the name the bank holds for that account ({holder})")
+		data = h.client(env).create_subaccount(a.business_name, a.bank_code, a.account_number, percentage_charge=0,
+		                                       description=f"ESTAVO {t['id']}", metadata=json.dumps({"tenant": t["id"]}))
+		h.ledger.set_subaccount(t["id"], data["subaccount_code"], bool(data.get("is_verified")), by, env, "active", a.bank_code,
+		                        a.account_number, holder, f"created; the bank confirmed the account name: {holder}")
+		return {"tenant": t["id"], "environment": env, "subaccount": data["subaccount_code"], "verified": bool(data.get("is_verified")),
+		        "account_name": holder, "account": mask(a.account_number), "created": True}
+	if a.cmd == "subaccount-refresh":
 		t = tenant(a.tenant)
-		cur = h.ledger.subaccount(t["id"]) or sys.exit(f"{t['id']} has no subaccount")
-		data = h.paystack.subaccount(cur["code"])
+		env = h.env_of(t)
+		cur = h.ledger.subaccount(t["id"], env) or sys.exit(f"{t['id']} has no {env} subaccount")
+		data = h.client(env).subaccount(cur["code"])
 		if bool(data.get("is_verified")) != bool(cur["verified"]):
-			h.ledger.set_subaccount(t["id"], cur["code"], bool(data.get("is_verified")), by)
-		out = {"tenant": t["id"], "subaccount": cur["code"], "verified": bool(data.get("is_verified"))}
-	elif a.cmd == "subaccount-set":
+			h.ledger.change_subaccount(t["id"], env, by, "refreshed from Paystack", verified=bool(data.get("is_verified")))
+		return {"tenant": t["id"], "environment": env, "subaccount": cur["code"], "verified": bool(data.get("is_verified"))}
+	if a.cmd == "subaccount-set":
 		t = tenant(a.tenant)
-		h.ledger.set_subaccount(t["id"], a.code, a.verified, by)
-		out = {"tenant": t["id"], "subaccount": a.code, "verified": a.verified}
-	elif a.cmd == "status":
-		out = {"key": h.cfg.key_mode(), "dva": h.cfg.dva_enabled, "tenants": {
-			tid: {"subaccount": (h.ledger.subaccount(tid) or {}).get("code"), "verified": bool((h.ledger.subaccount(tid) or {}).get("verified")),
-			      "licence": h.licence(t).status, "site_credential": bool(h.cfg.site_token(t["site_name"]))} for tid, t in tenants.items()}}
-	elif a.cmd == "unrouted":
-		out = h.ledger.unrouted()
-	elif a.cmd == "retry-forwards":
-		out = {"forwarded": h.retry_forwards()}
-	else:
-		out = h.ledger.totals(a.tenant)
-	print(json.dumps(out, indent=1, default=str))
+		env = h.env_of(t)
+		reason = need_reason(a.reason)
+		cur = h.ledger.subaccount(t["id"], env)
+		h.ledger.set_subaccount(t["id"], a.code, a.verified, by, env, "active", (cur or {}).get("bank_code") or "",
+		                        (cur or {}).get("account_number") or "", (cur or {}).get("account_name") or "", reason)
+		return {"tenant": t["id"], "environment": env, "subaccount": a.code, "verified": a.verified}
+	if a.cmd in ("subaccount-disable", "subaccount-enable"):
+		t = tenant(a.tenant)
+		env = h.env_of(t)
+		status = "disabled" if a.cmd == "subaccount-disable" else "active"
+		if not h.ledger.subaccount(t["id"], env):
+			sys.exit(f"{t['id']} has no {env} subaccount")
+		h.ledger.change_subaccount(t["id"], env, by, need_reason(a.reason), status=status)
+		return {"tenant": t["id"], "environment": env, "split_status": status}
+	if a.cmd == "history":
+		t = tenant(a.tenant)
+		return [{"id": r["id"], "at": r["at"], "by": r["by"], "environment": r["environment"], "subaccount": r["code"],
+		         "verified": bool(r["verified"]), "status": r["status"], "account_name": r["account_name"],
+		         "account": mask(r["account_number"]), "reason": r["reason"]} for r in h.ledger.subaccount_history(t["id"])]
+	if a.cmd == "alerts":
+		if a.ack is not None:
+			if len((a.note or "").strip()) < 3:
+				sys.exit("--note is required when acknowledging an alert")
+			if not h.ledger.ack_alert(a.ack, by, a.note.strip()):
+				sys.exit(f"no alert {a.ack}")
+		return h.ledger.open_alerts()
+	if a.cmd == "status":
+		def row(tid, t):
+			env = h.env_of(t)
+			sub = h.ledger.subaccount(tid, env) or {}
+			return {"environment": env, "subaccount": sub.get("code"), "verified": bool(sub.get("verified")),
+			        "split_status": ("disabled" if sub.get("status") == "disabled" else "active") if sub else "not_configured",
+			        "licence": h.licence(t).status, "site_credential": bool(h.cfg.site_token(t["site_name"]))}
+		return {"keys": h.cfg.key_statuses(), "dva": h.cfg.dva_enabled, "alerts": len(h.ledger.open_alerts()),
+		        "tenants": {tid: row(tid, t) for tid, t in tenants.items()}}
+	if a.cmd == "unrouted":
+		return h.ledger.unrouted()
+	if a.cmd == "retry-forwards":
+		return {"forwarded": h.retry_forwards()}
+	if a.cmd == "dva-sync":
+		return h.sync_dvas()
+	return h.ledger.totals(a.tenant)
+
+
+def main(argv=None):
+	print(json.dumps(run(build(), argv), indent=1, default=str))
 
 
 if __name__ == "__main__":

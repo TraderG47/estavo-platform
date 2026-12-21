@@ -3,17 +3,26 @@
 
     ops/tenant.py create-estate-president <tenant> --email E --name "Full Name" [--additional]
     ops/tenant.py create-estate-admin <tenant> --email E --name "Full Name" [--additional]
+    ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
-    ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A
-    ops/tenant.py paystack-subaccount refresh|status <tenant>
-    ops/tenant.py paystack-subaccount set <tenant> --code ACCT_x [--verified]
+    ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
+        (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
+    ops/tenant.py paystack-subaccount refresh|status|history <tenant>
+    ops/tenant.py paystack-subaccount set <tenant> --code ACCT_x --reason R [--verified]
+    ops/tenant.py paystack-subaccount disable|enable <tenant> --reason R     the estate's split: a disabled one stops collections
+    ops/tenant.py payment-alerts [--ack N --note TEXT]                       payments whose split or environment did not match
     ops/tenant.py lock-prefixes                             mark prefix_locked: true on every tenant that has been paid
+    ops/tenant.py paystack-key test|live                    store estavo-hooks' Paystack key (asked without echo, never printed)
+    ops/tenant.py paystack-key migrate                      move phase 3's paystack_secret_key to paystack-test.env (test keys only)
+    ops/tenant.py paystack-environment <tenant> test|live --confirm --requested-by "<who asked>"
 
 The person gets an e-mail to set their password. A second President or Administrator needs --additional. Each action is
 written to the site's Master Action Log. The Paystack subaccount lives in estavo-hooks' ledger; Paystack holds a new
 subaccount's first payout until it is verified on Flexsource's dashboard, and live payments stay off until then (spec 6).
 (Phase 2 adds whatsapp, phase 6 export.)"""
 import argparse
+import datetime as dt
+import getpass
 import json
 import os
 import pathlib
@@ -76,10 +85,113 @@ def hooks_credential(t, rotate: bool):
 	print(json.dumps({"tenant": t["id"], "site": site, "credential": "installed" if not rotate else "rotated"}))
 
 
+def lan_url(t: dict, url: str) -> str:
+	"""The same path on http://<site>:8042, for staging reached through a hosts file."""
+	from urllib.parse import urlsplit
+
+	parts = urlsplit(url)
+	return f"http://{t['site_name']}:8042{parts.path}" + (f"?{parts.query}" if parts.query else "")
+
+
 def hooks_cli(*args) -> str:
 	return stack("exec", "-T", "hooks", "/home/frappe/frappe-bench/env/bin/python", "-c",
 	             "import sys; sys.path.insert(0, '/home/frappe/frappe-bench/apps/estate_ops/services/hooks'); "
 	             "from estavo_hooks.cli import main; main(sys.argv[1:])", *args)
+
+
+# -- Paystack test and live (spec 6, phase 3b) ---------------------------------------------------------------------
+KEY_PREFIXES = {"test": ("sk_test_", "rk_test_"), "live": ("sk_live_", "rk_live_")}
+HOOKS_SECRETS = STACK / "secrets/hooks"
+
+
+def key_kind(key: str) -> str:
+	return next((env for env, prefixes in KEY_PREFIXES.items() if key.startswith(prefixes)), "unknown")
+
+
+def _parse_key_file(text: str) -> str:
+	sys.path.insert(0, str(REPO / "services/hooks"))
+	from estavo_hooks.config import parse_key_file  # the same reader estavo-hooks uses
+	return parse_key_file(text)
+
+
+def paystack_key(env: str, read=getpass.getpass, secrets_dir: pathlib.Path | None = None) -> dict:
+	"""Store the key of one environment. It is asked without echo, checked by its prefix (sk_live_ is never a test key, and
+	sk_test_ never a live key), written with mode 600 and never printed. estavo-hooks reads it on its next call."""
+	secrets_dir = secrets_dir or HOOKS_SECRETS
+	key = read(f"Paystack {env} secret key (not shown): ").strip()
+	kind = key_kind(key)
+	if kind != env:
+		die(f"refused: that is {'a ' + kind if kind != 'unknown' else 'not a Paystack secret'} key, and this is the {env} key")
+	write_secret(secrets_dir / f"paystack-{env}.env", f"PAYSTACK_SECRET_KEY={key}\n")
+	return {"environment": env, "key": "stored"}
+
+
+def paystack_key_migrate(secrets_dir: pathlib.Path | None = None) -> dict:
+	"""Phase 3's single file becomes paystack-test.env, once, and only if it holds a test key. Prints nothing of the key."""
+	secrets_dir = secrets_dir or HOOKS_SECRETS
+	old, new = secrets_dir / "paystack_secret_key", secrets_dir / "paystack-test.env"
+	if not old.exists():
+		return {"migrated": False, "why": "no phase 3 key file (nothing to move)"}
+	if new.exists():
+		return {"migrated": False, "why": "paystack-test.env already exists; the phase 3 file is left as it is"}
+	key = _parse_key_file(old.read_text())
+	if key_kind(key) != "test":
+		die("refused: the phase 3 key file does not hold a test key; store keys with paystack-key test|live")
+	write_secret(new, f"PAYSTACK_SECRET_KEY={key}\n")
+	old.unlink()
+	return {"migrated": True, "file": "paystack-test.env"}
+
+
+def set_environment_text(text: str, env: str, entry: dict) -> str:
+	"""The registry entry with payments.environment set and a line appended to payments.environment_log (kept forever)."""
+	import yaml
+
+	data = yaml.safe_load(text) or {}
+	pay = data.setdefault("payments", {})
+	pay["environment"] = env
+	pay.setdefault("environment_log", []).append(entry)
+	head = [line for line in text.splitlines() if line.startswith("#")]
+	body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, default_flow_style=False)
+	return ("\n".join(head) + "\n" if head else "") + body
+
+
+def paystack_environment(t: dict, env: str, confirm: bool, requested_by: str, now=None, log_site=True) -> dict:
+	"""ESTAVO Master switches a tenant between Paystack test and live (spec 6, phase 3b): --confirm and --requested-by are
+	required, a staging tenant is never live, and live needs the live key installed in estavo-hooks. Logged in the registry,
+	in master-actions.jsonl and in the site's Master Action Log. Commit ops/tenants/ afterwards."""
+	if env not in ("test", "live"):
+		die("the environment is test or live")
+	if not confirm or len((requested_by or "").strip()) < 2:
+		die('switching a tenant\'s Paystack environment needs --confirm and --requested-by "<who asked>"')
+	current = (t.get("payments") or {}).get("environment", "test")
+	if current == env:
+		return {"tenant": t["id"], "environment": env, "changed": False}
+	if env == "live":
+		if t.get("staging"):
+			die(f"{t['id']} is a staging tenant: staging tenants are never live")
+		if (t.get("payments") or {}).get("allow_no_subaccount"):
+			die(f"{t['id']} has payments.allow_no_subaccount set: remove it before going live")
+		live = HOOKS_SECRETS / "paystack-live.env"
+		if not live.exists() or key_kind(_parse_key_file(live.read_text())) != "live":
+			die("no live key is installed in estavo-hooks (ops/tenant.py paystack-key live)")
+	entry = {"at": (now or dt.datetime.now(dt.UTC)).isoformat(timespec="seconds"), "from": current, "to": env,
+	         "by": getpass.getuser(), "requested_by": requested_by.strip()}
+	path = REPO / "ops/tenants" / f"{t['id']}.yaml"
+	new_text = set_environment_text(path.read_text(), env, entry)
+	import yaml
+
+	problems = registry._check_one(yaml.safe_load(new_text), path.stem)
+	if problems:
+		die("the registry would be invalid: " + "; ".join(problems))
+	path.write_text(new_text)
+	with open(STACK / "master-actions.jsonl", "a") as f:
+		f.write(json.dumps({"action": "paystack-environment", "tenant": t["id"], **entry}) + "\n")
+	if log_site:
+		bench_execute(t["site_name"], "estate_ops.master.log_action",
+		              {"action": f"Paystack environment: {current} to {env}", "target": t["id"],
+		               "reason": f"requested by {requested_by.strip()}", "details": json.dumps(entry)})
+	print("commit ops/tenants/ and run ops/stack.sh sync; estavo-hooks re-reads the registry within 30 s", file=sys.stderr)
+	return {"tenant": t["id"], "environment": env, "changed": True}
 
 
 def lock_prefixes(tenants: dict):
@@ -109,19 +221,44 @@ def main(argv=None):
 		p.add_argument("--email", required=True)
 		p.add_argument("--name", required=True)
 		p.add_argument("--additional", action="store_true")
+		p.add_argument("--reset-link", action="store_true", help="send no e-mail; print a one-time password-reset link instead")
+		p.add_argument("--lan", action="store_true", help="with --reset-link: the link on http://<site>:8042 (staging via a hosts file)")
+	rl = sub.add_parser("reset-link")
+	rl.add_argument("tenant")
+	rl.add_argument("--email", required=True)
+	rl.add_argument("--lan", action="store_true", help="the link on http://<site>:8042 (staging via a hosts file)")
 	h = sub.add_parser("hooks-credential")
 	h.add_argument("tenant")
 	h.add_argument("--rotate", action="store_true")
 	ps = sub.add_parser("paystack-subaccount")
-	ps.add_argument("action", choices=["create", "refresh", "status", "set"])
+	ps.add_argument("action", choices=["create", "refresh", "status", "set", "disable", "enable", "history"])
 	ps.add_argument("tenant")
 	ps.add_argument("--business-name")
 	ps.add_argument("--bank-code")
 	ps.add_argument("--account-number")
 	ps.add_argument("--code")
 	ps.add_argument("--verified", action="store_true")
+	ps.add_argument("--confirm-name")
+	ps.add_argument("--reason", default="")
+	pa = sub.add_parser("payment-alerts")
+	pa.add_argument("--ack", type=int)
+	pa.add_argument("--note", default="")
 	sub.add_parser("lock-prefixes")
+	pk = sub.add_parser("paystack-key")
+	pk.add_argument("which", choices=["test", "live", "migrate"])
+	pe = sub.add_parser("paystack-environment")
+	pe.add_argument("tenant")
+	pe.add_argument("environment", choices=["test", "live"])
+	pe.add_argument("--confirm", action="store_true")
+	pe.add_argument("--requested-by", default="")
 	args = ap.parse_args(argv)
+	if args.cmd == "paystack-key":
+		print(json.dumps(paystack_key_migrate() if args.which == "migrate" else paystack_key(args.which)))
+		return None
+	if args.cmd == "payment-alerts":
+		extra = ["--ack", str(args.ack), "--note", args.note] if args.ack is not None else []
+		print(hooks_cli("alerts", *extra).strip())
+		return None
 	tenants = registry.load()
 	if args.cmd == "lock-prefixes":
 		return lock_prefixes(tenants)
@@ -130,16 +267,29 @@ def main(argv=None):
 	t = tenants[args.tenant]
 	if args.cmd == "hooks-credential":
 		return hooks_credential(t, args.rotate)
+	if args.cmd == "reset-link":
+		out = bench_execute(t["site_name"], "estate_ops.onboarding_people.reset_link_json", {"email": args.email})
+		line = [x for x in out.splitlines() if x.startswith("{")]
+		data = json.loads(line[-1]) if line else die(out.strip())
+		print(json.dumps(dict(data, reset_link=lan_url(t, data["reset_link"]) if args.lan else data["reset_link"])))
+		return None
+	if args.cmd == "paystack-environment":
+		print(json.dumps(paystack_environment(t, args.environment, args.confirm, args.requested_by)))
+		return None
 	if args.cmd == "paystack-subaccount":
 		if args.action == "create":
 			if not (args.business_name and args.bank_code and args.account_number):
 				die("create needs --business-name, --bank-code and --account-number")
 			print(hooks_cli("subaccount-create", t["id"], "--business-name", args.business_name, "--bank-code", args.bank_code,
-			                "--account-number", args.account_number).strip())
+			                "--account-number", args.account_number, *(["--confirm-name", args.confirm_name] if args.confirm_name else [])).strip())
 		elif args.action == "set":
 			if not args.code:
 				die("set needs --code")
-			print(hooks_cli("subaccount-set", t["id"], "--code", args.code, *(["--verified"] if args.verified else [])).strip())
+			print(hooks_cli("subaccount-set", t["id"], "--code", args.code, "--reason", args.reason, *(["--verified"] if args.verified else [])).strip())
+		elif args.action in ("disable", "enable"):
+			print(hooks_cli("subaccount-" + args.action, t["id"], "--reason", args.reason).strip())
+		elif args.action == "history":
+			print(hooks_cli("history", t["id"]).strip())
 		elif args.action == "refresh":
 			print(hooks_cli("subaccount-refresh", t["id"]).strip())
 		else:
@@ -147,8 +297,14 @@ def main(argv=None):
 		return None
 	out = bench_execute(t["site_name"], "estate_ops.onboarding_people.create_json",
 	                    {"role": ROLE[args.cmd], "email": args.email, "full_name": args.name, "company": t["company"]["name"],
-	                     "additional": int(args.additional)})
+	                     "additional": int(args.additional), "reset_link": int(args.reset_link)})
 	line = [x for x in out.splitlines() if x.startswith("{")]
+	if line and args.reset_link and args.lan:
+		data = json.loads(line[-1])
+		if data.get("reset_link"):
+			data["reset_link"] = lan_url(t, data["reset_link"])
+		print(json.dumps(data))
+		return
 	print(line[-1] if line else out.strip())
 
 

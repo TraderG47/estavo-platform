@@ -47,8 +47,10 @@ def fire_test_event(reference: str, event: str = "charge.success", amount: float
 	import time
 
 	ts = str(int(time.time()))
-	sig = hmac.new(token.encode(), ts.encode() + b"." + raw, hashlib.sha256).hexdigest()
-	result = hooks_client.handle_event(raw, ts, sig)
+	account_env = frappe.db.get_value("Estate Payment Gateway", frappe.db.get_value("Gateway Transaction", {"our_ref": reference}, "gateway_account"), "environment")
+	env = "live" if account_env == "live" else "test"
+	sig = hmac.new(token.encode(), f"{ts}.{env}.".encode() + raw, hashlib.sha256).hexdigest()
+	result = hooks_client.handle_event(raw, ts, sig, env=env)
 	frappe.db.commit()
 	return result
 

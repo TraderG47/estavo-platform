@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import threading
 import time
 
@@ -24,12 +25,17 @@ from werkzeug.routing import Map, Rule
 from werkzeug.wrappers import Request, Response
 
 from estavo_hooks import licence as licence_mod
-from estavo_hooks.config import Config, load_tenants
+from estavo_hooks.config import ENVIRONMENTS, Config, key_kind, load_tenants
 from estavo_hooks.ledger import Ledger, dumps
 from estavo_hooks.paystack import Paystack, PaystackError, signature_ok
 
 log = logging.getLogger("estavo_hooks")
 PREFIX = re.compile(r"^([A-Z]{3,4})-")
+# One webhook path per Paystack environment, each verified with its own key only (spec 6, phase 3b). The phase 3 path
+# /paystack/webhook is retired: it gets the 404 like any other path.
+WEBHOOK_PATHS = {"/paystack/webhook/test": "test", "/paystack/webhook/live": "live"}
+SELF_TEST_PREFIX = "SELFTEST-"
+SPLIT_SKIPPED = "split skipped (no subaccount, test)"  # test payments while Paystack KYC is pending (spec 6, phase 3b)  # matches no tenant prefix (3-4 letters), so a self-test can never be routed
 FORWARD_PATH = "/api/method/estate_ops.payments.hooks_client.event"
 MAX_BODY = 256 * 1024
 
@@ -43,17 +49,22 @@ def prefix_of(reference: str) -> str | None:
 	return m.group(1) if m else None
 
 
-def sign_for_site(token: str, body: bytes, ts: int | None = None) -> tuple:
+def sign_for_site(token: str, body: bytes, ts: int | None = None, env: str = "test") -> tuple:
+	"""The forward to a site is signed over timestamp, environment and body, so the environment cannot be changed in transit."""
 	ts = int(time.time() if ts is None else ts)
-	return str(ts), hmac.new(token.encode(), str(ts).encode() + b"." + body, hashlib.sha256).hexdigest()
+	return str(ts), hmac.new(token.encode(), f"{ts}.{env}.".encode() + body, hashlib.sha256).hexdigest()
 
 
 class Hooks:
-	def __init__(self, cfg: Config, ledger: Ledger | None = None, paystack: Paystack | None = None, http=None, today=None):
+	def __init__(self, cfg: Config, ledger: Ledger | None = None, paystack=None, http=None, today=None):
 		self.cfg = cfg
 		cfg.data_dir.mkdir(parents=True, exist_ok=True)
 		self.ledger = ledger or Ledger(cfg.data_dir / "ledger.sqlite")
-		self.paystack = paystack or Paystack(cfg.paystack_key, cfg.paystack_base)
+		# one Paystack client per environment, each with only its own key (tests may pass one client for both, or a dict)
+		if isinstance(paystack, dict):
+			self.clients = paystack
+		else:
+			self.clients = {env: paystack or Paystack(lambda env=env: cfg.paystack_key(env), cfg.paystack_base) for env in ENVIRONMENTS}
 		self.http = http or requests.Session()
 		self.today = today  # tests pin the date
 		self._tenants, self._loaded = {}, 0.0
@@ -64,6 +75,18 @@ class Hooks:
 			self._tenants, self._loaded = load_tenants(self.cfg), time.time()
 		return self._tenants
 
+	def env_of(self, tenant) -> str:
+		return self.cfg.tenant_environment(tenant)
+
+	def client(self, env: str) -> Paystack:
+		"""The Paystack client of that environment; refused when its key is missing or of the other environment's kind."""
+		status = self.cfg.key_status(env)
+		if status == "none":
+			raise ApiError(f"no Paystack {env} key is installed in estavo-hooks", 503)
+		if status == "mismatch":
+			raise ApiError(f"the Paystack {env} key file holds a key of the other environment: refused", 503)
+		return self.clients[env]
+
 	def tenant_by_site(self, site: str):
 		return next((t for t in self.tenants().values() if t["site_name"] == site), None)
 
@@ -72,90 +95,159 @@ class Hooks:
 
 	# -- client address -------------------------------------------------------------------------------------------
 	def client_ip(self, request: Request) -> str:
+		"""The address a webhook is judged by (spec 4.1, decision 4).
+		- Not from NPM: the connecting address itself.
+		- From NPM: CF-Connecting-IP. The webcontrol VPS firewall admits only Cloudflare's ranges to NPM, so every request
+		  NPM forwards came through Cloudflare, which sets this header. Without it the answer is NPM's own address, never
+		  a Paystack IP, so a 404."""
 		remote = request.remote_addr or ""
-		cf = request.headers.get("CF-Connecting-IP", "").strip()
-		if cf and self._trusted(remote):
-			return cf
-		return remote
+		if not self._in(remote, self.cfg.trusted_proxies):
+			return remote
+		return request.headers.get("CF-Connecting-IP", "").strip() or remote
 
-	def _trusted(self, addr: str) -> bool:
+	@staticmethod
+	def _in(addr: str, networks) -> bool:
 		try:
 			ip = ipaddress.ip_address(addr)
 		except ValueError:
 			return False
-		return any(ip in ipaddress.ip_network(p, strict=False) for p in self.cfg.trusted_proxies)
+		return any(ip in ipaddress.ip_network(p, strict=False) for p in networks)
 
 	# == public listener ==========================================================================================
 	def public_app(self, environ, start_response):
 		request = Request(environ)
-		if request.path != "/paystack/webhook" or request.method != "POST":
+		if request.path not in WEBHOOK_PATHS or request.method != "POST":
 			return not_found()(environ, start_response)
-		return self.paystack_webhook(request)(environ, start_response)
+		return self.paystack_webhook(request, WEBHOOK_PATHS[request.path])(environ, start_response)
 
-	def paystack_webhook(self, request: Request) -> Response:
+	def paystack_webhook(self, request: Request, path_env: str = "test") -> Response:
 		ip = self.client_ip(request)
-		if ip not in self.cfg.webhook_ips:
-			self.ledger.add_event(ip=ip, valid=False, reason="source IP not Paystack's")
+		from_paystack = ip in self.cfg.webhook_ips
+		# A source that is not Paystack's is read only while a self-test is open (a "Test Paystack" press, at most 2 min);
+		# otherwise it gets the 404 at once, as before.
+		env = path_env
+		open_tests = {} if from_paystack else self.ledger.open_self_tests()
+		if not from_paystack and not open_tests:
+			self.ledger.add_event(ip=ip, valid=False, reason="source IP not Paystack's", environment=env)
 			return not_found()
 		if (request.content_length or 0) > MAX_BODY:
-			self.ledger.add_event(ip=ip, valid=False, reason="body too large")
+			self.ledger.add_event(ip=ip, valid=False, reason="body too large", environment=env)
 			return not_found()
 		raw = request.get_data(cache=False)
-		if not signature_ok(raw, request.headers.get("x-paystack-signature", ""), self.cfg.paystack_key()):
-			self.ledger.add_event(ip=ip, valid=False, reason="bad signature")
+		# verified with this path's key only: a test-signed event on the live path (or the reverse) fails here
+		if not signature_ok(raw, request.headers.get("x-paystack-signature", ""), self.cfg.paystack_key(env)):
+			self.ledger.add_event(ip=ip, valid=False, reason="bad signature" if from_paystack else "source IP not Paystack's", environment=env)
 			return not_found()
 		try:
 			payload = json.loads(raw)
 			data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
 		except (ValueError, AttributeError):
-			self.ledger.add_event(ip=ip, valid=False, reason="not JSON")
+			self.ledger.add_event(ip=ip, valid=False, reason="not JSON", environment=env)
+			return not_found()
+		domain = str(data.get("domain") or "").lower()
+		if domain and domain != env:  # Paystack marks each event test or live
+			self.ledger.add_event(ip=ip, valid=False, reason=f"a {domain} event on the {env} path", environment=env)
 			return not_found()
 		event = str(payload.get("event") or "")
 		reference = str(data.get("reference") or "")
-		tenant, reason = self.route(event, data)
+		meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+		if meta.get("estavo_self_test") or reference.startswith(SELF_TEST_PREFIX):
+			return self.self_test_arrived(request, ip, from_paystack, path_env, str(meta.get("estavo_self_test") or ""), event, reference, raw)
+		if not from_paystack:
+			self.ledger.add_event(ip=ip, valid=False, reason="source IP not Paystack's", environment=env)
+			return not_found()
+		tenant, reason = self.route(event, data, env)
 		event_id = self.ledger.add_event(ip=ip, valid=True, reason=reason, event=event, reference=reference,
-		                                 tenant=tenant["id"] if tenant else "", raw=raw.decode("utf-8", "replace"))
+		                                 tenant=tenant["id"] if tenant else "", raw=raw.decode("utf-8", "replace"), environment=env)
 		if not tenant:
-			log.warning("unrouted Paystack event %s (%s): %s", event_id, event, reason)
+			log.warning("unrouted Paystack %s event %s (%s): %s", env, event_id, event, reason)
+			self.alert_if_mismatch(reason, env, reference, data)
 			return Response("ok", status=200)  # kept and reported, never dropped (spec 4.1)
 		if event == "charge.success":
-			self.ledger.record_shares(tenant["id"], data)
-		self.forward(event_id, tenant, raw)
+			self.ledger.record_shares(tenant["id"], data, env)
+		self.forward(event_id, tenant, raw, env)
 		return Response("ok", status=200)
 
-	def route(self, event: str, data: dict):
-		"""(tenant, reason): by our reference prefix, else by DVA account number or customer code."""
+	def self_test_arrived(self, request, ip, from_paystack, path_env, nonce, event, reference, raw) -> Response:
+		"""A signed self-test reached the public listener: record each check, and stop. Never routed, never forwarded."""
+		test = self.ledger.open_self_tests().get(nonce) if nonce else None
+		if not test:  # not ours, expired or already used: the same 404 as any other refused event
+			self.ledger.add_event(ip=ip, valid=False, reason="self-test without an open nonce", environment=path_env)
+			return not_found()
+		remote = request.remote_addr or ""
+		via_npm = self._in(remote, self.cfg.trusted_proxies) and bool(request.headers.get("CF-Connecting-IP", "").strip())
+		paystack_ips = ", ".join(self.cfg.webhook_ips)
+		checks = [
+			check("path", via_npm, "Arrived through Cloudflare and NPM (from NPM's address, with Cloudflare's client-address header)."
+			      if via_npm else f"Did not arrive through NPM: the connection came from {remote or 'an unknown address'}."),
+			check("ip", True, (f"Source {ip} is one of Paystack's addresses." if from_paystack else
+			      f"IP check ran: the source was {ip}, which is not one of Paystack's addresses ({paystack_ips}), so a real event "
+			      "from there would be refused. This self-test was let through only because it carried a valid one-time code.")),
+			check("signature", True, f"Signature verified with the {path_env} secret key."),
+			check("environment", path_env == test["environment"],
+			      f"Sent to the {path_env} webhook path for a tenant on {test['environment']}."
+			      + ("" if path_env == test["environment"] else " They must match.")),
+			check("not posted", True, "Recorded as a self-test only: not routed to any estate and not forwarded, so nothing was posted."),
+		]
+		if not self.ledger.add_self_test_result(nonce, {"source_ip": ip, "checks": checks}):
+			self.ledger.add_event(ip=ip, valid=False, reason="self-test nonce used twice", environment=path_env)
+			return not_found()
+		self.ledger.add_event(ip=ip, valid=True, reason="self-test", event=event, reference=reference, tenant="",
+		                      raw=raw.decode("utf-8", "replace"), environment=path_env)
+		return Response("ok", status=200)
+
+	def route(self, event: str, data: dict, env: str = "test"):
+		"""(tenant, reason): by our reference prefix, else by DVA account number or customer code, all within the event's
+		environment. A tenant on the other environment never receives it ("environment mismatch": kept, not forwarded)."""
 		tenants = self.tenants()
 		code = prefix_of(str(data.get("reference") or ""))
 		if code:
 			t = tenants.get(code)
 			if not t:
 				return None, f"unknown prefix {code}"
-			if not self._subaccount_matches(t, data):
+			if self.env_of(t) != env:
+				return None, f"environment mismatch: a {env} event for {t['id']}, which is on {self.env_of(t)}"
+			if not self._subaccount_matches(t, data, env):
 				return None, f"subaccount does not match tenant {t['id']}"
 			return t, "prefix"
 		for number in self._dva_numbers(data):
-			row = self.ledger.dva(number)
+			row = self.ledger.dva(number, env)
 			if row and row["tenant"] in {t["id"] for t in tenants.values()}:
 				t = next(t for t in tenants.values() if t["id"] == row["tenant"])
-				if not self._subaccount_matches(t, data):
+				if self.env_of(t) != env:
+					return None, f"environment mismatch: a {env} event for {t['id']}, which is on {self.env_of(t)}"
+				if not self._subaccount_matches(t, data, env):
 					return None, f"subaccount does not match tenant {t['id']}"
 				return t, "dva"
 		cust = data.get("customer") if isinstance(data.get("customer"), dict) else {}
 		if cust.get("customer_code"):
-			row = self.ledger.dva_by_customer(cust["customer_code"])
+			row = self.ledger.dva_by_customer(cust["customer_code"], env)
 			if row:
 				t = next((t for t in tenants.values() if t["id"] == row["tenant"]), None)
-				if t and self._subaccount_matches(t, data):
+				if t and self.env_of(t) == env and self._subaccount_matches(t, data, env):
 					return t, "dva customer"
 		return None, "no prefix and no known DVA"
 
-	def _subaccount_matches(self, tenant, data) -> bool:
+	MISMATCH_REASONS = ("subaccount does not match", "environment mismatch")
+
+	def alert_if_mismatch(self, reason: str, env: str, reference: str, data: dict, tenant_id: str = ""):
+		"""A payment whose split or environment does not belong to its tenant: an alert for the Master (spec 9.5). Kept in the
+		ledger and shown by `cli alerts` and the platform digest; also a WARNING in the log."""
+		if not any(reason.startswith(r) for r in self.MISMATCH_REASONS):
+			return
+		code = prefix_of(reference or "")
+		tenant = next((t for t in self.tenants().values() if t["short_code"] == code), None)
+		sub = (data.get("subaccount") or {}).get("subaccount_code") if isinstance(data.get("subaccount"), dict) else None
+		self.ledger.add_alert("payment mismatch", tenant_id or (tenant["id"] if tenant else ""), env, reference or "",
+		                      f"{reason} (event subaccount: {sub or 'none'}; amount {data.get('amount')})")
+		log.warning("PAYMENT ALERT %s %s: %s", env, reference, reason)
+
+	def _subaccount_matches(self, tenant, data, env: str | None = None) -> bool:
 		sub = data.get("subaccount") if isinstance(data.get("subaccount"), dict) else {}
 		code = sub.get("subaccount_code")
 		if not code:
 			return True  # events without a split (refunds, transfers) carry none
-		mine = self.ledger.subaccount(tenant["id"])
+		mine = self.ledger.subaccount(tenant["id"], env or self.env_of(tenant))
 		return bool(mine) and mine["code"] == code
 
 	@staticmethod
@@ -169,15 +261,15 @@ class Hooks:
 				out.append(str(v))
 		return out
 
-	def forward(self, event_id: int, tenant: dict, raw: bytes) -> bool:
+	def forward(self, event_id: int, tenant: dict, raw: bytes, env: str = "test") -> bool:
 		token = self.cfg.site_token(tenant["site_name"])
 		if not token:
 			self.ledger.mark_forwarded(event_id, False, "no site credential")
 			return False
-		ts, sig = sign_for_site(token, raw)
+		ts, sig = sign_for_site(token, raw, env=env)
 		try:
 			r = self.http.post(self.cfg.frontend + FORWARD_PATH, data=raw, timeout=20,
-			                   headers={"Host": tenant["site_name"], "Content-Type": "application/json",
+			                   headers={"Host": tenant["site_name"], "Content-Type": "application/json", "X-Estavo-Environment": env,
 			                            "X-Estavo-Timestamp": ts, "X-Estavo-Signature": sig, "X-Estavo-Event": str(event_id)})
 			ok = r.status_code == 200
 			self.ledger.mark_forwarded(event_id, ok, "" if ok else f"HTTP {r.status_code}")
@@ -191,18 +283,20 @@ class Hooks:
 		tenants = {t["id"]: t for t in self.tenants().values()}
 		for ev in self.ledger.pending_forwards():
 			t = tenants.get(ev["tenant"])
-			if t and self.forward(ev["id"], t, ev["raw"].encode()):
+			if t and self.forward(ev["id"], t, ev["raw"].encode(), ev.get("environment") or "test"):
 				sent += 1
 		return sent
 
 	# == internal listener ========================================================================================
 	URLS = Map([
 		Rule("/v1/initialize", endpoint="initialize", methods=["POST"]),
+		Rule("/v1/transfer", endpoint="transfer", methods=["POST"]),
 		Rule("/v1/verify/<reference>", endpoint="verify", methods=["GET"]),
 		Rule("/v1/refund", endpoint="refund", methods=["POST"]),
 		Rule("/v1/dva", endpoint="dva", methods=["POST"]),
 		Rule("/v1/status", endpoint="status", methods=["GET"]),
 		Rule("/v1/statement", endpoint="statement", methods=["GET"]),
+		Rule("/v1/selftest", endpoint="selftest", methods=["POST"]),
 		Rule("/health", endpoint="health", methods=["GET"]),
 	])
 
@@ -213,7 +307,7 @@ class Hooks:
 		except HTTPException:
 			return not_found()(environ, start_response)
 		if endpoint == "health":
-			return self.json({"ok": True, "key": self.cfg.key_mode()})(environ, start_response)
+			return self.json({"ok": True, "keys": self.cfg.key_statuses()})(environ, start_response)
 		tenant = self.authenticate(request)
 		if not tenant:
 			return self.json({"error": "unauthorised"}, 401)(environ, start_response)
@@ -243,20 +337,50 @@ class Hooks:
 			raise ApiError(f"reference is outside {tenant['short_code']}-", 403)
 		return reference
 
+	def no_subaccount_allowed(self, tenant) -> bool:
+		"""While Paystack KYC is pending (spec 6, phase 3b): test payments on the main account only, no split. Only with the
+		Master's per-tenant flag, on a staging tenant, on test (tenant and key), and only while it has no subaccount."""
+		return bool((tenant.get("payments") or {}).get("allow_no_subaccount") is True and tenant.get("staging") is True
+		            and self.env_of(tenant) == "test" and self.cfg.key_status("test") == "ok"
+		            and not self.ledger.subaccount(tenant["id"], "test"))
+
+	ACCOUNT_ENV = {"sandbox": "test", "test": "test", "live": "live"}
+
+	def check_account_environment(self, tenant, body):
+		"""The site's gateway account must be on the tenant's environment (sandbox = test): a live account on a test tenant,
+		or a sandbox account on a live one, is refused."""
+		given = body.get("account_environment")
+		if given is None:
+			return
+		env = self.env_of(tenant)
+		if self.ACCOUNT_ENV.get(str(given)) != env:
+			raise ApiError(f"this estate is on Paystack {env}, but the site's gateway account is {given}: refused", 409)
+
 	def collection(self, tenant) -> dict:
-		"""Why this tenant may not start a payment now, or the subaccount to start it with."""
+		"""Why this tenant may not start a payment now, or the subaccount to start it with (in the tenant's environment)."""
 		st = self.licence(tenant)
 		if not st.payments_open:
 			raise ApiError("payments are closed for this estate's licence", 409)
-		sub = self.ledger.subaccount(tenant["id"])
+		env = self.env_of(tenant)
+		self.client(env)  # its key must be installed and of the right kind
+		sub = self.ledger.subaccount(tenant["id"], env)
+		if not sub and self.no_subaccount_allowed(tenant):
+			return {"subaccount": None, "method": st.method or "company"}
 		if not sub:
 			raise ApiError("this estate has no Paystack subaccount yet", 409)
-		if self.cfg.key_mode() == "live" and not sub["verified"]:
+		if sub["status"] == "disabled":  # never falls back to a charge without a split: a disabled split stops collections
+			raise ApiError("this estate's payment split is disabled", 409)
+		if env == "live" and not sub["verified"]:
 			raise ApiError("subaccount awaiting verification", 409)
 		return {"subaccount": sub["code"], "method": st.method or "company"}
 
-	def api_initialize(self, tenant, body):
+	def _payment_request(self, tenant, body):
+		"""What a card checkout and a transfer have in common: our reference, the environment checks, the licence, the split
+		(or its absence while KYC is pending) and the metadata. Returns (reference, Paystack request, collection, split note, fee)."""
 		ref = self.own_reference(tenant, str(body.get("reference") or ""))
+		if body.get("account_environment") is None:
+			raise ApiError("the site must say which environment its gateway account is on", 400)
+		self.check_account_environment(tenant, body)
 		amount = int(body.get("amount_kobo") or 0)
 		fee = int(body.get("flexsource_fee_kobo") or 0)
 		if amount <= 0 or fee < 0 or fee >= amount:
@@ -267,20 +391,54 @@ class Hooks:
 		request = {"email": str(body.get("email") or ""), "amount": amount, "reference": ref, "currency": "NGN",
 		           "subaccount": c["subaccount"], "transaction_charge": fee, "bearer": "subaccount",
 		           "metadata": {**(body.get("metadata") or {}), "tenant": tenant["id"]}}
+		split_note = None
+		if c["subaccount"] is None:  # KYC pending, staging, test only (no_subaccount_allowed): the main account takes it all
+			for k in ("subaccount", "transaction_charge", "bearer"):
+				request.pop(k)
+			split_note = SPLIT_SKIPPED
+			request["metadata"]["estavo_split"] = "skipped"
+		request["metadata"]["estavo_environment"] = self.env_of(tenant)
+		return ref, request, c, split_note, fee
+
+	def api_initialize(self, tenant, body):
+		"""A card payment on Paystack's hosted checkout (the site asks for channels ["card"]; bank transfer is /v1/transfer)."""
+		ref, request, c, split_note, fee = self._payment_request(tenant, body)
 		if body.get("callback_url"):
 			request["callback_url"] = str(body["callback_url"])
 		if body.get("channels"):
 			request["channels"] = [ch for ch in body["channels"] if ch in ("card", "bank", "ussd", "bank_transfer", "qr")]
-		data = self.paystack.initialize(**request)
+		data = self.client(self.env_of(tenant)).initialize(**request)
 		return self.json({"authorization_url": data.get("authorization_url"), "access_code": data.get("access_code"),
-		                  "reference": data.get("reference") or ref, "subaccount": c["subaccount"], "transaction_charge": fee})
+		                  "reference": data.get("reference") or ref, "subaccount": c["subaccount"],
+		                  "transaction_charge": fee if c["subaccount"] else 0, "split_note": split_note})
+
+	def api_transfer(self, tenant, body):
+		"""Pay with Transfer (spec section 6, phase 3c): Paystack's Charge API with `bank_transfer` answers with a one-time
+		account for this payment, which the site shows on its own page. Same checks and split as the card checkout."""
+		ref, request, c, split_note, fee = self._payment_request(tenant, body)
+		expires = str(body.get("expires_at") or "")
+		request["bank_transfer"] = {"account_expires_at": expires} if expires else {}
+		data = self.client(self.env_of(tenant)).charge(**request)
+		bank = data.get("bank") if isinstance(data.get("bank"), dict) else {}
+		number = str(data.get("account_number") or "")
+		if not number:
+			raise ApiError(f"Paystack gave no transfer account ({data.get('status') or 'no status'}: {data.get('display_text') or 'no reason'})", 502)
+		return self.json({"reference": data.get("reference") or ref, "account_number": number, "account_name": data.get("account_name") or "",
+		                  "bank": bank.get("name") or str(data.get("bank") or ""), "expires_at": data.get("account_expires_at"),
+		                  "status": data.get("status"), "subaccount": c["subaccount"],
+		                  "transaction_charge": fee if c["subaccount"] else 0, "split_note": split_note})
 
 	def api_verify(self, tenant, body, reference):
 		ref = self.own_reference(tenant, reference)
-		data = self.paystack.verify(ref)
-		if not self._subaccount_matches(tenant, data):
+		env = self.env_of(tenant)
+		data = self.client(env).verify(ref)
+		domain = str(data.get("domain") or "").lower()
+		if domain and domain != env:
+			raise ApiError(f"a {domain} transaction for an estate on {env}: refused", 409)
+		if not self._subaccount_matches(tenant, data, env):
+			self.alert_if_mismatch("subaccount does not match", env, ref, data, tenant["id"])
 			raise ApiError("the transaction belongs to another subaccount", 409)
-		share = self.ledger.record_shares(tenant["id"], data) if str(data.get("status")).lower() == "success" else None
+		share = self.ledger.record_shares(tenant["id"], data, env) if str(data.get("status")).lower() == "success" else None
 		keep = ("id", "status", "reference", "amount", "currency", "paid_at", "channel", "gateway_response", "fees",
 		        "fees_split", "customer", "authorization", "metadata", "requested_amount")
 		return self.json({"data": {k: data.get(k) for k in keep if k in data}, "share": share})
@@ -288,32 +446,155 @@ class Hooks:
 	def api_refund(self, tenant, body):
 		ref = self.own_reference(tenant, str(body.get("reference") or ""))
 		amount = int(body.get("amount_kobo") or 0) or None
-		data = self.paystack.refund(ref, amount, str(body.get("note") or ""))
-		self.ledger.add_refund(tenant["id"], ref, amount, str(data.get("status") or ""), str(body.get("by") or ""))
+		env = self.env_of(tenant)
+		data = self.client(env).refund(ref, amount, str(body.get("note") or ""))
+		self.ledger.add_refund(tenant["id"], ref, amount, str(data.get("status") or ""), str(body.get("by") or ""), environment=env)
 		return self.json({"status": data.get("status"), "id": data.get("id")})
 
 	def api_dva(self, tenant, body):
 		if not self.cfg.dva_enabled:
 			raise ApiError("bank transfer by dedicated account is not offered yet", 409)
 		c = self.collection(tenant)
+		if not c["subaccount"]:
+			raise ApiError("a dedicated account needs the estate's Paystack subaccount", 409)
+		env = self.env_of(tenant)
+		paystack = self.client(env)
+		mine = [d for d in self.ledger.dvas_of(tenant["id"], env) if d["customer"] == str(body.get("customer") or "") and d["state"] == "active"]
+		if body.get("customer") and mine:  # the customer's current account (after a renewal it may be a new number)
+			return self.json({"account_number": mine[-1]["account_number"], "account_name": None, "bank": mine[-1]["bank"]})
 		email = str(body.get("email") or "")
-		customer = self.paystack.create_customer(email=email, first_name=body.get("first_name") or "", last_name=body.get("last_name") or "",
+		customer = paystack.create_customer(email=email, first_name=body.get("first_name") or "", last_name=body.get("last_name") or "",
 		                                         phone=body.get("phone") or "")
-		acct = self.paystack.dedicated_account(customer=customer.get("customer_code"), preferred_bank=body.get("preferred_bank") or "wema-bank",
-		                                       subaccount=c["subaccount"])
+		preferred = body.get("preferred_bank") or "wema-bank"
+		acct = paystack.dedicated_account(customer=customer.get("customer_code"), preferred_bank=preferred, subaccount=c["subaccount"])
 		number = str(acct.get("account_number") or "")
 		bank = (acct.get("bank") or {}).get("name") if isinstance(acct.get("bank"), dict) else acct.get("bank")
-		self.ledger.add_dva(number, tenant["id"], customer.get("customer_code") or "", str(body.get("customer") or ""), bank or "")
+		self.ledger.add_dva(number, tenant["id"], customer.get("customer_code") or "", str(body.get("customer") or ""), bank or "",
+		                    paystack_id=acct.get("id") or "", preferred_bank=preferred, environment=env)
 		return self.json({"account_number": number, "account_name": acct.get("account_name"), "bank": bank})
+
+	# -- dedicated accounts follow the licence (open decision 5, Gabriel 19 Dec) ---------------------------------------
+	def sync_dvas(self, tenants: dict | None = None) -> dict:
+		"""At the licence's payment cut-off every active DVA of the tenant is deactivated at Paystack; when the licence is
+		renewed (payments open again) each is assigned again to the same customer and subaccount. Paystack may give a new
+		number on re-assignment: the old one is then recorded as replaced and the new one routes from then on (the site
+		reads the customer's current account from /v1/dva). Idempotent; every change kept in dva_states."""
+		out = {"deactivated": [], "reactivated": [], "replaced": [], "errors": []}
+		for t in (tenants if tenants is not None else self.tenants()).values():
+			tid = t["id"]
+			env = self.env_of(t)
+			dvas = self.ledger.dvas_of(tid, env)
+			if not dvas:
+				continue
+			st = self.licence(t)
+			for d in dvas:
+				num = d["account_number"]
+				try:
+					if not st.payments_open and d["state"] == "active":
+						if d.get("paystack_id"):
+							self.client(env).deactivate_dedicated_account(d["paystack_id"])
+						self.ledger.set_dva_state(num, tid, "deactivated", f"licence {st.status}")
+						out["deactivated"].append(num)
+					elif st.payments_open and d["state"] == "deactivated":
+						sub = self.ledger.subaccount(tid, env)
+						if not sub:
+							raise ApiError("no subaccount")
+						acct = self.client(env).dedicated_account(customer=d["customer_code"], preferred_bank=d.get("preferred_bank") or "wema-bank",
+						                                       subaccount=sub["code"])
+						new = str(acct.get("account_number") or "")
+						if new and new != num:
+							bank = (acct.get("bank") or {}).get("name") if isinstance(acct.get("bank"), dict) else acct.get("bank")
+							self.ledger.add_dva(new, tid, d["customer_code"], d["customer"], bank or "", paystack_id=acct.get("id") or "",
+							                    preferred_bank=d.get("preferred_bank") or "", environment=env)
+							self.ledger.set_dva_state(num, tid, "replaced", f"licence renewed; new account {new}")
+							out["replaced"].append([num, new])
+						else:
+							self.ledger.set_dva_state(num, tid, "active", "licence renewed")
+							out["reactivated"].append(num)
+				except Exception as e:  # one account's failure never stops the others; tried again next run
+					log.warning("DVA %s of %s: %s", num, tid, e)
+					out["errors"].append(f"{num}: {type(e).__name__}: {str(e)[:120]}")
+		return out
 
 	def api_status(self, tenant, body):
 		st = self.licence(tenant)
-		sub = self.ledger.subaccount(tenant["id"])
-		return self.json({"tenant": tenant["id"], "key": self.cfg.key_mode(), "licence": st.status, "payments_open": st.payments_open,
-		                  "subaccount": bool(sub), "subaccount_verified": bool(sub and sub["verified"]), "dva": self.cfg.dva_enabled})
+		env = self.env_of(tenant)
+		sub = self.ledger.subaccount(tenant["id"], env)
+		return self.json({"tenant": tenant["id"], "environment": env, "key": env if self.cfg.key_status(env) == "ok" else self.cfg.key_status(env),
+		                  "licence": st.status, "payments_open": st.payments_open,
+		                  "subaccount": bool(sub), "subaccount_verified": bool(sub and sub["verified"]), "dva": self.cfg.dva_enabled,
+		                  "split_status": ("disabled" if sub["status"] == "disabled" else "active") if sub else "not_configured",
+		                  "no_subaccount_test": self.no_subaccount_allowed(tenant)})
+
+	# -- "Test Paystack" (spec 6, phase 3b) ------------------------------------------------------------------------
+
+	def api_selftest(self, tenant, body):
+		"""Each check in plain words, pass or fail: the key, its environment, the webhook URL, and (when asked) a signed fake
+		charge.success sent to our own public URL through Cloudflare and NPM. The key is never in the answer."""
+		env = self.env_of(tenant)
+		status = self.cfg.key_status(env)
+		key_env = key_kind(self.cfg._stored_key(env)) if status != "none" else "none"  # the kind of key in the file, never the key
+		account_env = self.ACCOUNT_ENV.get(str(body.get("account_environment") or ""), "")
+		url = f"{self.cfg.public_url}/paystack/webhook/{env}"
+		checks = []
+		key_ok = False
+		if status == "none":
+			checks.append(check("key", False, f"No Paystack {env} secret key is installed in estavo-hooks."))
+		elif status == "mismatch":
+			checks.append(check("key", False, f"The {env} key file holds a {key_env} key: refused (a {env} estate needs a {env} key)."))
+		else:
+			try:
+				self.clients[env].verify(SELF_TEST_PREFIX + "KEYCHECK-" + secrets.token_hex(4))
+				key_ok = True
+			except PaystackError as e:
+				key_ok = e.status == 400  # "Transaction reference not found": the key was accepted
+				if not key_ok:
+					checks.append(check("key", False, f"Paystack did not accept the key: {e}"))
+			if key_ok:
+				checks.append(check("key", True, "Paystack accepted the secret key (a harmless read: looking up a made-up payment)."))
+		env_ok = key_env == env and account_env == env
+		detail = f"The key is a {key_env} key; this estate is on {env}"
+		detail += f"; its gateway account is {account_env or 'not set'}." if account_env != env else "."
+		checks.append(check("environment", env_ok, detail + ("" if env_ok else " They must all match: refused.")))
+		checks.append(check("webhook url", True, f"Register this webhook URL in Paystack's {env} settings: {url}"))
+		out = {"environment": env, "key_environment": key_env, "webhook_url": url}
+		if body.get("send_webhook"):
+			if not (key_ok and env_ok):
+				checks.append(check("test webhook", False, "Not sent: fix the checks above first."))
+			else:
+				checks += self.send_self_test(tenant, env, url)
+		out.update(ok=all(c["ok"] for c in checks), checks=checks)
+		return self.json(out)
+
+	def send_self_test(self, tenant, env, url) -> list:
+		nonce = secrets.token_urlsafe(18)
+		self.ledger.open_self_test(nonce, tenant["id"], env)
+		payload = {"event": "charge.success", "data": {
+			"id": 0, "status": "success", "reference": SELF_TEST_PREFIX + nonce, "amount": 100, "currency": "NGN", "domain": env,
+			"metadata": {"estavo_self_test": nonce, "tenant": tenant["id"]}}}
+		raw = dumps(payload).encode()
+		sig = hmac.new(self.cfg.paystack_key(env).encode(), raw, hashlib.sha512).hexdigest()
+		try:
+			r = self.sender(url, raw, {"Content-Type": "application/json", "x-paystack-signature": sig})
+			status = r.status_code
+		except requests.RequestException as e:
+			return [check("test webhook", False, f"Could not reach {url}: {type(e).__name__}.")]
+		result = self.ledger.self_test_result(nonce)
+		if not result:
+			return [check("test webhook", False, f"Sent to {url}, answered HTTP {status}, but it never reached estavo-hooks' webhook "
+			              "listener (check Cloudflare, NPM and ESTAVO_NPM_ADDRESS).")]
+		return [check("test webhook", status == 200, f"Sent to {url} and answered HTTP {status}.")] + \
+			[dict(c, name="webhook " + c["name"]) for c in result["checks"]]
+
+	def sender(self, url, raw, headers):
+		return self.http.post(url, data=raw, headers=headers, timeout=20)
 
 	def api_statement(self, tenant, body):
-		return self.json(self.ledger.totals(tenant["id"]))
+		return self.json(self.ledger.totals(tenant["id"], environment=self.env_of(tenant)))
+
+
+def check(name: str, ok: bool, detail: str) -> dict:
+	return {"name": name, "ok": bool(ok), "detail": detail}
 
 
 class ApiError(Exception):
@@ -327,13 +608,22 @@ def build():
 	hooks = Hooks(Config.from_env())
 	every = int(os.environ.get("HOOKS_RETRY_SECONDS", "0") or 0)
 	if every > 0:  # only the internal service retries, in one process, so an event is never sent twice at once
+		dva_every = int(os.environ.get("HOOKS_DVA_SYNC_SECONDS", "3600") or 0)
+
 		def loop():
+			last_dva = 0.0
 			while True:
 				time.sleep(every)
 				try:
 					hooks.retry_forwards()
 				except Exception:
 					log.exception("retrying forwards failed")
+				if dva_every and time.time() - last_dva >= dva_every:
+					last_dva = time.time()
+					try:
+						hooks.sync_dvas()
+					except Exception:
+						log.exception("syncing dedicated accounts with the licences failed")
 
 		threading.Thread(target=loop, name="retry-forwards", daemon=True).start()
 	return hooks

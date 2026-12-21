@@ -15,5 +15,19 @@ whatsapp:                 # none: email-only at launch (spec 5)
   waba_id: null
 payments:
   provider: paystack      # the shared Flexsource account, through estavo-hooks (spec section 6)
+  environment: test       # test | live (spec 6, phase 3b); every tenant stays on test until test/live separation is done
+  allow_no_subaccount: true   # test payments on the main account while Paystack KYC is pending (staging only; Gabriel 19 Dec)
 backup:
   r2_prefix: rent-portal
+licences:   # written by ops/license.py: every licence issued, oldest first. Never edit by hand.
+  - expiry: '2027-03-18'
+    grace_weeks: 1
+    issued_at: '2026-12-19T16:31:25Z'
+    issuer: gabriel
+    kid: estavo-2026-1
+    method: company
+    mode: demo
+    requested_by: provisioning (staging demo)
+    serial: L-20261219-RNT-82fb35
+    sha256: sha256:147bb2fbd4569bef31a5ed2a51e27294cdf517c23be4c2c6082236d7551afbc3
+    start: '2026-12-19'
