@@ -335,7 +335,7 @@ class TestRoleChangeMessage(DeputyBase):
 		return notify.send_role_change(self.company, contact.name, "House 17, Unit 2", "Deputy", "You can now manage the household and pay bills.")
 
 	def test_free_text_only_inside_the_24_hour_window(self):
-		text = "Update from Kingsbay Estate: your role for House 17, Unit 2 is now Deputy. You can now manage the household and pay bills. Reply HELP to see what you can do."
+		text = "Estate update: your role for House 17, Unit 2 is now Deputy. You can now manage the household and pay bills. Reply HELP to see what you can do."
 		with patch("estate_ops.whatsapp.notify.client.send_text_message") as free, patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
 			frappe.get_doc({"doctype": "WhatsApp Message Log", "message_id": frappe.generate_hash(length=12), "phone_number": "x", "message_body": "hi", "contact": self.ada.name}).insert(ignore_permissions=True)
 			self.assertEqual(self.send(self.ada), "whatsapp")
@@ -344,11 +344,11 @@ class TestRoleChangeMessage(DeputyBase):
 		tmpl.assert_not_called()
 
 	def test_outside_the_window_the_template_is_used_with_its_three_values(self):
-		set_estate_setting(self, self.company, wa_template_role_change="kingsbay_role_change")
+		set_estate_setting(self, self.company, wa_template_role_change="estavo_role_change")
 		with patch("estate_ops.whatsapp.notify.client.send_text_message") as free, patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
 			self.assertEqual(self.send(self.sam), "whatsapp")
 		free.assert_not_called()
-		self.assertEqual(tmpl.call_args.args[1], "kingsbay_role_change")
+		self.assertEqual(tmpl.call_args.args[1], "estavo_role_change")
 		self.assertEqual(tmpl.call_args.args[2], ["House 17, Unit 2", "Deputy", "You can now manage the household and pay bills."])
 
 	def test_no_template_yet_and_no_window_means_no_whatsapp(self):

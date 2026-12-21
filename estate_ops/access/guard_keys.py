@@ -9,6 +9,8 @@ import re
 import secrets
 
 import frappe
+
+from estate_ops import services
 from frappe.utils import add_to_date, cint, format_datetime, get_datetime, now_datetime, today
 
 from estate_ops.access import qr
@@ -202,6 +204,7 @@ def log_action(guard: str | None, action: str, reason: str = "", details: str = 
 	}).insert(ignore_permissions=True)
 
 
+@services.job("access_codes")
 def expire_due():
 	"""Every minute: keys past 15 minutes become Expired, sessions past their end Time up."""
 	for name in frappe.get_all("Gate Key", filters={"status": "Unused", "expires_on": ["<=", now_datetime()]}, pluck="name"):

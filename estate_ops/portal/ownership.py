@@ -2,6 +2,8 @@
 new owner(s) on their portal, the Estate Administrator approves once the former owner's bills for the unit are settled."""
 
 import frappe
+
+from estate_ops import branding
 from frappe import _
 from frappe.utils import add_days, cint, format_date, getdate, now_datetime, today, validate_email_address
 
@@ -92,7 +94,7 @@ def submit(unit_name: str, effective_date: str, owners: list) -> str:
 	_withdraw(unit_name)  # used
 	address, day = doc.unit_address, format_date(today(), "d MMM yyyy")
 	_tell(doc, "ownership_change_submitted", contact, [address, day], "Your change of ownership request was received",
-		f"Update from Kingsbay Estate: your change of ownership request for {address} was received on {day}. The estate office "
+		f"Estate update: your change of ownership request for {address} was received on {day}. The estate office "
 		"will review it and tell you the outcome.")
 	_tell_managers(doc)
 	frappe.db.commit()
@@ -258,12 +260,12 @@ def _end_former_rights(contact: str):
 def _notices(doc, unit_name, customer, contacts):
 	address, day = doc.unit_address, format_date(doc.effective_date, "d MMM yyyy")
 	for contact in contacts:
-		_tell(doc, "new_owner_welcome", contact, [address, day], "Welcome to Kingsbay Estate",
-			f"Welcome to Kingsbay Estate. You are now on record as an owner of {address} from {day}. Send LOGIN to this number "
+		_tell(doc, "new_owner_welcome", contact, [address, day], f"Welcome to {branding.estate_name()}",
+			f"Welcome to the estate. You are now on record as an owner of {address} from {day}. Send LOGIN to this number "
 			"to see your account.")
 	today_ = format_date(today(), "d MMM yyyy")
 	_tell(doc, "ownership_change_approved", doc.former_owner_contact, [address, today_], "Change of ownership approved",
-		f"Update from Kingsbay Estate: the change of ownership for {address} was approved on {today_}. The new owner is now on "
+		f"Estate update: the change of ownership for {address} was approved on {today_}. The new owner is now on "
 		"record for this unit.")
 	occupant = frappe.db.get_value("Unit", unit_name, "occupant")
 	if occupant and occupant != customer:
@@ -271,7 +273,7 @@ def _notices(doc, unit_name, customer, contacts):
 			"active_to": ["is", "not set"]}, "contact")
 		if tenant and tenant not in contacts:
 			_tell(doc, "owner_changed_tenant_notice", tenant, [address], "The owner of your unit has changed",
-				f"Update from Kingsbay Estate: the owner of {address} has changed. Your household and your account with the estate "
+				f"Estate update: the owner of {address} has changed. Your household and your account with the estate "
 				"stay as they are.")
 
 

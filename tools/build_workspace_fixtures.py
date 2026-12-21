@@ -84,8 +84,8 @@ def workspace(name, sequence, icon, roles, sections, cards, shortcuts, content_h
 	}
 
 
-KINGSBAY = workspace(
-	"Kingsbay Estate", -10, "building", STAFF,
+ESTATE_WS = workspace(
+	"Estate", -10, "building", STAFF,
 	[
 		("Residents", [link("Units", "Unit"), link("Buildings", "Building"), link("Blocks", "Block"), link("Unit Occupants", "Unit Occupant"),
 			link("Onboard Resident (open a Unit, then Onboard Resident)", "Unit"), link("Former Residents", "Former Residents", "Report")]),
@@ -97,7 +97,7 @@ KINGSBAY = workspace(
 	],
 	["Occupied units", "Units in Grace", "Units Suspended", "Active codes today", "Open issues"],
 	[shortcut("Gate page", "/gate", "URL", url="/gate"), shortcut("Estate Settings", "Estate Settings"), shortcut("Estate Payment Gateways", "Estate Payment Gateway")],
-	"Kingsbay Estate",
+	"Estate",
 )
 ACCOUNTANT = workspace(
 	"Finance Office", -9, "wallet", ["Finance Office", "System Manager"],
@@ -130,7 +130,7 @@ OFFICE = workspace(
 	[shortcut("Units", "Unit"), shortcut("Issues", "Issue")],
 	"Estate Office",
 )
-WORKSPACES = [KINGSBAY, ACCOUNTANT, OFFICE]
+WORKSPACES = [ESTATE_WS, ACCOUNTANT, OFFICE]
 
 
 ROOT = os.path.join(OUT, "..")
@@ -138,7 +138,7 @@ ROOT = os.path.join(OUT, "..")
 DOCK = {
 	"doctype": "Dock", "name": "estate_ops", "app": "estate_ops", "standard": 1, "user": "", "docstatus": 0, "idx": 0, "owner": "Administrator",
 	"modified_by": "Administrator", "creation": MODIFIED, "modified": MODIFIED,
-	"items": [{"added": 0, "hidden": 0, "icon": "building", "link_to": "Estate Ops", "link_type": "Sidebar", "title": "Kingsbay Estate"}],  # the Estate Ops module sidebar: every workspace this user may see, then their doctypes and reports
+	"items": [{"added": 0, "hidden": 0, "icon": "building", "link_to": "Estate Ops", "link_type": "Sidebar", "title": "ESTAVO"}],  # the Estate Ops module sidebar: every workspace this user may see, then their doctypes and reports
 }
 os.makedirs(os.path.join(ROOT, "dock", "estate_ops"), exist_ok=True)
 with open(os.path.join(ROOT, "dock", "estate_ops", "estate_ops.json"), "w") as f:

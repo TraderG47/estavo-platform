@@ -28,7 +28,6 @@ class Unit(Document):
 		self.apply_occupancy_derived_fields()
 		self.validate_naming()
 		self.validate_plot()
-		self.validate_willcrown_numbering()
 		self.refuse_role_changes_by_import()
 		self.validate_deputy()
 		self.validate_access_code_requester_limit()
@@ -82,16 +81,6 @@ class Unit(Document):
 			frappe.throw(_("A plot cannot be occupied."))
 		if building_type == "Compound (mixed)" and not self.unit_type:
 			frappe.throw(_("Choose the unit type: this building is a mixed compound."))
-
-	def validate_willcrown_numbering(self):
-		"""Willcrown numbers its flats without a 13: refuse "Flat 13" in a Willcrown building."""
-		from estate_ops.utils.address import WILLCROWN_BLOCK
-
-		if not self.building or frappe.db.get_value("Building", self.building, "block") != WILLCROWN_BLOCK:
-			return
-		label = " ".join((self.unit_label or "").lower().split())
-		if label == "flat 13" or (self.name or self.unit_name or "").upper().endswith("-FLAT-13"):
-			frappe.throw(_("Willcrown has no Flat 13: the numbering skips it."))
 
 	def stamp_charge_settings(self):
 		"""Every change to a charge setting records who made it and when."""

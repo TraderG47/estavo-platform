@@ -233,7 +233,9 @@ class TestResidentLockdown(RulesBase):
 		frappe.set_user(self.rita_user)
 		context = frappe._dict(top_bar_items=[{"label": "Home"}], post_login=[{"label": "My Account", "url": "/me"}])
 		resident_site.update_website_context(context)
-		self.assertEqual(context.brand_html, "Kingsbay Estate")
+		from estate_ops import branding
+
+		self.assertEqual(context.brand_html, branding.estate_name())
 		self.assertEqual(context.home_page, "/my-estate")
 		labels = [i["label"] for i in context.top_bar_items] + ["Log out"]
 		self.assertEqual(labels, ["My Estate", "My Home", "Household", "Invoices", "Payments & Receipts", "Statement", "Access Codes", "Issues", "Notices", "Profile", "Log out"])

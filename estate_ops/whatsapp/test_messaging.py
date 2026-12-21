@@ -80,7 +80,7 @@ class TestSwitchOff(MessagingBase):
 	def test_automated_staff_mail_is_held_and_an_alert_is_sent(self):
 		for alert, expected in ((False, 0), (True, 1)):
 			with patch.object(frappe, "sendmail") as mail:
-				notify.send_staff_email("k", self.company, ["office@kingsbay.example"], "s", "b", alert=alert)
+				notify.send_staff_email("k", self.company, ["office@estate.example"], "s", "b", alert=alert)
 			self.assertEqual(mail.call_count, expected)
 
 
@@ -98,7 +98,7 @@ class TestDataImport(MessagingBase):
 		with patch.object(frappe, "sendmail") as mail, patch(TMPL) as tmpl, patch.object(frappe, "enqueue", wraps=ENQUEUE) as queued:
 			invoice = _make_invoice(self.company, self.customer.name)
 			direct = notify.send("issue_update", self.company, self.rita.name, ["I", "Closed"], subject="s", email_body="b", auto=False)
-			notify.send_staff_email("k", self.company, ["office@kingsbay.example"], "s", "b", alert=True)
+			notify.send_staff_email("k", self.company, ["office@estate.example"], "s", "b", alert=True)
 		self.assertEqual(direct["whatsapp"], "suppressed")
 		self.assertFalse([c for c in queued.call_args_list if "estate_ops.whatsapp.notify" in str(c.args[:1])])
 		mail.assert_not_called()

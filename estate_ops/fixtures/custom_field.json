@@ -402,7 +402,7 @@
   "no_copy": 1,
   "doctype": "Custom Field",
   "fieldname": "gateway_our_reference",
-  "label": "Our reference (KBE-...)",
+  "label": "Our reference",
   "insert_after": "gateway_transaction",
   "search_index": 1,
   "name": "Payment Entry-gateway_our_reference"

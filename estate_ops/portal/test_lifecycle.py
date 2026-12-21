@@ -405,7 +405,7 @@ class TestAccessHold(LifecycleBase):
 			fields=["name", "grand_total", "outstanding_amount", "posting_date", "billing_month", "estate_access_hold"], order_by="creation")
 
 	def place(self, on=None):
-		name = hold.place(self.unit.name, "Community request", "Willcrown management")["name"]
+		name = hold.place(self.unit.name, "Community request", "the building management")["name"]
 		if on:
 			frappe.db.set_value("Access Hold", name, "placed_on", on)
 		return name
@@ -417,7 +417,7 @@ class TestAccessHold(LifecycleBase):
 		code, _error = self.code()
 		self.place()
 		self.assertEqual(frappe.db.get_value("Access Code", code.name, ["status", "cancel_reason"]), ("Cancelled", "Access hold"))
-		message = "Your access-code service is on hold at the request of Willcrown management. Please contact them to restore it."
+		message = "Your access-code service is on hold at the request of the building management. Please contact them to restore it."
 		self.assertEqual(household.request_standard_code(self.primary.name, self.customer.name, "John"), message)
 		self.assertEqual(self.code()[1], message)
 		self.assertEqual(service.refusal_for_creating(service.get_occupancy(self.member.name, self.customer.name)), message)

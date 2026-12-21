@@ -102,14 +102,14 @@
   },
   {
    "default": "0",
-   "description": "The estate serves the occupants here (e.g. Willcrown). Recording an owner is optional, on each unit only; nothing looks for a missing one.",
+   "description": "The estate serves the occupants here. Recording an owner is optional, on each unit only; nothing looks for a missing one.",
    "fieldname": "occupant_services_only",
    "fieldtype": "Check",
    "label": "Occupant services only"
   }
  ],
  "links": [],
- "modified": "2026-12-15 01:00:00.000000",
+ "modified": "2026-12-19 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Building",

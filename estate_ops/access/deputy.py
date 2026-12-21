@@ -160,7 +160,7 @@ ROLE_EXPLANATION = {
 
 
 def role_text(old, new):
-	"""The one-line explanation for this change (the {{3}} of kingsbay_role_change), or None."""
+	"""The one-line explanation for this change (the {{3}} of estavo_role_change), or None."""
 	return ROLE_EXPLANATION.get((old, new))
 
 

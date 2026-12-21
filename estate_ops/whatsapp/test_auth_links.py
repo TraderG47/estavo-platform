@@ -50,8 +50,6 @@ class TestAuthLinkScheme(IntegrationTestCase):
 			host_name and host_name.startswith("https://"),
 			f"host_name must be an https:// URL, got: {host_name!r} - see docs/deploy.md",
 		)
-		if frappe.local.site == "portal.kingsbayestate.com.ng":
-			self.assertEqual(host_name, "https://portal.kingsbayestate.com.ng")
 		return host_name
 
 	def test_login_link_is_https(self):

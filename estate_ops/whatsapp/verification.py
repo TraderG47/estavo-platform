@@ -1,17 +1,18 @@
 import frappe
 
+from estate_ops import branding
+
 from estate_ops.whatsapp import commands, optin
 from estate_ops.utils.address import unit_address
 from estate_ops.whatsapp.contacts import normalize_phone, owner_record
 
 MAX_PROMPTS = 3  # unanswered prompts before the number is flagged to the estate office
 DEFAULT_EXPIRY_HOURS = 24
-OFFICE_FALLBACK_EMAIL = "support@kingsbayestate.com.ng"
 
 # Neutral on purpose: says nothing about who lives where or who is on file.
 NO_REPLY_ACK = (
 	"Thanks for letting us know. This number won't be linked to that household. "
-	"If you live in Kingsbay, please contact the estate office."
+	"If you live in the estate, please contact the estate office."
 )
 
 
@@ -282,7 +283,7 @@ def _alert_office(row: dict, reason: str):
 		}
 	).insert(ignore_permissions=True)
 
-	support_email = frappe.conf.get("estate_ops_support_email") or OFFICE_FALLBACK_EMAIL
+	support_email = frappe.conf.get("estate_ops_support_email") or branding.office_email()
 	if support_email:
 		frappe.sendmail(
 			recipients=[support_email],
@@ -308,9 +309,10 @@ def _alert_office_owner(owner, reason: str):
 		"doctype": "Issue", "customer": owner.customer, "contact": owner.contact,
 		"subject": f"Unverified WhatsApp number needs review - owner {name}"[:140], "description": description, "priority": "High",
 	}).insert(ignore_permissions=True)
-	support_email = frappe.conf.get("estate_ops_support_email") or OFFICE_FALLBACK_EMAIL
-	frappe.sendmail(recipients=[support_email], subject=f"Unverified owner record: {name} ({issue.name})",
-		message=f"<p>{frappe.utils.escape_html(description).replace(chr(10), '<br>')}</p>")
+	support_email = frappe.conf.get("estate_ops_support_email") or branding.office_email()
+	if support_email:
+		frappe.sendmail(recipients=[support_email], subject=f"Unverified owner record: {name} ({issue.name})",
+			message=f"<p>{frappe.utils.escape_html(description).replace(chr(10), '<br>')}</p>")
 	frappe.db.commit()
 	return issue.name
 

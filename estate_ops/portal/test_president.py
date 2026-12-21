@@ -119,7 +119,7 @@ class TestThePresidentGoverns(Base):
 
 	def test_the_president_lands_on_the_estate_desk(self):
 		self.assertEqual(get_home_page(self.president), "/desk")
-		self.assertEqual(workspaces.workspace_for(self.roles(self.president)), "Kingsbay Estate")
+		self.assertEqual(workspaces.workspace_for(self.roles(self.president)), "Estate")
 
 	def test_no_role_check_names_a_retired_role(self):
 		"""1b retired Estate Manager, Estate Accountant and Estate Auditor: no code checks for them any more."""

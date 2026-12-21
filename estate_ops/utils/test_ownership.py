@@ -9,7 +9,6 @@ from estate_ops.payments import sessions
 from estate_ops.payments.test_payments import Base
 from estate_ops.portal import landlord, moveout, onboarding
 from estate_ops.utils import billing, ownership
-from estate_ops.utils.address import WILLCROWN_BLOCK
 from estate_ops.utils.estate_test_fixtures import add_occupant, make_contact, make_customer, make_unit, unique_phone
 from estate_ops.utils.role_users import as_user
 from estate_ops.whatsapp.contacts import owner_record
@@ -214,24 +213,6 @@ class TestOccupantServicesOnly(OwnershipBase):
 		building, units = self.flats(n, building_type)
 		frappe.db.set_value("Building", building, "occupant_services_only", 1)
 		return building, units
-
-	def test_a_new_building_in_the_willcrown_block_is_ticked_unless_unticked(self):
-		company = frappe.db.get_value("Block", WILLCROWN_BLOCK, "company")
-		if not company:
-			company = self.company
-			frappe.get_doc({"doctype": "Block", "block_name": WILLCROWN_BLOCK, "company": company}).insert(ignore_permissions=True)
-
-		def made(in_import=False, **values):
-			frappe.flags.in_import = in_import
-			self.addCleanup(frappe.flags.pop, "in_import", None)
-			doc = frappe.get_doc({"doctype": "Building", "building_name": f"Test Building {frappe.generate_hash(length=8)}", "company": company,
-				"building_type": "Flats", **values}).insert(ignore_permissions=True)
-			return frappe.db.get_value("Building", doc.name, "occupant_services_only")
-
-		for in_import in (False, True):
-			self.assertEqual(made(in_import, block=WILLCROWN_BLOCK), 1)
-			self.assertEqual(made(in_import, block=WILLCROWN_BLOCK, occupant_services_only=0), 0)
-			self.assertEqual(made(in_import), 0)
 
 	def test_every_combination_of_owner_and_occupant_is_valid(self):
 		building, (both, tenant_only, owner_only) = self.block()

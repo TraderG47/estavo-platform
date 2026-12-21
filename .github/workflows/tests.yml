@@ -40,6 +40,7 @@ jobs:
       - run: pip install --quiet "cryptography" "pyyaml" "werkzeug" "requests"
       - name: changed JSON records carry a newer modified stamp
         run: python tools/check_json_stamps.py origin/main
+      - run: sudo apt-get install -y -qq age >/dev/null   # the backup tests encrypt and decrypt with age
       - name: ops tests (registry, licence, ops commands)
         run: python -m unittest discover -s ops/tests -v
       - name: estavo-hooks tests (Paystack webhooks, ledger, forwarding)

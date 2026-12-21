@@ -1,18 +1,20 @@
 """The number-confirmation prompt: the same wording whether it goes as a free-form interactive message
-inside the 24-hour window (the normal case) or as the approved template `kingsbay_number_confirmation`
+inside the 24-hour window (the normal case) or as the approved template `estavo_number_confirmation`
 outside it."""
 
 import frappe
+
+from estate_ops import branding
 
 from estate_ops.utils.address import unit_address
 
 # Exactly the template body, with Meta's {{1}} {{2}} variables.
 NUMBER_CONFIRMATION_BODY = (
-	"Account update from Kingsbay Estate: this WhatsApp number has been added to the resident record of {{1}}, {{2}}. "
+	"Account update: this WhatsApp number has been added to the resident record of {{1}}, {{2}}. "
 	"Reply YES to confirm it is your number, or NO if it is not. "
 	"This number will not receive estate notices or access codes until it is confirmed."
 )
-NUMBER_CONFIRMATION_FOOTER = "Kingsbay Estate Office"
+NUMBER_CONFIRMATION_FOOTER = "Estate office"
 BUTTONS = ("YES", "NO")
 
 
@@ -26,7 +28,7 @@ class ButtonPrompt(str):
 
 def owner_confirmation(name: str, addresses: list) -> str:
 	return (
-		f"Kingsbay Estate: are you {name}, owner of {', '.join(addresses)}? "
+		f"{branding.estate_name()}: are you {name}, owner of {', '.join(addresses)}? "
 		"Reply YES to confirm it is your number, or NO if it is not. "
 		"This number will not receive estate notices until it is confirmed."
 	)

@@ -268,7 +268,7 @@ class TestIssuesPage(PagesBase):
 
 	def test_a_staff_reply_sends_issue_update_on_whatsapp_with_a_link(self):
 		issue = self.raised()
-		set_estate_setting(self, self.company, notifications_enabled=1, wa_template_issue_update="kingsbay_issue_update")
+		set_estate_setting(self, self.company, notifications_enabled=1, wa_template_issue_update="estavo_issue_update")
 		reply = frappe.get_doc(
 			{"doctype": "Communication", "communication_type": "Communication", "communication_medium": "Other", "sent_or_received": "Sent",
 			 "reference_doctype": "Issue", "reference_name": issue.name, "subject": "Re", "content": "On it", "sender": "office@example.com"}
@@ -281,7 +281,7 @@ class TestIssuesPage(PagesBase):
 		with patch("estate_ops.whatsapp.notify.client.send_template_message") as tmpl:
 			notify.send_issue_reply(issue.name, reply.name)
 		args = tmpl.call_args.args
-		self.assertEqual(args[1], "kingsbay_issue_update")
+		self.assertEqual(args[1], "estavo_issue_update")
 		self.assertEqual(args[2][0], issue.name)
 		self.assertIn("/i/", args[2][1])
 

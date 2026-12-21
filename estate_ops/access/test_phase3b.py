@@ -250,7 +250,7 @@ class TestReportPdfLayout(AccessTestBase):
 	def _pdf(self, rows):
 		start, end = history.weeks_window(2)
 		return history.build_pdf(
-			estate="Kingsbay Estate", unit="TEST-01", requester="TEST Resident", scope="all codes for the household",
+			estate="Test Estate", unit="TEST-01", requester="TEST Resident", scope="all codes for the household",
 			weeks=2, period_from=start, period_to=end, rows=rows,
 		)
 

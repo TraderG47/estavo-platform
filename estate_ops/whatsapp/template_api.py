@@ -1,4 +1,4 @@
-"""Submit the nine Kingsbay message templates to Meta and keep their status.
+"""Submit the estate's WhatsApp message templates to Meta and keep their status.
 
 Meta's WhatsApp Business Management API: POST /{WABA_ID}/message_templates to
 create, GET /{WABA_ID}/message_templates to read status. The token is the system
@@ -7,16 +7,18 @@ user token already in site_config (`whatsapp_access_token`); the WABA id is
 resident and nothing touches the notifications master switch.
 """
 
+import json
+
 import frappe
 import requests
 from frappe.utils import now_datetime
 
+from estate_ops import branding
 from estate_ops.whatsapp.client import GRAPH_API_VERSION
 from estate_ops.whatsapp.prompts import NUMBER_CONFIRMATION_BODY, NUMBER_CONFIRMATION_FOOTER
 
-PORTAL = "https://portal.kingsbayestate.com.ng"
-FOOTER = "Kingsbay Estate"
-SUPPORT_EMAIL = "support@kingsbayestate.com.ng"
+PORTAL = "{PORTAL}"  # filled in from the site's own URL when a template is submitted (build_payload)
+FOOTER = "Powered by ESTAVO"  # neutral: templates on Flexsource's WABA are shared by every estate on it
 ROLES = ("Estate Administrator", "System Manager")
 DOCTYPE = "WhatsApp Template Status"
 
@@ -30,13 +32,13 @@ PAY_BUTTON = {
 
 TEMPLATES = [
 	{
-		"key": "invoice_issued", "name": "kingsbay_invoice_issued", "field": "wa_template_invoice_issued",
-		"body": "Hello, a new invoice {{1}} for {{2}} has been issued on your Kingsbay Estate account. Payment is due on {{3}}. You can view and pay it using the button below.",
+		"key": "invoice_issued", "name": "estavo_invoice_issued", "field": "wa_template_invoice_issued",
+		"body": "Hello, a new invoice {{1}} for {{2}} has been issued on your estate account. Payment is due on {{3}}. You can view and pay it using the button below.",
 		"samples": ["ACC-SINV-2026-00123", "₦25,000.00", "30 Nov 2026"],
 		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
 	},
 	{
-		"key": "payment_receipt", "name": "kingsbay_payment_receipt", "field": "wa_template_payment_receipt",
+		"key": "payment_receipt", "name": "estavo_payment_receipt", "field": "wa_template_payment_receipt",
 		"body": "We have recorded your payment of {{1}} on {{2}}, reference {{3}}. Thank you. You can view your receipt using the button below.",
 		"samples": ["₦25,000.00", "12 Nov 2026", "TRF-77120345"],
 		"buttons": [
@@ -47,90 +49,90 @@ TEMPLATES = [
 		],
 	},
 	{
-		"key": "payment_reminder", "name": "kingsbay_payment_reminder", "field": "wa_template_payment_reminder",
+		"key": "payment_reminder", "name": "estavo_payment_reminder", "field": "wa_template_payment_reminder",
 		"body": "Reminder: invoice {{1}} for {{2}} has a due date of {{3}} and is not yet fully paid. Please make payment using the link below.",
 		"samples": ["ACC-SINV-2026-00123", "₦25,000.00", "30 Nov 2026"],
 		"buttons": [{"type": "URL", "text": "Pay now", "url": f"{PORTAL}/my-estate/pay"}],
 	},
 	{
-		# Replaces kingsbay_verification_prompt, which Meta reclassified as MARKETING.
-		"key": "verification_prompt", "name": "kingsbay_number_confirmation", "field": "wa_template_verification_prompt",
+		# Replaces estavo_verification_prompt, which Meta reclassified as MARKETING.
+		"key": "verification_prompt", "name": "estavo_number_confirmation", "field": "wa_template_verification_prompt",
 		"body": NUMBER_CONFIRMATION_BODY,
 		"samples": ["Gabriel Adeyemo", "House 17, Unit 2"],
 		"buttons": [{"type": "QUICK_REPLY", "text": "YES"}, {"type": "QUICK_REPLY", "text": "NO"}],
 		"footer": NUMBER_CONFIRMATION_FOOTER,
 	},
 	{
-		"key": "household_invite", "name": "kingsbay_household_invite", "field": "wa_template_household_invite",
-		"body": "Hello, {{1}} has added you to the household of {{2}} on the Kingsbay Estate WhatsApp line. To confirm this is your number, tap Confirm or reply HI. If this is a mistake, you can ignore it.",
+		"key": "household_invite", "name": "estavo_household_invite", "field": "wa_template_household_invite",
+		"body": "Hello, {{1}} has added you to the household of {{2}} on the estate's WhatsApp line. To confirm this is your number, tap Confirm or reply HI. If this is a mistake, you can ignore it.",
 		"samples": ["Ngozi", "Block A, Flat 4"],
 		"buttons": [{"type": "QUICK_REPLY", "text": "Confirm"}],
 	},
 	{
-		"key": "landlord_escalation", "name": "kingsbay_landlord_overdue", "field": "owner_escalation_template",
-		"body": "Notice from Kingsbay Estate: the account for {{1}} in your property is overdue. Please contact the estate office for details.",
+		"key": "landlord_escalation", "name": "estavo_landlord_overdue", "field": "owner_escalation_template",
+		"body": "Estate notice: the account for {{1}} in your property is overdue. Please contact the estate office for details.",
 		"samples": ["Block A, Flat 4"],
 		"buttons": [],
 	},
 	{
-		"key": "issue_update", "name": "kingsbay_issue_update", "field": "wa_template_issue_update",
+		"key": "issue_update", "name": "estavo_issue_update", "field": "wa_template_issue_update",
 		"body": "Your report {{1}} is now {{2}}. If anything is still wrong, reply to this message or contact the estate office.",
 		"samples": ["ISS-2026-00017", "Resolved"],
 		"buttons": [],
 	},
 	{
-		"key": "monthly_statement", "name": "kingsbay_monthly_statement", "field": "wa_template_monthly_statement",
-		"body": "Your Kingsbay Estate statement for {{1}} is now available. Use the button below to view it.",
+		"key": "monthly_statement", "name": "estavo_monthly_statement", "field": "wa_template_monthly_statement",
+		"body": "Your estate statement for {{1}} is now available. Use the button below to view it.",
 		"samples": ["October 2026"],
 		"buttons": [{"type": "URL", "text": "View statement", "url": f"{PORTAL}/my-estate/statement"}],
 	},
 	{
-		"key": "levy_notice", "name": "kingsbay_levy_notice", "field": "wa_template_levy_notice",
+		"key": "levy_notice", "name": "estavo_levy_notice", "field": "wa_template_levy_notice",
 		"body": "A new levy has been approved for your estate: {{1}}, at {{2}} per unit. It will be invoiced on {{3}}. For questions, please contact the estate office.",
 		"samples": ["New gatehouse construction", "₦15,000", "1 Dec 2026"],
 		"buttons": [],
 	},
 	{
-		"key": "pre_due_reminder", "name": "kingsbay_pre_due_reminder", "field": "wa_template_pre_due",
-		"body": "Reminder from Kingsbay Estate: your charges of {{1}} for {{2}} fall due on {{3}}. Please pay before the due date using the button below.",
+		"key": "pre_due_reminder", "name": "estavo_pre_due_reminder", "field": "wa_template_pre_due",
+		"body": "Reminder: your charges of {{1}} for {{2}} fall due on {{3}}. Please pay before the due date using the button below.",
 		"samples": ["₦23,000", "November 2026", "1 Dec 2026"],
 		"buttons": [PAY_BUTTON],
 	},
 	{
-		"key": "overdue_notice", "name": "kingsbay_overdue_notice", "field": "wa_template_overdue",
-		"body": "Notice from Kingsbay Estate: the account for {{1}} has unpaid estate charges (excluding LAWMA): {{2}}. The total owed is {{3}}. If this is not paid by {{4}}, estate services for your household will be withdrawn, including all access codes. Please pay using the button below.",
+		"key": "overdue_notice", "name": "estavo_overdue_notice", "field": "wa_template_overdue",
+		"body": "Estate notice: the account for {{1}} has unpaid estate charges (excluding LAWMA): {{2}}. The total owed is {{3}}. If this is not paid by {{4}}, estate services for your household will be withdrawn, including all access codes. Please pay using the button below.",
 		"samples": ["House 17, Unit 2", "January 2027 ₦16,000; February 2027 ₦16,000", "₦32,000", "1 April 2027"],
 		"buttons": [PAY_BUTTON],
 	},
 	{
 		# Version 2 (approved 14 Dec 2026): no month count ("1 months"). Version 1 took it as {{2}}; see reminders.send_suspended.
-		"key": "account_suspended", "name": "kingsbay_account_suspended", "version": 2, "field": "wa_template_suspended",
-		"body": "Notice from Kingsbay Estate: estate services for {{1}} have been withdrawn because the account has overdue estate charges (excluding LAWMA). All access codes for your household are cancelled and new ones cannot be created. Paying at least {{2}} restores your services. Please pay using the button below.",
+		"key": "account_suspended", "name": "estavo_account_suspended", "version": 2, "field": "wa_template_suspended",
+		"body": "Estate notice: estate services for {{1}} have been withdrawn because the account has overdue estate charges (excluding LAWMA). All access codes for your household are cancelled and new ones cannot be created. Paying at least {{2}} restores your services. Please pay using the button below.",
 		"samples": ["House 17, Unit 2", "₦24,000"],
 		"buttons": [PAY_BUTTON],
 	},
 	{
-		"key": "services_restored", "name": "kingsbay_services_restored", "field": "wa_template_restored",
-		"body": "Update from Kingsbay Estate: estate services for {{1}} have been restored following your payment. The balance still owed is {{2}}. Access codes cancelled earlier are not restored, but you can create new ones.",
+		"key": "services_restored", "name": "estavo_services_restored", "field": "wa_template_restored",
+		"body": "Estate update: estate services for {{1}} have been restored following your payment. The balance still owed is {{2}}. Access codes cancelled earlier are not restored, but you can create new ones.",
 		"samples": ["House 17, Unit 2", "₦24,000"],
 		"buttons": [{"type": "URL", "text": "View account", "url": f"{PORTAL}/my-estate"}],
 	},
 	{
-		"key": "lawma_reminder", "name": "kingsbay_lawma_reminder", "field": "wa_template_lawma",
-		"body": "Reminder from Kingsbay Estate: your LAWMA fee for {{1}} ({{2}}) is unpaid. Please pay now, or LAWMA will not collect your waste this month. Use the button below to pay.",
+		"key": "lawma_reminder", "name": "estavo_lawma_reminder", "field": "wa_template_lawma",
+		"body": "Reminder: your LAWMA fee for {{1}} ({{2}}) is unpaid. Please pay now, or LAWMA will not collect your waste this month. Use the button below to pay.",
 		"samples": ["October 2026", "₦7,000"],
 		"buttons": [PAY_BUTTON],
 	},
 	{
-		"key": "credit_low", "name": "kingsbay_credit_low", "field": "wa_template_credit_low",
-		"body": "Reminder from Kingsbay Estate: your account credit of {{1}} will not cover your charges of {{2}} due on {{3}}. Please top up at least {{4}} using the button below.",
+		"key": "credit_low", "name": "estavo_credit_low", "field": "wa_template_credit_low",
+		"body": "Reminder: your account credit of {{1}} will not cover your charges of {{2}} due on {{3}}. Please top up at least {{4}} using the button below.",
 		"samples": ["₦10,000", "₦23,000", "1 Dec 2026", "₦13,000"],
 		"buttons": [PAY_BUTTON],
 	},
 	{
 		# Meta does not allow a body to end with a variable, so a closing sentence follows {{3}}.
-		"key": "role_change", "name": "kingsbay_role_change", "field": "wa_template_role_change",
-		"body": "Update from Kingsbay Estate: your role for {{1}} is now {{2}}. {{3}} Reply HELP to see what you can do.",
+		"key": "role_change", "name": "estavo_role_change", "field": "wa_template_role_change",
+		"body": "Estate update: your role for {{1}} is now {{2}}. {{3}} Reply HELP to see what you can do.",
 		"samples": ["House 17, Unit 2", "Deputy", "You can now manage the household and pay bills."],
 		"buttons": [],
 	},
@@ -138,87 +140,87 @@ TEMPLATES = [
 		# Gate check-in notice to the code issuer, outside the 24-hour window. No access code in the wording
 		# (Meta read "access code" as a passcode and classed it Authentication). Standard codes, and the final
 		# use of a Special code.
-		"key": "visitor_pass_used", "name": "kingsbay_visitor_pass_used", "field": "wa_template_visitor_pass_used",
+		"key": "visitor_pass_used", "name": "estavo_visitor_pass_used", "field": "wa_template_visitor_pass_used",
 		"body": "Update on the visitor pass you created for {{1}}: entry was confirmed at {{2}} on {{3}} by {{4}}. This pass has now expired.",
 		"samples": ["Tunde", "Main Gate", "24 Nov, 8:15 AM", "Musa A."],
 		"buttons": [],
 	},
 	{
 		# A Special code with uses left: {{2}} "1 person"/"n people", {{6}} "1 entry"/"n entries".
-		"key": "visitor_pass_checkin", "name": "kingsbay_visitor_pass_checkin", "field": "wa_template_visitor_pass_checkin",
+		"key": "visitor_pass_checkin", "name": "estavo_visitor_pass_checkin", "field": "wa_template_visitor_pass_checkin",
 		"body": "Update on the visitor pass you created for {{1}}: entry for {{2}} was confirmed at {{3}} on {{4}} by {{5}}. {{6}} left on this pass.",
 		"samples": ["Tunde", "2 people", "Main Gate", "24 Nov, 8:15 AM", "Musa A.", "2 entries"],
 		"buttons": [],
 	},
 	{
-		"key": "access_hold", "name": "kingsbay_access_hold", "field": "wa_template_access_hold",
-		"body": "Notice from Kingsbay Estate: the access-code service for {{1}} has been placed on hold at the request of {{2}}. Please contact them to restore it.",
-		"samples": ["Willcrown Block 3, Flat 4", "Willcrown management"],
+		"key": "access_hold", "name": "estavo_access_hold", "field": "wa_template_access_hold",
+		"body": "Estate notice: the access-code service for {{1}} has been placed on hold at the request of {{2}}. Please contact them to restore it.",
+		"samples": ["Block 3, Flat 4", "the building management"],
 		"buttons": [],
 	},
 	{
-		"key": "access_hold_payment", "name": "kingsbay_access_hold_payment", "field": "wa_template_access_hold_payment",
-		"body": "Update from Kingsbay Estate: the hold on the access-code service for {{1}} has been lifted. The service will be restored once this month's access-code invoice of {{2}} is paid. Send PAY to pay now.",
-		"samples": ["Willcrown Block 3, Flat 4", "₦400"],
+		"key": "access_hold_payment", "name": "estavo_access_hold_payment", "field": "wa_template_access_hold_payment",
+		"body": "Estate update: the hold on the access-code service for {{1}} has been lifted. The service will be restored once this month's access-code invoice of {{2}} is paid. Send PAY to pay now.",
+		"samples": ["Block 3, Flat 4", "₦400"],
 		"buttons": [],
 	},
 	{
-		"key": "access_hold_lifted", "name": "kingsbay_access_hold_lifted", "field": "wa_template_access_hold_lifted",
-		"body": "Kingsbay Estate account update: the access hold on {{1}} was lifted on {{2}}. The gate entry service for this unit is active again. Passes cancelled during the hold remain cancelled.",
-		"samples": ["Willcrown Banana (Block 3), Flat 4", "5 Dec 2026"],
+		"key": "access_hold_lifted", "name": "estavo_access_hold_lifted", "field": "wa_template_access_hold_lifted",
+		"body": "Estate account update: the access hold on {{1}} was lifted on {{2}}. The gate entry service for this unit is active again. Passes cancelled during the hold remain cancelled.",
+		"samples": ["Block 3, Flat 4", "5 Dec 2026"],
 		"buttons": [],
 	},
 	{
-		"key": "moveout_clearance_request", "name": "kingsbay_moveout_clearance_request", "field": "wa_template_moveout_clearance_request",
-		"body": "Notice from Kingsbay Estate: {{1}} is due to move out of {{2}} on {{3}}. The household's outstanding balance is {{4}}. Any balance still unpaid on that date may be moved to your account as the owner. Send LOGIN to this number and confirm the move-out under My properties.",
+		"key": "moveout_clearance_request", "name": "estavo_moveout_clearance_request", "field": "wa_template_moveout_clearance_request",
+		"body": "Estate notice: {{1}} is due to move out of {{2}} on {{3}}. The household's outstanding balance is {{4}}. Any balance still unpaid on that date may be moved to your account as the owner. Send LOGIN to this number and confirm the move-out under My properties.",
 		"samples": ["Ada Okafor", "House 17, Unit 2", "31 Dec 2026", "₦16,000"],
 		"buttons": [],
 	},
 	{
-		"key": "moveout_cleared", "name": "kingsbay_moveout_cleared", "field": "wa_template_moveout_cleared",
-		"body": "Update from Kingsbay Estate: the move-out from {{1}} expected on {{2}} has been cleared. The estate office will complete it.",
+		"key": "moveout_cleared", "name": "estavo_moveout_cleared", "field": "wa_template_moveout_cleared",
+		"body": "Estate update: the move-out from {{1}} expected on {{2}} has been cleared. The estate office will complete it.",
 		"samples": ["House 17, Unit 2", "31 Dec 2026"],
 		"buttons": [],
 	},
 	{
-		"key": "moveout_override_notice", "name": "kingsbay_moveout_override_notice", "field": "wa_template_moveout_override_notice",
-		"body": "Notice from Kingsbay Estate: the move-out from {{1}} expected on {{2}} was cleared by the Estate President. The household's outstanding balance is {{3}}. Please contact the estate office with any question.",
+		"key": "moveout_override_notice", "name": "estavo_moveout_override_notice", "field": "wa_template_moveout_override_notice",
+		"body": "Estate notice: the move-out from {{1}} expected on {{2}} was cleared by the Estate President. The household's outstanding balance is {{3}}. Please contact the estate office with any question.",
 		"samples": ["House 17, Unit 2", "31 Dec 2026", "₦16,000"],
 		"buttons": [],
 	},
 	{
-		"key": "moveout_debt_transfer", "name": "kingsbay_moveout_debt_transfer", "field": "wa_template_moveout_debt_transfer",
-		"body": "Notice from Kingsbay Estate: an unpaid balance for {{1}} of {{2}} has been moved to your account following the tenant's move-out. Send BALANCE to see your account.",
+		"key": "moveout_debt_transfer", "name": "estavo_moveout_debt_transfer", "field": "wa_template_moveout_debt_transfer",
+		"body": "Estate notice: an unpaid balance for {{1}} of {{2}} has been moved to your account following the tenant's move-out. Send BALANCE to see your account.",
 		"samples": ["House 17, Unit 2", "₦16,000"],
 		"buttons": [],
 	},
 	{
-		"key": "ownership_change_submitted", "name": "kingsbay_ownership_change_submitted", "field": "wa_template_ownership_change_submitted",
-		"body": "Update from Kingsbay Estate: your change of ownership request for {{1}} was received on {{2}}. The estate office will review it and tell you the outcome.",
+		"key": "ownership_change_submitted", "name": "estavo_ownership_change_submitted", "field": "wa_template_ownership_change_submitted",
+		"body": "Estate update: your change of ownership request for {{1}} was received on {{2}}. The estate office will review it and tell you the outcome.",
 		"samples": ["House 17, Unit 2", "5 Dec 2026"],
 		"buttons": [],
 	},
 	{
-		"key": "ownership_change_approved", "name": "kingsbay_ownership_change_approved", "field": "wa_template_ownership_change_approved",
-		"body": "Update from Kingsbay Estate: the change of ownership for {{1}} was approved on {{2}}. The new owner is now on record for this unit.",
+		"key": "ownership_change_approved", "name": "estavo_ownership_change_approved", "field": "wa_template_ownership_change_approved",
+		"body": "Estate update: the change of ownership for {{1}} was approved on {{2}}. The new owner is now on record for this unit.",
 		"samples": ["House 17, Unit 2", "5 Dec 2026"],
 		"buttons": [],
 	},
 	{
-		"key": "new_owner_welcome", "name": "kingsbay_new_owner_welcome", "field": "wa_template_new_owner_welcome",
-		"body": "Welcome to Kingsbay Estate. You are now on record as an owner of {{1}} from {{2}}. Send LOGIN to this number to see your account.",
+		"key": "new_owner_welcome", "name": "estavo_new_owner_welcome", "field": "wa_template_new_owner_welcome",
+		"body": "Welcome to the estate. You are now on record as an owner of {{1}} from {{2}}. Send LOGIN to this number to see your account.",
 		"samples": ["House 17, Unit 2", "5 Dec 2026"],
 		"buttons": [],
 	},
 	{
-		"key": "owner_changed_tenant_notice", "name": "kingsbay_owner_changed_tenant_notice", "field": "wa_template_owner_changed_tenant",
-		"body": "Update from Kingsbay Estate: the owner of {{1}} has changed. Your household and your account with the estate stay as they are.",
+		"key": "owner_changed_tenant_notice", "name": "estavo_owner_changed_tenant_notice", "field": "wa_template_owner_changed_tenant",
+		"body": "Estate update: the owner of {{1}} has changed. Your household and your account with the estate stay as they are.",
 		"samples": ["House 17, Unit 2"],
 		"buttons": [],
 	},
 	{
-		"key": "new_notice", "name": "kingsbay_new_notice", "field": "wa_template_new_notice",
-		"body": "Kingsbay Estate has posted a new notice for you: {{1}}. Tap below to read it.",
+		"key": "new_notice", "name": "estavo_new_notice", "field": "wa_template_new_notice",
+		"body": "Your estate has posted a new notice for you: {{1}}. Tap below to read it.",
 		"samples": ["Water supply maintenance on Saturday"],
 		"buttons": [{"type": "URL", "text": "Read notice", "url": f"{PORTAL}/n/{{{{1}}}}", "example": [f"{PORTAL}/n/abc123.def456"]}],
 	},
@@ -265,6 +267,7 @@ def fetch_remote() -> dict:
 
 
 def build_payload(definition: dict, name: str) -> dict:
+	definition = json.loads(json.dumps(definition).replace(PORTAL, branding.portal_url().rstrip("/")))
 	body = {"type": "BODY", "text": definition["body"]}
 	if definition["samples"]:
 		body["example"] = {"body_text": [list(definition["samples"])]}
@@ -480,6 +483,13 @@ def fill_settings(row):
 				frappe.db.set_value("Estate Settings", company, field, row.name)
 
 
+def support_recipients() -> list:
+	"""Who hears about a rejected or re-categorised template: the platform's support address (site config
+	`estavo_support_email`, set at provisioning), else the estate office."""
+	address = frappe.conf.get("estavo_support_email") or branding.office_email()
+	return [address] if address else []
+
+
 def _email_support(row, status, category, reason, previous):
 	if status == "REJECTED":
 		subject = f"WhatsApp template rejected: {row.name}"
@@ -489,7 +499,9 @@ def _email_support(row, status, category, reason, previous):
 		line = f"Meta now classes {row.name} as {category}" + (f" (was {previous})" if previous else "") + f"; status {status}."
 	line += " Fix the wording and use 'Submit new version' on the WhatsApp Template Status entry, or appeal in WhatsApp Manager."
 	try:
-		frappe.sendmail(recipients=[SUPPORT_EMAIL], subject=subject, message=line, now=False)
+		recipients = support_recipients()
+		if recipients:
+			frappe.sendmail(recipients=recipients, subject=subject, message=line, now=False)
 	except Exception:
 		frappe.log_error(title="WhatsApp template alert email failed")
 

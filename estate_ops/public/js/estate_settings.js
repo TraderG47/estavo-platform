@@ -4,6 +4,7 @@
 // a user who can actually read it.
 frappe.ui.form.on("Estate Settings", {
 	refresh(frm) {
+		estavo_services(frm);
 		if (frm.is_new()) return;
 		const can_read_checks = frm.perm && frm.perm[2] && frm.perm[2].read;
 		frappe.call({
@@ -23,3 +24,30 @@ frappe.ui.form.on("Estate Settings", {
 		}
 	},
 });
+
+// Services & modules (spec 8.1): a service the site's subscription does not include is not shown at all. Switching
+// access codes off while codes are active goes through a confirmation that names how many will be expired.
+function estavo_services(frm) {
+	const services = (frm.doc.__onload || {}).services || {};
+	let shown = 0;
+	Object.values(services).forEach((s) => {
+		frm.toggle_display(s.field, !!s.entitled);
+		if (s.entitled) shown += 1;
+	});
+	frm.toggle_display("services_section", shown > 0);
+	const codes = services.access_codes;
+	if (frm.is_new() || !codes || !codes.entitled || !frm.doc.service_access_codes) return;
+	frm.add_custom_button(__("Switch off access codes"), () => {
+		frappe.db.count("Access Code", { filters: { company: frm.doc.name, status: "Active" } }).then((count) => {
+			frappe.confirm(
+				__("{0} access codes are active. Switching access codes off expires them (they are kept, with the reason recorded) and hides the gate, guard keys and codes everywhere. Continue?", [count]),
+				() => frappe.call({
+					method: "estate_ops.services.switch_off_access_codes",
+					args: { company: frm.doc.name, confirm: count },
+					freeze: true,
+					callback() { frm.reload_doc(); },
+				}),
+			);
+		});
+	}, __("Services"));
+}

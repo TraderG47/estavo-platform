@@ -70,8 +70,26 @@
   "wa_template_role_change",
   "wa_template_visitor_pass_used",
   "wa_template_visitor_pass_checkin",
+  "services_section",
+  "service_access_codes",
+  "service_fines",
+  "services_col",
+  "service_move_out",
   "branding_section",
   "brand_color",
+  "estate_display_name",
+  "portal_title",
+  "login_text",
+  "branding_col",
+  "estate_logo",
+  "estate_favicon",
+  "meta_description",
+  "branding_contact_section",
+  "email_sender_name",
+  "email_footer",
+  "branding_contact_col",
+  "office_email",
+  "whatsapp_display_number",
   "escalation_section",
   "escalate_suspended_to_owner",
   "owner_escalation_template",
@@ -251,6 +269,36 @@
    "description": "Used to build a placeholder login email (<customer-id>@<this domain>) for residents who don't give us a real email."
   },
   {
+   "fieldname": "services_section",
+   "fieldtype": "Section Break",
+   "label": "Services & modules",
+   "collapsible": 1,
+   "description": "A service that is off is off everywhere: hidden, not charged, no notices, its pages and jobs stopped. Its records are kept, and switching it back on resumes from the next run. Only the services this site's subscription includes are shown."
+  },
+  {
+   "fieldname": "service_access_codes",
+   "fieldtype": "Check",
+   "label": "Access codes and gate",
+   "default": "1",
+   "description": "Access codes, the gate page and guard keys, gate sessions, check-in notices, access holds and the access-code charge."
+  },
+  {
+   "fieldname": "service_fines",
+   "fieldtype": "Check",
+   "label": "Infractions and fines",
+   "default": "1"
+  },
+  {
+   "fieldname": "services_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "service_move_out",
+   "fieldtype": "Check",
+   "label": "Move-out workflow",
+   "default": "1"
+  },
+  {
    "fieldname": "branding_section",
    "fieldtype": "Section Break",
    "label": "Branding"
@@ -259,6 +307,80 @@
    "fieldname": "brand_color",
    "fieldtype": "Color",
    "label": "Brand Color"
+  },
+  {
+   "fieldname": "estate_display_name",
+   "fieldtype": "Data",
+   "label": "Estate name (as people see it)",
+   "description": "Shown on the portal, messages, emails and documents. Blank: the Company name."
+  },
+  {
+   "fieldname": "portal_title",
+   "fieldtype": "Data",
+   "label": "Portal title",
+   "description": "The browser title of the residents' portal. Blank: the estate name."
+  },
+  {
+   "fieldname": "login_text",
+   "fieldtype": "Small Text",
+   "label": "Sign-in page text",
+   "description": "Shown above the sign-in form. Blank: \"Sign in to <estate name>\"."
+  },
+  {
+   "fieldname": "branding_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "estate_logo",
+   "fieldtype": "Attach Image",
+   "label": "Logo",
+   "description": "Uploaded on this site; shown on the portal and documents."
+  },
+  {
+   "fieldname": "estate_favicon",
+   "fieldtype": "Attach Image",
+   "label": "Favicon",
+   "description": "Uploaded on this site."
+  },
+  {
+   "fieldname": "meta_description",
+   "fieldtype": "Small Text",
+   "label": "Page description",
+   "description": "The description search engines and link previews show."
+  },
+  {
+   "fieldname": "branding_contact_section",
+   "fieldtype": "Section Break",
+   "label": "Contact shown to people"
+  },
+  {
+   "fieldname": "email_sender_name",
+   "fieldtype": "Data",
+   "label": "Email sender name",
+   "description": "The name emails come from. Blank: the estate name."
+  },
+  {
+   "fieldname": "email_footer",
+   "fieldtype": "Small Text",
+   "label": "Email footer",
+   "description": "The last line of every email. Blank: the estate name."
+  },
+  {
+   "fieldname": "branding_contact_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "office_email",
+   "fieldtype": "Data",
+   "label": "Estate office email",
+   "description": "The address people are told to write to.",
+   "options": "Email"
+  },
+  {
+   "fieldname": "whatsapp_display_number",
+   "fieldtype": "Data",
+   "label": "WhatsApp number shown to people",
+   "description": "As people should dial it, e.g. +234 707 000 0000. The number itself is set by the Master in the registry."
   },
   {
    "fieldname": "escalation_section",
@@ -492,7 +614,7 @@
    "fieldname": "wa_template_role_change",
    "fieldtype": "Data",
    "label": "Role change",
-   "description": "Approved template name for role-change notices (kingsbay_role_change)."
+   "description": "Approved template name for role-change notices (estavo_role_change)."
   },
   {
    "fieldname": "payments_section",
@@ -682,13 +804,13 @@
    "fieldname": "wa_template_visitor_pass_used",
    "fieldtype": "Data",
    "label": "Visitor pass used (template name)",
-   "description": "Approved template name for the gate check-in notice of a Standard code, or the final use of a Special code (kingsbay_visitor_pass_used)."
+   "description": "Approved template name for the gate check-in notice of a Standard code, or the final use of a Special code (estavo_visitor_pass_used)."
   },
   {
    "fieldname": "wa_template_visitor_pass_checkin",
    "fieldtype": "Data",
    "label": "Visitor pass check-in (template name)",
-   "description": "Approved template name for the gate check-in notice of a Special code with uses left (kingsbay_visitor_pass_checkin)."
+   "description": "Approved template name for the gate check-in notice of a Special code with uses left (estavo_visitor_pass_checkin)."
   },
   {
    "fieldname": "reconcile_section",
@@ -956,7 +1078,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-19 03:00:00.000000",
+ "modified": "2026-12-19 05:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

@@ -17,7 +17,6 @@ import frappe
 from estate_ops.payments import service_user
 from estate_ops.utils import system_user
 
-PRODUCTION = "portal.kingsbayestate.com.ng"
 MARK = "estate_data_masked"
 KEEP_DOMAINS = ("masked.invalid", "residents.example", "residents.invalid", "example.com", "example.org", "example.net")
 # The system's own service accounts, which the code looks up by address. They are not people.
@@ -67,8 +66,6 @@ def _guard(confirm):
 	site = frappe.local.site
 	if confirm != site:
 		frappe.throw(f"Pass confirm='{site}' to mask this site.")
-	if site == PRODUCTION and not frappe.conf.get("estate_copy"):
-		frappe.throw("This has the live site's name. On a COPY only: set-config -p estate_copy 1 first.")
 	if not (site.endswith(".local") or frappe.conf.get("estate_copy")):
 		frappe.throw("Not marked as a copy (estate_copy). Nothing was changed.")
 

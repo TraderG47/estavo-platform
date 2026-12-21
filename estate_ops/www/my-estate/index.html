@@ -2,9 +2,10 @@
 {% block estate_body %}
 <meta name="theme-color" content="{{ estate_settings.brand_color if estate_settings and estate_settings.get('brand_color') else '#1a73e8' }}">
 <header class="my-estate-header">
-	{% if company and company.company_logo %}<img src="{{ company.company_logo }}" alt="{{ company.company_name }}" class="my-estate-logo">{% endif %}
+	{% set _logo = (estavo_brand and estavo_brand.logo) or (company and company.company_logo) %}
+	{% if _logo %}<img src="{{ _logo }}" alt="{{ estavo_brand.estate_name if estavo_brand else company.company_name }}" class="my-estate-logo">{% endif %}
 	<div>
-		<h1>{{ company.company_name if company else "Kingsbay Estate" }}</h1>
+		<h1>{{ estavo_brand.estate_name if estavo_brand else (company.company_name if company else "ESTAVO") }}</h1>
 		<p class="muted">{{ customer_name }}{% if unit_address %} · {{ unit_address }}{% endif %}</p>
 	</div>
 </header>
@@ -37,10 +38,12 @@
 	{% else %}<p class="muted">No payments yet.</p>{% endif %}
 </section>
 
+{% if service_access_codes %}
 <section class="card"><h2>Access Codes</h2>
 	{% include "templates/includes/estate_codes.html" %}
 	<p class="muted"><a href="/my-estate/access-codes">All codes and history</a></p>
 </section>
+{% endif %}
 
 <section class="card"><h2>Issues</h2>
 	{% if issues %}<table class="simple-table">{% for issue in issues %}

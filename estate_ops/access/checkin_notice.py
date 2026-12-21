@@ -8,8 +8,8 @@ WhatsApp notice: visitor, masked code, gate, time and the guard who cleared it.
   notice is decided, so a retry or a second job can never send twice.
 * Recipient: the Contact that requested the code, only while still an active, WhatsApp-verified
   occupant of that unit. Desk-issued codes have no occupant issuer and send nothing.
-* Inside the 24-hour window: free text (FREE_TEXT_BODY). Otherwise one of two Utility templates: ``kingsbay_visitor_pass_used``
-  (a Standard code, or the final use of a Special code) or ``kingsbay_visitor_pass_checkin`` (a Special code with uses
+* Inside the 24-hour window: free text (FREE_TEXT_BODY). Otherwise one of two Utility templates: ``estavo_visitor_pass_used``
+  (a Standard code, or the final use of a Special code) or ``estavo_visitor_pass_checkin`` (a Special code with uses
   left), and only once the template's name is set in Estate Settings (i.e. approved). No email fallback.
 * Not held by the notifications master switch (a person sets it off and gate access is live);
   its own switch is ``notify_issuer_on_checkin``.
@@ -18,6 +18,8 @@ WhatsApp notice: visitor, masked code, gate, time and the guard who cleared it.
 """
 
 import frappe
+
+from estate_ops import services
 from frappe.utils import add_to_date, now_datetime
 
 from estate_ops.access import gates, history
@@ -78,7 +80,7 @@ def notice_params(code, use) -> list[str]:
 
 def template_for(code, use) -> tuple[str, list[str]]:
 	"""(key, values) of the approved template that fits: the code is finished after this entry (a Standard
-	code, or the last use of a Special one) -> kingsbay_visitor_pass_used; otherwise the Special one with uses left."""
+	code, or the last use of a Special one) -> estavo_visitor_pass_used; otherwise the Special one with uses left."""
 	visitor = clean(code.visitor)
 	gate = clean(use.gate) or gates.UNKNOWN_GATE_WORDING
 	when, guard = history.fmt(use.used_on), gates.guard_label(use.guard)
@@ -90,7 +92,7 @@ def template_for(code, use) -> tuple[str, list[str]]:
 
 # What goes out as free text inside the 24-hour window (the wording the templates replaced).
 FREE_TEXT_BODY = (
-	"Kingsbay Estate gate update: {{1}} was checked in with your access code {{2}} at {{3}} on {{4}}, "
+	"Estate gate update: {{1}} was checked in with your access code {{2}} at {{3}} on {{4}}, "
 	"cleared by {{5}}. {{6}} Reply CODES to see your active codes."
 )
 
@@ -228,6 +230,7 @@ def _send_notice(code_name, use_name, retry):
 	frappe.db.commit()
 
 
+@services.job("access_codes")
 def retry_failed():
 	"""Every minute: sends that failed on our side are tried again after 1, 5 and 15 minutes, then stay Failed."""
 	rows = frappe.db.sql(

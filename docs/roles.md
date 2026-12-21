@@ -325,7 +325,7 @@ level a doctype's fields use needs its own row: the tests `test_that_check_fails
 and `test_the_fixture_gives_the_system_manager_read_and_write_at_every_level_the_fields_use` guard this.)
 
 ## Payment Gateway Service (the gateway user)
-`payment.gateway@kingsbayestate.com.ng`: System User, **login disabled**, no password, no API key; one role, plus Frappe's
+`payment.gateway@estavo.example`: System User, **login disabled**, no password, no API key; one role, plus Frappe's
 automatic All and Desk User; Company User Permission; desk access off.
 
 | DocType | read | write | create | submit | cancel |

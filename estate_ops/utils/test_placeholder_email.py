@@ -39,7 +39,7 @@ class TestPlaceholderDetection(IntegrationTestCase):
 			self.assertFalse(email_filter.is_placeholder_email(addr), addr)
 
 	def test_user_flagged_placeholder_on_custom_domain(self):
-		addr = f"flagged.{frappe.generate_hash(length=6)}@residents.kingsbay-custom.example"
+		addr = f"flagged.{frappe.generate_hash(length=6)}@residents.estate-custom.example"
 		frappe.get_doc(
 			{
 				"doctype": "User",

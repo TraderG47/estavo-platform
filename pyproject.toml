@@ -1,9 +1,9 @@
 [project]
 name = "estate_ops"
 authors = [
-    { name = "Kingsbay Estate", email = "admin@kingsbayestate.com.ng" }
+    { name = "Flexsource", email = "support@estavo.invalid" }
 ]
-description = "WhatsApp resident commands for Kingsbay Estate operations"
+description = "ESTAVO: estate management, billing and resident services"
 requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]

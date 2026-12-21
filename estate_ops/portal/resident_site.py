@@ -6,13 +6,13 @@ portal URL redirected to the matching estate page, and no standard portal menu.
 Staff and guards are untouched."""
 
 import frappe
+
+from estate_ops import branding
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import redirect
 
 from estate_ops.portal import landlord, pages
 from estate_ops.portal.landing import AUTOMATIC_ROLES, STAFF_ROLES
-
-BRAND = "Kingsbay Estate"
 
 # ERPNext's default portal pages -> the matching estate page.
 REDIRECTS = {
@@ -81,9 +81,11 @@ def update_website_context(context):
 	"""Hook: the resident navbar. Brand and Home go to /my-estate; the menu is the resident pages only."""
 	if not is_resident():
 		return
-	context.brand_html = BRAND
+	context.brand_html = frappe.utils.escape_html(branding.estate_name())
 	context.home_page = "/my-estate"
-	menu = [(label, url) for label, url in pages.MENU if label not in ("Log out",)]
+	from estate_ops import services
+
+	menu = [(label, url) for label, url in pages.MENU if label not in ("Log out",) and services.page_enabled(url)]
 	if landlord.units_for_user():
 		menu.insert(1, ("My properties", "/my-estate/properties"))
 	from estate_ops.announcements import board

@@ -250,7 +250,7 @@ class TestQuickReplyButtons(RulesBase):
 
 		with patch.object(client, "_config", return_value=("tok", "123")), patch("estate_ops.whatsapp.client.requests.post") as post:
 			with patch("estate_ops.whatsapp.optin.may_send", return_value=True):
-				client.send_template_message("234800", "kingsbay_number_confirmation", ["Ada", "Flat 4"], quick_replies=["YES", "NO"])
+				client.send_template_message("234800", "estavo_number_confirmation", ["Ada", "Flat 4"], quick_replies=["YES", "NO"])
 		components = post.call_args.kwargs["json"]["template"]["components"]
 		self.assertEqual([(c["sub_type"], c["index"], c["parameters"][0]["payload"]) for c in components if c["type"] == "button"], [("quick_reply", "0", "YES"), ("quick_reply", "1", "NO")])
 

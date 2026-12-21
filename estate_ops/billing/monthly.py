@@ -9,6 +9,8 @@ import functools
 
 import frappe
 
+from estate_ops import services
+
 from estate_ops.access import hold
 from estate_ops.billing import arrival
 from estate_ops.billing import credit as credit_mod
@@ -68,9 +70,12 @@ def fee_lines(unit: dict, settings) -> list:
 	overrides = {r.fee: r for r in unit.get("charge_settings") or [] if r.active}
 	lines = []
 	lawma_on = lawma_enabled(unit.company)
+	off = services.off_items(unit.company)  # charges of a switched-off service are never raised (spec 8.1)
 	vacant = not unit.get("occupant") and not unit.get("is_short_let")  # a short-let unit counts as occupied (spec §8)
 	for row in settings.default_charges:
 		if row.unit_type != unit.unit_type:
+			continue
+		if row.item in off:
 			continue
 		if (row.charge_kind or "Estate") == "LAWMA" and not lawma_on:
 			continue  # LAWMA is switched off: not billed, and not in any monthly total (pay ahead, covers you to, reminders)

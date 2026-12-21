@@ -2,12 +2,12 @@
 desk hides the modules an estate accountant never uses.
 
 Frappe keeps the default workspace per User (not per Role), so it is set from the user's
-roles: Estate Administrator / System Manager -> Kingsbay Estate, Estate Office -> Estate Office,
+roles: Estate Administrator / System Manager -> Estate, Estate Office -> Estate Office,
 Finance Office -> Finance Office. A person's own different choice is never overwritten."""
 
 import frappe
 
-OURS = ("Kingsbay Estate", "Finance Office", "Estate Office")
+OURS = ("Estate", "Finance Office", "Estate Office")
 # The Finance Office has no use for these; hidden from their desk only (Block Module).
 # Buying is not in the list: the accountant records expenses through Purchase Invoice and Supplier (9 Dec 2026).
 ACCOUNTANT_HIDDEN_MODULES = (
@@ -19,7 +19,7 @@ ACCOUNTANT_HIDDEN_MODULES = (
 def workspace_for(roles) -> str | None:
 	roles = set(roles)
 	if {"System Manager", "Estate Administrator", "Estate President", "Auditor"} & roles:
-		return "Kingsbay Estate"
+		return "Estate"
 	if "Estate Office" in roles:
 		return "Estate Office"
 	if "Finance Office" in roles:

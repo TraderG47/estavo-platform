@@ -15,6 +15,9 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 	verification.MAX_PROMPTS unanswered prompts."""
 
 	def setUp(self):
+		# the alert goes to the estate's own configured address, none is hard-coded (phase 4): give the test one
+		frappe.conf["estate_ops_support_email"] = "support@example.com"
+		self.addCleanup(frappe.conf.pop, "estate_ops_support_email", None)
 		# verification.py deliberately commits after each step (matching
 		# webhook.py's own commit-per-message durability, needed for real
 		# idempotency against webhook retries) — which also means
@@ -106,7 +109,7 @@ class TestWhatsAppVerificationFlow(IntegrationTestCase):
 		self.assertEqual(reply_parts, [verification.NO_REPLY_ACK])
 		self.assertEqual(
 			verification.NO_REPLY_ACK,
-			"Thanks for letting us know. This number won't be linked to that household. If you live in Kingsbay, please contact the estate office.",
+			"Thanks for letting us know. This number won't be linked to that household. If you live in the estate, please contact the estate office.",
 		)
 		mail.assert_called_once()
 

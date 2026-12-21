@@ -1,4 +1,4 @@
-"""Issue links: https://portal.kingsbayestate.com.ng/i/<token>.
+"""Issue links: https://<the estate's portal>/i/<token>.
 
 Like the pay link, a signed token (7 days, no session) but it names one Issue and opens
 only that issue: read the thread, add a comment or photo, Confirm or Reopen. It is signed

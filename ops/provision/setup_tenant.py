@@ -52,9 +52,27 @@ try:
 	if abbr != cfg["abbr"]:
 		raise SystemExit(f"Company {company!r} has abbreviation {abbr!r}, the registry says {cfg['abbr']!r}")
 
+	# the tenant type, from the registry (only the Master changes it): what the site is entitled to (spec 8.1)
+	from frappe.installer import update_site_config
+
+	if frappe.conf.get("estavo_tenant_type") != cfg["tenant_type"]:
+		update_site_config("estavo_tenant_type", cfg["tenant_type"])
+		frappe.local.conf.estavo_tenant_type = cfg["tenant_type"]
+		done.append(f"tenant type {cfg['tenant_type']}")
+
 	if not frappe.db.exists("Estate Settings", company):
 		frappe.get_doc({"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
+		from estate_ops import services
+
+		services.apply_defaults(company, cfg["tenant_type"])  # once: afterwards only the estate changes them
 		done.append("Estate Settings")
+
+	# the neutral ESTAVO default showing the estate's own name: Frappe's site names and email footer follow it
+	from estate_ops import branding
+
+	if frappe.db.get_single_value("Website Settings", "app_name") != branding.settings(company).portal_title:
+		branding.sync_site(frappe.get_doc("Estate Settings", company))
+		done.append("branding")
 
 	frappe.db.commit()
 	print(json.dumps({
@@ -63,6 +81,7 @@ try:
 		"companies": frappe.get_all("Company", pluck="name"),
 		"estate_settings": frappe.get_all("Estate Settings", pluck="name"),
 		"time_zone": frappe.db.get_single_value("System Settings", "time_zone"),
+		"tenant_type": frappe.conf.get("estavo_tenant_type"),
 		"did": done or ["nothing (already set up)"],
 	}))
 finally:

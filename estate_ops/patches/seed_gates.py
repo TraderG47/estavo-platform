@@ -1,4 +1,4 @@
-"""Seed Kingsbay's physical gates (Main Gate, Back Gate) and set each estate's default gate to Main Gate."""
+"""Seed the two usual physical gates (Main Gate, Back Gate) and set each estate's default gate to Main Gate."""
 
 import frappe
 

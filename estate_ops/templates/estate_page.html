@@ -2,7 +2,7 @@
 {% block head_include %}
 {{ super() }}
 {% if (frappe.request.path or "").startswith("/my-estate") %}
-{% with app_name="ESTAVO", manifest="manifest.json" %}{% include "templates/includes/estate_app_head.html" %}{% endwith %}
+{% with manifest_app="portal" %}{% include "templates/includes/estate_app_head.html" %}{% endwith %}
 {% endif %}
 {% endblock %}
 {% block header %}{% endblock %}

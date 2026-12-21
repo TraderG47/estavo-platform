@@ -11,8 +11,8 @@ from contextlib import contextmanager
 
 import frappe
 
-WHATSAPP = "whatsapp.service@kingsbayestate.com.ng"
-LINK = "resident.link@kingsbayestate.com.ng"
+WHATSAPP = "whatsapp.service@estavo.example"  # platform service users, the same on every site
+LINK = "resident.link@estavo.example"
 USERS = {WHATSAPP: "WhatsApp Service", LINK: "Resident Link Service"}
 NOT_STAFF = ("Guest", *USERS)  # callers acting for a resident, never "a staff action"
 

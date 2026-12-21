@@ -1,6 +1,8 @@
 """Shared context for the resident pages under /my-estate."""
 
 import frappe
+
+from estate_ops import branding
 from frappe.utils import today
 
 from estate_ops.billing import credit as credit_mod
@@ -146,7 +148,7 @@ def share_link(code):
 	from urllib.parse import quote
 
 	until = frappe.utils.format_datetime(code.valid_to, "EEE d MMM, h:mm a")
-	text = f"Kingsbay Estate access code {code.code} for {code.visitor}. Valid until {until}."
+	text = f"{branding.estate_name()} access code {code.code} for {code.visitor}. Valid until {until}."
 	if code.code_type == "Special":
 		text += f" Up to {code.max_uses} entries."
 	return "https://wa.me/?text=" + quote(text)
