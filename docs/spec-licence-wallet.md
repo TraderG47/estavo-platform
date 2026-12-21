@@ -2,6 +2,23 @@
 
 Status: design, 21 Dec 2026 (Gabriel approved the approach). For estavo-platform. **Replaces** the 20 Dec fee models A/B/C (spec 9.5) and phase 3a's resident-paid Technology Service Fee. Questions Q39, Q41 and Q42 are no longer needed; Q40 and Q43 are answered here.
 
+## 0. Three licence plans (addendum, 21 Dec)
+
+The wallet model below is **one of three plans**; the signed licence field **`plan`** is `flow`, `annual` or `perpetual`. The existing perpetual and term (annual) licence handling is kept.
+
+| Plan | What the client pays | Sweep | Wallet used for |
+|---|---|---|---|
+| **ESTAVO Flow** (the model of sections 1-9) | a monthly subscription debited from the wallet, per unit or as a percentage of rent | on, capped | the subscription, WhatsApp, true-up |
+| **ESTAVO Annual** (a bulk subscription) | a fixed 12- or 24-month term **prepaid upfront at a discount**, then a **renewal invoice** | **off** | WhatsApp usage and unit overage only |
+| **ESTAVO Own** (perpetual) | a **one-off licence fee** plus an **annual maintenance** fee | **off** | WhatsApp usage and unit overage only |
+
+Shared by all three plans:
+- the wallet for metered WhatsApp (section 6), debited monthly in arrears, and topped up by the client (section 8);
+- the licensed-units rule (2a): units above `licensed_units` are never refused and are billed at the **Flow unit price** unless the licence sets another (`overage_unit_price`), from the wallet;
+- **grace and hold** (1a) apply to all three: an unpaid renewal (Annual), unpaid maintenance (Own) or an empty wallet (all three, for metered costs and overage) starts grace, then hold. Hold restricts staff tools only, never residents paying.
+
+Plan-specific licence fields (signed, Master-only): Annual: `term_months` (12 or 24), `annual_price`, `prepay_discount_percent`; Own: `licence_fee`, `annual_maintenance`, `maintenance_paid_until`. In the sections below, "the subscription" and "the sweep" apply to Flow; Annual and Own take no subscription from the wallet and have no sweep.
+
 ## 1. Principle
 
 - **The client owes Flexsource, the residents don't.** The client is the estate, the landlord or the rental business. Residents and renters never see an ESTAVO fee line, are never locked out over Flexsource's fee, and can always pay their dues and get receipts.
@@ -12,7 +29,8 @@ Status: design, 21 Dec 2026 (Gabriel approved the approach). For estavo-platform
 ## 2. Licence fields (signed; set by the Master only)
 
 These are added to the signed licence, so estate staff can never change them:
-- `billing_basis`: `per_unit` (estates) or `percent_of_rent` (rentals), or `flat` (a negotiated amount paid offline: the sweep is off and the client is invoiced only).
+- `plan`: `flow`, `annual` or `perpetual` (section 0), and the plan-specific fields listed there.
+- `billing_basis` (Flow): `per_unit` (estates) or `percent_of_rent` (rentals), or `flat` (a negotiated amount paid offline: the sweep is off and the client is invoiced only).
 - `unit_price` (₦ per billable unit per month) and `billable_unit_rule` (default: units with an active occupant or lease on the 1st), with `minimum_monthly_charge`.
 - `rent_fee_percent` and `rent_fee_minimum_per_unit` (rentals).
 - `flat_monthly_charge` (flat basis).
