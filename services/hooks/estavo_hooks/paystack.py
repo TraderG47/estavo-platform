@@ -55,6 +55,13 @@ class Paystack:
 	def initialize(self, **body) -> dict:
 		return self.call("POST", "/transaction/initialize", body)
 
+	def create_split(self, **body) -> dict:
+		"""POST /split: a split group (here one per payment: the client's flat amount to its subaccount, the rest to Flexsource)."""
+		return self.call("POST", "/split", body)
+
+	def deactivate_split(self, split_id, name: str) -> dict:
+		return self.call("PUT", f"/split/{split_id}", {"name": name, "active": False})
+
 	def charge(self, **body) -> dict:
 		"""POST /charge: with `bank_transfer` it opens a one-time transfer account for the payment (Pay with Transfer)."""
 		return self.call("POST", "/charge", body)

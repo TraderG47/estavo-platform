@@ -1,0 +1,89 @@
+"""The arithmetic of the licence credit (estate_ops/licensing/billing.py): a month's charge, the prepayment, the target and the sweep."""
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+from estate_ops.licensing import billing, core  # noqa: E402
+
+
+def flow(**over):
+	terms = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 50000, **over}
+	core.validate_terms("flow", terms)
+	return terms
+
+
+class TestCharges(unittest.TestCase):
+	def test_per_unit_follows_the_count_with_the_licensed_number_as_the_floor(self):
+		t = flow()
+		self.assertEqual(billing.expected_monthly_charge("flow", t, 12), 20000)  # never below the 20 licensed units
+		self.assertEqual(billing.expected_monthly_charge("flow", t, 20), 20000)
+		self.assertEqual(billing.expected_monthly_charge("flow", t, 23), 23000)  # unit 21 is accepted and billed
+		self.assertEqual(billing.expected_monthly_charge("flow", t, None), 20000)
+		self.assertEqual(billing.billable_units(t, 23), 23)
+
+	def test_the_minimum_monthly_charge_is_a_floor(self):
+		self.assertEqual(billing.expected_monthly_charge("flow", flow(minimum_monthly_charge=30000), 20), 30000)
+
+	def test_flat_and_rent_bases(self):
+		self.assertEqual(billing.expected_monthly_charge("flow", flow(billing_basis="flat", flat_monthly_charge=90000, sweep_cap_percent=0), 50), 90000)
+		rent = flow(billing_basis="percent_of_rent", rent_fee_percent=4, rent_fee_minimum_per_unit=500)
+		self.assertEqual(billing.expected_monthly_charge("flow", rent, 20), 10000)  # the floor: the fee itself is swept per rent payment
+
+	def test_only_flow_has_a_monthly_charge(self):
+		for plan in ("annual", "perpetual", None):
+			self.assertEqual(billing.expected_monthly_charge(plan, {"licensed_units": 5}, 9), 0)
+			self.assertEqual(billing.required_prepayment(plan, {}), 0)
+			self.assertEqual(billing.target_balance(plan, {}), 0)
+
+	def test_the_prepayment_is_the_onboarding_fee_plus_the_months(self):
+		self.assertEqual(billing.required_prepayment("flow", flow()), 50000 + 2 * 20000)  # two prepaid months (Q48)
+		self.assertEqual(billing.required_prepayment("flow", flow(prepay_months_at_onboarding=0, onboarding_fee=0)), 0)
+		rent = flow(billing_basis="percent_of_rent", rent_fee_percent=4, rent_fee_minimum_per_unit=500, onboarding_fee=0)
+		self.assertEqual(billing.required_prepayment("flow", rent), 10000)  # one month, held as a deposit
+
+	def test_the_target_is_next_months_charge_plus_the_buffer(self):
+		self.assertEqual(billing.target_balance("flow", flow(wallet_buffer=5000)), 25000)
+		self.assertEqual(billing.target_balance("flow", flow(wallet_target_months=2)), 40000)
+		self.assertEqual(billing.target_balance("flow", flow(), 25), 25000)
+
+
+class TestSweep(unittest.TestCase):
+	def share(self, amount_naira, balance_naira=0, pending_naira=0, **kw):
+		return billing.sweep_share_kobo("flow", kw.pop("terms", flow()), billing.to_kobo(amount_naira), billing.to_kobo(balance_naira),
+		                                billing.to_kobo(pending_naira), **kw)
+
+	def test_the_cap_applies(self):
+		self.assertEqual(self.share(10000), billing.to_kobo(300))  # 3% of 10,000, the target (20,000) is far off
+
+	def test_it_is_zero_once_the_target_is_reached_and_partial_near_it(self):
+		self.assertEqual(self.share(10000, balance_naira=20000), 0)
+		self.assertEqual(self.share(10000, balance_naira=25000), 0)
+		self.assertEqual(self.share(10000, balance_naira=19900), billing.to_kobo(100))  # only 100 is missing
+		self.assertEqual(self.share(10000, balance_naira=19000, pending_naira=900), billing.to_kobo(100))  # pending counts as on its way
+
+	def test_never_more_than_the_cap_and_never_negative(self):
+		for amount in (1, 7, 100, 12345.67, 1_000_000):
+			share = self.share(amount)
+			self.assertTrue(0 <= share <= billing.to_kobo(amount) * 3 // 100, amount)
+
+	def test_flat_and_other_plans_have_no_sweep(self):
+		self.assertEqual(self.share(10000, terms=flow(billing_basis="flat", flat_monthly_charge=90000, sweep_cap_percent=0)), 0)
+		for plan in ("annual", "perpetual", None):
+			self.assertEqual(billing.sweep_share_kobo(plan, {"licensed_units": 5}, 1_000_000, 0), 0)
+		self.assertEqual(billing.sweep_share_kobo("flow", flow(), 0, 0), 0)
+
+	def test_rent_is_a_percentage_of_the_rent_part_only(self):
+		rent = flow(billing_basis="percent_of_rent", rent_fee_percent=4, rent_fee_minimum_per_unit=500)
+		self.assertEqual(billing.sweep_share_kobo("flow", rent, billing.to_kobo(120000), 0), billing.to_kobo(4800))  # the whole payment is rent
+		self.assertEqual(billing.sweep_share_kobo("flow", rent, billing.to_kobo(150000), 0, rent_kobo=billing.to_kobo(120000)), billing.to_kobo(4800))  # levies are never swept
+		self.assertEqual(billing.sweep_share_kobo("flow", rent, billing.to_kobo(150000), 10**12, rent_kobo=billing.to_kobo(120000)), billing.to_kobo(4800))  # not limited by the balance
+		self.assertEqual(billing.sweep_share_kobo("flow", rent, billing.to_kobo(5000), 0, rent_kobo=billing.to_kobo(999999)), billing.to_kobo(200))  # never beyond the payment
+
+	def test_kobo_round_trip(self):
+		self.assertEqual(billing.to_kobo(1234.565), 123457)
+		self.assertEqual(billing.to_naira(123457), 1234.57)
+
+
+if __name__ == "__main__":
+	unittest.main()
