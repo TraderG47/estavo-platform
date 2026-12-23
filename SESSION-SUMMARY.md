@@ -1,0 +1,171 @@
+# ESTAVO multi-tenancy: where we are (20 Dec 2026, evening)
+
+A handover summary for a new chat. Source of truth: `docs/spec-multitenancy.md` in TraderG47/estavo-platform (section 13 is the decision log; section 14 is the phase plan). Open questions for Gabriel: `~/estavo/QUESTIONS.md` on billing-main.
+
+## Setup
+- Host: billing-main (10.100.56.12), shared with production services that are never touched.
+- Code: `~/estavo` = TraderG47/estavo-platform (main). One git worktree per phase: `~/estavo-1a`, `-1b`, `-3`, `-3d`, `-4`, `-5r`, `-6`, `-7`, `-2`, `-5`, `-3a`.
+- Stack: `~/estavo-stack`, compose project `estavo`. All services run `estavo-platform:main` (`:dev` is the rollback). HTTP is on 8042; estavo-hooks' public listener is on 8043 behind NPM (`ESTAVO_NPM_ADDRESS=100.67.133.46`), at `https://hooks.flexsourceltd.com`.
+- Staging sites: demo-estate (estate) and rent-portal (rental).
+- Stack: Frappe v16 / ERPNext v16, Python 3.14.
+- Working mode:
+  - Phases run in order: 1 → 1a → 1b → 3 → 3b → (rentals R1–R6 if approved) → 4 → 5r → 6 → 7 → go-live, then 2 → 5 → 3a.
+  - Each phase lives on its own feature branch, and each branch contains the previous one.
+  - When a phase's full test suite passes, its branch merges into main with `--no-ff`, gets the tag `phase-<n>-<date>`, and main and the tag are pushed.
+  - No customer-specific code: every feature is generic, per tenant, enabled by the Master, and off by default.
+- There is no phase "1c". The phases after 1b are 3, 3a, 4, 5r, 6, 7, 2 and 5.
+
+## Status by phase
+
+| Phase | What it is | Status |
+|---|---|---|
+| 1 | Registry and provisioning, the estavo stack, two staging sites | **Merged**, tag `phase-1-2026-12-18`, deployed |
+| 1a | Licensing (spec 9.1–9.2) | **Merged**, tag `phase-1a-2026-12-18` |
+| 1b | Accounts, roles, approvals (spec 10) | **Merged**, tag `phase-1b-2026-12-19`; follow-up (approval-rule tests, CI fixes, deadlock retry) merged 19 Dec after a fully green CI run |
+| 3 | Payments: Paystack only, split at collection, estavo-hooks | **Merged**, tag `phase-3-2026-12-19`; hooks deployed on 8043 |
+| 3d | Decision 5 (DVAs at cut-off) and decision 4 (Cloudflare) | **Merged** 19 Dec |
+| 3b | Test Paystack button, test payments without a subaccount (KYC pending), test/live fully separated | All three steps coded on `feature/phase3b-paystack-test`; main merged in; CI on `ci/phase3b-paystack-test`; **report to Gabriel before merging** |
+| 1b-2fa | Administrator/Master password login is a login as nobody (no 2FA leak) | `feature/phase1b-admin-login-2fa`, main merged in, CI on `ci/…`; then merge, redeploy and rerun `check_stack` |
+| R | Rentals module | Spec on main; plan on `feature/docs-rentals-plan`; waiting on Gabriel (Q21–Q25) |
+| 4 | Generic release (remove fork-specific bits, per-site branding) | Coded; full suite pending |
+| 5r | Rental defaults (`service_enabled`) | Coded; full suite pending |
+| 6 | Per-site backups and operations | Coded; backups now use age; full suite pending |
+| 7 | Staging tenants (demo estate and rental) | Coded; full suite pending |
+| 2 | WhatsApp per tenant on estavo-hooks | Coded, with global number uniqueness and the template draft; full suite pending |
+| 5 | Switches, features, entitlements | Coded; full suite pending |
+| 3a | Technology Service Fee (9.3) | Coded; full suite pending |
+| 8 | estavo-master console | Not scheduled |
+
+The full local suite (about 1,290 tests) takes about 2 hours and runs one at a time, because the branches share one test site. GitHub Actions runs the same suite in about 13–16 minutes.
+
+## What changed, by phase
+
+### 1: registry and provisioning (merged)
+- `ops/tenants/*.yaml` registry with checks, including prefix rules.
+- The estavo stack with Host routing, and a 404 for unknown hosts.
+- `provision_tenant.sh`, and the two staging sites.
+- CI guard: the image publishes only to ghcr.io/traderg47/estavo-platform.
+
+### 1a: licensing (merged)
+- Signed licences, managed with `ops/license.py`. The signing key is in `~/.config/estavo/licence/`, and only that script opens it.
+- Verification. A missing or invalid licence raises an alert and starts grace.
+- Demo banner and warnings, the payment cut-off, a grace of 1–4 weeks, then hold.
+- During hold:
+  - payment webhooks are only recorded;
+  - the gate falls back to manual verification;
+  - the scheduler and notices are guarded.
+- Manual Gate Entry is a read-only audit record.
+
+### 1b: roles and approvals (merged, follow-up merged 19 Dec)
+- The estate role set: Estate President, Estate Administrator, Estate Office, Finance Office, Auditor, Security Gate, Landlord and Resident. Every old role was mapped and then removed.
+- Master user and role:
+  - signed one-time Master links;
+  - impersonation;
+  - the Master Action Log;
+  - `ops/master.py`.
+  - The Master signing key is `~/.config/estavo/master/master-2026-1.key`. Back up only that file, offline.
+- President approvals with per-estate thresholds. **Rule confirmed by Gabriel:** only these wait for the President:
+  - charge or levy definitions: amounts, new levies, removed levies;
+  - waivers and discounts, write-offs, and refunds above the threshold.
+- No approval for:
+  - a new unit's first charge rows (onboarding set-up);
+  - assigning or moving a unit between existing charge schedules;
+  - occupant changes: move-in, move-out, household and staff.
+- There are tests for each case, and the rule is in the decision log.
+- Follow-up on the branch, not yet on main:
+  - those tests;
+  - a real Levy Run in the levy test;
+  - a webhook processed twice at once that deadlocks in the database is now retried, up to 3 tries, with a test;
+  - CI repairs (below).
+
+### 3: payments with Paystack (fixing, suite rerunning)
+- **estavo-hooks**:
+  - a public, webhook-only listener with the Paystack IP allowlist and signature check;
+  - an internal API on the Docker network;
+  - forwarding by prefix and by DVA;
+  - the platform ledger.
+- One Paystack subaccount per tenant, created with `ops/tenant.py paystack-subaccount`. Payments are initialised with the subaccount and `transaction_charge`, and both shares are recorded from `fees_split`.
+- The prefix locks after the first payment. There's a per-estate Collections and Fees report.
+- All Squad code was deleted.
+- The Paystack **test** key is stored on the server. Gabriel did it; it never passed through chat.
+- Hooks will listen on **port 8043 (final)**:
+  - public name `hooks.flexsourceltd.com`, through Gabriel's NPM;
+  - Paystack webhook URL: `https://hooks.flexsourceltd.com/paystack/webhook`.
+- Fixed 19 Dec, after the first full run (21 payment failures):
+  - **Bug:** on a new gateway account, a fee value of 0 (no flat fee, no waiver) was replaced by Paystack's ₦100 flat fee and ₦2,500 waiver. A 0 is now kept, and the form opens with Paystack's schedule as defaults.
+  - The tests were moved to the Paystack design:
+    - the webhook answers "queued" and processes afterwards;
+    - amounts follow Paystack's model, with the total rounded up to the naira (₦10,000 net is ₦10,109);
+    - a confirmed failed charge leaves the session open (MISMATCH) and posts nothing;
+    - the licence-hold test checks the new webhook path.
+
+### 3d: decision 5 (branch)
+- When a tenant passes the licence payment cut-off, its Paystack dedicated accounts are deactivated, and they're reactivated on renewal.
+- If Paystack returns a new account number, it replaces the old one.
+- Checked hourly by hooks; the CLI command is `dva-sync`.
+- This still needs confirming against Paystack's test mode.
+
+### 4: generic release
+- Fork-specific content deleted.
+- Per-site branding with neutral ESTAVO defaults, and a per-site manifest.
+- Links built from the site's URL.
+- Wording and the WhatsApp number come from settings.
+
+### 5r: rental defaults
+- The `service_enabled` framework.
+- Rental tenants have access codes, gates, fines and move-out hidden; their endpoints refuse and their jobs skip.
+
+### 6: backups and operations
+- Per-site backups, **now encrypted with age to one Flexsource public key**. The private key stays on Gabriel's Mac, never on the server.
+- Per-tenant R2 prefixes are kept.
+- The server checks integrity; the full restore test runs on the Mac.
+- The nightly cron job (01:30) is approved, and is installed once phase 6 is on main and the public key is set.
+
+### 7: staging tenants
+- A seeded demo estate with no real residents, and the rental tenant.
+
+### 2: WhatsApp per tenant
+- One number per estate, routed by `phone_number_id`.
+- **Global number uniqueness (Gabriel, 19 Dec):**
+  - both the `phone_number_id` and the E.164 number are unique across all tenants and hosts;
+  - this is enforced in registry validation and CI, in `ops/tenant.py`, and at runtime in hooks (refuse to route, and alert).
+- Numbers change hands only through `whatsapp-assign`, `whatsapp-release` and `whatsapp-transfer <from> <to>`. Each logs who, when and why, in both registry files.
+- Released numbers are kept in a history, and reusing one needs `--confirm`.
+- demo-estate's number is +2347070000939. The plan is to transfer it to the first customer.
+- Template set draft: `docs/whatsapp-template-set.md`, 30 `estavo_*` templates, not submitted to Meta. It has 6 review points for Gabriel.
+
+### 5: switches and entitlements
+- Signed entitlements and `ops/features.py`, with per-estate switches within the entitlements.
+- Short-let and change of ownership are entitled but **off by default** on new estates.
+
+### 3a: Technology Service Fee
+- A fee line, fee-first allocation, the fee as `transaction_charge`, and offline fees with a monthly statement.
+
+## CI (GitHub Actions)
+- Actions is enabled. The early runs failed on setup, not code:
+  - wkhtmltopdf now comes from upstream, pinned by checksum;
+  - the missing site folders are created;
+  - the `apps.txt` newline is fixed;
+  - emails are muted, there's an empty asset map, and Chromium is configured.
+- A failed run now writes readable annotations: the failing modules, the distinct causes and the last stack frames. You don't need to sign in to read them.
+- **Triggers (Gabriel, 19 Dec; merged 4c62b97)**: pull requests, pushes to main and to `ci/**`, and Run workflow. Feature branches run on request: `git push origin feature/x:ci/x` (a commit not pushed before). `docs/**` and `*.md` skip the run. A newer push to the same ref cancels the older run.
+- The test site is set up (`complete_setup`) and migrated before the tests, so the after_migrate hooks run; this fixed the order-dependent `test_n22` failures on main.
+- The CI files were copied to branches 2, 3a, 4, 5, 5r, 6 and 7 (age install kept on 2, 3a, 5, 6, 7). Branches 2, 3a and 5 conflict with main in hooks `app.py`; resolve that when each is next.
+
+## State (20 Dec evening)
+Merged and deployed: 1, 1a, 1b (+ login fix), 3, 3b, 3c (Pay with Transfer on our page), 3e (safeguards), A (admin channel, rules OFF), S (single sign-on; console site `master.admin.flexsource.internal` on the bench), 4 + 5r + 6 (tag phase-6-2026-12-21; backup cron installed) and 7 (tag phase-7-2026-12-21; demo data loaded on both staging sites). Main = 4133c2d + docs; CI green. The licence wallet (spec-licence-wallet.md, three plans) replaced 9.5 and 3a: plan in docs/plan-licence-wallet-3w.md, nothing built. Both staging sites run the latest image; `ops/check_stack.sh` passes.
+- Admin channel: built, tested end to end on loopback, switched off: `ops/stack.sh admin-enforce on` after Gabriel does the firewall, resolver, CA and certificate steps (`docs/admin-channel.md`). The admin frontend (`frontend-admin`, profile `admin`) is not running; ESTAVO_ADMIN_BIND is blank in the stack's .env.
+- Licensing models A/B/C (spec 9.5) and the Q38 mechanism (per-payment split group, all-proportional, for model B) are specified; 3a (revised, 9-11 d) implements them later.
+- Open questions for Gabriel: Q39-Q44 and the rentals questions, in QUESTIONS.md.
+
+## Deploy routine (every time main changes)
+1. `ops/build_image.sh main` (from `~/estavo` on main). 2. `ops/stack.sh sync` (**regenerates `~/estavo-stack/generated/tenants` and the site map; hooks reads its registry from there, not from the image**: forgetting it left demo-estate without `allow_no_subaccount` on 20 Dec). 3. `ops/stack.sh up -d`. 4. `bench --site <site> migrate` on each staging site AND on the console site `master.admin.flexsource.internal`. 5. `ops/check_stack.sh`. 6. **`git -C ~/estavo-cron fetch -q origin && git -C ~/estavo-cron checkout -q --detach origin/main`**: the 01:30 backup cron (`ops/backup.py run --all`, installed 21 Dec, log `~/estavo-stack/backups/cron.log`) runs from that fixed checkout, never from `~/estavo`, which switches branches. Local retention: the newest 14 per tenant. The console site is not in the registry, so it is not backed up yet.
+
+## Next steps on resume
+Gabriel paused after phase 7 (usage limit). Proposed next (Q51): 3w-1 (licence wallet), console v1, merge 5 and 2, 3w-2 + console v2, rentals R1-R6, go-live. Waiting first on his answers (QUESTIONS.md) and the admin-channel steps.
+
+## Waiting on Gabriel
+1. Age backup test-decrypt result (then OK to delete the old per-tenant keys and the 18 Dec `.enc` backup).
+2. Rentals Q21–Q25; v2 before rentals or after go-live (assumed before).
+3. Paystack KYC; R2 credentials; Meta app secret; WhatsApp template review (Q12).
+4. Public DNS/NPM for demo-estate (no record) and rent-portal (Cloudflare 525: no NPM host/cert).

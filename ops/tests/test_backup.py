@@ -13,6 +13,8 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import backup  # noqa: E402  (ops/backup.py)
 
+REAL_TENANT = backup.tenant  # the class below stubs backup.tenant in setUp
+
 
 def have_age():
 	try:
@@ -119,6 +121,16 @@ class Backup(unittest.TestCase):
 		self.assertEqual([p.name for p in backup.backups_of("t1")], ["x.example-20261203-010000.tar.age", "x.example-20261202-010000.tar.age"])
 		self.assertFalse((folder / "x.example-20261201-010000.tar.enc.sha256").exists())
 		self.assertTrue((folder / "notes.txt").exists())
+
+	def test_the_console_site_is_backed_up_with_the_tenants(self):
+		with mock.patch.object(backup.registry, "load_platform", return_value={"console": {"site_name": "master.admin.flexsource.internal"}}):
+			self.assertEqual(REAL_TENANT("console")["site_name"], "master.admin.flexsource.internal")
+			self.assertEqual(REAL_TENANT("console")["backup"]["r2_prefix"], "console")
+			self.assertIn("console", backup.active_here())
+		with mock.patch.object(backup.registry, "load_platform", return_value={}):
+			self.assertNotIn("console", backup.active_here())  # no console configured: nothing to back up
+			with self.assertRaises(SystemExit):
+				REAL_TENANT("console")
 
 	def test_no_upload_without_credentials(self):
 		with mock.patch.object(backup, "RCLONE_CONF", self.tmp / "missing.conf"):

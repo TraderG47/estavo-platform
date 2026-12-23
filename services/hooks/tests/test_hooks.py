@@ -272,15 +272,20 @@ class TestInternalApi(HooksBase):
 		self.assertEqual((sent["subaccount"], sent["transaction_charge"], sent["bearer"]), ("ACCT_alpha", 0, "subaccount"))
 		self.assertEqual(r.json["authorization_url"], "https://checkout.paystack.com/x")
 
-	def test_company_paid_refuses_a_flexsource_share(self):
-		r = self.api("post", "/v1/initialize", body={"reference": "ALP-U1-11", "amount_kobo": 250000, "email": "a@example.com", "flexsource_fee_kobo": 100})
-		self.assertEqual(r.status_code, 400)
-
-	def test_resident_paid_sends_the_fee(self):
-		self.licence("alpha", "alpha.example.com", expiry="2027-12-31", issued="2027-01-05T00:00:00Z", method="resident") \
-			if "resident" in core.METHODS else self.skipTest("resident-paid licences arrive with phase 3a")
-		r = self.api("post", "/v1/initialize", body={"reference": "ALP-U1-12", "amount_kobo": 250000, "email": "a@example.com", "flexsource_fee_kobo": 5000})
-		self.assertEqual(self.fake.calls[-1][2]["transaction_charge"], 5000, r.get_data(as_text=True))
+	def test_no_site_can_name_flexsources_share_of_a_payment(self):
+		"""Flexsource's share is worked out by estavo-hooks from the licence (the sweep), never sent by a site: without this, a
+		site could ask for any part of a client's payment to land in the main account (Paystack's no-escrow rule, 23 Dec)."""
+		for path in ("/v1/initialize", "/v1/transfer"):
+			for fee in (1, 100, 5000):
+				with self.subTest(path=path, fee=fee):
+					r = self.api("post", path, body={"reference": "ALP-U1-11", "amount_kobo": 250000, "email": "a@example.com", "flexsource_fee_kobo": fee, "account_environment": "sandbox"})
+					self.assertEqual(r.status_code, 400)
+					self.assertIn("set by estavo-hooks", r.get_json()["error"])
+		self.assertEqual([c for c in self.fake.calls if c[1] in ("/transaction/initialize", "/charge")], [])
+		if "resident" in core.METHODS:  # a resident-method licence changes nothing
+			self.licence("alpha", "alpha.example.com", expiry="2027-12-31", issued="2027-01-05T00:00:00Z", method="resident")
+			r = self.api("post", "/v1/initialize", body={"reference": "ALP-U1-12", "amount_kobo": 250000, "email": "a@example.com", "flexsource_fee_kobo": 5000})
+			self.assertEqual(r.status_code, 400)
 
 	def test_foreign_prefix_refused(self):
 		r = self.api("post", "/v1/initialize", body={"reference": "BET-U1-1", "amount_kobo": 1000, "email": "a@example.com"})
@@ -791,7 +796,7 @@ class TestPayWithTransfer(HooksBase):
 				r = self.transfer(**body)
 				self.assertEqual(r.status_code, status, (body, r.get_json()))
 		self.assertEqual([c for c in self.fake.calls if c[1] == "/charge"], [])
-		self.assertEqual(self.transfer(flexsource_fee_kobo=100).status_code, 400)  # company-paid: no per-payment share
+		self.assertEqual(self.transfer(flexsource_fee_kobo=100).status_code, 400)  # a site never names Flexsource's share
 
 	def test_an_unrequested_expiry_is_left_to_paystack(self):
 		self.transfer(expires_at="")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-site backups of the ESTAVO tenants (spec section 11). Run on the ops host.
 
-    ops/backup.py run <tenant>... | --all  back up each active tenant site of this bench [--no-upload] [--keep N]
+    ops/backup.py run <tenant>... | --all  back up each active tenant site of this bench and the console site (named `console`) [--no-upload] [--keep N]
     ops/backup.py list <tenant>            the local backups, newest first
     ops/backup.py verify <tenant> [file]   integrity check on the server: SHA-256 and the age header
     ops/backup.py verify <tenant> [file] --decrypted -
@@ -93,7 +93,16 @@ def stack(*args, **kw) -> subprocess.CompletedProcess:
 	return subprocess.run([str(REPO / "ops" / "stack.sh"), *args], **kw)
 
 
+CONSOLE = "console"  # the Master console site: not a registry tenant, but it holds the operators and their 2FA secrets (21 Dec, Q55)
+
+
+def console_site() -> str | None:
+	return (registry.load_platform().get("console") or {}).get("site_name")
+
+
 def tenant(tid: str) -> dict:
+	if tid == CONSOLE and console_site():
+		return {"id": CONSOLE, "site_name": console_site(), "backup": {"r2_prefix": CONSOLE}}
 	tenants = registry.load()
 	if tid not in tenants:
 		raise SystemExit(f"unknown tenant {tid!r}")
@@ -183,7 +192,8 @@ def prune(tid: str, keep: int) -> int:
 
 def active_here() -> list:
 	bench = env().get("ESTAVO_BENCH", "billing-main")
-	return [tid for tid, t in registry.load().items() if t.get("bench") == bench and t.get("status") == "active"]
+	found = [tid for tid, t in registry.load().items() if t.get("bench") == bench and t.get("status") == "active"]
+	return found + ([CONSOLE] if console_site() else [])
 
 
 # --- verify (restore test) ----------------------------------------------------------------------------------------------
