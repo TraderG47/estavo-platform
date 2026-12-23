@@ -12,7 +12,7 @@ from frappe.utils import add_months, get_first_day, getdate, now_datetime, today
 
 from estate_ops.licensing import api, billing
 
-DT = "Licence Unit Month"
+DT = "Unit Count Month"
 
 
 def terms() -> tuple:

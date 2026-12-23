@@ -18,15 +18,15 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-23 12:00:00.000000",
+ "modified": "2026-12-23 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
- "name": "Licence Unit Month",
+ "name": "Unit Count Month",
  "naming_rule": "By fieldname",
  "owner": "Administrator",
  "permissions": [
   {"read": 1, "report": 1, "print": 1, "export": 1, "role": "ESTAVO Master"},
-  {"read": 1, "report": 1, "print": 1, "export": 1, "role": "System Manager"},
+  {"read": 1, "write": 1, "report": 1, "print": 1, "export": 1, "role": "System Manager"},
   {"read": 1, "report": 1, "print": 1, "export": 1, "role": "Estate President"},
   {"read": 1, "report": 1, "print": 1, "export": 1, "role": "Finance Office"}
  ],
