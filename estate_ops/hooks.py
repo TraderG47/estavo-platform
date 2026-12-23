@@ -31,6 +31,7 @@ scheduler_events = {
 	],
 	"daily": [
 		"estate_ops.licensing.jobs.daily",
+		"estate_ops.licensing.units.daily",
 		"estate_ops.portal.escalation.notify_owners_of_suspensions",
 		"estate_ops.retention.jobs.flag_retention_due",
 		"estate_ops.whatsapp.notify.send_payment_reminders",
@@ -109,7 +110,8 @@ doc_events = {
 	},
 	"Gate Guard": {"validate": "estate_ops.announcements.tags.check_and_log"},
 	# a guard's number never belongs to a resident or landlord (browser addendum §3.12)
-	"Unit": {"validate": ["estate_ops.access.guard_keys.on_unit_validate", "estate_ops.approvals.unit_validate"]},
+	"Unit": {"validate": ["estate_ops.access.guard_keys.on_unit_validate", "estate_ops.approvals.unit_validate"],
+	         "after_insert": "estate_ops.licensing.units.on_unit_change", "on_update": "estate_ops.licensing.units.on_unit_change"},
 	"Estate Settings": {"validate": ["estate_ops.approvals.estate_settings_validate", "estate_ops.services.validate_settings"], "on_update": ["estate_ops.branding.sync_site", "estate_ops.services.on_settings_update"]},
 	"Building": {"validate": "estate_ops.access.guard_keys.on_building_validate"},
 	"System Settings": {"validate": "estate_ops.access.guard_keys.on_system_settings_validate"},

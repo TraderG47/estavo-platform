@@ -1,0 +1,37 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:period",
+ "creation": "2026-12-23 12:00:00.000000",
+ "doctype": "DocType",
+ "description": "A month's unit counts for the licence (licence wallet spec 2a): the units on the 1st and the peak during the month. Kept by the platform; nobody on the estate edits it.",
+ "engine": "InnoDB",
+ "field_order": ["period", "count_on_first", "peak", "licensed_units", "notified_on", "reported_on"],
+ "fields": [
+  {"fieldname": "period", "fieldtype": "Data", "label": "Month", "reqd": 1, "unique": 1, "read_only": 1, "in_list_view": 1, "description": "YYYY-MM"},
+  {"fieldname": "count_on_first", "fieldtype": "Int", "label": "Units on the 1st", "read_only": 1, "in_list_view": 1},
+  {"fieldname": "peak", "fieldtype": "Int", "label": "Peak units in the month", "read_only": 1, "in_list_view": 1},
+  {"fieldname": "licensed_units", "fieldtype": "Int", "label": "Licensed units", "read_only": 1, "in_list_view": 1},
+  {"fieldname": "notified_on", "fieldtype": "Date", "label": "Notice sent on", "read_only": 1},
+  {"fieldname": "reported_on", "fieldtype": "Datetime", "label": "Reported to the platform on", "read_only": 1}
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-23 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Estate Ops",
+ "name": "Licence Unit Month",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {"read": 1, "report": 1, "print": 1, "export": 1, "role": "ESTAVO Master"},
+  {"read": 1, "report": 1, "print": 1, "export": 1, "role": "System Manager"},
+  {"read": 1, "report": 1, "print": 1, "export": 1, "role": "Estate President"},
+  {"read": 1, "report": 1, "print": 1, "export": 1, "role": "Finance Office"}
+ ],
+ "sort_field": "period",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

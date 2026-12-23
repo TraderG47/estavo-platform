@@ -2,6 +2,7 @@
 every payment, the subaccount and DVA maps. Rows are only ever inserted; triggers refuse UPDATE and DELETE except the
 forwarding state of an event."""
 
+import contextlib
 import json
 import sqlite3
 import threading
@@ -26,6 +27,11 @@ create table if not exists wallet_entries (
 create unique index if not exists wallet_entries_ref on wallet_entries (client, environment, category, reference) where reference != '';
 create trigger if not exists wallet_entries_no_update before update on wallet_entries begin select raise(abort, 'append-only'); end;
 create trigger if not exists wallet_entries_no_delete before delete on wallet_entries begin select raise(abort, 'append-only'); end;
+create table if not exists unit_reports (
+	id integer primary key, at real not null, client text not null, environment text not null, period text not null,
+	count_on_first integer not null, peak integer not null, licensed_units integer not null, above_months integer not null default 0);
+create trigger if not exists unit_reports_no_update before update on unit_reports begin select raise(abort, 'append-only'); end;
+create trigger if not exists unit_reports_no_delete before delete on unit_reports begin select raise(abort, 'append-only'); end;
 create table if not exists sweeps (
 	reference text primary key, client text not null, environment text not null, amount integer not null, payment integer not null,
 	split_code text not null, split_id text, created_at real not null);
@@ -79,7 +85,7 @@ class Ledger:
 	def __init__(self, path):
 		self.path = str(path)
 		self._lock = threading.Lock()
-		with self._conn() as c:
+		with self._use() as c:
 			c.executescript(SCHEMA)
 			added = [("shares", "note text")] + [(t, "environment text not null default 'test'")  # phase 3b: test and live apart
 			         for t in ("events", "shares", "subaccounts", "dvas", "refunds")]
@@ -89,6 +95,15 @@ class Ledger:
 				if column.split()[0] not in {r["name"] for r in c.execute(f"pragma table_info({table})")}:
 					c.execute(f"alter table {table} add column {column}")
 
+	@contextlib.contextmanager
+	def _use(self):
+		"""A connection for one operation, closed afterwards (each holds three files in WAL mode; the garbage collector is too late)."""
+		c = self._conn()
+		try:
+			yield c
+		finally:
+			c.close()
+
 	def _conn(self):
 		c = sqlite3.connect(self.path, timeout=30, isolation_level=None)
 		c.row_factory = sqlite3.Row
@@ -97,11 +112,11 @@ class Ledger:
 		return c
 
 	def _write(self, sql, args=()):
-		with self._lock, self._conn() as c:
+		with self._lock, self._use() as c:
 			return c.execute(sql, args).lastrowid
 
 	def query(self, sql, args=()):
-		with self._conn() as c:
+		with self._use() as c:
 			return [dict(r) for r in c.execute(sql, args).fetchall()]
 
 	# -- events ---------------------------------------------------------------------------------------------------
@@ -224,7 +239,7 @@ class Ledger:
 	                     reason: str = "", by: str = "") -> tuple:
 		"""(entry, created). With a reference, posting the same (client, environment, category, reference) again returns the first entry
 		and changes nothing: a replayed webhook or a rerun job never doubles a debit or a credit."""
-		with self._lock, self._conn() as c:
+		with self._lock, self._use() as c:
 			cur = c.execute("insert or ignore into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) "
 			                "values (?,?,?,?,?,?,?,?,?)", (time.time(), client, environment, kind, category, int(amount), reference or "", reason or "", by or ""))
 			created = cur.rowcount == 1
@@ -250,6 +265,20 @@ class Ledger:
 		                  (client, environment, kind, category))
 		return int(rows[0]["t"])
 
+	# -- the units a client is billed on, reported by its site (spec 2a) ------------------------------------------------
+	def add_unit_report(self, client: str, environment: str, period: str, count_on_first: int, peak: int, licensed_units: int, above_months: int = 0) -> int:
+		return self._write("insert into unit_reports (at, client, environment, period, count_on_first, peak, licensed_units, above_months) values (?,?,?,?,?,?,?,?)",
+		                   (time.time(), client, environment, period, int(count_on_first), int(peak), int(licensed_units), int(above_months)))
+
+	def unit_report(self, client: str, environment: str, period: str | None = None) -> dict | None:
+		"""The newest report for the month (or the newest month): the peak only rises, so the latest report is the truth."""
+		where, args = "where client = ? and environment = ?", [client, environment]
+		if period:
+			where += " and period = ?"
+			args.append(period)
+		rows = self.query(f"select * from unit_reports {where} order by period desc, id desc limit 1", args)
+		return rows[0] if rows else None
+
 	# -- the sweep: Flexsource's share of an online payment, pending until Paystack confirms it (spec section 5) ---------
 	SWEEP_WINDOW = 3 * 3600  # a payment that has not completed in 3 hours no longer counts as on its way
 
@@ -263,7 +292,7 @@ class Ledger:
 
 	def sweep_outcome(self, reference: str, state: str, credited: int = 0) -> bool:
 		"""The first outcome wins (confirmed or cancelled); True when this call made it."""
-		with self._lock, self._conn() as c:
+		with self._lock, self._use() as c:
 			return c.execute("insert or ignore into sweep_outcomes (reference, state, credited, at) values (?,?,?,?)",
 			                 (reference, state, int(credited), time.time())).rowcount == 1
 

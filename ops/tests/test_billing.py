@@ -48,6 +48,37 @@ class TestCharges(unittest.TestCase):
 		self.assertEqual(billing.target_balance("flow", flow(), 25), 25000)
 
 
+class TestMonthEnd(unittest.TestCase):
+	def test_flow_bills_a_unit_added_mid_month_once_for_that_month(self):
+		t = flow()  # 20 licensed units at 1,000
+		self.assertEqual(billing.month_end_extra("flow", t, 18, 18), ("true_up", 0.0))  # below the licence: the 20 were debited on the 1st
+		self.assertEqual(billing.month_end_extra("flow", t, 20, 21), ("true_up", 1000.0))  # unit 21 is accepted and billed
+		self.assertEqual(billing.month_end_extra("flow", t, 22, 25), ("true_up", 3000.0))  # 22 were debited on the 1st
+		self.assertEqual(billing.month_end_extra("flow", t, 5, 21), ("true_up", 1000.0))  # the floor was 20 on the 1st
+
+	def test_removing_units_before_the_first_and_adding_them_back_gains_nothing(self):
+		t = flow()
+		honest = billing.expected_monthly_charge("flow", t, 25) + billing.month_end_extra("flow", t, 25, 25)[1]
+		gamed = billing.expected_monthly_charge("flow", t, 20) + billing.month_end_extra("flow", t, 20, 25)[1]  # 5 units off on the 1st, back on the 2nd
+		self.assertEqual(honest, gamed)
+
+	def test_annual_and_own_pay_overage_at_the_overage_price(self):
+		for plan in ("annual", "perpetual"):
+			terms = {**core.default_terms(plan), "licensed_units": 20, "overage_unit_price": 800}
+			self.assertEqual(billing.month_end_extra(plan, terms, 20, 20), ("overage", 0.0))
+			self.assertEqual(billing.month_end_extra(plan, terms, 20, 23), ("overage", 2400.0))
+
+	def test_flat_and_unknown_plans_have_no_extra(self):
+		flat = flow(billing_basis="flat", flat_monthly_charge=90000, sweep_cap_percent=0)
+		self.assertEqual(billing.month_end_extra("flow", flat, 20, 99), ("true_up", 0.0))
+		self.assertEqual(billing.month_end_extra(None, {}, 1, 9), ("", 0.0))
+		self.assertEqual(billing.unit_rate("flow", flat), 0.0)
+
+	def test_the_rent_basis_uses_the_per_unit_minimum(self):
+		rent = flow(billing_basis="percent_of_rent", rent_fee_percent=4, rent_fee_minimum_per_unit=500)
+		self.assertEqual(billing.month_end_extra("flow", rent, 20, 22), ("true_up", 1000.0))
+
+
 class TestSweep(unittest.TestCase):
 	def share(self, amount_naira, balance_naira=0, pending_naira=0, **kw):
 		return billing.sweep_share_kobo("flow", kw.pop("terms", flow()), billing.to_kobo(amount_naira), billing.to_kobo(balance_naira),

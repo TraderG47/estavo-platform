@@ -1277,3 +1277,48 @@ class TestSweep(HooksBase):
 		self.assertEqual(self.group_call()[0][2]["subaccounts"][0]["subaccount"], "ACCT_alpha_live")
 		self.assertEqual(self.h.ledger.sweep("ALP-U1-80")["environment"], "live")
 		self.assertEqual(self.h.ledger.sweeps_pending_total("alpha", "test"), 0)
+
+
+class TestUnitReports(HooksBase):
+	"""The site's monthly unit counts (spec 2a) reach hooks, and feed the expected charge and the sweep target."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 0}
+
+	def setUp(self):
+		super().setUp()
+		self.licence("alpha", "alpha.example.com", None, issued="2027-02-01T00:00:00Z", plan="flow", terms=self.TERMS)
+
+	def report(self, **kw):
+		body = {"period": "2027-03", "count_on_first": 22, "peak": 24, "licensed_units": 20, "above_licence_months": 1}
+		body.update(kw)
+		return self.api("post", "/v1/units", body=body)
+
+	def test_a_report_is_kept_and_the_latest_one_for_the_month_wins(self):
+		self.assertEqual(self.report().get_json(), {"ok": True})
+		self.report(peak=26)
+		self.report(period="2027-02", count_on_first=19, peak=19)
+		latest = self.h.ledger.unit_report("alpha", "test", "2027-03")
+		self.assertEqual((latest["count_on_first"], latest["peak"], latest["above_months"]), (22, 26, 1))
+		self.assertEqual(self.h.ledger.unit_report("alpha", "test")["period"], "2027-03")  # the newest month
+		self.assertEqual(self.h.ledger.unit_report("beta", "test"), None)  # its own client only
+
+	def test_impossible_reports_are_refused(self):
+		for bad in ({"period": "March"}, {"period": "2027-13"}, {"peak": 10}, {"count_on_first": -1}, {"licensed_units": "many"}, {"peak": None}):
+			with self.subTest(bad=bad):
+				self.assertEqual(self.report(**bad).status_code, 400)
+		self.assertIsNone(self.h.ledger.unit_report("alpha", "test"))
+		self.assertEqual(self.api("post", "/v1/units", token="wrong", body={}).status_code, 401)
+
+	def test_the_credit_view_uses_the_reported_count(self):
+		before = self.api("get", "/v1/wallet").get_json()
+		self.assertEqual((before["expected_monthly_charge"], before["units"]), (20000.0, None))  # the licensed floor
+		self.report(peak=25)
+		after = self.api("get", "/v1/wallet").get_json()
+		self.assertEqual((after["expected_monthly_charge"], after["target_balance"], after["units"]["peak"]), (25000.0, 25000.0, 25))
+
+	def test_the_sweep_target_follows_the_count(self):
+		self.report(peak=30)  # target 30,000
+		self.h.ledger.add_wallet_entry("alpha", "test", "credit", "topup", 2_999_000, "t", "", "")  # 29,990
+		r = self.api("post", "/v1/initialize", account_env=None, body={"reference": "ALP-U1-90", "amount_kobo": 1_000_000, "email": "a@example.com",
+		                                                              "account_environment": "sandbox"})
+		self.assertEqual(r.get_json()["sweep_kobo"], 1000)  # only 10 is missing

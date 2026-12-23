@@ -74,6 +74,17 @@ def _compute(today: dt.date) -> core.State:
 	return core.evaluate(payload, today=today)
 
 
+def payload() -> dict | None:
+	"""This site's verified licence payload (its plan and terms), or None when there is none or it is not genuine."""
+	raw = frappe.get_site_config().get(CONF_LICENCE)
+	if not raw:
+		return None
+	try:
+		return core.verify(raw, keys.PUBLIC_KEYS, site=frappe.local.site)
+	except core.LicenceInvalid:
+		return None
+
+
 def _alert_flexsource(reason: str):
 	"""Once, when a missing or invalid licence is first seen: an Error Log entry (read by the platform digest) and an
 	email to the platform address in common_site_config.json (`estavo_platform_alert_email`), if one is set."""
