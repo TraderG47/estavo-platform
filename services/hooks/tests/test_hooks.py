@@ -68,6 +68,13 @@ class FakePaystack:
 			if path.endswith("/fail"):
 				return FakeResponse(500, {"status": False, "message": "upstream error"})
 			return FakeResponse(200, {"status": True, "data": {"id": int(path.rsplit("/", 1)[1]), "active": False}})
+		if path == "/split" and method == "POST":
+			if getattr(self, "split_refused", None):
+				return FakeResponse(400, {"status": False, "message": self.split_refused})
+			self.splits = getattr(self, "splits", 0) + 1
+			return FakeResponse(200, {"status": True, "message": "Split created", "data": {"id": 700 + self.splits, "split_code": f"SPL_test{self.splits}", "name": body["name"]}})
+		if path.startswith("/split/") and method == "PUT":
+			return FakeResponse(200, {"status": True, "message": "Split group updated", "data": {"active": False}})
 		if method == "GET" and path == "/bank/resolve":
 			if getattr(self, "resolve_fails", None):
 				return FakeResponse(422, {"status": False, "message": "Could not resolve account name. Check parameters or try again."})
@@ -1099,3 +1106,174 @@ class TestLicenceCredit(HooksBase):
 		self.go_live("alpha")
 		self.assertEqual(self.cli("wallet", "alpha")["balance"], 0.0)  # on live the credit is its own, empty
 
+
+
+class TestSweep(HooksBase):
+	"""Licence wallet spec section 5: Flexsource's capped share of an online payment, taken by a per-payment split group, credited only
+	when Paystack confirms the payment, and never from a client that is not on the Flow plan."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 0}  # target 20,000; cap 3%
+
+	def setUp(self):
+		super().setUp()
+		self.licence("alpha", "alpha.example.com", None, issued="2027-02-01T00:00:00Z", plan="flow", terms=self.TERMS)
+
+	def start(self, ref="ALP-U1-40", amount=1_000_000, path="/v1/initialize", **extra):
+		body = {"reference": ref, "amount_kobo": amount, "email": "a@example.com", "account_environment": "sandbox"}
+		if path == "/v1/transfer":
+			body["expires_at"] = "2026-12-24T10:00:00Z"
+		return self.api("post", path, account_env=None, body={**body, **extra})
+
+	def group_call(self):
+		return [c for c in self.fake.calls if c[1] == "/split" and c[0] == "POST"]
+
+	def sent(self, path="/transaction/initialize"):
+		return [c for c in self.fake.calls if c[1] == path][-1][2]
+
+	def paid(self, ref, group_code="SPL_test1", integration=29_250, amount=1_000_000, event="charge.success"):
+		data = {"id": 5, "status": "success" if event == "charge.success" else "failed", "reference": ref, "amount": amount, "currency": "NGN", "fees": 25_000,
+		        "split": {"split_code": group_code, "shares": {"paystack": 25_000, "integration": integration,
+		                                                       "subaccounts": [{"amount": 945_750, "subaccount_code": "ACCT_alpha"}]}}}
+		return self.webhook({"event": event, "data": data})
+
+	def balance(self):
+		return self.h.ledger.wallet_balance("alpha", "test")
+
+	def test_a_payment_carries_a_split_group_with_exactly_the_sweep_share(self):
+		r = self.start()
+		self.assertEqual(r.status_code, 200, r.get_json())
+		self.assertEqual(r.get_json()["sweep_kobo"], 30_000)  # 3% of 10,000, the target (20,000) is far off
+		made = self.group_call()
+		self.assertEqual(len(made), 1)
+		body = made[0][2]
+		self.assertEqual((body["type"], body["bearer_type"], body["currency"]), ("flat", "all-proportional", "NGN"))
+		self.assertEqual(body["subaccounts"], [{"subaccount": "ACCT_alpha", "share": 970_000}])  # the client's; the 30,000 left is Flexsource's
+		request = self.sent()
+		self.assertEqual(request["split_code"], "SPL_test1")
+		for gone in ("subaccount", "transaction_charge", "bearer"):
+			self.assertNotIn(gone, request)
+		self.assertEqual(request["metadata"]["estavo_sweep_kobo"], 30_000)
+		row = self.h.ledger.sweep("ALP-U1-40")
+		self.assertEqual((row["amount"], row["payment"], row["split_code"], row["state"]), (30_000, 1_000_000, "SPL_test1", None))
+		self.assertEqual(self.balance(), 0)  # nothing is credited until Paystack confirms
+
+	def test_a_transfer_takes_the_same_group(self):
+		r = self.start("ALP-U1-41", path="/v1/transfer")
+		self.assertEqual((r.status_code, r.get_json()["sweep_kobo"]), (200, 30_000))
+		self.assertEqual(self.sent("/charge")["split_code"], "SPL_test1")
+		self.assertNotIn("subaccount", self.sent("/charge"))
+
+	def test_the_main_account_never_gets_more_than_the_share(self):
+		for n, amount in enumerate((100, 777, 12_345, 1_000_000, 987_654_321), 1):
+			with self.subTest(amount=amount):
+				self.fake.calls.clear()
+				r = self.start(f"ALP-U1-5{n}", amount=amount)
+				share = r.get_json()["sweep_kobo"]
+				if share:
+					group = self.group_call()[-1][2]["subaccounts"][0]["share"]
+					self.assertEqual(amount - group, share)  # what falls to the main account is the share and nothing else
+				self.assertLessEqual(share, amount * 3 // 100)
+
+	def test_success_credits_what_flexsource_received_once(self):
+		self.start()
+		self.paid("ALP-U1-40", integration=29_250)
+		self.assertEqual(self.balance(), 29_250)  # net of its part of Paystack's fee
+		self.paid("ALP-U1-40", integration=29_250)  # Paystack sends it again
+		self.assertEqual(self.balance(), 29_250)
+		self.assertEqual(self.h.ledger.sweep("ALP-U1-40")["state"], "confirmed")
+		entries = self.h.ledger.wallet_entries("alpha", "test")
+		self.assertEqual([(e["kind"], e["category"], e["reference"]) for e in entries], [("credit", "sweep", "ALP-U1-40")])
+		self.assertTrue([c for c in self.fake.calls if c[0] == "PUT" and c[1].startswith("/split/")])  # the group is closed
+		share = self.h.ledger.share("ALP-U1-40")
+		self.assertEqual((share["flexsource_share"], share["estate_share"], share["paystack_fee"]), (29_250, 945_750, 25_000))
+		self.assertEqual(self.site.posts[0][2]["X-Estavo-Environment"], "test")  # and it is forwarded to the site as before
+
+	def test_a_failed_payment_cancels_it_and_credits_nothing(self):
+		self.start()
+		self.assertEqual(self.h.ledger.sweeps_pending_total("alpha", "test"), 30_000)
+		self.paid("ALP-U1-40", event="charge.failed")
+		self.assertEqual((self.balance(), self.h.ledger.sweep("ALP-U1-40")["state"], self.h.ledger.sweeps_pending_total("alpha", "test")), (0, "cancelled", 0))
+		self.paid("ALP-U1-40")  # a late success after a cancel: the first outcome stands, no credit
+		self.assertEqual(self.balance(), 0)
+
+	def test_the_share_shrinks_near_the_target_and_counts_what_is_already_pending(self):
+		self.h.ledger.add_wallet_entry("alpha", "test", "credit", "topup", 1_995_000, "t", "", "")  # 19,950 of 20,000
+		self.assertEqual(self.start("ALP-U1-60").get_json()["sweep_kobo"], 5_000)  # only 50 is missing
+		self.assertEqual(self.start("ALP-U1-61").get_json()["sweep_kobo"], 0)  # and it is already on its way
+		self.assertEqual(len(self.group_call()), 1)
+		self.assertNotIn("split_code", self.sent())  # the second goes the ordinary way
+		self.assertEqual(self.sent()["subaccount"], "ACCT_alpha")
+
+	def test_nothing_is_swept_at_the_target(self):
+		self.h.ledger.add_wallet_entry("alpha", "test", "credit", "topup", 2_000_000, "t", "", "")
+		r = self.start()
+		self.assertEqual((r.get_json()["sweep_kobo"], self.group_call()), (0, []))
+
+	def test_only_the_flow_plan_is_swept(self):
+		self.licence("alpha", "alpha.example.com", "2027-12-31", issued="2027-03-01T00:00:00Z")  # a licence from before plans, now the newest
+		self.assertEqual((self.start().get_json()["sweep_kobo"], self.group_call()), (0, []))
+		flat = {**core.default_terms("flow"), "licensed_units": 20, "billing_basis": "flat", "flat_monthly_charge": 90_000, "sweep_cap_percent": 0}
+		self.licence("alpha", "alpha.example.com", None, issued="2027-04-01T00:00:00Z", plan="flow", terms=flat)
+		self.assertEqual((self.start("ALP-U1-70").get_json()["sweep_kobo"], self.group_call()), (0, []))
+
+	def test_a_rent_payment_sweeps_a_percentage_of_the_rent_part_only(self):
+		rent = {**core.default_terms("flow"), "licensed_units": 20, "billing_basis": "percent_of_rent", "rent_fee_percent": 4, "rent_fee_minimum_per_unit": 500}
+		self.licence("alpha", "alpha.example.com", None, issued="2027-04-01T00:00:00Z", plan="flow", terms=rent)
+		r = self.start(amount=15_000_000, rent_kobo=12_000_000)  # 150,000 paid, 120,000 of it rent
+		self.assertEqual(r.get_json()["sweep_kobo"], 480_000)  # 4% of the rent: 4,800, nothing from the levies
+		self.assertEqual(self.group_call()[0][2]["subaccounts"][0]["share"], 15_000_000 - 480_000)
+
+	def test_if_paystack_refuses_the_group_the_payment_still_goes_ahead(self):
+		self.fake.split_refused = "Split name already exists"
+		r = self.start()
+		self.assertEqual((r.status_code, r.get_json()["sweep_kobo"]), (200, 0))
+		request = self.sent()
+		self.assertEqual((request["subaccount"], request["bearer"]), ("ACCT_alpha", "subaccount"))  # the ordinary path
+		self.assertIsNone(self.h.ledger.sweep("ALP-U1-40"))
+		alert = self.h.ledger.open_alerts()[0]
+		self.assertEqual((alert["kind"], alert["reference"]), ("sweep skipped", "ALP-U1-40"))
+
+	def test_no_sweep_without_a_subaccount_and_no_site_can_ask_for_one(self):
+		self.fake.calls.clear()
+		r = self.start(flexsource_fee_kobo=5000)
+		self.assertEqual(r.status_code, 400)  # a site never names Flexsource's share
+		self.assertEqual(self.group_call(), [])
+
+	def test_an_event_for_another_group_is_not_credited(self):
+		self.start()
+		self.paid("ALP-U1-40", group_code="SPL_somebody_elses")
+		self.assertEqual((self.balance(), self.h.ledger.sweep("ALP-U1-40")["state"]), (0, None))
+		self.assertEqual(self.h.ledger.open_alerts()[0]["kind"], "payment mismatch")
+
+	def test_a_group_naming_another_clients_subaccount_is_refused_like_any_mismatch(self):
+		self.start()
+		data = {"id": 5, "status": "success", "reference": "ALP-U1-40", "amount": 1_000_000, "currency": "NGN", "fees": 25_000,
+		        "split": {"split_code": "SPL_test1", "shares": {"paystack": 25_000, "integration": 29_250, "subaccounts": [{"amount": 945_750, "subaccount_code": "ACCT_beta"}]}}}
+		self.webhook({"event": "charge.success", "data": data})
+		self.assertEqual((self.balance(), self.site.posts), (0, []))
+		self.assertEqual(self.h.ledger.open_alerts()[0]["kind"], "payment mismatch")
+
+	def test_a_payment_whose_webhook_was_missed_is_found_by_the_sweeper(self):
+		import time
+		self.start()
+		self.assertEqual(self.h.cancel_stale_sweeps(), 0)  # too young
+		self.h.ledger._write("insert into sweeps (reference, client, environment, amount, payment, split_code, split_id, created_at) values (?,?,?,?,?,?,?,?)",
+		                     ("ALP-OLD-1", "alpha", "test", 30_000, 1_000_000, "SPL_old", "9", time.time() - 4 * 3600))
+		self.h.ledger._write("insert into sweeps (reference, client, environment, amount, payment, split_code, split_id, created_at) values (?,?,?,?,?,?,?,?)",
+		                     ("ALP-OLD-2", "alpha", "test", 30_000, 1_000_000, "SPL_old2", "10", time.time() - 4 * 3600))
+		self.fake.verify["ALP-OLD-1"] = {"status": "success", "reference": "ALP-OLD-1", "amount": 1_000_000, "currency": "NGN", "fees": 25_000,
+		                                 "split": {"split_code": "SPL_old", "shares": {"paystack": 25_000, "integration": 29_250, "subaccounts": [{"amount": 945_750, "subaccount_code": "ACCT_alpha"}]}}}
+		self.assertEqual(self.h.cancel_stale_sweeps(), 2)
+		self.assertEqual((self.h.ledger.sweep("ALP-OLD-1")["state"], self.h.ledger.sweep("ALP-OLD-2")["state"]), ("confirmed", "cancelled"))
+		self.assertEqual(self.balance(), 29_250)  # the paid one is credited, the abandoned one is not
+		self.assertEqual(self.h.cancel_stale_sweeps(), 0)
+
+	def test_test_and_live_are_swept_separately(self):
+		self.go_live("alpha")
+		self.h.ledger.set_subaccount("alpha", "ACCT_alpha_live", True, environment="live")
+		self.licence("alpha", "alpha.example.com", None, issued="2027-05-01T00:00:00Z", plan="flow", terms=self.TERMS)
+		r = self.api("post", "/v1/initialize", account_env="live", body={"reference": "ALP-U1-80", "amount_kobo": 1_000_000, "email": "a@example.com"})
+		self.assertEqual((r.status_code, r.get_json()["sweep_kobo"]), (200, 30_000), r.get_json())
+		self.assertEqual(self.group_call()[0][2]["subaccounts"][0]["subaccount"], "ACCT_alpha_live")
+		self.assertEqual(self.h.ledger.sweep("ALP-U1-80")["environment"], "live")
+		self.assertEqual(self.h.ledger.sweeps_pending_total("alpha", "test"), 0)

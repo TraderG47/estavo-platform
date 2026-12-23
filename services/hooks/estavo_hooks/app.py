@@ -26,6 +26,7 @@ from werkzeug.wrappers import Request, Response
 
 from estavo_hooks import licence as licence_mod
 from estavo_hooks import wallet as wallet_mod
+from estate_ops.licensing import billing
 from estavo_hooks.config import ENVIRONMENTS, Config, key_kind, load_tenants
 from estavo_hooks.ledger import Ledger, dumps
 from estavo_hooks.paystack import Paystack, PaystackError, signature_ok
@@ -166,6 +167,9 @@ class Hooks:
 			return Response("ok", status=200)  # kept and reported, never dropped (spec 4.1)
 		if event == "charge.success":
 			self.ledger.record_shares(tenant["id"], data, env)
+			self.confirm_sweep(tenant, env, data)
+		elif event == "charge.failed":
+			self.cancel_sweep(tenant, env, reference)
 		self.forward(event_id, tenant, raw, env)
 		return Response("ok", status=200)
 
@@ -245,11 +249,14 @@ class Hooks:
 
 	def _subaccount_matches(self, tenant, data, env: str | None = None) -> bool:
 		sub = data.get("subaccount") if isinstance(data.get("subaccount"), dict) else {}
-		code = sub.get("subaccount_code")
-		if not code:
+		codes = {sub.get("subaccount_code")} if sub.get("subaccount_code") else set()
+		group = (data.get("split") or {}).get("shares") if isinstance(data.get("split"), dict) else None
+		if isinstance(group, dict):  # a per-payment split group (the sweep) names its subaccounts in its shares
+			codes |= {s.get("subaccount_code") for s in group.get("subaccounts") or [] if s.get("subaccount_code")}
+		if not codes:
 			return True  # events without a split (refunds, transfers) carry none
 		mine = self.ledger.subaccount(tenant["id"], env or self.env_of(tenant))
-		return bool(mine) and mine["code"] == code
+		return bool(mine) and codes == {mine["code"]}
 
 	@staticmethod
 	def _dva_numbers(data: dict) -> list:
@@ -376,6 +383,81 @@ class Hooks:
 			raise ApiError("subaccount awaiting verification", 409)
 		return {"subaccount": sub["code"], "method": st.method or "company"}
 
+	# -- the sweep (licence wallet spec section 5): Flexsource's capped share of an online payment, taken by a split group ----
+	def plan_sweep(self, tenant, env, amount: int, body, subaccount) -> int:
+		"""Flexsource's share in kobo: 0 unless the client is on the Flow plan and pays into a subaccount."""
+		found = licence_mod.payload(self.cfg, tenant) or {}
+		if found.get("plan") != "flow" or not subaccount:
+			return 0
+		rent = body.get("rent_kobo")
+		return billing.sweep_share_kobo("flow", found["terms"], amount, self.ledger.wallet_balance(tenant["id"], env),
+		                                self.ledger.sweeps_pending_total(tenant["id"], env), None, int(rent) if rent not in (None, "") else None)
+
+	def make_sweep_group(self, tenant, env, ref: str, amount: int, share: int, subaccount: str):
+		"""The per-payment split group: the client's amount to its subaccount, the remainder (the sweep share, and nothing else) to the
+		main account, Paystack's fee shared in proportion. If Paystack refuses, the payment goes ahead with no sweep and the Master
+		is alerted: a resident's payment is never held back over Flexsource's fee."""
+		if not 0 < share < amount:
+			return None
+		try:
+			data = self.client(env).create_split(name=f"{tenant['id']} {ref}"[:100], type="flat", currency="NGN", bearer_type="all-proportional",
+			                                     subaccounts=[{"subaccount": subaccount, "share": amount - share}])
+			code = data.get("split_code")
+			if not code:
+				raise PaystackError("no split code in the answer")
+		except PaystackError as e:
+			self.ledger.add_alert("sweep skipped", tenant["id"], env, ref, f"the split group was refused ({e}); the payment went ahead without a sweep")
+			log.warning("SWEEP SKIPPED %s: %s", ref, e)
+			return None
+		self.ledger.add_sweep(ref, tenant["id"], env, share, amount, code, data.get("id"))
+		return code
+
+	def _deactivate_group(self, row):
+		try:
+			self.client(row["environment"]).deactivate_split(row["split_id"], f"{row['client']} {row['reference']} (closed)"[:100])
+		except Exception:  # a group left active is harmless: it is used once
+			log.warning("could not deactivate split group %s", row.get("split_code"))
+
+	def confirm_sweep(self, tenant, env, data: dict):
+		"""A payment with a sweep succeeded: credit what Flexsource actually received (its share after its part of Paystack's fee), once."""
+		ref = str(data.get("reference") or "")
+		row = self.ledger.sweep(ref) if ref else None
+		if not row or row["client"] != tenant["id"] or row["environment"] != env or row["state"]:
+			return
+		group = data.get("split") if isinstance(data.get("split"), dict) else {}
+		if group.get("split_code") and group["split_code"] != row["split_code"]:
+			self.ledger.add_alert("payment mismatch", tenant["id"], env, ref, "the paid split group is not the one issued for this payment")
+			return
+		net = int((group.get("shares") or {}).get("integration") or row["amount"])
+		self.ledger.add_wallet_entry(tenant["id"], env, "credit", "sweep", net, ref, "sweep from an online payment", "")  # once per reference
+		self.ledger.sweep_outcome(ref, "confirmed", net)
+		self._deactivate_group(row)
+
+	def cancel_sweep(self, tenant, env, reference: str):
+		row = self.ledger.sweep(reference) if reference else None
+		if row and row["client"] == tenant["id"] and row["environment"] == env and not row["state"] and self.ledger.sweep_outcome(reference, "cancelled"):
+			self._deactivate_group(row)
+
+	def cancel_stale_sweeps(self) -> int:
+		"""Payments that never completed: ask Paystack once (a missed webhook must not lose a credit), then cancel."""
+		done = 0
+		by_id = {t["id"]: t for t in self.tenants().values()}
+		for row in self.ledger.stale_sweeps():
+			tenant = by_id.get(row["client"])
+			if not tenant:
+				continue
+			try:
+				data = self.client(row["environment"]).verify(row["reference"])
+			except Exception:
+				continue  # ask again next time
+			if str(data.get("status")).lower() == "success":
+				self.ledger.record_shares(tenant["id"], data, row["environment"])
+				self.confirm_sweep(tenant, row["environment"], data)
+			else:
+				self.cancel_sweep(tenant, row["environment"], row["reference"])
+			done += 1
+		return done
+
 	def _payment_request(self, tenant, body):
 		"""What a card checkout and a transfer have in common: our reference, the environment checks, the licence, the split
 		(or its absence while KYC is pending) and the metadata. Returns (reference, Paystack request, collection, split note, fee)."""
@@ -402,11 +484,21 @@ class Hooks:
 			split_note = SPLIT_SKIPPED
 			request["metadata"]["estavo_split"] = "skipped"
 		request["metadata"]["estavo_environment"] = self.env_of(tenant)
-		return ref, request, c, split_note, fee
+		sweep = 0
+		share = self.plan_sweep(tenant, self.env_of(tenant), amount, body, c["subaccount"])
+		if share:
+			code = self.make_sweep_group(tenant, self.env_of(tenant), ref, amount, share, c["subaccount"])
+			if code:
+				for k in ("subaccount", "transaction_charge", "bearer"):
+					request.pop(k, None)
+				request["split_code"] = code
+				request["metadata"]["estavo_sweep_kobo"] = share
+				sweep = share
+		return ref, request, c, split_note, fee, sweep
 
 	def api_initialize(self, tenant, body):
 		"""A card payment on Paystack's hosted checkout (the site asks for channels ["card"]; bank transfer is /v1/transfer)."""
-		ref, request, c, split_note, fee = self._payment_request(tenant, body)
+		ref, request, c, split_note, fee, sweep = self._payment_request(tenant, body)
 		if body.get("callback_url"):
 			request["callback_url"] = str(body["callback_url"])
 		if body.get("channels"):
@@ -414,12 +506,12 @@ class Hooks:
 		data = self.client(self.env_of(tenant)).initialize(**request)
 		return self.json({"authorization_url": data.get("authorization_url"), "access_code": data.get("access_code"),
 		                  "reference": data.get("reference") or ref, "subaccount": c["subaccount"],
-		                  "transaction_charge": fee if c["subaccount"] else 0, "split_note": split_note})
+		                  "transaction_charge": fee if c["subaccount"] else 0, "split_note": split_note, "sweep_kobo": sweep})
 
 	def api_transfer(self, tenant, body):
 		"""Pay with Transfer (spec section 6, phase 3c): Paystack's Charge API with `bank_transfer` answers with a one-time
 		account for this payment, which the site shows on its own page. Same checks and split as the card checkout."""
-		ref, request, c, split_note, fee = self._payment_request(tenant, body)
+		ref, request, c, split_note, fee, sweep = self._payment_request(tenant, body)
 		expires = str(body.get("expires_at") or "")
 		request["bank_transfer"] = {"account_expires_at": expires} if expires else {}
 		data = self.client(self.env_of(tenant)).charge(**request)
@@ -430,7 +522,7 @@ class Hooks:
 		return self.json({"reference": data.get("reference") or ref, "account_number": number, "account_name": data.get("account_name") or "",
 		                  "bank": bank.get("name") or str(data.get("bank") or ""), "expires_at": data.get("account_expires_at"),
 		                  "status": data.get("status"), "subaccount": c["subaccount"],
-		                  "transaction_charge": fee if c["subaccount"] else 0, "split_note": split_note})
+		                  "transaction_charge": fee if c["subaccount"] else 0, "split_note": split_note, "sweep_kobo": sweep})
 
 	def api_verify(self, tenant, body, reference):
 		ref = self.own_reference(tenant, reference)
@@ -443,6 +535,8 @@ class Hooks:
 			self.alert_if_mismatch("subaccount does not match", env, ref, data, tenant["id"])
 			raise ApiError("the transaction belongs to another subaccount", 409)
 		share = self.ledger.record_shares(tenant["id"], data, env) if str(data.get("status")).lower() == "success" else None
+		if share:
+			self.confirm_sweep(tenant, env, data)
 		keep = ("id", "status", "reference", "amount", "currency", "paid_at", "channel", "gateway_response", "fees",
 		        "fees_split", "customer", "authorization", "metadata", "requested_amount")
 		return self.json({"data": {k: data.get(k) for k in keep if k in data}, "share": share})
@@ -627,6 +721,10 @@ def build():
 					hooks.retry_forwards()
 				except Exception:
 					log.exception("retrying forwards failed")
+				try:
+					hooks.cancel_stale_sweeps()
+				except Exception:
+					log.exception("closing stale sweeps failed")
 				if dva_every and time.time() - last_dva >= dva_every:
 					last_dva = time.time()
 					try:

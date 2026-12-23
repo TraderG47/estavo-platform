@@ -26,6 +26,15 @@ create table if not exists wallet_entries (
 create unique index if not exists wallet_entries_ref on wallet_entries (client, environment, category, reference) where reference != '';
 create trigger if not exists wallet_entries_no_update before update on wallet_entries begin select raise(abort, 'append-only'); end;
 create trigger if not exists wallet_entries_no_delete before delete on wallet_entries begin select raise(abort, 'append-only'); end;
+create table if not exists sweeps (
+	reference text primary key, client text not null, environment text not null, amount integer not null, payment integer not null,
+	split_code text not null, split_id text, created_at real not null);
+create table if not exists sweep_outcomes (
+	reference text primary key, state text not null, credited integer not null default 0, at real not null);
+create trigger if not exists sweeps_no_update before update on sweeps begin select raise(abort, 'append-only'); end;
+create trigger if not exists sweeps_no_delete before delete on sweeps begin select raise(abort, 'append-only'); end;
+create trigger if not exists sweep_outcomes_no_update before update on sweep_outcomes begin select raise(abort, 'append-only'); end;
+create trigger if not exists sweep_outcomes_no_delete before delete on sweep_outcomes begin select raise(abort, 'append-only'); end;
 create table if not exists alerts (
 	id integer primary key, at real not null, kind text not null, tenant text, environment text, reference text, detail text);
 create table if not exists alert_acks (
@@ -147,13 +156,20 @@ class Ledger:
 		amount = int(data.get("amount") or 0)
 		fee = int(data.get("fees") or 0)
 		split = data.get("fees_split") if isinstance(data.get("fees_split"), dict) else None
-		if split:
+		group = (data.get("split") or {}).get("shares") if isinstance(data.get("split"), dict) else None
+		if isinstance(group, dict):  # a per-payment split group (the sweep): what each party nets, after its share of the fee
+			flex = int(group.get("integration") or 0)
+			estate = sum(int(s.get("amount") or 0) for s in group.get("subaccounts") or [])
+			fee = int(group.get("paystack") if group.get("paystack") is not None else fee)
+		elif split:
 			flex = int(split.get("integration") or 0)
 			estate = int(split.get("subaccount") or 0)
 			fee = int(split.get("paystack") if split.get("paystack") is not None else fee)
 		else:
 			flex, estate = 0, amount - fee
 		sub = data.get("subaccount") if isinstance(data.get("subaccount"), dict) else {}
+		if not sub.get("subaccount_code") and isinstance(group, dict) and group.get("subaccounts"):
+			sub = {"subaccount_code": (group["subaccounts"][0] or {}).get("subaccount_code")}
 		meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
 		note = "split skipped (no subaccount, test)" if meta.get("estavo_split") == "skipped" and not sub.get("subaccount_code") else ""
 		self._write("insert into shares (reference, tenant, txn_id, currency, amount, paystack_fee, flexsource_share, estate_share, "
@@ -233,6 +249,32 @@ class Ledger:
 		rows = self.query("select coalesce(sum(amount), 0) as t from wallet_entries where client = ? and environment = ? and kind = ? and category = ?",
 		                  (client, environment, kind, category))
 		return int(rows[0]["t"])
+
+	# -- the sweep: Flexsource's share of an online payment, pending until Paystack confirms it (spec section 5) ---------
+	SWEEP_WINDOW = 3 * 3600  # a payment that has not completed in 3 hours no longer counts as on its way
+
+	def add_sweep(self, reference: str, client: str, environment: str, amount: int, payment: int, split_code: str, split_id=""):
+		self._write("insert or ignore into sweeps (reference, client, environment, amount, payment, split_code, split_id, created_at) values (?,?,?,?,?,?,?,?)",
+		            (reference, client, environment, int(amount), int(payment), split_code, str(split_id or ""), time.time()))
+
+	def sweep(self, reference: str) -> dict | None:
+		rows = self.query("select s.*, o.state, o.credited from sweeps s left join sweep_outcomes o on o.reference = s.reference where s.reference = ?", (reference,))
+		return rows[0] if rows else None
+
+	def sweep_outcome(self, reference: str, state: str, credited: int = 0) -> bool:
+		"""The first outcome wins (confirmed or cancelled); True when this call made it."""
+		with self._lock, self._conn() as c:
+			return c.execute("insert or ignore into sweep_outcomes (reference, state, credited, at) values (?,?,?,?)",
+			                 (reference, state, int(credited), time.time())).rowcount == 1
+
+	def sweeps_pending_total(self, client: str, environment: str) -> int:
+		rows = self.query("select coalesce(sum(s.amount), 0) as t from sweeps s where s.client = ? and s.environment = ? and s.created_at > ? "
+		                  "and not exists (select 1 from sweep_outcomes o where o.reference = s.reference)", (client, environment, time.time() - self.SWEEP_WINDOW))
+		return int(rows[0]["t"])
+
+	def stale_sweeps(self) -> list:
+		return self.query("select s.* from sweeps s where s.created_at <= ? and not exists (select 1 from sweep_outcomes o where o.reference = s.reference)",
+		                  (time.time() - self.SWEEP_WINDOW,))
 
 	# -- alerts: a payment whose split or environment does not match the tenant's (spec 9.5) ------------------------
 	def add_alert(self, kind: str, tenant: str = "", environment: str = "", reference: str = "", detail: str = "") -> int:
