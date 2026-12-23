@@ -386,8 +386,10 @@ class Hooks:
 		if amount <= 0 or fee < 0 or fee >= amount:
 			raise ApiError("bad amount", 400)
 		c = self.collection(tenant)
-		if c["method"] == "company" and fee:
-			raise ApiError("a company-paid estate takes no Flexsource share per payment", 400)
+		if fee:
+			# Flexsource's share of a client's payment is worked out by estavo-hooks from the signed licence (the sweep, spec
+			# licence wallet section 5), never named by a site: no request can send a client's money to the main account (23 Dec)
+			raise ApiError("a payment's Flexsource share is set by estavo-hooks, not by a site", 400)
 		request = {"email": str(body.get("email") or ""), "amount": amount, "reference": ref, "currency": "NGN",
 		           "subaccount": c["subaccount"], "transaction_charge": fee, "bearer": "subaccount",
 		           "metadata": {**(body.get("metadata") or {}), "tenant": tenant["id"]}}
