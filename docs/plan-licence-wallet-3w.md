@@ -26,7 +26,7 @@ The signed licence has `plan` = `flow` | `annual` | `perpetual`; the wallet mode
 
 **hooks tables** (all append-only): `wallet_entries` (credit or debit, category, amount, reference, reason, by), `sweep_pending` (one row per payment: pending, confirmed or cancelled), `unit_reports` (per client and month: count on the 1st, the peak, licensed units), `rate_table` (Meta's rate per category with an effective date, Master-only), `statements` (per client and month, with the VAT invoice number).
 
-**Site doctype:** `Licence Unit Month` (month, count on the 1st, peak, licensed units, notified on): the peak is updated whenever a unit or occupancy changes, so the true-up needs no daily snapshot. Everything else is a page reading hooks.
+**Site doctype:** `Unit Count Month` (month, count on the 1st, peak, licensed units, notified on): the peak is updated whenever a unit or occupancy changes, so the true-up needs no daily snapshot. Everything else is a page reading hooks.
 
 **hooks API (internal):** wallet balance and entries, the units report (from the site), the wallet status (for grace and hold), statements, a top-up session (purpose "licence top-up": Flexsource's main account, tied to the client's prefix, no client split).
 

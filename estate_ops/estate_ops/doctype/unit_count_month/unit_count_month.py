@@ -2,7 +2,7 @@ import frappe
 from frappe.model.document import Document
 
 
-class LicenceUnitMonth(Document):
+class UnitCountMonth(Document):
 	"""Written by estate_ops.licensing.units only; never edited or deleted from the desk."""
 
 	def validate(self):
