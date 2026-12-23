@@ -58,7 +58,7 @@ def announce_topup(snap: dict):
 	subject = "Please top up your ESTAVO prepaid subscription credit"
 	body = (f"Your prepaid subscription credit will not cover next month by {gap}. Please add {gap} before the 1st so that nothing is paused. "
 	        "Online payments from residents refill most of it automatically; this is only the part they did not cover. "
-	        "To top up, contact Flexsource.")
+	        f"Top up by card at {frappe.utils.get_url(PAGE)}, or by bank transfer (contact Flexsource; the Master records it and no fee applies).")
 	master.log_action("Top-up requested", target=req["period"], reason=body, details=json.dumps({"gap": req["gap"]}))
 	users = staff_recipients()
 	for user in users:  # the notice on the desk
@@ -72,3 +72,84 @@ def announce_topup(snap: dict):
 
 def hourly():
 	refresh()
+
+
+# -- the staff's page: see the prepaid subscription credit, top it up by card (spec 8; Gabriel, 23 Dec) -----------------------
+PAGE = "/subscription-credit"
+TOPUP_ROLES = ("Finance Office", "Estate President")  # the client's people who may see and top up the credit (and the Master, System Manager)
+
+
+def require_staff():
+	from estate_ops import master
+
+	if master.is_master_session():
+		return
+	if frappe.session.user == "Guest" or not (set(frappe.get_roles()) & {*TOPUP_ROLES, "System Manager"}):
+		frappe.throw("The prepaid subscription credit is for the Finance Office and the President.", frappe.PermissionError)
+
+
+def view() -> dict:
+	"""What the page shows: the credit as estavo-hooks has it, straight from hooks (never the cached answer, which is for the licence state)."""
+	from estate_ops.payments import hooks_client
+
+	require_staff()
+	try:
+		out = hooks_client.call("GET", "/v1/wallet")
+	except hooks_client.HooksError:
+		return {"available": False}
+	import datetime as dt
+
+	entries = [{**e, "date": frappe.utils.formatdate(dt.datetime.fromtimestamp(e["at"]).date())} for e in out.get("entries") or []]
+	return {"available": True, **{k: out.get(k) for k in ("balance", "plan", "expected_monthly_charge", "target_balance", "activated", "negative_since",
+	                                                     "topup_request", "units", "environment")}, "entries": entries}
+
+
+@frappe.whitelist(methods=["POST"])
+def quote(amount):
+	"""The cost of a top-up before paying: the amount credited, Paystack's fee (if the client bears it) and the total."""
+	from estate_ops.payments import hooks_client
+
+	require_staff()
+	try:
+		return hooks_client.call("POST", "/v1/topup/quote", {"amount": amount})
+	except hooks_client.HooksError as e:
+		frappe.throw(str(e))
+
+
+@frappe.whitelist(methods=["POST"])
+def start(amount):
+	"""Start the card checkout for a top-up; the answer carries the Paystack page to go to."""
+	from estate_ops.payments import hooks_client
+	from estate_ops.payments.gateway import active_account
+
+	require_staff()
+	company = frappe.db.get_single_value("Global Defaults", "default_company") or (frappe.get_all("Company", pluck="name", limit=1) or [None])[0]
+	account = active_account(company) if company else None
+	environment = getattr(account, "environment", None) or "sandbox"
+	prefix = hooks_client.own_prefix(company)
+	reference = f"{prefix}-TOPUP-{frappe.utils.now_datetime():%Y%m%d%H%M%S}-{frappe.generate_hash(length=5)}"
+	body = {"reference": reference, "amount": amount, "email": frappe.db.get_value("User", frappe.session.user, "email") or "billing@flexsourceltd.com",
+	        "account_environment": environment, "callback_url": frappe.utils.get_url(PAGE)}
+	try:
+		out = hooks_client.call("POST", "/v1/topup", body)
+	except hooks_client.HooksError as e:
+		frappe.throw(str(e))
+	from estate_ops import master
+
+	master.log_action("Top-up started", target=reference, reason=f"{frappe.session.user} started a top-up of {amount}", details=frappe.as_json({"total": out.get("total")}))
+	return {"url": out["authorization_url"], "reference": reference, "credited": out["credited"], "fee": out["fee"], "total": out["total"]}
+
+
+@frappe.whitelist()
+def status(reference):
+	"""The payer is back (or the page is polling): verify the top-up with estavo-hooks and say whether it has been credited."""
+	from estate_ops.payments import hooks_client
+
+	require_staff()
+	try:
+		out = hooks_client.call("GET", "/v1/topup/verify/" + frappe.utils.escape_html(str(reference)))
+	except hooks_client.HooksError as e:
+		return {"status": "unknown", "credited": False, "note": str(e)[:160]}
+	if out.get("credited"):
+		refresh()  # the licence state follows the new balance at once
+	return {"status": out.get("status"), "credited": bool(out.get("credited"))}

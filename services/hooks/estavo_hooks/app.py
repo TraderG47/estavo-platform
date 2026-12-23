@@ -166,6 +166,10 @@ class Hooks:
 			log.warning("unrouted Paystack %s event %s (%s): %s", env, event_id, event, reason)
 			self.alert_if_mismatch(reason, env, reference, data)
 			return Response("ok", status=200)  # kept and reported, never dropped (spec 4.1)
+		if self.ledger.topup(reference):  # Flexsource's own money: credited here, not an estate's payment, so no share and no forward
+			if event == "charge.success":
+				self.confirm_topup(tenant, env, data)
+			return Response("ok", status=200)
 		if event == "charge.success":
 			self.ledger.record_shares(tenant["id"], data, env)
 			self.confirm_sweep(tenant, env, data)
@@ -301,6 +305,9 @@ class Hooks:
 		Rule("/v1/initialize", endpoint="initialize", methods=["POST"]),
 		Rule("/v1/transfer", endpoint="transfer", methods=["POST"]),
 		Rule("/v1/wallet", endpoint="wallet", methods=["GET"]),
+		Rule("/v1/topup/quote", endpoint="topup_quote", methods=["POST"]),
+		Rule("/v1/topup", endpoint="topup", methods=["POST"]),
+		Rule("/v1/topup/verify/<reference>", endpoint="topup_verify", methods=["GET"]),
 		Rule("/v1/units", endpoint="units", methods=["POST"]),
 		Rule("/v1/verify/<reference>", endpoint="verify", methods=["GET"]),
 		Rule("/v1/refund", endpoint="refund", methods=["POST"]),
@@ -631,6 +638,80 @@ class Hooks:
 			raise ApiError("the counts are not possible (the peak is at least the count on the 1st)", 400)
 		self.ledger.add_unit_report(tenant["id"], self.env_of(tenant), period, first, peak, licensed, int(body.get("above_licence_months") or 0))
 		return self.json({"ok": True})
+
+	# -- licence credit top-ups (licence wallet spec section 8; Gabriel, 23 Dec: the client bears Paystack's fee unless its licence says
+	# otherwise, and the full amount entered is credited). The money is Flexsource's own (a prepayment of its fees), so it goes to the main
+	# account with no client subaccount and no split; the one place that is allowed.
+	TOPUP_MIN_KOBO, TOPUP_MAX_KOBO = 100_000, 10_000_000_000  # 1,000 to 100,000,000 naira
+
+	def _topup_terms(self, tenant) -> dict:
+		found = licence_mod.payload(self.cfg, tenant) or {}
+		if not found.get("terms"):
+			raise ApiError("this client has no licence credit to top up", 409)
+		return found["terms"]
+
+	def api_topup_quote(self, tenant, body):
+		terms = self._topup_terms(tenant)
+		try:
+			net = billing.to_kobo(body.get("amount"))
+		except Exception:
+			raise ApiError("amount is a number of naira", 400) from None
+		if not self.TOPUP_MIN_KOBO <= net <= self.TOPUP_MAX_KOBO:
+			raise ApiError("a top-up is between 1,000 and 100,000,000 naira", 400)
+		q = billing.topup_quote(billing.to_naira(net), terms.get("topup_fee_bearer", "client"))
+		return self.json({k: q[k] for k in ("credited", "fee", "total", "bearer")})
+
+	def api_topup(self, tenant, body):
+		"""Start a card top-up: Paystack's hosted checkout for the total, tied to this client by its reference prefix."""
+		env = self.env_of(tenant)
+		if body.get("account_environment") is None:
+			raise ApiError("the site must say which environment its gateway account is on", 400)
+		self.check_account_environment(tenant, body)
+		ref = str(body.get("reference") or "")
+		if prefix_of(ref) != tenant["short_code"] or not ref.startswith(f"{tenant['short_code']}-TOPUP-"):
+			raise ApiError(f"a top-up reference is {tenant['short_code']}-TOPUP-...", 403)
+		terms = self._topup_terms(tenant)
+		try:
+			net = billing.to_kobo(body.get("amount"))
+		except Exception:
+			raise ApiError("amount is a number of naira", 400) from None
+		if not self.TOPUP_MIN_KOBO <= net <= self.TOPUP_MAX_KOBO:
+			raise ApiError("a top-up is between 1,000 and 100,000,000 naira", 400)
+		self.client(env)  # the key must be installed
+		bearer = terms.get("topup_fee_bearer", "client")
+		q = billing.topup_quote(billing.to_naira(net), bearer)
+		request = {"email": str(body.get("email") or ""), "amount": q["gross_kobo"], "reference": ref, "currency": "NGN", "channels": ["card"],
+		           "metadata": {"purpose": "licence_topup", "tenant": tenant["id"], "net_kobo": net, "estavo_environment": env}}
+		if body.get("callback_url"):
+			request["callback_url"] = str(body["callback_url"])
+		data = self.client(env).initialize(**request)  # no subaccount, no split: Flexsource's own prepaid fees
+		self.ledger.add_topup(ref, tenant["id"], env, net, q["gross_kobo"], bearer)
+		return self.json({"authorization_url": data.get("authorization_url"), "reference": data.get("reference") or ref, "credited": q["credited"],
+		                  "fee": q["fee"], "total": q["total"]})
+
+	def confirm_topup(self, tenant, env, data: dict) -> dict:
+		"""A top-up payment succeeded: credit the amount that was entered, once. A different amount from the one quoted is an alert."""
+		ref = str(data.get("reference") or "")
+		row = self.ledger.topup(ref)
+		if not row or row["client"] != tenant["id"] or row["environment"] != env:
+			return {"credited": False, "reason": "unknown top-up"}
+		if str(data.get("status")).lower() != "success":
+			return {"credited": False, "reason": str(data.get("status"))}
+		if int(data.get("amount") or 0) != row["gross"]:
+			self.ledger.add_alert("payment mismatch", tenant["id"], env, ref, f"a top-up of {row['gross']} kobo was paid as {data.get('amount')} kobo: not credited")
+			return {"credited": False, "reason": "amount mismatch"}
+		entry, created = self.ledger.add_wallet_entry(tenant["id"], env, "credit", "topup", row["net"], ref, "online top-up by card", "")
+		return {"credited": True, "new": created, "amount": billing.to_naira(entry["amount"])}
+
+	def api_topup_verify(self, tenant, body, reference):
+		"""The payer is back from the checkout: ask Paystack now (a missed webhook loses nothing) and credit it."""
+		ref = self.own_reference(tenant, reference)
+		env = self.env_of(tenant)
+		if not self.ledger.topup(ref):
+			raise ApiError("not a top-up of this client", 404)
+		data = self.client(env).verify(ref)
+		out = self.confirm_topup(tenant, env, data)
+		return self.json({"status": str(data.get("status")), **out})
 
 	def api_wallet(self, tenant, body):
 		"""The client's prepaid subscription credit: balance, what is expected, whether the licence has been activated, the last entries."""

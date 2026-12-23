@@ -89,3 +89,36 @@ def month_end_extra(plan: str | None, terms: dict | None, count_on_first: int | 
 		return ("true_up", round(extra * unit_rate(plan, terms), 2))
 	extra = max(0, int(peak or 0) - int(terms["licensed_units"]))
 	return ("overage", round(extra * float(terms["overage_unit_price"]), 2))
+
+
+# Paystack's local card fee (what a top-up to Flexsource's own account costs): 1.5%, plus 100 naira from 2,500 naira, at most 2,000 naira.
+PAYSTACK_PERCENT, PAYSTACK_FLAT_KOBO, PAYSTACK_FLAT_FROM_KOBO, PAYSTACK_CAP_KOBO = 1.5, 10_000, 250_000, 200_000
+
+
+def paystack_fee_kobo(gross_kobo: int) -> int:
+	"""Paystack's fee on a card payment of `gross_kobo`, half a kobo up."""
+	fee = int((Decimal(gross_kobo) * Decimal(str(PAYSTACK_PERCENT)) / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+	if gross_kobo >= PAYSTACK_FLAT_FROM_KOBO:
+		fee += PAYSTACK_FLAT_KOBO
+	return min(fee, PAYSTACK_CAP_KOBO)
+
+
+def gross_for_net_kobo(net_kobo: int) -> int:
+	"""The smallest card payment that leaves `net_kobo` after Paystack's fee (the client pays the fee on top; the full entered amount is
+	credited)."""
+	candidates = (net_kobo + PAYSTACK_CAP_KOBO,  # the fee is capped
+	              math.ceil((net_kobo + PAYSTACK_FLAT_KOBO) / (1 - PAYSTACK_PERCENT / 100)),  # percentage plus the flat 100
+	              math.ceil(net_kobo / (1 - PAYSTACK_PERCENT / 100)))  # percentage only (under 2,500)
+	valid = [g for g in candidates if g - paystack_fee_kobo(g) >= net_kobo]
+	g = min(valid) if valid else net_kobo + PAYSTACK_CAP_KOBO  # the cap always leaves enough
+	while g > net_kobo and (g - 1) - paystack_fee_kobo(g - 1) >= net_kobo:
+		g -= 1  # the smallest
+	return g
+
+
+def topup_quote(net_naira, bearer: str = "client") -> dict:
+	"""What an online top-up of `net_naira` costs: the amount credited, Paystack's fee and the total to pay (all naira)."""
+	net = to_kobo(net_naira)
+	gross = gross_for_net_kobo(net) if bearer == "client" else net
+	return {"credited": to_naira(net), "fee": to_naira(gross - net if bearer == "client" else 0), "total": to_naira(gross), "bearer": bearer,
+	        "gross_kobo": gross, "net_kobo": net}

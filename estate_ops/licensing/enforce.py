@@ -85,10 +85,23 @@ def credit_hold_response(path: str) -> Response:
 	if path.startswith("/api/"):
 		resp = Response(frappe.as_json({"exc_type": "ServiceOnHold", "message": text, "estavo_credit_hold": True}), status=503, content_type="application/json")
 	else:
-		resp = Response(HOLD_PAGE.format(text=html.escape(text)).replace("Service on hold", "Staff tools paused"), status=503, content_type="text/html; charset=utf-8")
+		page = HOLD_PAGE.format(text=html.escape(text)).replace("Service on hold", "Staff tools paused")
+		page = page.replace("</p><small>", '</p><p style="margin-top:1rem"><a href="/subscription-credit">Top up the prepaid subscription credit</a></p><small>')
+		resp = Response(page, status=503, content_type="text/html; charset=utf-8")
 	resp.headers["Cache-Control"] = "no-store"
 	resp.headers["Retry-After"] = "3600"
 	return resp
+
+
+CREDIT_ALLOWED_PAGES = frozenset({"/subscription-credit"})
+CREDIT_ALLOWED_METHODS = frozenset({"estate_ops.licensing.credit.quote", "estate_ops.licensing.credit.start", "estate_ops.licensing.credit.status"})
+
+
+def _credit_allowed(path: str) -> bool:
+	"""What still answers to the estate's staff while the credit pauses their tools: the page that tops it up, and the three methods behind it."""
+	path = path.rstrip("/") or "/"
+	prefix = "/api/method/"
+	return path in CREDIT_ALLOWED_PAGES or (path.startswith(prefix) and path[len(prefix):] in CREDIT_ALLOWED_METHODS)
 
 
 def credit_blocks(path: str) -> bool:
@@ -96,7 +109,7 @@ def credit_blocks(path: str) -> bool:
 	gate, payment webhooks and the pay pages are not."""
 	from estate_ops import master
 
-	if master.is_master_session() or _allowed(path):
+	if master.is_master_session() or _allowed(path) or _credit_allowed(path):
 		return False
 	user = frappe.session.user
 	if user == "Guest":
