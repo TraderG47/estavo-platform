@@ -28,6 +28,12 @@ class ServicesBase(IntegrationTestCase):
 		only = patch.object(services, "any_enabled", side_effect=lambda code: services.service_enabled(COMPANY, code))
 		only.start()
 		self.addCleanup(only.stop)
+		# ... and it is the site's default estate: without this the answer depended on which other Estate Settings the test database held
+		from estate_ops import branding
+
+		default = patch.object(branding, "estate_company", side_effect=lambda company=None: company or COMPANY)
+		default.start()
+		self.addCleanup(default.stop)
 
 	def switch(self, code, on):
 		frappe.db.set_value("Estate Settings", COMPANY, services.SERVICES[code].field, int(on))
