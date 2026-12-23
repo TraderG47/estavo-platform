@@ -13,6 +13,7 @@ import frappe
 from werkzeug.exceptions import ServiceUnavailable
 from werkzeug.wrappers import Response
 
+from estate_ops import roles
 from estate_ops.licensing import api, core
 
 # What still answers on hold (spec 9.2). Exact paths only: anything else is refused.
@@ -74,12 +75,43 @@ def hold_response(path: str) -> Response:
 	return resp
 
 
+STAFF_ROLES = ("System Manager", *roles.DESK_ROLES)  # the estate's desk staff (the gate role is not among them)
+
+
+def credit_hold_response(path: str) -> Response:
+	"""The staff-only pause of an empty credit (spec 4.5): the same shape as the hold page, with its own text, 503."""
+	st = api.state()
+	text = core.CREDIT_AWAITING_TEXT if st.credit == "awaiting_prepayment" else core.CREDIT_HOLD_TEXT
+	if path.startswith("/api/"):
+		resp = Response(frappe.as_json({"exc_type": "ServiceOnHold", "message": text, "estavo_credit_hold": True}), status=503, content_type="application/json")
+	else:
+		resp = Response(HOLD_PAGE.format(text=html.escape(text)).replace("Service on hold", "Staff tools paused"), status=503, content_type="text/html; charset=utf-8")
+	resp.headers["Cache-Control"] = "no-store"
+	resp.headers["Retry-After"] = "3600"
+	return resp
+
+
+def credit_blocks(path: str) -> bool:
+	"""With the credit empty or the onboarding prepayment still due, the estate's staff are paused; the Master, residents, landlords, the
+	gate, payment webhooks and the pay pages are not."""
+	from estate_ops import master
+
+	if master.is_master_session() or _allowed(path):
+		return False
+	user = frappe.session.user
+	if user == "Guest":
+		return path.startswith(DESK_PREFIXES)
+	return bool(set(frappe.get_roles(user)) & set(STAFF_ROLES))
+
+
 def before_request():
 	request = getattr(frappe.local, "request", None)
 	if request is None:
 		return
 	st = api.state()
 	if not st.on_hold:
+		if st.credit in ("hold", "awaiting_prepayment") and credit_blocks(request.path):
+			raise ServiceUnavailable(response=credit_hold_response(request.path))
 		return
 	frappe.flags.mute_emails = True
 	from estate_ops import master

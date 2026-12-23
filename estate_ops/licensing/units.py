@@ -84,7 +84,9 @@ def notify_if_over(row, count: int):
 	                     if u not in ("Administrator", "Guest")})
 	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in recipients) if e and not e.endswith(".example")]
 	if emails:
-		frappe.sendmail(recipients=emails, subject="Your licensed units have been exceeded", message=body)
+		from estate_ops import mailsetup
+
+		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject="Your licensed units have been exceeded", message=body)
 
 
 def _ever_notified() -> bool:

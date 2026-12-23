@@ -27,6 +27,7 @@ after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate
 scheduler_events = {
 	"hourly": [
 		"estate_ops.auditor.setup.disable_expired",
+		"estate_ops.licensing.credit.hourly",
 		"estate_ops.whatsapp.verification.check_verification_timeouts",
 	],
 	"daily": [

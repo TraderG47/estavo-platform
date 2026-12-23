@@ -123,6 +123,66 @@ class TestSignedLicences(unittest.TestCase):
 		self.assertEqual((state.status, state.plan, state.expiry), ("cutoff", "annual", dt.date(2028, 1, 3)))
 
 
+class TestCreditOverlay(unittest.TestCase):
+	"""core.apply_credit: awaiting prepayment, grace and hold from the credit; the status itself is never touched."""
+	TODAY = dt.date(2027, 3, 10)
+
+	def state(self, plan="flow"):
+		terms = {**core.default_terms(plan, START), "licensed_units": 20}
+		mode = core.PLAN_MODE[plan]
+		expiry = core.add_months(START, 12).isoformat() if plan == "annual" else None
+		p = payload(plan, terms, mode=mode, expiry=expiry)
+		return p, core.evaluate(p, today=self.TODAY)
+
+	def apply(self, snap, plan="flow", today=None):
+		p, st = self.state(plan)
+		return core.apply_credit(st, p, snap, today or self.TODAY), st
+
+	def test_without_an_answer_from_hooks_nothing_changes(self):
+		for snap in (None, {}):
+			out, st = self.apply(snap)
+			self.assertEqual(out, st)
+
+	def test_a_positive_or_zero_credit_changes_nothing(self):
+		for balance in (500.0, 0.0):
+			out, st = self.apply({"activated": True, "balance": balance, "negative_since": None})
+			self.assertEqual((out, out.credit), (st, None))
+
+	def test_a_flow_licence_waits_for_its_prepayment_and_other_plans_do_not(self):
+		out, st = self.apply({"activated": False, "balance": 0.0, "negative_since": None})
+		self.assertEqual((out.credit, out.status, out.payments_open), ("awaiting_prepayment", st.status, True))
+		for plan in ("annual", "perpetual"):
+			out, st = self.apply({"activated": True, "balance": 0.0, "negative_since": None}, plan)
+			self.assertIsNone(out.credit)
+
+	def test_a_negative_credit_is_grace_for_seven_days_then_hold(self):
+		snap = {"activated": True, "balance": -2000.0, "negative_since": "2027-03-04"}
+		for today, expected in ((dt.date(2027, 3, 4), "grace"), (dt.date(2027, 3, 11), "grace"), (dt.date(2027, 3, 12), "hold"), (dt.date(2027, 6, 1), "hold")):
+			with self.subTest(today=today):
+				out, st = self.apply(snap, today=today)
+				self.assertEqual((out.credit, out.credit_since, out.credit_until), (expected, dt.date(2027, 3, 4), dt.date(2027, 3, 11)))
+				self.assertEqual((out.status, out.on_hold, out.payments_open), (st.status, False, True))  # staff tools only: residents keep paying
+
+	def test_the_grace_follows_the_licences_own_days(self):
+		p, st = self.state()
+		p["terms"]["wallet_grace_days"] = 3
+		out = core.apply_credit(st, p, {"activated": True, "balance": -1.0, "negative_since": "2027-03-08"}, self.TODAY)
+		self.assertEqual((out.credit, out.credit_until), ("grace", dt.date(2027, 3, 11)))
+		self.assertEqual(core.apply_credit(st, p, {"activated": True, "balance": -1.0, "negative_since": "2027-03-08"}, dt.date(2027, 3, 12)).credit, "hold")
+
+	def test_it_applies_to_annual_and_own_for_metered_costs_and_ends_when_topped_up(self):
+		snap = {"activated": True, "balance": -50.0, "negative_since": "2027-03-01"}
+		for plan in ("annual", "perpetual"):
+			self.assertEqual(self.apply(snap, plan)[0].credit, "hold")
+		self.assertIsNone(self.apply({"activated": True, "balance": 10.0, "negative_since": None})[0].credit)  # the sweep or a top-up ended it
+
+	def test_an_invalid_or_old_licence_is_left_alone(self):
+		p, st = self.state()
+		self.assertEqual(core.apply_credit(core.evaluate(None, today=self.TODAY), p, {"activated": False}, self.TODAY).credit, None)
+		old = payload(mode="perpetual")
+		self.assertIsNone(core.apply_credit(core.evaluate(old, today=self.TODAY), old, {"activated": False, "balance": -5, "negative_since": "2027-03-01"}, self.TODAY).credit)
+
+
 class TestIssuing(unittest.TestCase):
 	def args(self, **kw):
 		base = dict(tenant="lagoon", kid=None, issuer="t", grace_weeks=2, method="company", confirm=True, requested_by="Gabriel", years=None,

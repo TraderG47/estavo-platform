@@ -1479,3 +1479,44 @@ class TestMonthlyJobs(HooksBase):
 		self.assertEqual((jobs.next_period("2027-12"), jobs.next_period("2027-03"), jobs.previous_period("2027-01"), jobs.previous_period("2027-03")),
 		                 ("2028-01", "2027-04", "2026-12", "2027-02"))
 		self.assertEqual(list(jobs.periods("2027-11", "2028-02")), ["2027-11", "2027-12", "2028-01", "2028-02"])
+
+
+class TestNegativeSince(HooksBase):
+	def at(self, d):
+		import datetime as dt
+		from estavo_hooks import jobs
+		return dt.datetime(2027, 3, d, 12, tzinfo=jobs.LAGOS).timestamp()
+
+	def entry(self, day, kind, naira):
+		self.h.ledger._write("insert into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) values (?,?,?,?,?,?,?,?,?)",
+		                     (self.at(day), "alpha", "test", kind, "topup" if kind == "credit" else "subscription", int(naira * 100), "", "t", "t"))
+
+	def since(self):
+		from estavo_hooks import wallet
+		return wallet.negative_since(self.h.ledger, "alpha", "test")
+
+	def test_the_day_the_credit_went_below_zero_and_stayed(self):
+		self.assertIsNone(self.since())
+		self.entry(1, "credit", 100)
+		self.entry(3, "debit", 150)
+		self.assertEqual(self.since(), "2027-03-03")
+		self.entry(5, "debit", 10)  # deeper: the same run
+		self.assertEqual(self.since(), "2027-03-03")
+
+	def test_a_top_up_ends_it_and_a_later_dip_starts_a_new_one(self):
+		self.entry(1, "credit", 100)
+		self.entry(3, "debit", 150)
+		self.entry(6, "credit", 200)
+		self.assertIsNone(self.since())
+		self.entry(9, "debit", 400)
+		self.assertEqual(self.since(), "2027-03-09")
+
+	def test_exactly_zero_is_not_negative(self):
+		self.entry(1, "credit", 100)
+		self.entry(2, "debit", 100)
+		self.assertIsNone(self.since())
+
+	def test_it_reaches_the_site_in_the_credit_view(self):
+		self.entry(1, "credit", 100)
+		self.entry(3, "debit", 150)
+		self.assertEqual(self.api("get", "/v1/wallet").get_json()["negative_since"], "2027-03-03")

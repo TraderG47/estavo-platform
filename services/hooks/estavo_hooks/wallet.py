@@ -35,6 +35,24 @@ def view(entry: dict) -> dict:
 	        "reference": entry["reference"], "reason": entry["reason"], "by": entry["by"]}
 
 
+def negative_since(ledger, client: str, environment: str) -> str | None:
+	"""The Lagos date on which the credit last went below zero and has stayed there (the day grace started), or None when it is not negative."""
+	import datetime as dt
+	import zoneinfo
+
+	running, since = 0, None
+	for e in sorted(ledger.wallet_entries(client, environment, 100_000), key=lambda e: e["id"]):
+		before = running
+		running += e["amount"] if e["kind"] == "credit" else -e["amount"]
+		if before >= 0 > running:
+			since = e["at"]
+		elif running >= 0:
+			since = None
+	if running >= 0 or since is None:
+		return None
+	return dt.datetime.fromtimestamp(since, zoneinfo.ZoneInfo("Africa/Lagos")).date().isoformat()
+
+
 def summary(ledger, client: str, environment: str, plan: str | None, terms: dict | None, *, limit: int = 25) -> dict:
 	"""The client's credit as its staff and the Master see it. Amounts in naira. `activated` is the onboarding rule: a Flow licence
 	works once the required prepayment has arrived; every other licence (and one from before plans) is not held back by it."""
@@ -47,6 +65,7 @@ def summary(ledger, client: str, environment: str, plan: str | None, terms: dict
 		"environment": environment, "plan": plan, "balance": billing.to_naira(balance),
 		"expected_monthly_charge": billing.expected_monthly_charge(plan, terms, counted),
 		"target_balance": billing.target_balance(plan, terms, counted),
+		"negative_since": negative_since(ledger, client, environment),
 		"required_prepayment": required, "prepaid": billing.to_naira(prepaid),
 		"activated": plan != "flow" or prepaid >= billing.to_kobo(required),
 		"topup_request": ({"period": req["period"], "gap": billing.to_naira(req["gap"])} if (req := ledger.topup_request(client, environment)) else None),

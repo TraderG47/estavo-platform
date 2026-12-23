@@ -42,6 +42,20 @@ class Mail(unittest.TestCase):
 			self.assertNotIn("very-secret-key-123", " ".join(cmd))
 			self.assertIn("/run/estavo-secrets/smtp.env", " ".join(cmd))
 
+	def test_the_test_command_takes_a_role_and_an_optional_site(self):
+		f = self.tmp / "secrets/sites/smtp.env"
+		f.write_text("SMTP_KEY=k\n")
+		os.chmod(f, 0o600)
+		seen = []
+		with mock.patch.object(mail.subprocess, "run", side_effect=lambda cmd, **k: seen.append(cmd) or mock.Mock(returncode=0, stdout="{}", stderr="")), \
+				mock.patch.object(mail, "sites", return_value=["a.example.com"]):
+			mail.main(["test", "me@example.com"])
+			mail.main(["test", "me@example.com", "billing"])
+			mail.main(["test", "me@example.com", "alerts", "b.example.com"])
+		kw = [__import__("json").loads(c[-1]) for c in seen]
+		self.assertEqual([k["role"] for k in kw], ["noreply", "billing", "alerts"])
+		self.assertEqual([c[c.index("--site") + 1] for c in seen], ["a.example.com", "a.example.com", "b.example.com"])
+
 	def test_the_console_is_among_the_sites(self):
 		with mock.patch.object(mail.registry, "load", return_value={"t": {"bench": "billing-main", "site_name": "t.example.com", "status": "active"}}), \
 				mock.patch.object(mail.registry, "load_platform", return_value={"console": {"site_name": "master.admin.flexsource.internal"}}):

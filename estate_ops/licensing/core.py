@@ -100,6 +100,9 @@ MANUAL_GATE_TEXT = (
 	"Manual verification: access codes cannot be checked right now. Confirm each visitor with the resident "
 	"before letting them in, and record every entry."
 )
+CREDIT_HOLD_TEXT = ("ESTAVO prepaid subscription credit is empty, so staff tools are paused. Residents can still pay their dues. "
+                    "Top up the credit to restore them, or contact Flexsource.")
+CREDIT_AWAITING_TEXT = "ESTAVO is waiting for the onboarding prepayment to arrive. Staff tools open as soon as it is received."
 PAYMENTS_CLOSED_TEXT = "Online payment is unavailable at the moment. Please contact your estate management."
 
 
@@ -286,6 +289,9 @@ class State:
 	method: str | None = None
 	mode: str | None = None
 	plan: str | None = None     # flow | annual | perpetual; None for a licence from before plans
+	credit: str | None = None   # the prepaid subscription credit: None | grace | hold | awaiting_prepayment (staff tools only, never residents)
+	credit_since: dt.date | None = None  # the day the credit went below zero
+	credit_until: dt.date | None = None  # the last day of the credit's grace
 	start: dt.date | None = None
 	expiry: dt.date | None = None
 	grace_weeks: int | None = None
@@ -350,6 +356,23 @@ def evaluate(payload: dict | None, *, today: dt.date, invalid_reason: str = "", 
 	else:
 		status = "active"
 	return State(status=status, **common, **dates)
+
+
+def apply_credit(state: State, payload: dict | None, snapshot: dict | None, today: dt.date) -> State:
+	"""The prepaid subscription credit's effect on the licence state (licence wallet spec 4.5, 8): a Flow licence is not active until its
+	onboarding prepayment has arrived; a credit below zero (any plan) starts grace for `wallet_grace_days`, then hold. Hold pauses staff
+	tools only: `status` is untouched, so residents keep paying. A credit back at zero or above ends it. `snapshot` is what estavo-hooks last
+	said (activated, balance, negative_since); without one nothing changes: a hooks that is down never holds a client."""
+	if not state.valid or not payload or not payload.get("terms") or not snapshot:
+		return state
+	if payload.get("plan") == "flow" and snapshot.get("activated") is False:
+		return dataclasses.replace(state, credit="awaiting_prepayment")
+	since = snapshot.get("negative_since")
+	if not since or float(snapshot.get("balance") or 0) >= 0:
+		return state
+	since = dt.date.fromisoformat(since)
+	until = since + dt.timedelta(days=int(payload["terms"].get("wallet_grace_days", 7)))
+	return dataclasses.replace(state, credit="grace" if today <= until else "hold", credit_since=since, credit_until=until)
 
 
 def warning_due(state: State, already_sent: set) -> int | None:
