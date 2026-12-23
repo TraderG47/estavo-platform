@@ -125,9 +125,11 @@ class HooksBase(unittest.TestCase):
 		keys.PUBLIC_KEYS.clear()
 		keys.PUBLIC_KEYS.update(self._keys)
 
-	def licence(self, tid, site, expiry, issued="2027-01-01T00:00:00Z", method="company"):
+	def licence(self, tid, site, expiry, issued="2027-01-01T00:00:00Z", method="company", plan=None, terms=None):
 		payload = {"v": 1, "kid": "test-1", "serial": f"{tid}-{expiry}-{issued[:10]}", "tenant": tid, "site": site, "short_code": tid[:3].upper(), "method": method,
 		           "mode": "term", "start": "2027-01-01", "expiry": expiry, "grace_weeks": 2, "issued_at": issued, "issuer": "test"}
+		if plan == "flow":  # the Flow plan has no expiry: the credit drives grace and hold
+			payload.update(mode="perpetual", expiry=None, plan="flow", terms=terms)
 		doc = core.sign(payload, self.lkey)
 		folder = self.tmp / "licences" / tid
 		folder.mkdir(exist_ok=True)
@@ -983,3 +985,117 @@ class TestPaymentSafeguards(HooksBase):
 		(self.tmp / "secrets/paystack-test.env").unlink()
 		self.assertFalse(self.h.no_subaccount_allowed(self.h.tenants()["GAM"]))
 		(self.tmp / "secrets/paystack-test.env").write_text(f"PAYSTACK_SECRET_KEY={KEY}")
+
+
+class TestLicenceCredit(HooksBase):
+	"""Licence wallet spec sections 3 and 8: an append-only ledger per client and environment, posted once per reference."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 50000}
+
+	def flow_licence(self, tid="alpha", site="alpha.example.com"):
+		self.licence(tid, site, None, issued="2027-02-01T00:00:00Z", plan="flow", terms=self.TERMS)
+
+	def cli(self, *argv, by="gabriel"):
+		from estavo_hooks import cli
+		return cli.run(self.h, list(argv), by=by)
+
+	def fail(self, *argv):
+		with self.assertRaises(SystemExit) as cm:
+			self.cli(*argv)
+		return str(cm.exception)
+
+	def post(self, kind="credit", category="topup", naira=1000, **kw):
+		from estavo_hooks import wallet
+		return wallet.post(self.h.ledger, "alpha", "test", kind, category, naira, **kw)
+
+	def test_the_balance_is_credits_minus_debits_in_whole_kobo(self):
+		self.post(naira=70000, reference="t1")
+		self.post("debit", "subscription", 20000, reference="2027-02")
+		self.post("credit", "sweep", 300.55, reference="ALP-1")
+		self.assertEqual(self.h.ledger.wallet_balance("alpha", "test"), 5_030_055)
+		self.post("debit", "whatsapp", 80000, reference="2027-02")
+		self.assertEqual(self.h.ledger.wallet_balance("alpha", "test"), -2_969_945)  # it may go negative: that starts grace
+
+	def test_an_entry_with_a_reference_is_posted_once(self):
+		first, created = self.post("debit", "subscription", 20000, reference="2027-02")
+		again, created_again = self.post("debit", "subscription", 20000, reference="2027-02")
+		self.assertEqual((created, created_again, first["id"] == again["id"]), (True, False, True))
+		self.assertEqual(self.h.ledger.wallet_balance("alpha", "test"), -2_000_000)
+		self.post("debit", "subscription", 20000, reference="2027-03")  # another month is another entry
+		self.assertEqual(self.h.ledger.wallet_balance("alpha", "test"), -4_000_000)
+		self.post(reference="")
+		self.post(reference="")  # without a reference nothing is merged (a hand entry)
+		self.assertEqual(len(self.h.ledger.wallet_entries("alpha", "test")), 4)
+
+	def test_clients_and_environments_never_mix(self):
+		from estavo_hooks import wallet
+		wallet.post(self.h.ledger, "alpha", "test", "credit", "topup", 100, reference="r")
+		wallet.post(self.h.ledger, "alpha", "live", "credit", "topup", 200, reference="r")
+		wallet.post(self.h.ledger, "beta", "test", "credit", "topup", 300, reference="r")
+		self.assertEqual([self.h.ledger.wallet_balance(c, e) for c, e in (("alpha", "test"), ("alpha", "live"), ("beta", "test"), ("beta", "live"))],
+		                 [10000, 20000, 30000, 0])
+
+	def test_only_the_right_kind_of_entry_is_accepted(self):
+		from estavo_hooks import wallet
+		for args in (("credit", "subscription", 5), ("debit", "topup", 5), ("credit", "topup", 0), ("credit", "topup", -5), ("loan", "topup", 5),
+		             ("credit", "adjustment", 5)):
+			with self.subTest(args=args), self.assertRaises(wallet.WalletError):
+				wallet.post(self.h.ledger, "alpha", "test", *args, reason="")
+		self.assertEqual(self.h.ledger.wallet_entries("alpha", "test"), [])
+
+	def test_entries_cannot_be_changed_or_removed(self):
+		self.post(reference="x")
+		for sql in ("update wallet_entries set amount = 1", "delete from wallet_entries"):
+			with self.subTest(sql=sql), self.assertRaises(Exception):
+				self.h.ledger._write(sql)
+
+	def test_the_master_enters_credits_and_adjustments_with_a_reason(self):
+		self.flow_licence()
+		out = self.cli("wallet-credit", "alpha", "--category", "topup", "--amount", "70000", "--reference", "GTB-20261223-77", "--reason", "bank transfer received")
+		self.assertEqual((out["created"], out["balance"], out["entry"]["by"]), (True, 70000.0, "gabriel"))
+		self.assertFalse(self.cli("wallet-credit", "alpha", "--category", "topup", "--amount", "70000", "--reference", "GTB-20261223-77", "--reason", "again")["created"])
+		self.assertEqual(self.h.ledger.wallet_balance("alpha", "test"), 7_000_000)  # a transfer recorded twice counts once
+		out = self.cli("wallet-debit", "alpha", "--category", "adjustment", "--amount", "500", "--reason", "goodwill credit reversed")
+		self.assertEqual(out["balance"], 69500.0)
+
+	def test_by_hand_only_what_a_person_may_do(self):
+		for argv in (("wallet-debit", "alpha", "--category", "subscription", "--amount", "5", "--reason", "x"),
+		             ("wallet-credit", "alpha", "--category", "sweep", "--amount", "5", "--reason", "x")):
+			self.assertIn("may only be one of", self.fail(*argv))
+		for argv in (("wallet-credit", "alpha", "--category", "topup", "--amount", "5"), ("wallet-credit", "alpha", "--category", "topup", "--amount", "5", "--reason", " ")):
+			self.assertIn("reason is required", self.fail(*argv))
+		self.assertIn("above zero", self.fail("wallet-credit", "alpha", "--category", "topup", "--amount", "0", "--reason", "none"))
+		self.assertEqual(self.h.ledger.wallet_entries("alpha", "test"), [])
+
+	def test_a_flow_licence_activates_when_the_required_prepayment_has_arrived(self):
+		self.flow_licence()
+		summary = self.cli("wallet", "alpha")
+		self.assertEqual((summary["plan"], summary["required_prepayment"], summary["activated"]), ("flow", 90000.0, False))  # 50,000 + 2 x 20,000
+		self.cli("wallet-credit", "alpha", "--category", "onboarding_prepayment", "--amount", "89999", "--reason", "part payment")
+		self.assertFalse(self.cli("wallet", "alpha")["activated"])
+		self.cli("wallet-credit", "alpha", "--category", "onboarding_prepayment", "--amount", "1", "--reason", "the rest")
+		after = self.cli("wallet", "alpha")
+		self.assertEqual((after["activated"], after["prepaid"], after["balance"]), (True, 90000.0, 90000.0))
+		self.assertEqual((after["expected_monthly_charge"], after["target_balance"]), (20000.0, 20000.0))
+
+	def test_other_plans_and_old_licences_are_not_held_back(self):
+		self.licence("alpha", "alpha.example.com", "2027-12-31")  # a licence from before plans
+		summary = self.cli("wallet", "alpha")
+		self.assertEqual((summary["plan"], summary["activated"], summary["required_prepayment"], summary["expected_monthly_charge"]), (None, True, 0.0, 0.0))
+
+	def test_the_site_reads_it_through_the_internal_api_in_naira(self):
+		self.flow_licence()
+		self.cli("wallet-credit", "alpha", "--category", "topup", "--amount", "1234.56", "--reference", "r1", "--reason", "transfer")
+		r = self.api("get", "/v1/wallet")
+		self.assertEqual(r.status_code, 200)
+		body = r.get_json()
+		self.assertEqual((body["balance"], body["environment"], body["entries"][0]["amount"], body["entries"][0]["category"]), (1234.56, "test", 1234.56, "topup"))
+		self.assertEqual(self.api("get", "/v1/wallet", "beta.example.com", "beta-token-456").get_json()["balance"], 0.0)  # its own client only
+		self.assertEqual(self.api("get", "/v1/wallet", token="wrong").status_code, 401)
+
+	def test_the_test_and_live_credit_are_kept_apart_for_a_client(self):
+		self.flow_licence()
+		self.cli("wallet-credit", "alpha", "--category", "topup", "--amount", "100", "--reason", "test money")
+		self.go_live("alpha")
+		self.assertEqual(self.cli("wallet", "alpha")["balance"], 0.0)  # on live the credit is its own, empty
+

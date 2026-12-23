@@ -8,6 +8,10 @@
     python -m estavo_hooks.cli subaccount-disable|subaccount-enable <tenant> --reason R         # the split's status
     python -m estavo_hooks.cli history <tenant>                # every payment-configuration change, oldest first
     python -m estavo_hooks.cli alerts [--ack ID --note N]      # payments whose split or environment did not match
+    python -m estavo_hooks.cli wallet <tenant>                 the client's prepaid subscription credit: balance, activation, entries
+    python -m estavo_hooks.cli wallet-credit|wallet-debit <tenant> --category C --amount NAIRA --reason R [--reference REF]
+        by hand: credits onboarding_prepayment, topup (a bank transfer recorded with its reference), refund_reversal, adjustment;
+        debits adjustment only (every other debit is made by a job)
     python -m estavo_hooks.cli status | unrouted | retry-forwards | statement [<tenant>]
 """
 
@@ -16,6 +20,8 @@ import getpass
 import json
 import sys
 
+from estavo_hooks import licence as licence_mod
+from estavo_hooks import wallet as wallet_mod
 from estavo_hooks.app import build
 from estavo_hooks.paystack import PaystackError
 
@@ -55,6 +61,15 @@ def parser():
 		d = sub.add_parser(name)
 		d.add_argument("tenant")
 		d.add_argument("--reason", default="")
+	w = sub.add_parser("wallet")
+	w.add_argument("tenant")
+	for name in ("wallet-credit", "wallet-debit"):
+		x = sub.add_parser(name)
+		x.add_argument("tenant")
+		x.add_argument("--category", required=True)
+		x.add_argument("--amount", required=True, type=float)
+		x.add_argument("--reason", default="")
+		x.add_argument("--reference", default="")
 	hs = sub.add_parser("history")
 	hs.add_argument("tenant")
 	al = sub.add_parser("alerts")
@@ -128,6 +143,22 @@ def run(h, argv, by=None) -> object:
 			sys.exit(f"{t['id']} has no {env} subaccount")
 		h.ledger.change_subaccount(t["id"], env, by, need_reason(a.reason), status=status)
 		return {"tenant": t["id"], "environment": env, "split_status": status}
+	if a.cmd == "wallet":
+		t = tenant(a.tenant)
+		found = licence_mod.payload(h.cfg, t) or {}
+		return wallet_mod.summary(h.ledger, t["id"], h.env_of(t), found.get("plan"), found.get("terms"), limit=50)
+	if a.cmd in ("wallet-credit", "wallet-debit"):
+		t = tenant(a.tenant)
+		kind = "credit" if a.cmd == "wallet-credit" else "debit"
+		if a.category not in (wallet_mod.HAND_CREDITS if kind == "credit" else wallet_mod.HAND_DEBITS):
+			sys.exit(f"by hand a {kind} may only be one of {wallet_mod.HAND_CREDITS if kind == 'credit' else wallet_mod.HAND_DEBITS}")
+		if len((a.reason or "").strip()) < 3:
+			sys.exit("a reason is required (it is kept with the entry)")
+		try:
+			entry, created = wallet_mod.post(h.ledger, t["id"], h.env_of(t), kind, a.category, a.amount, reference=a.reference, reason=a.reason, by=by)
+		except wallet_mod.WalletError as e:
+			sys.exit(f"refused: {e}")
+		return {"entry": wallet_mod.view(entry), "created": created, "balance": h.ledger.wallet_balance(t["id"], h.env_of(t)) / 100}
 	if a.cmd == "history":
 		t = tenant(a.tenant)
 		return [{"id": r["id"], "at": r["at"], "by": r["by"], "environment": r["environment"], "subaccount": r["code"],

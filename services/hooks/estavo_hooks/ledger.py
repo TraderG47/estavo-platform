@@ -19,6 +19,13 @@ create table if not exists shares (
 create table if not exists subaccounts (
 	id integer primary key, tenant text not null, code text not null, verified integer not null, at real not null, by text,
 	environment text not null default 'test');
+create table if not exists wallet_entries (
+	id integer primary key, at real not null, client text not null, environment text not null, kind text not null,
+	category text not null, amount integer not null, reference text not null default '', reason text not null default '',
+	by text not null default '');
+create unique index if not exists wallet_entries_ref on wallet_entries (client, environment, category, reference) where reference != '';
+create trigger if not exists wallet_entries_no_update before update on wallet_entries begin select raise(abort, 'append-only'); end;
+create trigger if not exists wallet_entries_no_delete before delete on wallet_entries begin select raise(abort, 'append-only'); end;
 create table if not exists alerts (
 	id integer primary key, at real not null, kind text not null, tenant text, environment text, reference text, detail text);
 create table if not exists alert_acks (
@@ -195,6 +202,37 @@ class Ledger:
 			where += " and environment = ?"
 			args.append(environment)
 		return self.query(f"select id, at, by, environment, code, verified, status, bank_code, account_name, account_number, reason from subaccounts {where} order by id", args)
+
+	# -- the licence credit (licence wallet spec section 3): an append-only ledger per client and environment ----------------
+	def add_wallet_entry(self, client: str, environment: str, kind: str, category: str, amount: int, reference: str = "",
+	                     reason: str = "", by: str = "") -> tuple:
+		"""(entry, created). With a reference, posting the same (client, environment, category, reference) again returns the first entry
+		and changes nothing: a replayed webhook or a rerun job never doubles a debit or a credit."""
+		with self._lock, self._conn() as c:
+			cur = c.execute("insert or ignore into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) "
+			                "values (?,?,?,?,?,?,?,?,?)", (time.time(), client, environment, kind, category, int(amount), reference or "", reason or "", by or ""))
+			created = cur.rowcount == 1
+			row = c.execute("select * from wallet_entries where client = ? and environment = ? and category = ? and reference = ? "
+			                "order by id limit 1" if reference else "select * from wallet_entries where id = ?",
+			                (client, environment, category, reference) if reference else (cur.lastrowid,)).fetchone()
+			return dict(row), created
+
+	def wallet_balance(self, client: str, environment: str) -> int:
+		rows = self.query("select coalesce(sum(case kind when 'credit' then amount else -amount end), 0) as b from wallet_entries "
+		                  "where client = ? and environment = ?", (client, environment))
+		return int(rows[0]["b"])
+
+	def wallet_entries(self, client: str, environment: str, limit: int = 50, category: str | None = None) -> list:
+		where, args = "where client = ? and environment = ?", [client, environment]
+		if category:
+			where += " and category = ?"
+			args.append(category)
+		return self.query(f"select * from wallet_entries {where} order by id desc limit ?", (*args, limit))
+
+	def wallet_total(self, client: str, environment: str, kind: str, category: str) -> int:
+		rows = self.query("select coalesce(sum(amount), 0) as t from wallet_entries where client = ? and environment = ? and kind = ? and category = ?",
+		                  (client, environment, kind, category))
+		return int(rows[0]["t"])
 
 	# -- alerts: a payment whose split or environment does not match the tenant's (spec 9.5) ------------------------
 	def add_alert(self, kind: str, tenant: str = "", environment: str = "", reference: str = "", detail: str = "") -> int:

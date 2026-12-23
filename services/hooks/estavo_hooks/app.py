@@ -25,6 +25,7 @@ from werkzeug.routing import Map, Rule
 from werkzeug.wrappers import Request, Response
 
 from estavo_hooks import licence as licence_mod
+from estavo_hooks import wallet as wallet_mod
 from estavo_hooks.config import ENVIRONMENTS, Config, key_kind, load_tenants
 from estavo_hooks.ledger import Ledger, dumps
 from estavo_hooks.paystack import Paystack, PaystackError, signature_ok
@@ -291,6 +292,7 @@ class Hooks:
 	URLS = Map([
 		Rule("/v1/initialize", endpoint="initialize", methods=["POST"]),
 		Rule("/v1/transfer", endpoint="transfer", methods=["POST"]),
+		Rule("/v1/wallet", endpoint="wallet", methods=["GET"]),
 		Rule("/v1/verify/<reference>", endpoint="verify", methods=["GET"]),
 		Rule("/v1/refund", endpoint="refund", methods=["POST"]),
 		Rule("/v1/dva", endpoint="dva", methods=["POST"]),
@@ -517,6 +519,11 @@ class Hooks:
 					log.warning("DVA %s of %s: %s", num, tid, e)
 					out["errors"].append(f"{num}: {type(e).__name__}: {str(e)[:120]}")
 		return out
+
+	def api_wallet(self, tenant, body):
+		"""The client's prepaid subscription credit: balance, what is expected, whether the licence has been activated, the last entries."""
+		found = licence_mod.payload(self.cfg, tenant) or {}
+		return self.json(wallet_mod.summary(self.ledger, tenant["id"], self.env_of(tenant), found.get("plan"), found.get("terms")))
 
 	def api_status(self, tenant, body):
 		st = self.licence(tenant)
