@@ -35,10 +35,12 @@ def view(entry: dict) -> dict:
 	        "reference": entry["reference"], "reason": entry["reason"], "by": entry["by"]}
 
 
-def summary(ledger, client: str, environment: str, plan: str | None, terms: dict | None, *, limit: int = 25, counted: int | None = None) -> dict:
+def summary(ledger, client: str, environment: str, plan: str | None, terms: dict | None, *, limit: int = 25) -> dict:
 	"""The client's credit as its staff and the Master see it. Amounts in naira. `activated` is the onboarding rule: a Flow licence
 	works once the required prepayment has arrived; every other licence (and one from before plans) is not held back by it."""
 	balance = ledger.wallet_balance(client, environment)
+	units = ledger.unit_report(client, environment)
+	counted = units["peak"] if units else None
 	required = billing.required_prepayment(plan, terms)
 	prepaid = ledger.wallet_total(client, environment, "credit", "onboarding_prepayment")
 	return {
@@ -47,5 +49,7 @@ def summary(ledger, client: str, environment: str, plan: str | None, terms: dict
 		"target_balance": billing.target_balance(plan, terms, counted),
 		"required_prepayment": required, "prepaid": billing.to_naira(prepaid),
 		"activated": plan != "flow" or prepaid >= billing.to_kobo(required),
+		"topup_request": ({"period": req["period"], "gap": billing.to_naira(req["gap"])} if (req := ledger.topup_request(client, environment)) else None),
+		"units": ({k: units[k] for k in ("period", "count_on_first", "peak", "licensed_units", "above_months")} if units else None),
 		"entries": [view(e) for e in ledger.wallet_entries(client, environment, limit)],
 	}

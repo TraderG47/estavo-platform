@@ -68,3 +68,24 @@ def sweep_share_kobo(plan: str | None, terms: dict | None, amount_kobo: int, bal
 	cap = int(math.floor(amount_kobo * float(terms["sweep_cap_percent"]) / 100))
 	missing = max(0, to_kobo(target_balance(plan, terms, counted)) - balance_kobo - pending_kobo)
 	return max(0, min(cap, missing))
+
+
+def unit_rate(plan: str | None, terms: dict | None) -> float:
+	"""The monthly price of one more unit: the unit price (per unit), the per-unit minimum (rent), nothing for a flat licence."""
+	if plan != "flow" or not terms:
+		return 0.0
+	return {"per_unit": float(terms["unit_price"]), "percent_of_rent": float(terms["rent_fee_minimum_per_unit"]), "flat": 0.0}[terms["billing_basis"]]
+
+
+def month_end_extra(plan: str | None, terms: dict | None, count_on_first: int | None, peak: int | None) -> tuple:
+	"""(category, naira) the month-end job debits for units beyond what the 1st debited (spec 2a), no proration: a unit added
+	mid-month pays for that month once, and removing units before the 1st then adding them back gains nothing, because the peak counts.
+	Flow: the units above the 1st's billed number, at the unit rate (category true_up). Annual and Own: the units above the licensed
+	number at the overage price (category overage). Flat: nothing."""
+	if not terms or plan not in ("flow", "annual", "perpetual"):
+		return ("", 0.0)
+	if plan == "flow":
+		extra = max(0, billable_units(terms, peak) - billable_units(terms, count_on_first))
+		return ("true_up", round(extra * unit_rate(plan, terms), 2))
+	extra = max(0, int(peak or 0) - int(terms["licensed_units"]))
+	return ("overage", round(extra * float(terms["overage_unit_price"]), 2))

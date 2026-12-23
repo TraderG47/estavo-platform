@@ -12,6 +12,7 @@
     python -m estavo_hooks.cli wallet-credit|wallet-debit <tenant> --category C --amount NAIRA --reason R [--reference REF]
         by hand: credits onboarding_prepayment, topup (a bank transfer recorded with its reference), refund_reversal, adjustment;
         debits adjustment only (every other debit is made by a job)
+    python -m estavo_hooks.cli run-jobs [--at YYYY-MM-DDTHH:MM]   the monthly licence credit jobs now (they also run by themselves)
     python -m estavo_hooks.cli status | unrouted | retry-forwards | statement [<tenant>]
 """
 
@@ -20,6 +21,7 @@ import getpass
 import json
 import sys
 
+from estavo_hooks import jobs as jobs_mod
 from estavo_hooks import licence as licence_mod
 from estavo_hooks import wallet as wallet_mod
 from estavo_hooks.app import build
@@ -61,6 +63,8 @@ def parser():
 		d = sub.add_parser(name)
 		d.add_argument("tenant")
 		d.add_argument("--reason", default="")
+	rj = sub.add_parser("run-jobs")
+	rj.add_argument("--at", help="a Lagos time to run as, for a catch-up or a check (default now)")
 	w = sub.add_parser("wallet")
 	w.add_argument("tenant")
 	for name in ("wallet-credit", "wallet-debit"):
@@ -143,6 +147,10 @@ def run(h, argv, by=None) -> object:
 			sys.exit(f"{t['id']} has no {env} subaccount")
 		h.ledger.change_subaccount(t["id"], env, by, need_reason(a.reason), status=status)
 		return {"tenant": t["id"], "environment": env, "split_status": status}
+	if a.cmd == "run-jobs":
+		import datetime as dt
+		at = dt.datetime.fromisoformat(a.at).replace(tzinfo=jobs_mod.LAGOS) if a.at else None
+		return [{"client": c, "environment": e, "done": d} for c, e, d in jobs_mod.run_all(h, at)]
 	if a.cmd == "wallet":
 		t = tenant(a.tenant)
 		found = licence_mod.payload(h.cfg, t) or {}

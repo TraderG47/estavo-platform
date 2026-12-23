@@ -1,0 +1,139 @@
+"""The licence credit's monthly jobs (licence wallet spec section 4), run by estavo-hooks' own loop in Africa/Lagos time.
+
+Every posting carries a reference built from the month, so running a job again, late, or after a restart never doubles anything and a
+missed run is made up the next time. The jobs, in the order they matter on the 1st at 00:30:
+  - the onboarding fee, once, when the required prepayment has arrived;
+  - the month's subscription, in advance, from the 1st after activation (Flow with a per-unit or flat basis; a rental business pays by
+    sweep and by the offline debits, never a monthly charge);
+  - for the month just closed: the unit true-up (Flow) or the overage (Annual and Own), on the peak the site reported;
+  - from the 20th: a top-up request for the gap when the credit will not cover next month.
+The WhatsApp usage debit and the statements are separate (3w-2 and milestone 7)."""
+
+import datetime as dt
+import zoneinfo
+
+from estate_ops.licensing import billing
+
+from estavo_hooks import licence as licence_mod
+from estavo_hooks import wallet as wallet_mod
+
+LAGOS = zoneinfo.ZoneInfo("Africa/Lagos")
+RUN_AFTER = (0, 30)  # a month's debits are made from 00:30 on its 1st
+TOPUP_DAY = 20
+
+
+def lagos_now() -> dt.datetime:
+	return dt.datetime.now(LAGOS)
+
+
+def period_of(day: dt.date) -> str:
+	return f"{day:%Y-%m}"
+
+
+def first_of(period: str) -> dt.datetime:
+	y, m = (int(x) for x in period.split("-"))
+	return dt.datetime(y, m, 1, *RUN_AFTER, tzinfo=LAGOS)
+
+
+def next_period(period: str) -> str:
+	y, m = (int(x) for x in period.split("-"))
+	return f"{y + (m == 12)}-{m % 12 + 1:02d}"
+
+
+def previous_period(period: str) -> str:
+	y, m = (int(x) for x in period.split("-"))
+	return f"{y - (m == 1)}-{(m - 2) % 12 + 1:02d}"
+
+
+def periods(start: str, end: str):
+	"""Every month from `start` up to and including `end`."""
+	p = start
+	while p <= end:
+		yield p
+		p = next_period(p)
+
+
+def activated_at(ledger, client: str, env: str, plan: str, terms: dict, payload: dict) -> dt.datetime | None:
+	"""When the Flow licence became active: the entry that brought the onboarding prepayments to the required amount (or, when nothing
+	is required, the licence's start). None while the prepayment is short."""
+	required = billing.to_kobo(billing.required_prepayment(plan, terms))
+	if required <= 0:
+		return dt.datetime.fromisoformat(payload["start"]).replace(hour=0, minute=0, tzinfo=LAGOS)
+	running = 0
+	for e in sorted(ledger.wallet_entries(client, env, 10_000, "onboarding_prepayment"), key=lambda e: e["id"]):
+		running += e["amount"]
+		if running >= required:
+			return dt.datetime.fromtimestamp(e["at"], LAGOS)
+	return None
+
+
+def post(ledger, client, env, kind, category, naira, reference, reason) -> bool:
+	if billing.to_kobo(naira) <= 0:
+		return False
+	return wallet_mod.post(ledger, client, env, kind, category, naira, reference=reference, reason=reason, by="job")[1]
+
+
+def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) -> dict:
+	"""All of one client's jobs as of `now` (Lagos time). Returns what was posted, for the log."""
+	plan, terms, client = payload.get("plan"), payload.get("terms"), tenant["id"]
+	done = {"onboarding_fee": 0, "subscription": [], "true_up": [], "overage": [], "topup_request": None}
+	if not terms or plan not in ("flow", "annual", "perpetual"):
+		return done  # a licence from before plans: nothing to debit
+	current = period_of(now.date())
+	start_period = period_of(dt.date.fromisoformat(payload["start"]))
+	active = None
+	if plan == "flow":
+		active = activated_at(ledger, client, env, plan, terms, payload)
+		if active is None:
+			return done  # not activated: no fee, no subscription, no true-up
+		fee = float(terms["onboarding_fee"])
+		if fee > 0 and post(ledger, client, env, "debit", "onboarding_fee", fee, "onboarding", "onboarding fee"):
+			done["onboarding_fee"] = fee
+	# the subscription, in advance, for every month whose 1st has come and that began after activation
+	if plan == "flow" and terms["billing_basis"] in ("per_unit", "flat"):
+		for p in periods(period_of(active.date()), current):
+			if first_of(p) <= active or now < first_of(p):
+				continue  # before activation, or its 1st at 00:30 has not come
+			report = ledger.unit_report(client, env, p)
+			amount = billing.expected_monthly_charge(plan, terms, report["count_on_first"] if report else None)
+			if post(ledger, client, env, "debit", "subscription", amount, p, f"subscription {p}"):
+				done["subscription"].append((p, amount))
+	# the month just closed: units above what the 1st debited (Flow) or above the licence (Annual and Own)
+	first_period = period_of(active.date()) if active else start_period
+	for p in periods(first_period, previous_period(current)):
+		if now < first_of(next_period(p)):
+			continue
+		report = ledger.unit_report(client, env, p)
+		if not report:
+			continue
+		category, amount = billing.month_end_extra(plan, terms, report["count_on_first"], report["peak"])
+		if category and post(ledger, client, env, "debit", category, amount, p, f"{category.replace('_', '-')} {p}: {report['count_on_first']} units on the 1st, peak {report['peak']}"):
+			done[category].append((p, amount))
+	# from the 20th: ask for the gap when the credit will not cover next month
+	if now.day >= TOPUP_DAY and plan in ("flow", "annual", "perpetual"):
+		gap = topup_gap(ledger, client, env, plan, terms)
+		if gap > 0 and ledger.add_topup_request(client, env, period_of(now.date()), billing.to_kobo(gap)):
+			done["topup_request"] = gap
+	return done
+
+
+def topup_gap(ledger, client: str, env: str, plan: str, terms: dict) -> float:
+	"""What the client should add so the credit covers next month: the expected charge plus the buffer (Flow), or the metered costs a
+	month brings (Annual and Own: nothing is charged ahead, so they are asked only when the credit is negative)."""
+	balance = billing.to_naira(ledger.wallet_balance(client, env))
+	report = ledger.unit_report(client, env)
+	need = billing.target_balance(plan, terms, report["peak"] if report else None) if plan == "flow" else 0.0
+	return round(max(0.0, need - balance), 2)
+
+
+def run_all(hooks, now: dt.datetime | None = None) -> list:
+	"""Every Paystack client on this bench. Safe to call as often as you like."""
+	now = now or lagos_now()
+	out = []
+	for tenant in hooks.tenants().values():
+		payload = licence_mod.payload(hooks.cfg, tenant)
+		if not payload:
+			continue
+		env = hooks.env_of(tenant)
+		out.append((tenant["id"], env, run_client(hooks.ledger, tenant, env, payload, now)))
+	return out

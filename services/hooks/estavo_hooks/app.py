@@ -24,6 +24,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import Map, Rule
 from werkzeug.wrappers import Request, Response
 
+from estavo_hooks import jobs as jobs_mod
 from estavo_hooks import licence as licence_mod
 from estavo_hooks import wallet as wallet_mod
 from estate_ops.licensing import billing
@@ -300,6 +301,7 @@ class Hooks:
 		Rule("/v1/initialize", endpoint="initialize", methods=["POST"]),
 		Rule("/v1/transfer", endpoint="transfer", methods=["POST"]),
 		Rule("/v1/wallet", endpoint="wallet", methods=["GET"]),
+		Rule("/v1/units", endpoint="units", methods=["POST"]),
 		Rule("/v1/verify/<reference>", endpoint="verify", methods=["GET"]),
 		Rule("/v1/refund", endpoint="refund", methods=["POST"]),
 		Rule("/v1/dva", endpoint="dva", methods=["POST"]),
@@ -390,8 +392,10 @@ class Hooks:
 		if found.get("plan") != "flow" or not subaccount:
 			return 0
 		rent = body.get("rent_kobo")
+		units = self.ledger.unit_report(tenant["id"], env)
 		return billing.sweep_share_kobo("flow", found["terms"], amount, self.ledger.wallet_balance(tenant["id"], env),
-		                                self.ledger.sweeps_pending_total(tenant["id"], env), None, int(rent) if rent not in (None, "") else None)
+		                                self.ledger.sweeps_pending_total(tenant["id"], env), units["peak"] if units else None,
+		                                int(rent) if rent not in (None, "") else None)
 
 	def make_sweep_group(self, tenant, env, ref: str, amount: int, share: int, subaccount: str):
 		"""The per-payment split group: the client's amount to its subaccount, the remainder (the sweep share, and nothing else) to the
@@ -614,6 +618,20 @@ class Hooks:
 					out["errors"].append(f"{num}: {type(e).__name__}: {str(e)[:120]}")
 		return out
 
+	def api_units(self, tenant, body):
+		"""The site reports a month's unit counts (the count on the 1st and the peak) for the 1st's debit and the month-end true-up."""
+		period = str(body.get("period") or "")
+		if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", period):
+			raise ApiError("period must be YYYY-MM", 400)
+		try:
+			first, peak, licensed = (int(body[k]) for k in ("count_on_first", "peak", "licensed_units"))
+		except (KeyError, TypeError, ValueError):
+			raise ApiError("count_on_first, peak and licensed_units are whole numbers", 400) from None
+		if min(first, peak, licensed) < 0 or peak < first:
+			raise ApiError("the counts are not possible (the peak is at least the count on the 1st)", 400)
+		self.ledger.add_unit_report(tenant["id"], self.env_of(tenant), period, first, peak, licensed, int(body.get("above_licence_months") or 0))
+		return self.json({"ok": True})
+
 	def api_wallet(self, tenant, body):
 		"""The client's prepaid subscription credit: balance, what is expected, whether the licence has been activated, the last entries."""
 		found = licence_mod.payload(self.cfg, tenant) or {}
@@ -715,6 +733,7 @@ def build():
 
 		def loop():
 			last_dva = 0.0
+			last_billing = 0.0
 			while True:
 				time.sleep(every)
 				try:
@@ -725,6 +744,12 @@ def build():
 					hooks.cancel_stale_sweeps()
 				except Exception:
 					log.exception("closing stale sweeps failed")
+				if time.time() - last_billing >= 600:  # the monthly jobs are idempotent; every ten minutes is plenty
+					last_billing = time.time()
+					try:
+						jobs_mod.run_all(hooks)
+					except Exception:
+						log.exception("the licence credit jobs failed")
 				if dva_every and time.time() - last_dva >= dva_every:
 					last_dva = time.time()
 					try:
