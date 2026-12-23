@@ -32,6 +32,11 @@ create table if not exists unit_reports (
 	count_on_first integer not null, peak integer not null, licensed_units integer not null, above_months integer not null default 0);
 create trigger if not exists unit_reports_no_update before update on unit_reports begin select raise(abort, 'append-only'); end;
 create trigger if not exists unit_reports_no_delete before delete on unit_reports begin select raise(abort, 'append-only'); end;
+create table if not exists topup_requests (
+	client text not null, environment text not null, period text not null, gap integer not null, at real not null,
+	primary key (client, environment, period));
+create trigger if not exists topup_requests_no_update before update on topup_requests begin select raise(abort, 'append-only'); end;
+create trigger if not exists topup_requests_no_delete before delete on topup_requests begin select raise(abort, 'append-only'); end;
 create table if not exists sweeps (
 	reference text primary key, client text not null, environment text not null, amount integer not null, payment integer not null,
 	split_code text not null, split_id text, created_at real not null);
@@ -264,6 +269,17 @@ class Ledger:
 		rows = self.query("select coalesce(sum(amount), 0) as t from wallet_entries where client = ? and environment = ? and kind = ? and category = ?",
 		                  (client, environment, kind, category))
 		return int(rows[0]["t"])
+
+	# -- top-up requests, one per client and month (the 20th's job) -------------------------------------------------
+	def add_topup_request(self, client: str, environment: str, period: str, gap: int) -> bool:
+		"""True when this is the month's first request (the site then sends the notice); the gap is the amount at that time."""
+		with self._lock, self._use() as c:
+			return c.execute("insert or ignore into topup_requests (client, environment, period, gap, at) values (?,?,?,?,?)",
+			                 (client, environment, period, int(gap), time.time())).rowcount == 1
+
+	def topup_request(self, client: str, environment: str) -> dict | None:
+		rows = self.query("select * from topup_requests where client = ? and environment = ? order by period desc limit 1", (client, environment))
+		return rows[0] if rows else None
 
 	# -- the units a client is billed on, reported by its site (spec 2a) ------------------------------------------------
 	def add_unit_report(self, client: str, environment: str, period: str, count_on_first: int, peak: int, licensed_units: int, above_months: int = 0) -> int:

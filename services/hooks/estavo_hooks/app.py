@@ -24,6 +24,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import Map, Rule
 from werkzeug.wrappers import Request, Response
 
+from estavo_hooks import jobs as jobs_mod
 from estavo_hooks import licence as licence_mod
 from estavo_hooks import wallet as wallet_mod
 from estate_ops.licensing import billing
@@ -732,6 +733,7 @@ def build():
 
 		def loop():
 			last_dva = 0.0
+			last_billing = 0.0
 			while True:
 				time.sleep(every)
 				try:
@@ -742,6 +744,12 @@ def build():
 					hooks.cancel_stale_sweeps()
 				except Exception:
 					log.exception("closing stale sweeps failed")
+				if time.time() - last_billing >= 600:  # the monthly jobs are idempotent; every ten minutes is plenty
+					last_billing = time.time()
+					try:
+						jobs_mod.run_all(hooks)
+					except Exception:
+						log.exception("the licence credit jobs failed")
 				if dva_every and time.time() - last_dva >= dva_every:
 					last_dva = time.time()
 					try:

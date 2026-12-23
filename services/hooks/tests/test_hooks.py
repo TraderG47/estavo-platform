@@ -135,8 +135,10 @@ class HooksBase(unittest.TestCase):
 	def licence(self, tid, site, expiry, issued="2027-01-01T00:00:00Z", method="company", plan=None, terms=None):
 		payload = {"v": 1, "kid": "test-1", "serial": f"{tid}-{expiry}-{issued[:10]}", "tenant": tid, "site": site, "short_code": tid[:3].upper(), "method": method,
 		           "mode": "term", "start": "2027-01-01", "expiry": expiry, "grace_weeks": 2, "issued_at": issued, "issuer": "test"}
-		if plan == "flow":  # the Flow plan has no expiry: the credit drives grace and hold
-			payload.update(mode="perpetual", expiry=None, plan="flow", terms=terms)
+		if plan in ("flow", "perpetual"):  # no expiry: the credit (Flow) or the maintenance date (Own) drives grace and hold
+			payload.update(mode="perpetual", expiry=None, plan=plan, terms=terms)
+		elif plan == "annual":  # a term of term_months from the start (2027-01-01)
+			payload.update(plan="annual", terms=terms)
 		doc = core.sign(payload, self.lkey)
 		folder = self.tmp / "licences" / tid
 		folder.mkdir(exist_ok=True)
@@ -1322,3 +1324,158 @@ class TestUnitReports(HooksBase):
 		r = self.api("post", "/v1/initialize", account_env=None, body={"reference": "ALP-U1-90", "amount_kobo": 1_000_000, "email": "a@example.com",
 		                                                              "account_environment": "sandbox"})
 		self.assertEqual(r.get_json()["sweep_kobo"], 1000)  # only 10 is missing
+
+
+class TestMonthlyJobs(HooksBase):
+	"""Licence wallet spec section 4: the debit on the 1st at 00:30, the true-up, the 20th's request, the onboarding activation; every posting
+	once per month however often the job runs."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 50000}  # prepayment 90,000; month 20,000
+
+	def at(self, y, m, d, hh=12, mm=0):
+		import datetime as dt
+		from estavo_hooks import jobs
+		return dt.datetime(y, m, d, hh, mm, tzinfo=jobs.LAGOS)
+
+	def entry(self, when, kind, category, naira, reference=""):
+		"""A ledger entry made at a chosen time (the ledger cannot be edited, so the time is part of the insert)."""
+		self.h.ledger._write("insert into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) values (?,?,?,?,?,?,?,?,?)",
+		                     (when.timestamp(), "alpha", "test", kind, category, int(naira * 100), reference, "test", "test"))
+
+	def go(self, now):
+		from estavo_hooks import jobs
+		out = {c: d for c, e, d in jobs.run_all(self.h, now)}
+		return out.get("alpha")
+
+	def balance(self):
+		return self.h.ledger.wallet_balance("alpha", "test") / 100
+
+	def lines(self, category=None):
+		return sorted((e["category"], e["reference"], e["amount"] / 100) for e in self.h.ledger.wallet_entries("alpha", "test", 1000, category))
+
+	def flow(self, **terms):
+		self.licence("alpha", "alpha.example.com", None, issued="2027-02-01T00:00:00Z", plan="flow", terms={**self.TERMS, **terms})
+
+	def report(self, period, first, peak, licensed=20):
+		self.h.ledger.add_unit_report("alpha", "test", period, first, peak, licensed)
+
+	def test_nothing_is_debited_before_the_prepayment_has_arrived(self):
+		self.flow()
+		self.entry(self.at(2027, 1, 5), "credit", "onboarding_prepayment", 89_999)
+		self.go(self.at(2027, 3, 1, 0, 30))
+		self.assertEqual(self.lines("subscription") + self.lines("onboarding_fee"), [])
+
+	def test_activation_charges_the_onboarding_fee_once_and_the_subscription_starts_on_the_next_1st(self):
+		self.flow()
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000)
+		done = self.go(self.at(2027, 1, 20))
+		self.assertEqual((done["onboarding_fee"], done["subscription"]), (50000.0, []))  # January is part of the onboarding
+		self.assertEqual(self.balance(), 40_000.0)
+		self.go(self.at(2027, 1, 21))
+		self.assertEqual(self.lines("onboarding_fee"), [("onboarding_fee", "onboarding", 50000.0)])
+		self.assertEqual(self.go(self.at(2027, 2, 1, 0, 29))["subscription"], [])  # 00:29: not yet
+		self.assertEqual(self.go(self.at(2027, 2, 1, 0, 30))["subscription"], [("2027-02", 20000.0)])
+		self.assertEqual(self.balance(), 20_000.0)
+
+	def test_running_again_or_late_never_doubles_and_makes_up_missed_months(self):
+		self.flow()
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000)
+		self.go(self.at(2027, 2, 1, 1))
+		self.go(self.at(2027, 2, 1, 1))
+		self.go(self.at(2027, 2, 15))
+		self.assertEqual(self.lines("subscription"), [("subscription", "2027-02", 20000.0)])
+		done = self.go(self.at(2027, 5, 3))  # the service was down for three months
+		self.assertEqual([p for p, _ in done["subscription"]], ["2027-03", "2027-04", "2027-05"])
+		self.assertEqual(len(self.lines("subscription")), 4)
+		self.assertEqual(self.balance(), 90_000 - 50_000 - 4 * 20_000)  # it goes negative: that starts grace on the site
+
+	def test_the_month_is_debited_on_the_count_of_the_1st_with_the_licensed_floor(self):
+		self.flow()
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000)
+		self.report("2027-02", 22, 22)
+		self.report("2027-03", 12, 12)
+		self.go(self.at(2027, 3, 2))
+		self.assertEqual(self.lines("subscription"), [("subscription", "2027-02", 22000.0), ("subscription", "2027-03", 20000.0)])
+
+	def test_the_month_just_closed_is_trued_up_on_its_peak(self):
+		self.flow()
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000)
+		self.report("2027-02", 22, 25)
+		self.go(self.at(2027, 2, 28, 23, 59))
+		self.assertEqual(self.lines("true_up"), [])  # the month is not over yet
+		done = self.go(self.at(2027, 3, 1, 0, 30))
+		self.assertEqual(done["true_up"], [("2027-02", 3000.0)])  # 22 were debited on the 1st, the peak was 25
+		self.go(self.at(2027, 3, 9))
+		self.assertEqual(self.lines("true_up"), [("true_up", "2027-02", 3000.0)])
+
+	def overage_case(self, plan, expiry, terms):
+		self.licence("alpha", "alpha.example.com", expiry, issued="2027-02-01T00:00:00Z", plan=plan, terms={**terms, "licensed_units": 20, "overage_unit_price": 800})
+		self.report("2027-02", 20, 23)
+		done = self.go(self.at(2027, 3, 1, 0, 30))
+		self.assertEqual((done["subscription"], done["onboarding_fee"], done["overage"]), ([], 0, [("2027-02", 2400.0)]))
+		self.assertEqual(self.lines("overage"), [("overage", "2027-02", 2400.0)])
+		self.assertEqual(self.lines("subscription") + self.lines("onboarding_fee"), [])  # no monthly charge and no activation step
+
+	def test_annual_pays_only_overage(self):
+		self.overage_case("annual", "2027-12-31", core.default_terms("annual"))
+
+	def test_own_pays_only_overage(self):
+		import datetime as dt
+		self.overage_case("perpetual", None, core.default_terms("perpetual", dt.date(2027, 1, 1)))
+
+	def test_a_flat_licence_is_debited_its_flat_amount_and_a_rental_business_no_monthly_charge(self):
+		self.flow(billing_basis="flat", flat_monthly_charge=90_000, sweep_cap_percent=0, onboarding_fee=0, prepay_months_at_onboarding=1)
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000)
+		self.assertEqual(self.go(self.at(2027, 2, 1, 1))["subscription"], [("2027-02", 90000.0)])
+
+	def test_a_rental_business_pays_by_sweep_and_offline_debits_not_a_monthly_charge(self):
+		self.flow(billing_basis="percent_of_rent", rent_fee_percent=4, rent_fee_minimum_per_unit=500, onboarding_fee=0)
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 10_000)  # one month's expected fee, held as a deposit
+		self.assertEqual(self.go(self.at(2027, 3, 5))["subscription"], [])
+		self.assertEqual(self.balance(), 10_000.0)
+
+	def test_the_20th_asks_for_the_gap_once_a_month(self):
+		self.flow()
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000)
+		self.entry(self.at(2027, 2, 2), "debit", "adjustment", 5_000, "adj-1")  # 90,000 - 50,000 fee - 20,000 February - 5,000 = 15,000  # the credit runs low
+		self.assertIsNone(self.go(self.at(2027, 2, 19))["topup_request"])
+		self.assertEqual(self.go(self.at(2027, 2, 20))["topup_request"], 5000.0)  # 15,000 held; next month needs 20,000
+		self.assertIsNone(self.go(self.at(2027, 2, 21))["topup_request"])  # once per month
+		self.assertEqual(self.h.ledger.topup_request("alpha", "test")["gap"], 500_000)
+		self.entry(self.at(2027, 3, 3), "credit", "topup", 40_000, "GTB-1")
+		self.assertIsNone(self.go(self.at(2027, 3, 21))["topup_request"])  # enough now: nothing to ask
+
+	def test_the_request_is_shown_to_the_site_with_the_credit(self):
+		self.flow()
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000)
+		self.entry(self.at(2027, 2, 2), "debit", "adjustment", 5_000, "adj-1")  # 90,000 - 50,000 fee - 20,000 February - 5,000 = 15,000
+		self.go(self.at(2027, 2, 20))
+		body = self.api("get", "/v1/wallet").get_json()
+		self.assertEqual(body["topup_request"], {"period": "2027-02", "gap": 5000.0})
+
+	def test_a_licence_from_before_plans_and_a_client_without_a_licence_are_left_alone(self):
+		self.licence("alpha", "alpha.example.com", "2027-12-31")
+		self.assertEqual(self.go(self.at(2027, 3, 1, 1))["subscription"], [])
+		self.assertEqual(self.lines(), [])
+
+	def test_test_and_live_credits_are_debited_separately(self):
+		self.flow()
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000)
+		self.go_live("alpha")
+		from estavo_hooks import jobs
+		done = {(c, e): d for c, e, d in jobs.run_all(self.h, self.at(2027, 3, 2))}
+		self.assertEqual(done[("alpha", "live")]["subscription"], [])  # the live credit is empty: not activated, nothing debited
+		self.assertEqual(self.h.ledger.wallet_balance("alpha", "test"), 9_000_000)
+
+	def test_the_master_can_run_the_jobs_by_hand(self):
+		from estavo_hooks import cli
+		self.flow()
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000)
+		out = cli.run(self.h, ["run-jobs", "--at", "2027-02-01T09:00"], by="gabriel")
+		self.assertEqual([(o["client"], o["done"]["subscription"]) for o in out if o["client"] == "alpha"], [("alpha", [("2027-02", 20000.0)])])
+
+	def test_period_arithmetic(self):
+		from estavo_hooks import jobs
+		self.assertEqual((jobs.next_period("2027-12"), jobs.next_period("2027-03"), jobs.previous_period("2027-01"), jobs.previous_period("2027-03")),
+		                 ("2028-01", "2027-04", "2026-12", "2027-02"))
+		self.assertEqual(list(jobs.periods("2027-11", "2028-02")), ["2027-11", "2027-12", "2028-01", "2028-02"])
