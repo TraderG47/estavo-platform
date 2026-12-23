@@ -52,5 +52,7 @@ def send_warning(st: core.State, days: int):
 		frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "subject": subject,
 		                "email_content": " ".join(body)}).insert(ignore_permissions=True)
 	if users:
-		frappe.sendmail(recipients=users, subject=subject, message="<p>" + "</p><p>".join(body) + "</p>")
+		from estate_ops import mailsetup
+
+		frappe.sendmail(recipients=users, sender=mailsetup.sender("alerts"), subject=subject, message="<p>" + "</p><p>".join(body) + "</p>")
 	# WhatsApp through the generic platform template arrives with the template set (open decision 1)

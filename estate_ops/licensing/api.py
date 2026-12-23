@@ -17,7 +17,8 @@ CONF_LAST_GRACE = "estavo_licence_last_grace_weeks"     # the last valid licence
 CACHE_KEY = "estavo_licence_state"
 CACHE_SECONDS = 300
 VIEW_ROLES = ("System Manager", "Estate Administrator", "Estate President")
-_DATE_FIELDS = ("start", "expiry", "cutoff_on", "grace_until", "hold_from")
+_DATE_FIELDS = ("start", "expiry", "cutoff_on", "grace_until", "hold_from", "credit_since", "credit_until")
+CREDIT_KEY = "estavo_credit_snapshot"  # the last answer of estavo-hooks about the licence credit (estate_ops.licensing.credit)
 
 
 def _today() -> dt.date:
@@ -71,7 +72,7 @@ def _compute(today: dt.date) -> core.State:
 		update_site_config(CONF_INVALID_SINCE, None)
 	if conf.get(CONF_LAST_GRACE) != payload["grace_weeks"]:
 		update_site_config(CONF_LAST_GRACE, payload["grace_weeks"])
-	return core.evaluate(payload, today=today)
+	return core.apply_credit(core.evaluate(payload, today=today), payload, frappe.cache.get_value(CREDIT_KEY), today)
 
 
 def payload() -> dict | None:
@@ -92,8 +93,10 @@ def _alert_flexsource(reason: str):
 	frappe.log_error(title=title, message=f"{reason}. Grace has started; the site goes on hold when it ends.")
 	to = frappe.get_conf().get("estavo_platform_alert_email")
 	if to:
-		frappe.sendmail(recipients=[to], subject=title, message=f"{reason}. Grace has started on {frappe.local.site}.",
-		                now=True)
+		from estate_ops import mailsetup
+
+		frappe.sendmail(recipients=[to], sender=mailsetup.sender("alerts"), subject=title,
+		                message=f"{reason}. Grace has started on {frappe.local.site}.", now=True)
 
 
 def clear_cache():
@@ -117,6 +120,13 @@ def banner_text(st: core.State) -> str:
 	if not st.valid:
 		return (f"ESTAVO licence problem: Flexsource has been alerted. Online payments are closed, and the service will "
 		        f"be put on hold on {fmt(st.hold_from)} unless it is resolved.")
+	if st.credit == "hold":
+		return core.CREDIT_HOLD_TEXT
+	if st.credit == "awaiting_prepayment":
+		return core.CREDIT_AWAITING_TEXT
+	if st.credit == "grace":
+		return (f"ESTAVO prepaid subscription credit is empty. Staff tools will be paused after {fmt(st.credit_until)} unless it is topped up. "
+		        "Residents are not affected.")
 	if st.status == "grace":
 		return (f"ESTAVO licence expired on {fmt(st.expiry)}. The service will be put on hold on {fmt(st.hold_from)}. "
 		        f"Contact Flexsource for ESTAVO renewal.")

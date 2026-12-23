@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Outgoing e-mail for the ESTAVO sites (Brevo SMTP), from one credentials file you create.
+"""Outgoing e-mail for the ESTAVO sites, from one credentials file you create (Google Workspace SMTP relay today).
 
-    ops/mail.py apply                  give every active tenant site and the console a default outgoing Email Account
-    ops/mail.py test <to> [<site>]     send one test message from a site (default: the first tenant)
+    ops/mail.py apply                        give every active tenant site and the console its three outgoing Email Accounts
+    ops/mail.py test <to> [role] [<site>]    send one test message (role: alerts | billing | noreply, default noreply; default site: the first tenant)
 
 The file is ~/estavo-stack/secrets/sites/smtp.env (mode 600), one NAME=value per line:
-    SMTP_HOST=smtp-relay.brevo.com
+    SMTP_HOST=smtp-relay.gmail.com
     SMTP_PORT=587
-    SMTP_LOGIN=<your Brevo SMTP login>
-    SMTP_KEY=<your Brevo SMTP key>
-    SMTP_FROM=<a sender address verified in Brevo>
-It is read inside the backend container (the sites' secrets folder is mounted there); no value is ever printed or passed as an argument."""
+    SMTP_LOGIN=<the Workspace user, e.g. name@flexsourceltd.com>
+    SMTP_KEY=<its app password>
+    MAIL_FROM_ALERTS=alerts@flexsourceltd.com
+    MAIL_FROM_BILLING=billing@flexsourceltd.com
+    MAIL_FROM_NOREPLY=noreply@flexsourceltd.com
+Port 587 is STARTTLS (the default); 465 would be SSL. To send one role through another provider later, add MAIL_<ROLE>_HOST / _PORT / _LOGIN /
+_KEY for that role (ROLE is ALERTS, BILLING or NOREPLY) and run `ops/mail.py apply` again: no code changes. The file is read inside the
+backend container (the sites' secrets folder is mounted there); no value is ever printed or passed as an argument."""
 import json
 import os
 import pathlib
@@ -24,6 +28,7 @@ import registry  # noqa: E402
 BENCH = os.environ.get("ESTAVO_BENCH", "billing-main")
 STACK = pathlib.Path(os.environ.get("ESTAVO_STACK", pathlib.Path.home() / "estavo-stack"))
 PATH = "/run/estavo-secrets/smtp.env"
+ROLES = ("alerts", "billing", "noreply")
 
 
 def die(msg):
@@ -66,10 +71,12 @@ def main(argv=None):
 		for s in sites():
 			print(f"{s}: {run(s, 'estate_ops.mailsetup.apply', {'path': PATH})}")
 	elif a[0] == "test" and len(a) >= 2:
-		site = a[2] if len(a) > 2 else sites()[0]
-		print(f"{site}: {run(site, 'estate_ops.mailsetup.send_test', {'to': a[1]})}")
+		role = a[2] if len(a) > 2 and a[2] in ROLES else "noreply"
+		rest = [x for x in a[2:] if x != role or x not in ROLES]
+		site = rest[0] if rest else sites()[0]
+		print(f"{site}: {run(site, 'estate_ops.mailsetup.send_test', {'to': a[1], 'role': role})}")
 	else:
-		die("usage: ops/mail.py apply | test <to> [<site>]")
+		die("usage: ops/mail.py apply | test <to> [alerts|billing|noreply] [<site>]")
 
 
 if __name__ == "__main__":

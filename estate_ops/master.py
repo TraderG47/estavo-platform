@@ -275,7 +275,9 @@ def break_glass_alert(payload: dict):
 	to = frappe.conf.get("estavo_alert_email")
 	if to:
 		try:
-			frappe.sendmail(recipients=[to], subject=f"ESTAVO break-glass: Master link used on {frappe.local.site}", message=body.replace("\n", "<br>"), now=True)
+			from estate_ops import mailsetup
+
+			frappe.sendmail(recipients=[to], sender=mailsetup.sender("alerts"), subject=f"ESTAVO break-glass: Master link used on {frappe.local.site}", message=body.replace("\n", "<br>"), now=True)
 		except Exception:
 			frappe.log_error(title="Break-glass alert could not be sent", message=body)
 
