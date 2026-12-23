@@ -11,6 +11,7 @@ Every command validates the whole registry first and refuses to work from an inv
 or domain can never reach provisioning or routing.
 """
 import argparse
+import datetime
 import os
 import pathlib
 import re
@@ -41,6 +42,7 @@ SCHEMA = {
 	             "staging_real_number": "optional", "note": "optional"},
 	"payments": {"provider": "optional", "environment": "optional", "allow_no_subaccount": "optional", "environment_log": "optional"},
 	"backup": {"r2_prefix": "optional"},
+	"billing_approval": {"approver": "optional", "date": "optional", "document": "optional"},
 }
 TENANT_TYPES = ("estate", "rental")
 STATUSES = ("active", "suspended")
@@ -188,6 +190,7 @@ def _check_one(t: dict, stem: str) -> list:
 			p.append("payments.allow_no_subaccount must be true or false")
 		elif pay["allow_no_subaccount"] and not t.get("staging"):
 			p.append("payments.allow_no_subaccount is for staging tenants only (test payments while Paystack KYC is pending)")
+	p += _check_billing_approval(t.get("billing_approval"))
 	p += _check_licences(t.get("licences"))
 	prefix = (t.get("backup") or {}).get("r2_prefix")
 	if prefix is not None and not (isinstance(prefix, str) and R2_PREFIX.match(prefix)):
@@ -197,7 +200,22 @@ def _check_one(t: dict, stem: str) -> list:
 
 LICENCE_KEYS = {"serial", "method", "mode", "start", "expiry", "grace_weeks", "issued_at", "issuer", "kid", "sha256",
                 "requested_by"}
+LICENCE_OPTIONAL = {"plan", "licensed_units"}  # entries from the licence wallet on (21 Dec); older ones have neither
 SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def _check_billing_approval(a) -> list:
+	"""The client's approval of what it will pay (who, when, which document): licence wallet spec section 2 (Q40). Optional in
+	the registry; ops/license.py refuses a customer's plan licence without it."""
+	if a is None:
+		return []
+	if not all(isinstance(a.get(k), str) and a[k].strip() for k in ("approver", "date", "document")):
+		return ["billing_approval needs approver, date and document (all text)"]
+	try:
+		datetime.date.fromisoformat(a["date"])
+	except ValueError:
+		return ["billing_approval.date must be a date (YYYY-MM-DD), written in quotes"]
+	return []
 
 
 def _check_licences(entries) -> list:
@@ -208,8 +226,8 @@ def _check_licences(entries) -> list:
 		return ["licences must be a list (written by ops/license.py)"]
 	p, serials = [], set()
 	for i, e in enumerate(entries):
-		if not isinstance(e, dict) or set(e) != LICENCE_KEYS:
-			p.append(f"licences[{i}] must have exactly the keys {sorted(LICENCE_KEYS)}")
+		if not isinstance(e, dict) or not (LICENCE_KEYS <= set(e) <= LICENCE_KEYS | LICENCE_OPTIONAL):
+			p.append(f"licences[{i}] must have exactly the keys {sorted(LICENCE_KEYS)} (plus, optionally, {sorted(LICENCE_OPTIONAL)})")
 			continue
 		if e["serial"] in serials:
 			p.append(f"licences[{i}]: serial {e['serial']} is repeated")
