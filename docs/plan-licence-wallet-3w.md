@@ -2,6 +2,8 @@
 
 Plan only; nothing is built. It implements [`spec-licence-wallet.md`](spec-licence-wallet.md), which replaces spec 9.5 (models A/B/C) and phase 3a.
 
+**Defaults decided 23 Dec (Q47–Q52):** 2 prepaid months, 7-day grace, billable units = occupied units with the licensed count as the floor, prices and the VAT check later (placeholders until then). Annual: 10% / 15% for 12 / 24 months, a 500-message WhatsApp allowance a month, the renewal invoice 30 days before expiry. Own: ₦500,000 plus ₦250,000 a year. The customer-facing name is "prepaid subscription credit" (Paystack's no-escrow rule, see the spec).
+
 ## What is reused, what is deleted
 **Reused (already on main):** 1a licence grace and hold (the wallet drives them); 3b test/live separation (wallets are per client and environment); 3c and 3e (the split status, the change history, the alerts, the no-split guard); the Q38 mechanism (a per-payment split group, all-proportional, attached by `split_code`); hooks' append-only platform ledger; the signed licence and `ops/license.py`; the Master Action Log.
 
