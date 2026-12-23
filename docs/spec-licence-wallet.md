@@ -2,6 +2,9 @@
 
 Status: design, 21 Dec 2026 (Gabriel approved the approach). For estavo-platform. **Replaces** the 20 Dec fee models A/B/C (spec 9.5) and phase 3a's resident-paid Technology Service Fee. Questions Q39, Q41 and Q42 are no longer needed; Q40 and Q43 are answered here.
 
+## Terminology and compliance (Paystack, 23 Dec)
+Paystack forbids escrow or holding third-party funds. This design complies: **client money settles directly to the client's own subaccount**, and what Flexsource holds is **only its own prepaid fees**. So, in code comments, docs and anything a customer or resident reads, the balance is called the **prepaid subscription credit** (or **licence credit**), never a "wallet"; internal names (tables, functions, this file's name) may keep "wallet". The one invariant to keep and to test: **no path lets Flexsource's main account receive a client's share**, other than Flexsource's own fee through the sweep, or a client's licence top-up. For a split group, the amount that falls to the main account is the computed sweep share and nothing else.
+
 ## 0. Three licence plans (addendum, 21 Dec)
 
 The wallet model below is **one of three plans**; the signed licence field **`plan`** is `flow`, `annual` or `perpetual`. The existing perpetual and term (annual) licence handling is kept.
@@ -9,15 +12,15 @@ The wallet model below is **one of three plans**; the signed licence field **`pl
 | Plan | What the client pays | Sweep | Wallet used for |
 |---|---|---|---|
 | **ESTAVO Flow** (the model of sections 1-9) | a monthly subscription debited from the wallet, per unit or as a percentage of rent | on, capped | the subscription, WhatsApp, true-up |
-| **ESTAVO Annual** (a bulk subscription) | a fixed 12- or 24-month term **prepaid upfront at a discount**, then a **renewal invoice** | **off** | WhatsApp usage and unit overage only |
-| **ESTAVO Own** (perpetual) | a **one-off licence fee** plus an **annual maintenance** fee | **off** | WhatsApp usage and unit overage only |
+| **ESTAVO Annual** (a bulk subscription) | a fixed 12- or 24-month term **prepaid upfront at a discount (10% for 12 months, 15% for 24)**, then a **renewal invoice 30 days before expiry** | **off** | WhatsApp usage and unit overage only |
+| **ESTAVO Own** (perpetual) | a **one-off licence fee (₦500,000)** plus an **annual maintenance** fee (₦250,000 a year), hosted by Flexsource | **off** | WhatsApp usage and unit overage only |
 
 Shared by all three plans:
 - the wallet for metered WhatsApp (section 6), debited monthly in arrears, and topped up by the client (section 8);
 - the licensed-units rule (2a): units above `licensed_units` are never refused and are billed at the **Flow unit price** unless the licence sets another (`overage_unit_price`), from the wallet;
 - **grace and hold** (1a) apply to all three: an unpaid renewal (Annual), unpaid maintenance (Own) or an empty wallet (all three, for metered costs and overage) starts grace, then hold. Hold restricts staff tools only, never residents paying.
 
-Plan-specific licence fields (signed, Master-only): Annual: `term_months` (12 or 24), `annual_price`, `prepay_discount_percent`; Own: `licence_fee`, `annual_maintenance`, `maintenance_paid_until`. In the sections below, "the subscription" and "the sweep" apply to Flow; Annual and Own take no subscription from the wallet and have no sweep.
+Plan-specific licence fields (signed, Master-only, editable per client; the values above are the defaults of 23 Dec): Annual: `term_months` (12 or 24), `annual_price`, `prepay_discount_percent`, `renewal_invoice_days` (30), `whatsapp_allowance_per_month` (500, then metered); Own: `licence_fee`, `annual_maintenance`, `maintenance_paid_until`. In the sections below, "the subscription" and "the sweep" apply to Flow; Annual and Own take no subscription from the wallet and have no sweep.
 
 ## 1. Principle
 
