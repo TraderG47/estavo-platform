@@ -5,6 +5,11 @@
     ops/license.py issue <tenant> --mode demo --months 1|2|3 [--grace-weeks N]
     ops/license.py issue <tenant> --mode term --years 1..5 [--grace-weeks N]
     ops/license.py issue <tenant> --mode perpetual [--grace-weeks N]
+    ops/license.py issue <tenant> --plan flow|annual|perpetual --licensed-units N [--term NAME=VALUE ...] [--grace-weeks N]
+        the licence-wallet plans (spec-licence-wallet.md section 0): Flow (a prepaid subscription credit, no expiry), Annual (a
+        12 or 24 month term, --term term_months=24) and Own (perpetual with yearly maintenance). The terms start from the built-in
+        defaults and the platform file's `licence_defaults`; every price is a placeholder until set. A customer tenant needs
+        `billing_approval` (approver, date, document) in its registry file first.
     ops/license.py renew <tenant> --years 1..5 [--grace-weeks N]
     ops/license.py show <tenant>
 
@@ -124,8 +129,9 @@ def install(t: dict, doc: dict):
 
 # --- issuing -----------------------------------------------------------------------------------------------------
 
-def build(t: dict, *, mode: str, start: dt.date, expiry: dt.date | None, grace_weeks: int, kid: str, issuer: str) -> dict:
-	return {
+def build(t: dict, *, mode: str, start: dt.date, expiry: dt.date | None, grace_weeks: int, kid: str, issuer: str,
+          plan: str | None = None, terms: dict | None = None) -> dict:
+	payload = {
 		"v": core.VERSION, "kid": kid,
 		"serial": f"L-{start:%Y%m%d}-{t['short_code']}-{secrets.token_hex(3)}",
 		"tenant": t["id"], "site": t["site_name"], "short_code": t["short_code"],
@@ -133,6 +139,42 @@ def build(t: dict, *, mode: str, start: dt.date, expiry: dt.date | None, grace_w
 		"expiry": expiry.isoformat() if expiry else None, "grace_weeks": grace_weeks,
 		"issued_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "issuer": issuer,
 	}
+	if plan:
+		payload["plan"], payload["terms"] = plan, terms
+	return payload
+
+
+def parse_terms(items) -> dict:
+	"""--term name=value (value a number, or text): the Master's own figures for a plan."""
+	out = {}
+	for item in items or []:
+		name, sep, raw = item.partition("=")
+		if not sep or not name.strip():
+			die(f"--term needs name=value, not {item!r}")
+		try:
+			out[name.strip()] = json.loads(raw)
+		except ValueError:
+			out[name.strip()] = raw
+	return out
+
+
+def plan_terms(plan: str, given: dict, licensed_units: int | None, start: dt.date) -> dict:
+	"""The plan's terms: core's defaults, then the platform file's `licence_defaults` for the plan, then the Master's --term values."""
+	terms = core.default_terms(plan, start)
+	terms.update(((registry.load_platform().get("licence_defaults") or {}).get(plan)) or {})
+	terms.update(given)
+	if licensed_units is not None:
+		terms["licensed_units"] = licensed_units
+	return terms
+
+
+def require_approval(t: dict):
+	"""A customer's plan licence needs the client's approval on record (who, when, which document): spec section 2, Q40."""
+	if t.get("staging"):
+		return
+	if not t.get("billing_approval"):
+		die(f"REFUSED: {t['id']} has no billing_approval (approver, date, document) in ops/tenants/{t['id']}.yaml: record the client's "
+		    "approval of what it will pay before issuing a plan licence.", 2)
 
 
 def guard(t: dict, args, command: str):
@@ -157,6 +199,8 @@ def save_and_log(t: dict, doc: dict, *, installed: bool, requested_by: str):
 	entry = {k: p[k] for k in ("serial", "method", "mode", "start", "expiry", "grace_weeks", "issued_at", "issuer", "kid")}
 	entry["sha256"] = digest
 	entry["requested_by"] = requested_by
+	if p.get("plan"):
+		entry["plan"], entry["licensed_units"] = p["plan"], p["terms"]["licensed_units"]
 	registry.append_licence(t["id"], entry)
 	print(f"licence {p['serial']}: {p['mode']}, {p['start']} to {p['expiry'] or 'no expiry'}, grace {p['grace_weeks']} week(s)")
 	print(f"  file: {path}")
@@ -168,11 +212,33 @@ def save_and_log(t: dict, doc: dict, *, installed: bool, requested_by: str):
 def issue(args):
 	t = tenant(args.tenant)
 	guard(t, args, "issue")
+	plan = getattr(args, "plan", None)
+	if not plan and not getattr(args, "mode", None):
+		die("give --plan (flow | annual | perpetual) or --mode (demo | term | perpetual)", 2)
+	if plan and getattr(args, "mode", None) and args.mode != core.PLAN_MODE[plan]:
+		die(f"the {plan} plan runs on mode {core.PLAN_MODE[plan]}: leave --mode out", 2)
+	if plan:
+		require_approval(t)  # before the key is opened
 	kid, key = load_key(args.kid)
 	start = dt.date.fromisoformat(args.start) if args.start else site_today(t)
 	if start > site_today(t):
 		die("a licence cannot start in the future: it replaces the current one when installed")
-	if args.mode == "demo":
+	terms = None
+	if plan:
+		given = parse_terms(getattr(args, "term", None))
+		terms = plan_terms(plan, given, getattr(args, "licensed_units", None), start)
+		args.mode = core.PLAN_MODE[plan]  # the plan decides the schedule
+		if plan == "annual":
+			expiry = core.add_months(start, terms["term_months"])
+			if "prepay_discount_percent" not in given:
+				terms["prepay_discount_percent"] = 15 if terms["term_months"] == 24 else 10  # Q52
+		else:
+			expiry = None
+		try:
+			core.validate_terms(plan, terms)
+		except core.LicenceInvalid as e:
+			die(f"REFUSED: {e}", 2)
+	elif args.mode == "demo":
 		if args.months not in core.DEMO_MONTHS:
 			die("--months must be 1, 2 or 3 for a demo")
 		expiry = core.add_months(start, args.months)
@@ -184,7 +250,7 @@ def issue(args):
 	else:
 		expiry = None
 	doc = core.sign(build(t, mode=args.mode, start=start, expiry=expiry, grace_weeks=args.grace_weeks, kid=kid,
-	                      issuer=args.issuer), key)
+	                      issuer=args.issuer, plan=plan, terms=terms), key)
 	save_and_log(t, doc, installed=install(t, doc), requested_by=args.requested_by)
 
 
@@ -286,7 +352,10 @@ def main(argv=None):
 		p.add_argument("--requested-by", help="who asked for it; required for a customer (non-staging) tenant")
 		p.add_argument("--years", type=int)
 		if name == "issue":
-			p.add_argument("--mode", required=True, choices=core.MODES)
+			p.add_argument("--mode", choices=core.MODES, help="not with --plan: the plan decides it")
+			p.add_argument("--plan", choices=core.PLANS, help="flow | annual | perpetual (Own): licence wallet spec section 0")
+			p.add_argument("--licensed-units", type=int, help="the units agreed with the client (a minimum, never a ceiling)")
+			p.add_argument("--term", action="append", metavar="NAME=VALUE", help="a plan term, repeatable (core.PLAN_TERMS)")
 			p.add_argument("--months", type=int)
 			p.add_argument("--start", help="YYYY-MM-DD, default today in the tenant's time zone")
 	s = sub.add_parser("show")

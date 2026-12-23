@@ -45,6 +45,53 @@ PAYLOAD_KEYS = {
 	"v", "kid", "serial", "tenant", "site", "short_code", "method", "mode", "start", "expiry", "grace_weeks",
 	"issued_at", "issuer",
 }
+# Licences issued from 21 Dec carry the plan (licence wallet spec section 0) and its terms; older ones have neither and keep working.
+OPTIONAL_KEYS = {"plan", "terms"}
+PLANS = ("flow", "annual", "perpetual")  # ESTAVO Flow, ESTAVO Annual, ESTAVO Own
+PLAN_MODE = {"flow": "perpetual", "annual": "term", "perpetual": "perpetual"}  # the schedule each plan runs on
+
+# The terms of a licence (all signed, Master-only). name: (kind, minimum, maximum, default); a default of None means the Master
+# must give it. Money is naira. The prices are PLACEHOLDERS until Gabriel sets real ones (Q47); the figures that were decided
+# on 23 Dec (Q52, Q47-Q50) are real defaults.
+_NUM, _INT, _STR, _DATE = "number", "int", "str", "date"
+SHARED_TERMS = {
+	"licensed_units": (_INT, 1, 100000, None),          # a minimum commitment, never a ceiling (spec 2a)
+	"overage_unit_price": (_NUM, 0, 10_000_000, 1000),   # units above the licensed count: the Flow unit price unless set (PLACEHOLDER)
+	"whatsapp_margin_percent": (_NUM, 0, 500, 20),       # PLACEHOLDER
+	"vat_percent": (_NUM, 0, 100, 7.5),
+	"wallet_grace_days": (_INT, 1, 60, 7),               # grace when the credit is empty (Q48)
+}
+PLAN_TERMS = {
+	"flow": {
+		"billing_basis": (_STR, ("per_unit", "percent_of_rent", "flat"), None, "per_unit"),
+		"unit_price": (_NUM, 0, 10_000_000, 1000),          # per billable unit per month (PLACEHOLDER)
+		"billable_unit_rule": (_STR, ("occupied_with_floor", "all_declared"), None, "occupied_with_floor"),  # Q49
+		"minimum_monthly_charge": (_NUM, 0, 100_000_000, 0),
+		"rent_fee_percent": (_NUM, 0, 100, 0),
+		"rent_fee_minimum_per_unit": (_NUM, 0, 10_000_000, 0),
+		"flat_monthly_charge": (_NUM, 0, 1_000_000_000, 0),
+		"onboarding_fee": (_NUM, 0, 1_000_000_000, 0),
+		"prepay_months_at_onboarding": (_INT, 0, 12, 2),    # Q48
+		"sweep_cap_percent": (_NUM, 0, 10, 3),
+		"wallet_target_months": (_INT, 1, 3, 1),
+		"wallet_buffer": (_NUM, 0, 1_000_000_000, 0),
+		"annual_prepay_discount_percent": (_NUM, 0, 50, 10),
+		"whatsapp_allowance_per_month": (_INT, 0, 1_000_000, 0),
+	},
+	"annual": {
+		"term_months": (_INT, (12, 24), None, 12),
+		"annual_price": (_NUM, 0, 10_000_000_000, 0),       # the undiscounted price of a year (PLACEHOLDER: the Master sets it)
+		"prepay_discount_percent": (_NUM, 0, 50, 10),       # 10% for 12 months, 15% for 24 (Q52)
+		"renewal_invoice_days": (_INT, 1, 120, 30),         # Q52
+		"whatsapp_allowance_per_month": (_INT, 0, 1_000_000, 500),  # Q52, then metered
+	},
+	"perpetual": {
+		"licence_fee": (_NUM, 0, 10_000_000_000, 500_000),         # one-off (Q52)
+		"annual_maintenance": (_NUM, 0, 10_000_000_000, 250_000),  # a year (Q52)
+		"maintenance_paid_until": (_DATE, None, None, None),       # the day maintenance runs to: after it, grace then hold
+		"whatsapp_allowance_per_month": (_INT, 0, 1_000_000, 0),
+	},
+}
 
 # The platform texts (spec 9.2). Not settings: no tenant can change, translate or brand them.
 HOLD_TEXT_DESK = "ESTAVO licence expired. Contact Flexsource for ESTAVO renewal."
@@ -110,9 +157,77 @@ def _date(value, name) -> dt.date:
 		raise LicenceInvalid(f"{name} must be a date (YYYY-MM-DD)") from e
 
 
+def terms_spec(plan: str) -> dict:
+	if plan not in PLANS:
+		raise LicenceInvalid(f"plan must be one of {PLANS}")
+	return {**SHARED_TERMS, **PLAN_TERMS[plan]}
+
+
+def default_terms(plan: str, start: dt.date | None = None) -> dict:
+	"""Every term that has a default, for the plan (what `ops/license.py issue` starts from before the Master's own values)."""
+	out = {name: spec[3] for name, spec in terms_spec(plan).items() if spec[3] is not None}
+	if plan == "perpetual" and start:
+		out["maintenance_paid_until"] = add_years(start, 1).isoformat()  # the first year's maintenance is part of the one-off fee
+	return out
+
+
+def _check_term(name: str, spec: tuple, value):
+	kind, lo, hi, _default = spec
+	if kind == _STR:
+		if value not in lo:
+			raise LicenceInvalid(f"{name} must be one of {lo}")
+		return
+	if kind == _DATE:
+		_date(value, name)
+		return
+	if isinstance(value, bool) or not isinstance(value, (int, float)):
+		raise LicenceInvalid(f"{name} must be a number")
+	if kind == _INT and (isinstance(value, float) and not value.is_integer()):
+		raise LicenceInvalid(f"{name} must be a whole number")
+	if isinstance(lo, tuple):
+		if value not in lo:
+			raise LicenceInvalid(f"{name} must be one of {lo}")
+	elif not (lo <= value <= hi):
+		raise LicenceInvalid(f"{name} must be between {lo} and {hi}")
+
+
+def validate_terms(plan: str, terms: dict) -> None:
+	spec = terms_spec(plan)
+	if not isinstance(terms, dict):
+		raise LicenceInvalid("terms must be a set of named values")
+	extra = sorted(set(terms) - set(spec))
+	if extra:
+		raise LicenceInvalid(f"terms the {plan} plan does not have: {extra}")
+	for name, s in spec.items():
+		if name not in terms:
+			if s[3] is None and not (plan == "perpetual" and name == "maintenance_paid_until"):
+				raise LicenceInvalid(f"the {plan} plan needs {name}")
+			continue
+		_check_term(name, s, terms[name])
+	if plan == "flow":
+		basis = terms.get("billing_basis", "per_unit")
+		if basis == "per_unit" and not terms.get("unit_price", 0) > 0:
+			raise LicenceInvalid("a per-unit Flow licence needs a unit_price above 0")
+		if basis == "percent_of_rent" and not terms.get("rent_fee_percent", 0) > 0:
+			raise LicenceInvalid("a percent-of-rent Flow licence needs a rent_fee_percent above 0")
+		if basis == "flat":
+			if not terms.get("flat_monthly_charge", 0) > 0:
+				raise LicenceInvalid("a flat Flow licence needs a flat_monthly_charge above 0")
+			if terms.get("sweep_cap_percent", 0):
+				raise LicenceInvalid("a flat Flow licence has no sweep (sweep_cap_percent must be 0)")
+
+
+def plan_of(payload: dict) -> str | None:
+	"""The plan of a licence; None for one issued before plans existed (and for a demo)."""
+	return payload.get("plan")
+
+
 def validate_payload(p: dict) -> None:
-	if set(p) != PAYLOAD_KEYS:
-		raise LicenceInvalid(f"payload keys differ: missing {sorted(PAYLOAD_KEYS - set(p))}, extra {sorted(set(p) - PAYLOAD_KEYS)}")
+	keys = set(p)
+	if not (PAYLOAD_KEYS <= keys <= PAYLOAD_KEYS | OPTIONAL_KEYS):
+		raise LicenceInvalid(f"payload keys differ: missing {sorted(PAYLOAD_KEYS - keys)}, extra {sorted(keys - PAYLOAD_KEYS - OPTIONAL_KEYS)}")
+	if ("plan" in p) != ("terms" in p):
+		raise LicenceInvalid("plan and terms go together")
 	if p["v"] != VERSION:
 		raise LicenceInvalid(f"unsupported licence version {p['v']!r}")
 	if p["method"] not in METHODS:
@@ -125,6 +240,12 @@ def validate_payload(p: dict) -> None:
 		if not isinstance(p[key], str) or not p[key]:
 			raise LicenceInvalid(f"{key} must be a non-empty string")
 	start = _date(p["start"], "start")
+	if "plan" in p:
+		validate_terms(p["plan"], p["terms"])
+		if p["mode"] != PLAN_MODE[p["plan"]]:
+			raise LicenceInvalid(f"the {p['plan']} plan runs on mode {PLAN_MODE[p['plan']]}, not {p['mode']}")
+		if p["plan"] == "annual" and p["expiry"] != add_months(start, p["terms"]["term_months"]).isoformat():
+			raise LicenceInvalid("an Annual licence ends exactly term_months after it starts")
 	if p["mode"] == "perpetual":
 		if p["expiry"] is not None:
 			raise LicenceInvalid("a perpetual licence has no expiry")
@@ -164,6 +285,7 @@ class State:
 	serial: str | None = None
 	method: str | None = None
 	mode: str | None = None
+	plan: str | None = None     # flow | annual | perpetual; None for a licence from before plans
 	start: dt.date | None = None
 	expiry: dt.date | None = None
 	grace_weeks: int | None = None
@@ -205,10 +327,14 @@ def evaluate(payload: dict | None, *, today: dt.date, invalid_reason: str = "", 
 		)
 	start = dt.date.fromisoformat(payload["start"])
 	common = dict(valid=True, serial=payload["serial"], method=payload["method"], mode=payload["mode"], start=start,
-	              grace_weeks=payload["grace_weeks"])
+	              grace_weeks=payload["grace_weeks"], plan=plan_of(payload))
+	due = payload["expiry"]
 	if payload["mode"] == "perpetual":
-		return State(status="active", **common)
-	expiry = dt.date.fromisoformat(payload["expiry"])
+		# Own (perpetual): unpaid annual maintenance runs on the same schedule as an expiry (notices, grace, then hold)
+		due = (payload.get("terms") or {}).get("maintenance_paid_until") if plan_of(payload) == "perpetual" else None
+		if not due:
+			return State(status="active", **common)
+	expiry = dt.date.fromisoformat(due)
 	grace_until = expiry + dt.timedelta(days=7 * payload["grace_weeks"])
 	dates = dict(expiry=expiry, cutoff_on=expiry - dt.timedelta(days=CUTOFF_DAYS), grace_until=grace_until,
 	             hold_from=grace_until + dt.timedelta(days=1), days_left=(expiry - today).days)
