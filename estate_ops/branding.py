@@ -121,18 +121,76 @@ def sync_site(doc=None, method=None):
 		frappe.db.set_single_value("System Settings", "app_name", s.estate_name)
 
 
+def ensure_mail_defaults(*_args):
+	"""after_install and after_migrate, so on every site, new ones included: no "Sent via ERPNext" footer on any message (the
+	estate's own footer, email_footer_address, still ends each mail)."""
+	if not frappe.db.get_single_value("System Settings", "disable_standard_email_footer"):
+		frappe.db.set_single_value("System Settings", "disable_standard_email_footer", 1)
+	frappe.db.set_default("disable_standard_email_footer", 1)  # Frappe reads the footer switch as a default
+
+
+SUPPORT_PLACEHOLDER = "support@flexsourceltd.com"
+
+
+def reply_to_address() -> str:
+	"""Where a reply to resident or renter mail goes: the estate office from the tenant's settings; with none set, the
+	support address (config `estavo_support_email`, else a placeholder) and a warning in the log. Never the noreply box."""
+	office = settings().office_email
+	if office:
+		return office
+	from estate_ops.channel import logger
+
+	address = frappe.conf.get("estavo_support_email") or SUPPORT_PLACEHOLDER
+	logger("estate_ops.mail").warning("%s has no estate office e-mail in its settings: replies go to %s", frappe.local.site, address)
+	return address
+
+
+def _role_of(address: str) -> str | None:
+	"""Which of the platform's three senders (alerts, billing, noreply) an address belongs to on this site, if any."""
+	from estate_ops import mailsetup
+
+	for role, account in mailsetup.ROLES.items():
+		if (frappe.db.get_value("Email Account", {"email_account_name": account}, "email_id") or "").lower() == address.lower():
+			return role
+	return None
+
+
+def _set_header(message: str, header: str, value: str) -> str:
+	"""Replace (or add) one header of a stored message; the value is encoded the way a mail client would."""
+	import re
+	from email.header import Header
+
+	encoded = value if value.isascii() else Header(value, "utf-8").encode()
+	head, sep, body = message.partition("\r\n\r\n")
+	pattern = re.compile(rf"^{header}:[^\r\n]*(?:\r\n[ \t][^\r\n]*)*", re.I | re.M)
+	line = f"{header}: {encoded}"
+	head = pattern.sub(lambda _m: line, head, count=1) if pattern.search(head) else head + "\r\n" + line
+	return head + sep + body
+
+
 def apply_sender_name(doc, method=None):
-	"""Email Queue before_insert: mail the system sends goes out under the estate's name. A sender that already
-	carries a person's name (a staff reply from the desk) keeps it."""
+	"""Email Queue before_insert: the platform's mail goes out under its role's name (alerts: "ESTAVO Alerts", billing:
+	"Flexsource Billing"); everything else the system sends to residents and renters goes out as "<Estate name> via ESTAVO"
+	with Reply-To the estate office, so a reply reaches people and not the noreply box. A sender that already carries a
+	person's name (a staff reply from the desk) keeps it."""
 	from email.utils import formataddr, parseaddr
+
+	from estate_ops import mailsetup
 
 	name, address = parseaddr(doc.sender or "")
 	if not address:
 		return
 	generic = {"", "notification", "notifications", "administrator", PRODUCT.lower()}
 	accounts = {n.lower() for n in frappe.get_all("Email Account", pluck="name")}
-	if name.strip().lower() in generic | accounts:
-		doc.sender = formataddr((settings().sender_name, address))
+	if name.strip().lower() not in generic | accounts:
+		return
+	role = _role_of(address)
+	shown = mailsetup.DISPLAY.get(role) or f"{settings().sender_name} via {PRODUCT}"
+	doc.sender = formataddr((shown, address))
+	if doc.get("message"):
+		doc.message = _set_header(doc.message, "From", doc.sender)
+		if not mailsetup.DISPLAY.get(role):
+			doc.message = _set_header(doc.message, "Reply-To", reply_to_address())
 
 
 @frappe.whitelist()

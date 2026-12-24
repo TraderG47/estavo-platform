@@ -3,6 +3,9 @@ import frappe
 
 def after_install():
 	set_regional_defaults()
+	from estate_ops.branding import ensure_mail_defaults
+
+	ensure_mail_defaults()
 	enable_two_factor_auth()
 	disable_signup()
 	set_password_policy()
