@@ -11,6 +11,10 @@
     ops/tenant.py paystack-subaccount set <tenant> --code ACCT_x --reason R [--verified]
     ops/tenant.py paystack-subaccount disable|enable <tenant> --reason R     the estate's split: a disabled one stops collections
     ops/tenant.py payment-alerts [--ack N --note TEXT]                       payments whose split or environment did not match
+    ops/tenant.py platform-settings                         Flexsource's VAT settings and tax number: in force now, and the history
+    ops/tenant.py platform-setting <key> <value> --reason R [--effective YYYY-MM-DD]   change one (vat_registered, prices_include_vat,
+        vat_rate, flexsource_tax_id); applies from next month at the earliest, never to issued invoices; the tax number from the day set
+    ops/tenant.py statements [tenant] | platform-ledger YYYY-MM   issued statements and invoices; Flexsource's books for a month
     ops/tenant.py lock-prefixes                             mark prefix_locked: true on every tenant that has been paid
     ops/tenant.py paystack-key test|live                    store estavo-hooks' Paystack key (asked without echo, never printed)
     ops/tenant.py paystack-key migrate                      move phase 3's paystack_secret_key to paystack-test.env (test keys only)
@@ -244,6 +248,16 @@ def main(argv=None):
 	pa.add_argument("--ack", type=int)
 	pa.add_argument("--note", default="")
 	sub.add_parser("lock-prefixes")
+	sub.add_parser("platform-settings")
+	pst = sub.add_parser("platform-setting")
+	pst.add_argument("key")
+	pst.add_argument("value")
+	pst.add_argument("--effective")
+	pst.add_argument("--reason", default="")
+	stm = sub.add_parser("statements")
+	stm.add_argument("tenant", nargs="?")
+	plg = sub.add_parser("platform-ledger")
+	plg.add_argument("period")
 	pk = sub.add_parser("paystack-key")
 	pk.add_argument("which", choices=["test", "live", "migrate"])
 	pe = sub.add_parser("paystack-environment")
@@ -254,6 +268,12 @@ def main(argv=None):
 	args = ap.parse_args(argv)
 	if args.cmd == "paystack-key":
 		print(json.dumps(paystack_key_migrate() if args.which == "migrate" else paystack_key(args.which)))
+		return None
+	if args.cmd in ("platform-settings", "statements", "platform-ledger"):
+		print(hooks_cli(args.cmd, *([args.tenant] if args.cmd == "statements" and args.tenant else []), *([args.period] if args.cmd == "platform-ledger" else [])).strip())
+		return None
+	if args.cmd == "platform-setting":
+		print(hooks_cli("platform-setting", args.key, args.value, "--reason", args.reason, *(["--effective", args.effective] if args.effective else [])).strip())
 		return None
 	if args.cmd == "payment-alerts":
 		extra = ["--ack", str(args.ack), "--note", args.note] if args.ack is not None else []

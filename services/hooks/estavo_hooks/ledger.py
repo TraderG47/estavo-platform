@@ -37,6 +37,10 @@ create table if not exists unit_reports (
 	count_on_first integer not null, peak integer not null, licensed_units integer not null, above_months integer not null default 0);
 create trigger if not exists unit_reports_no_update before update on unit_reports begin select raise(abort, 'append-only'); end;
 create trigger if not exists unit_reports_no_delete before delete on unit_reports begin select raise(abort, 'append-only'); end;
+create table if not exists platform_settings (
+	id integer primary key, key text not null, value text not null, effective_from text not null, at real not null, by text not null, reason text not null);
+create trigger if not exists platform_settings_no_update before update on platform_settings begin select raise(abort, 'append-only'); end;
+create trigger if not exists platform_settings_no_delete before delete on platform_settings begin select raise(abort, 'append-only'); end;
 create table if not exists statements (
 	client text not null, environment text not null, period text not null, issued_at real not null, invoice_number text,
 	snapshot text not null, primary key (client, environment, period));
@@ -293,6 +297,26 @@ class Ledger:
 	def topup(self, reference: str) -> dict | None:
 		rows = self.query("select * from topups where reference = ?", (reference,))
 		return rows[0] if rows else None
+
+	# -- Flexsource's platform settings (VAT and its tax number): dated and append-only, so the history is the audit trail -----------
+	def add_platform_setting(self, key: str, value: str, effective_from: str, by: str, reason: str) -> int:
+		return self._write("insert into platform_settings (key, value, effective_from, at, by, reason) values (?,?,?,?,?,?)",
+		                   (key, value, effective_from, time.time(), by, reason))
+
+	def platform_setting_rows(self, key: str | None = None) -> list:
+		return self.query("select * from platform_settings " + ("where key = ? " if key else "") + "order by id", (key,) if key else ())
+
+	def platform_setting_at(self, key: str, day: str) -> str | None:
+		"""The value in force on a day (YYYY-MM-DD): the newest row dated on or before it, the later entry winning a tie."""
+		rows = self.query("select value from platform_settings where key = ? and effective_from <= ? order by effective_from desc, id desc limit 1", (key, day))
+		return rows[0]["value"] if rows else None
+
+	def alert_once(self, kind: str, tenant: str, environment: str, reference: str, detail: str) -> bool:
+		"""An alert for something that persists (a held invoice), raised once however often the job looks again."""
+		if self.query("select 1 from alerts where kind = ? and tenant = ? and environment = ? and reference = ?", (kind, tenant, environment, reference)):
+			return False
+		self.add_alert(kind, tenant, environment, reference, detail)
+		return True
 
 	# -- statements and VAT invoices (licence wallet spec section 7). The numbers run in one sequence per year for all of Flexsource's
 	# clients and live only here, so two sites can never issue the same number ----------------------------------------------------

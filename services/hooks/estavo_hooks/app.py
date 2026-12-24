@@ -27,6 +27,7 @@ from werkzeug.wrappers import Request, Response
 from estavo_hooks import jobs as jobs_mod
 from estavo_hooks import statements as statements_mod
 from estavo_hooks import licence as licence_mod
+from estavo_hooks import platform_settings as ps_mod
 from estavo_hooks import wallet as wallet_mod
 from estate_ops.licensing import billing
 from estavo_hooks.config import ENVIRONMENTS, Config, key_kind, load_tenants
@@ -403,7 +404,8 @@ class Hooks:
 			return 0
 		rent = body.get("rent_kobo")
 		units = self.ledger.unit_report(tenant["id"], env)
-		return billing.sweep_share_kobo("flow", found["terms"], amount, self.ledger.wallet_balance(tenant["id"], env),
+		terms = ps_mod.gross_terms(found["terms"], ps_mod.vat_for(self.ledger, ps_mod.this_month()))  # the target includes the VAT it will be debited
+		return billing.sweep_share_kobo("flow", terms, amount, self.ledger.wallet_balance(tenant["id"], env),
 		                                self.ledger.sweeps_pending_total(tenant["id"], env), units["peak"] if units else None,
 		                                int(rent) if rent not in (None, "") else None)
 

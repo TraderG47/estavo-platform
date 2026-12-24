@@ -1,8 +1,5 @@
 ## OPEN — needs Gabriel
 
-**Q61** · raised 24 Dec · VAT on the statements (accountant check, with Q50): I built the invoice with the licence prices **VAT-inclusive** (the credit is debited the price; the invoice shows the 7.5% inside it). If your accountant says the prices are before VAT, VAT must be added on top and debited too; that is one function (`statements.vat_split`) plus the expected-charge arithmetic. Also: Flexsource's tax number for the invoice letterhead (left blank), and whether sweep credits and top-ups need a receipt to the client.
-Blocks: nothing now (placeholder prices); the first real invoice.
-
 **Q57** · raised 24 Dec · Rent module: which NIN verification provider? Prices (Dec 2026): Monnify ₦60 per check (published); Ninja ₦100; Dojah about $0.04–0.06 a call (roughly ₦60–90, exact NIN rate after sign-up); Prembly from $0.50; Youverify and Korapay unpublished. I build against an interface with a test-mode provider; first real adapter Monnify, Dojah the alternative. The final choice is yours.
 Blocks: live NIN checks (not the build, which is R2).
 
@@ -61,6 +58,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 
 ## Answered
 
+- **Q61** · 24 Dec · VAT: Flexsource is VAT-registered; prices are quoted before VAT; the rate is a setting. Built as platform settings (`vat_registered`, `prices_include_vat`, `vat_rate`, `flexsource_tax_id`), dated and append-only, applying from the next billing month and never to issued invoices; a Tax Invoice is held, with an alert, until the tax number is set. **Waiting on you: the tax number** (in your own shell: `ops/tenant.py platform-setting flexsource_tax_id <TIN> --reason "registered TIN"`; `ops/tenant.py platform-settings` shows what is in force). Editing these from the Master console (operator role only, logged) comes with console v2. Still open from Q50: whether sweep credits and top-ups need a receipt to the client.
 - **Mail setup** · 24 Dec · Done. Google Workspace (`smtp.gmail.com`, app password), three roles from `smtp.env`; the three addresses are "Send mail as" aliases. Header check on the external copy: From correct, SPF pass, DKIM pass (d=flexsourceltd.com, s=google), DMARC pass, inbox. Display names: alerts "ESTAVO Alerts", billing "Flexsource Billing", resident mail "<Estate name> via ESTAVO" with Reply-To the estate office (never noreply@; if no office address is set, the support address and a logged warning); no "Sent via ERPNext" footer on any site. These last fixes are on `feature/phase3w-1-statements`, in CI.
 - **Q58–Q60** · 24 Dec · Rent module (spec 17.8): guarantor required by default (client can switch it off); owner approval of applicants on by default (primary owner approves after staff review, in the owner portal or on WhatsApp; client can switch it off); legal documents (agreement, notice wording, electronic-service clause, privacy notice) are vetted offline by the client and its lawyer. ESTAVO never reviews or blocks on legal content; it enforces only configured notice periods and keeps delivery and acknowledgement records. The terms of service say the client is responsible.
 - **Q21** · 23 Dec · Ownership on estate clients that enable rentals: (b) the unit's existing owner counts as the sole owner; one-unit buildings only for rental clients.

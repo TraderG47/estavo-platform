@@ -1,0 +1,118 @@
+"""Flexsource's own platform settings: VAT and its tax number (Gabriel, 24 Dec). They are data, not code: dated, append-only rows in
+estavo-hooks' ledger, so the history is the audit trail (who, when, why, from which day).
+
+  vat_registered    true      Flexsource charges VAT. False: no VAT line, the document is an "Invoice", nothing is payable.
+  prices_include_vat false    The licence prices are quoted before VAT: the credit is debited price + VAT and the invoice shows net, VAT
+                              and gross. True: VAT is extracted from the price instead.
+  vat_rate          7.5       Percent.
+  flexsource_tax_id (unset)   Printed on every Tax Invoice. While it is unset no Tax Invoice is issued: it is held and an alert is raised.
+
+A change applies from a billing month, never to a month already begun (the effective day of a change to a key that already has a value must
+be on or after the 1st of next month), and never to an issued invoice (each keeps what it was issued with). The tax number is the one
+exception on timing: it applies from the day set, because it is only printed. Until a value is set the defaults above hold, except the
+tax number."""
+
+import datetime as dt
+import json
+from decimal import ROUND_HALF_UP, Decimal
+
+KEYS = {
+	"vat_registered": ("bool", True), "prices_include_vat": ("bool", False), "vat_rate": ("number", 7.5), "flexsource_tax_id": ("str", ""),
+}
+# The money terms of a licence: what is quoted to the client (before VAT unless prices_include_vat).
+MONEY_TERMS = ("overage_unit_price", "unit_price", "minimum_monthly_charge", "rent_fee_minimum_per_unit", "flat_monthly_charge", "onboarding_fee")
+
+
+class SettingError(ValueError):
+	pass
+
+
+class Vat:
+	def __init__(self, registered: bool, inclusive: bool, rate: float, tax_id: str = ""):
+		self.registered, self.inclusive, self.rate, self.tax_id = registered, inclusive, float(rate), tax_id
+
+	@property
+	def exclusive(self) -> bool:
+		"""VAT is added on top of the price and debited with it."""
+		return self.registered and not self.inclusive and self.rate > 0
+
+	def as_dict(self) -> dict:
+		return {"registered": self.registered, "inclusive": self.inclusive, "rate": self.rate}
+
+
+def _parse(key: str, value):
+	kind = KEYS[key][0]
+	if kind == "bool":
+		if str(value).strip().lower() in ("true", "yes", "1", "on"):
+			return True
+		if str(value).strip().lower() in ("false", "no", "0", "off"):
+			return False
+		raise SettingError(f"{key} is true or false")
+	if kind == "number":
+		try:
+			number = float(value)
+		except (TypeError, ValueError):
+			raise SettingError(f"{key} is a number") from None
+		if not 0 <= number <= 100:
+			raise SettingError(f"{key} is a percent between 0 and 100")
+		return number
+	text = str(value).strip()
+	if not 5 <= len(text) <= 40:
+		raise SettingError(f"{key} is the tax number as registered (5 to 40 characters)")
+	return text
+
+
+def _get(ledger, key: str, day: str):
+	raw = ledger.platform_setting_at(key, day)
+	return KEYS[key][1] if raw is None else json.loads(raw)
+
+
+def vat_for(ledger, day: dt.date | str, issued_on: dt.date | str | None = None) -> Vat:
+	"""The VAT regime of a billing month (`day`: its first day). The tax number is the one in force when the document is issued."""
+	day = str(day)
+	tax_day = str(issued_on or day)
+	return Vat(_get(ledger, "vat_registered", day), _get(ledger, "prices_include_vat", day), _get(ledger, "vat_rate", day), _get(ledger, "flexsource_tax_id", tax_day))
+
+
+def set_setting(ledger, key: str, value, *, effective_from: dt.date, today: dt.date, by: str, reason: str) -> dict:
+	"""Record a change. Refused: an unknown key, a bad value, no reason, or (for a key that already has a value) a day before the 1st of
+	next month; the tax number only needs to be dated today or later."""
+	if key not in KEYS:
+		raise SettingError(f"unknown setting {key!r}; one of {', '.join(KEYS)}")
+	if len((reason or "").strip()) < 3:
+		raise SettingError("a reason is required (it is kept with the change)")
+	parsed = _parse(key, value)
+	if ledger.platform_setting_rows(key):
+		first_next = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+		earliest = today if key == "flexsource_tax_id" else first_next
+		if effective_from < earliest:
+			raise SettingError(f"a change to {key} applies from {earliest} at the earliest (never to a month already begun)")
+	rid = ledger.add_platform_setting(key, json.dumps(parsed), effective_from.isoformat(), by, reason.strip())
+	return {"id": rid, "key": key, "value": parsed, "effective_from": effective_from.isoformat()}
+
+
+def snapshot(ledger, day: dt.date) -> dict:
+	"""What is in force on a day, and the full history, for the CLI and the console."""
+	vat = vat_for(ledger, day)
+	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None}, "history": [
+		{k: r[k] for k in ("id", "key", "value", "effective_from", "by", "reason")} for r in ledger.platform_setting_rows()]}
+
+
+def this_month(now: dt.datetime | None = None) -> dt.date:
+	"""The first day of the current billing month (Lagos)."""
+	import zoneinfo
+
+	return (now or dt.datetime.now(zoneinfo.ZoneInfo("Africa/Lagos"))).date().replace(day=1)
+
+
+def vat_of(price_kobo: int, rate) -> int:
+	"""The VAT on a price quoted before VAT, in kobo, rounded half up."""
+	return int((Decimal(price_kobo) * Decimal(str(rate)) / 100).quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def gross_terms(terms: dict | None, vat: Vat) -> dict | None:
+	"""A licence's terms with every price raised by the VAT the client will be debited, for what the client must prepay and keep."""
+	if not terms or not vat.exclusive:
+		return terms
+	factor = Decimal(1) + Decimal(str(vat.rate)) / 100
+	return {**terms, **{k: float((Decimal(str(terms[k])) * factor).quantize(Decimal("0.01"), ROUND_HALF_UP)) for k in MONEY_TERMS if k in terms}}

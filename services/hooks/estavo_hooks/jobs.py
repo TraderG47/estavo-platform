@@ -16,6 +16,7 @@ import zoneinfo
 from estate_ops.licensing import billing
 
 from estavo_hooks import licence as licence_mod
+from estavo_hooks import platform_settings as ps
 from estavo_hooks import statements as statements_mod
 from estavo_hooks import wallet as wallet_mod
 
@@ -55,10 +56,11 @@ def periods(start: str, end: str):
 		p = next_period(p)
 
 
-def activated_at(ledger, client: str, env: str, plan: str, terms: dict, payload: dict) -> dt.datetime | None:
+def activated_at(ledger, client: str, env: str, plan: str, terms: dict, payload: dict, vat=None) -> dt.datetime | None:
 	"""When the Flow licence became active: the entry that brought the onboarding prepayments to the required amount (or, when nothing
 	is required, the licence's start). None while the prepayment is short."""
-	required = billing.to_kobo(billing.required_prepayment(plan, terms))
+	vat = vat or ps.vat_for(ledger, ps.this_month())
+	required = billing.to_kobo(billing.required_prepayment(plan, ps.gross_terms(terms, vat)))
 	if required <= 0:
 		return dt.datetime.fromisoformat(payload["start"]).replace(hour=0, minute=0, tzinfo=LAGOS)
 	running = 0
@@ -75,6 +77,23 @@ def post(ledger, client, env, kind, category, naira, reference, reason) -> bool:
 	return wallet_mod.post(ledger, client, env, kind, category, naira, reference=reference, reason=reason, by="job")[1]
 
 
+def post_charge(ledger, client, env, category, naira, reference, reason, vat, now) -> bool:
+	"""A charge, and with it (when VAT is added on top of the price) its VAT as an entry of its own, so statements and the invoice show
+	both and reconcile. The VAT follows the regime of the month the charge is posted in."""
+	created = post(ledger, client, env, "debit", category, naira, reference, reason)
+	if vat.exclusive and billing.to_kobo(naira) > 0:
+		vat_kobo = ps.vat_of(billing.to_kobo(naira), vat.rate)
+		if vat_kobo > 0 and (created or _posted_this_month(ledger, client, env, category, reference, now)):
+			wallet_mod.post(ledger, client, env, "debit", "vat", billing.to_naira(vat_kobo), reference=f"{category}:{reference}", reason=f"VAT {vat.rate:g}% on {reason}", by="job")
+	return created
+
+
+def _posted_this_month(ledger, client, env, category, reference, now) -> bool:
+	"""A charge made earlier this month whose VAT entry is missing (a restart between the two) still gets its VAT; an older one never does."""
+	rows = ledger.query("select at from wallet_entries where client = ? and environment = ? and category = ? and reference = ?", (client, env, category, reference))
+	return bool(rows) and period_of(dt.datetime.fromtimestamp(rows[0]["at"], LAGOS).date()) == period_of(now.date())
+
+
 def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) -> dict:
 	"""All of one client's jobs as of `now` (Lagos time). Returns what was posted, for the log."""
 	plan, terms, client = payload.get("plan"), payload.get("terms"), tenant["id"]
@@ -82,14 +101,15 @@ def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) 
 	if not terms or plan not in ("flow", "annual", "perpetual"):
 		return done  # a licence from before plans: nothing to debit
 	current = period_of(now.date())
+	vat = ps.vat_for(ledger, now.date().replace(day=1))
 	start_period = period_of(dt.date.fromisoformat(payload["start"]))
 	active = None
 	if plan == "flow":
-		active = activated_at(ledger, client, env, plan, terms, payload)
+		active = activated_at(ledger, client, env, plan, terms, payload, vat)
 		if active is None:
 			return done  # not activated: no fee, no subscription, no true-up
 		fee = float(terms["onboarding_fee"])
-		if fee > 0 and post(ledger, client, env, "debit", "onboarding_fee", fee, "onboarding", "onboarding fee"):
+		if fee > 0 and post_charge(ledger, client, env, "onboarding_fee", fee, "onboarding", "onboarding fee", vat, now):
 			done["onboarding_fee"] = fee
 	# the subscription, in advance, for every month whose 1st has come and that began after activation
 	if plan == "flow" and terms["billing_basis"] in ("per_unit", "flat"):
@@ -98,7 +118,7 @@ def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) 
 				continue  # before activation, or its 1st at 00:30 has not come
 			report = ledger.unit_report(client, env, p)
 			amount = billing.expected_monthly_charge(plan, terms, report["count_on_first"] if report else None)
-			if post(ledger, client, env, "debit", "subscription", amount, p, f"subscription {p}"):
+			if post_charge(ledger, client, env, "subscription", amount, p, f"subscription {p}", vat, now):
 				done["subscription"].append((p, amount))
 	# the month just closed: units above what the 1st debited (Flow) or above the licence (Annual and Own)
 	first_period = period_of(active.date()) if active else start_period
@@ -109,20 +129,25 @@ def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) 
 		if not report:
 			continue
 		category, amount = billing.month_end_extra(plan, terms, report["count_on_first"], report["peak"])
-		if category and post(ledger, client, env, "debit", category, amount, p, f"{category.replace('_', '-')} {p}: {report['count_on_first']} units on the 1st, peak {report['peak']}"):
+		if category and post_charge(ledger, client, env, category, amount, p, f"{category.replace('_', '-')} {p}: {report['count_on_first']} units on the 1st, peak {report['peak']}", vat, now):
 			done[category].append((p, amount))
 	# every closed month gets its statement (and VAT invoice) once, after that day's debits have been posted
 	first_at = ledger.first_wallet_at(client, env)
 	if first_at is not None:
 		for p in periods(period_of(dt.datetime.fromtimestamp(first_at, LAGOS).date()), previous_period(current)):
 			if now >= first_of(next_period(p)):
-				row, created = statements_mod.issue(ledger, client, env, p, client_name=tenant.get("display_name") or tenant["id"],
-				                                    vat_percent=terms.get("vat_percent", 7.5), now=now)
+				try:
+					row, created = statements_mod.issue(ledger, client, env, p, client_name=tenant.get("display_name") or tenant["id"], now=now)
+				except statements_mod.InvoiceHeld:
+					# a Tax Invoice needs Flexsource's tax number: hold this month (and so the later ones, which keep their order) and say so
+					ledger.alert_once("invoice_held", client, env, p, f"The {p} Tax Invoice is held: Flexsource's tax number is not set (platform-setting flexsource_tax_id).")
+					done["statements_held"] = p
+					break
 				if created:
 					done["statements"].append((p, row["invoice_number"]))
 	# from the 20th: ask for the gap when the credit will not cover next month
 	if now.day >= TOPUP_DAY and plan in ("flow", "annual", "perpetual"):
-		gap = topup_gap(ledger, client, env, plan, terms)
+		gap = topup_gap(ledger, client, env, plan, ps.gross_terms(terms, vat))
 		if gap > 0 and ledger.add_topup_request(client, env, period_of(now.date()), billing.to_kobo(gap)):
 			done["topup_request"] = gap
 	return done
