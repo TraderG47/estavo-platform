@@ -125,8 +125,17 @@ class HooksBase(unittest.TestCase):
 		self.h = hooks_app.Hooks(self.cfg, paystack=clients, http=self.site, today=TODAY)
 		self.h.ledger.set_subaccount("alpha", "ACCT_alpha", True)
 		self.h.ledger.set_subaccount("beta", "ACCT_beta", False)
+		self.vat(registered=False)  # most tests are about the credit's own arithmetic; the VAT tests switch it on
 		self.public = Client(self.h.public_app)
 		self.internal = Client(self.h.internal_app)
+
+	def vat(self, registered=True, inclusive=False, rate=7.5, tax_id=None, since="2000-01-01"):
+		"""Flexsource's VAT settings as the test needs them, in force from the day given (a later row of the same day wins)."""
+		import json as _json
+		for key, value in (("vat_registered", registered), ("prices_include_vat", inclusive), ("vat_rate", rate)):
+			self.h.ledger.add_platform_setting(key, _json.dumps(value), since, "test", "test setup")
+		if tax_id:
+			self.h.ledger.add_platform_setting("flexsource_tax_id", _json.dumps(tax_id), since, "test", "test setup")
 
 	def tearDown(self):
 		keys.PUBLIC_KEYS.clear()
@@ -1633,3 +1642,477 @@ class TestTopUp(HooksBase):
 		self.paid()  # a test event for a tenant that is now on live: refused as any mismatch
 		self.assertEqual(self.h.ledger.wallet_balance("alpha", "live"), 0)
 		self.assertEqual(self.balance(), 0)
+
+
+class TestStatements(HooksBase):
+	"""Licence wallet spec section 7 and the VAT settings (Gabriel, 24 Dec): a monthly statement that reconciles to the kobo, and an
+	invoice with a sequential number for the month's charges only (sweeps, top-ups and adjustments are not charges)."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 0}
+
+	def setUp(self):
+		super().setUp()
+		self.licence("alpha", "alpha.example.com", None, issued="2027-01-02T00:00:00Z", plan="flow", terms=self.TERMS)
+		self.vat(tax_id="TIN-123456")  # registered, prices before VAT (the default regime)
+
+	def at(self, y, m, d, hh=12, mm=0):
+		import datetime as dt
+		from estavo_hooks import jobs
+		return dt.datetime(y, m, d, hh, mm, tzinfo=jobs.LAGOS)
+
+	def entry(self, when, kind, category, naira, reference="", client="alpha"):
+		self.h.ledger._write("insert into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) values (?,?,?,?,?,?,?,?,?)",
+		                     (when.timestamp(), client, "test", kind, category, int(round(naira * 100)), reference, "test", "test"))
+
+	def february(self, client="alpha", vat=True):
+		"""January's prepayment, then February: subscription 20,000 and a true-up 3,000 (each with 7.5% VAT beside it when `vat`), a top-up,
+		three sweeps and an adjustment."""
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000, client=client)
+		self.entry(self.at(2027, 2, 1, 0, 30), "debit", "subscription", 20_000, "2027-02", client)
+		self.entry(self.at(2027, 2, 1, 0, 30), "debit", "true_up", 3_000, "2027-01", client)
+		if vat:
+			self.entry(self.at(2027, 2, 1, 0, 30), "debit", "vat", 1_500, "subscription:2027-02", client)
+			self.entry(self.at(2027, 2, 1, 0, 30), "debit", "vat", 225, "true_up:2027-01", client)
+		self.entry(self.at(2027, 2, 5), "credit", "topup", 50_000, "ALP-TOPUP-1", client)
+		for i in range(3):
+			self.entry(self.at(2027, 2, 9 + i), "credit", "sweep", 100, f"ALP-S{i}", client)
+		self.entry(self.at(2027, 2, 20), "debit", "adjustment", 500, "", client)
+
+	def issue(self, period="2027-02", now=None, client="alpha"):
+		from estavo_hooks import statements
+		return statements.issue(self.h.ledger, client, "test", period, client_name="Alpha Estate", now=now or self.at(2027, 3, 1, 0, 30))
+
+	def snap(self, row):
+		import json
+		return json.loads(row["snapshot"])
+
+	def test_opening_plus_credits_minus_debits_is_the_closing_balance(self):
+		self.february()
+		s = self.snap(self.issue()[0])
+		self.assertEqual((s["opening"], s["credits"], s["debits"], s["closing"]), (9_000_000, 5_030_000, 2_522_500, 11_507_500))
+		self.assertEqual(s["opening"] + s["credits"] - s["debits"], s["closing"])
+		sweeps = [g for g in s["lines"] if g["category"] == "sweep"][0]
+		self.assertEqual((sweeps["count"], sweeps["amount"]), (3, 30_000))
+
+	def test_on_top_of_the_price_the_invoice_is_a_tax_invoice_with_net_vat_gross_and_the_tax_id(self):
+		self.february()
+		row, created = self.issue()
+		inv = self.snap(row)["invoice"]
+		self.assertTrue(created)
+		self.assertEqual((inv["title"], inv["tax_id"], inv["rate"]), ("Tax Invoice", "TIN-123456", "7.5"))
+		self.assertEqual((inv["net"], inv["vat"], inv["gross"]), (2_300_000, 172_500, 2_472_500))  # not the sweeps, the top-up or the adjustment
+		self.assertEqual({i["label"] for i in inv["items"]}, {"Subscription", "Unit true-up"})
+
+	def test_with_the_vat_inside_the_price_it_is_extracted(self):
+		self.vat(inclusive=True, tax_id="TIN-123456")
+		self.february(vat=False)
+		inv = self.snap(self.issue()[0])["invoice"]
+		self.assertEqual((inv["title"], inv["net"], inv["vat"], inv["gross"]), ("Tax Invoice", 2_139_535, 160_465, 2_300_000))
+
+	def test_not_registered_means_an_invoice_with_no_vat_and_no_tax_id(self):
+		self.vat(registered=False)
+		self.february(vat=False)
+		snapshot = self.snap(self.issue()[0])
+		inv = snapshot["invoice"]
+		self.assertEqual((inv["title"], inv["vat"], inv["gross"], inv["tax_id"], inv["rate"]), ("Invoice", 0, 2_300_000, None, None))
+		from estavo_hooks import statements
+		html = statements.invoice_html(snapshot)
+		self.assertNotIn("VAT", html)
+		self.assertNotIn("Tax ID", html)
+		self.assertEqual(statements.platform_report(self.h.ledger, "2027-02")["vat_payable"], 0)
+
+	def test_a_tax_invoice_is_never_issued_without_a_tax_id_it_is_held_alerted_once_and_issued_when_it_is_set(self):
+		from estavo_hooks import jobs, statements
+		import json
+		other = hooks_app.Ledger(str(self.tmp / "data" / "other.db"))
+		self.assertEqual(other.platform_setting_at("flexsource_tax_id", "2030-01-01"), None)
+		for key, value in (("vat_registered", True), ("prices_include_vat", False), ("vat_rate", 7.5)):
+			other.add_platform_setting(key, json.dumps(value), "2000-01-01", "t", "t")
+		self.h.ledger = other
+		self.february()
+		with self.assertRaises(statements.InvoiceHeld):
+			self.issue()
+		self.assertEqual((other.statements(), other.query("select * from invoice_numbers")), ([], []))
+		jobs.run_all(self.h, self.at(2027, 3, 1, 0, 40))
+		jobs.run_all(self.h, self.at(2027, 3, 1, 1, 40))
+		held = [a for a in other.open_alerts() if a["kind"] == "invoice_held"]
+		self.assertEqual([a["tenant"] for a in held], ["alpha"])  # once, however often the job looks
+		self.assertNotIn("2027-02", [r["period"] for r in other.statements()])
+		other.add_platform_setting("flexsource_tax_id", json.dumps("TIN-777777"), "2027-03-01", "t", "t")
+		jobs.run_all(self.h, self.at(2027, 3, 2))
+		row = other.statement("alpha", "test", "2027-02")
+		self.assertEqual(self.snap(row)["invoice"]["tax_id"], "TIN-777777")
+		self.assertTrue(row["invoice_number"].startswith("FLX-2027-"))
+
+	def test_a_later_change_never_alters_an_issued_invoice(self):
+		self.february()
+		first = self.issue()[0]
+		self.h.ledger.add_platform_setting("flexsource_tax_id", '"TIN-999999"', "2027-03-01", "t", "t")
+		self.h.ledger.add_platform_setting("vat_rate", "10", "2027-03-01", "t", "t")
+		again, created = self.issue()
+		self.assertEqual((created, again["snapshot"]), (False, first["snapshot"]))
+		self.assertEqual(self.snap(again)["invoice"]["tax_id"], "TIN-123456")
+		self.entry(self.at(2027, 3, 1, 0, 30), "debit", "subscription", 20_000, "2027-03")
+		self.entry(self.at(2027, 3, 1, 0, 30), "debit", "vat", 2_000, "subscription:2027-03")
+		march = self.snap(self.issue("2027-03", self.at(2027, 4, 1, 0, 30))[0])["invoice"]
+		self.assertEqual((march["tax_id"], march["rate"], march["vat"]), ("TIN-999999", "10.0", 200_000))
+
+	def test_a_change_applies_from_next_month_never_to_a_month_already_begun(self):
+		import datetime as dt
+		from estavo_hooks import platform_settings as ps
+		today = dt.date(2027, 3, 15)
+		with self.assertRaises(ps.SettingError):
+			ps.set_setting(self.h.ledger, "vat_rate", "10", effective_from=dt.date(2027, 3, 15), today=today, by="g", reason="rate change")
+		with self.assertRaises(ps.SettingError):
+			ps.set_setting(self.h.ledger, "vat_rate", "10", effective_from=dt.date(2027, 4, 1), today=today, by="g", reason="")
+		with self.assertRaises(ps.SettingError):
+			ps.set_setting(self.h.ledger, "vat_rate", "abc", effective_from=dt.date(2027, 4, 1), today=today, by="g", reason="rate change")
+		with self.assertRaises(ps.SettingError):
+			ps.set_setting(self.h.ledger, "colour", "red", effective_from=dt.date(2027, 4, 1), today=today, by="g", reason="rate change")
+		ps.set_setting(self.h.ledger, "vat_rate", "10", effective_from=dt.date(2027, 4, 1), today=today, by="gabriel", reason="rate change")
+		self.assertEqual(ps.vat_for(self.h.ledger, "2027-03-01").rate, 7.5)
+		self.assertEqual(ps.vat_for(self.h.ledger, "2027-04-01").rate, 10.0)
+		ps.set_setting(self.h.ledger, "flexsource_tax_id", "TIN-424242", effective_from=today, today=today, by="gabriel", reason="corrected")  # only printed: from today
+		self.assertEqual(ps.vat_for(self.h.ledger, "2027-03-01", "2027-03-16").tax_id, "TIN-424242")
+		self.assertEqual(ps.vat_for(self.h.ledger, "2027-03-01", "2027-03-14").tax_id, "TIN-123456")
+		who = [(r["key"], r["by"], r["reason"]) for r in self.h.ledger.platform_setting_rows() if r["by"] == "gabriel"]
+		self.assertEqual(who, [("vat_rate", "gabriel", "rate change"), ("flexsource_tax_id", "gabriel", "corrected")])  # the audit trail
+
+	def test_settings_cannot_be_edited_or_removed(self):
+		import sqlite3
+		for sql in ("update platform_settings set value = '1'", "delete from platform_settings"):
+			with self.subTest(sql=sql), self.assertRaises(sqlite3.DatabaseError):
+				self.h.ledger._write(sql)
+
+	def test_the_credit_is_debited_the_price_plus_vat_and_the_client_is_asked_to_prepay_the_gross(self):
+		from estavo_hooks import jobs
+		terms = {**self.TERMS, "onboarding_fee": 50_000}
+		self.licence("alpha", "alpha.example.com", None, issued="2027-02-01T00:00:00Z", plan="flow", terms=terms)
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 100_000)  # the gross prepayment is 50,000 + 2 x 20,000 + 7.5% = 96,750
+		jobs.run_all(self.h, self.at(2027, 2, 20))
+		got = sorted((e["category"], e["reference"], e["amount"]) for e in self.h.ledger.wallet_entries("alpha", "test", 50) if e["kind"] == "debit")
+		self.assertEqual(got, [("onboarding_fee", "onboarding", 5_000_000), ("subscription", "2027-02", 2_000_000),
+		                       ("vat", "onboarding_fee:onboarding", 375_000), ("vat", "subscription:2027-02", 150_000)])
+		self.assertEqual(self.h.ledger.wallet_balance("alpha", "test"), 10_000_000 - 5_000_000 - 375_000 - 2_000_000 - 150_000)
+		jobs.run_all(self.h, self.at(2027, 2, 21))  # again: nothing doubles
+		self.assertEqual(len(self.h.ledger.wallet_entries("alpha", "test", 50, "vat")), 2)
+		from estavo_hooks import wallet
+		summary = wallet.summary(self.h.ledger, "alpha", "test", "flow", terms)
+		self.assertEqual((summary["required_prepayment"], summary["expected_monthly_charge"]), (96_750.0, 21_500.0))
+
+	def test_numbers_run_in_one_sequence_for_the_year_across_clients_and_months(self):
+		self.february()
+		self.february("beta")
+		a, b = self.issue(client="alpha")[0], self.issue(client="beta")[0]
+		self.assertEqual((a["invoice_number"], b["invoice_number"]), ("FLX-2027-000001", "FLX-2027-000002"))
+		self.entry(self.at(2027, 3, 1, 0, 30), "debit", "subscription", 20_000, "2027-03")
+		self.assertEqual(self.issue("2027-03", self.at(2027, 4, 1, 0, 30))[0]["invoice_number"], "FLX-2027-000003")
+		self.entry(self.at(2028, 1, 1, 0, 30), "debit", "subscription", 20_000, "2028-01")
+		self.assertEqual(self.issue("2028-01", self.at(2028, 2, 1, 0, 30))[0]["invoice_number"], "FLX-2028-000001")
+
+	def test_issuing_again_changes_nothing_and_a_month_without_charges_takes_no_number(self):
+		self.february()
+		first = self.issue()[0]
+		again, created = self.issue()
+		self.assertEqual((created, again["invoice_number"], again["snapshot"]), (False, first["invoice_number"], first["snapshot"]))
+		self.entry(self.at(2027, 4, 3), "credit", "topup", 1_000, "ALP-TOPUP-2")
+		quiet, created = self.issue("2027-04", self.at(2027, 5, 1, 0, 30))
+		self.assertEqual((created, quiet["invoice_number"], self.snap(quiet)["invoice"]), (True, None, None))
+		self.entry(self.at(2027, 5, 1, 0, 30), "debit", "subscription", 20_000, "2027-05")
+		self.assertEqual(self.issue("2027-05", self.at(2027, 6, 1, 0, 30))[0]["invoice_number"], "FLX-2027-000002")
+
+	def test_a_statement_cannot_be_edited_or_removed(self):
+		import sqlite3
+		self.february()
+		self.issue()
+		for sql in ("update statements set snapshot = 'x'", "delete from statements", "delete from invoice_numbers", "update invoice_numbers set number = 'x'"):
+			with self.subTest(sql=sql), self.assertRaises(sqlite3.DatabaseError):
+				self.h.ledger._write(sql)
+
+	def test_the_monthly_job_issues_each_closed_month_once_after_the_days_debits(self):
+		from estavo_hooks import jobs
+		self.february()
+		# (the job's own debits are stamped with the real clock, long before these 2027 entries, so only the months of 2027 are looked at)
+		def issued():
+			return {r["period"]: r["invoice_number"] for r in self.h.ledger.statements() if r["period"] >= "2027-01"}
+		self.assertEqual(issued(), {})
+		jobs.run_all(self.h, self.at(2027, 3, 1, 0, 10))  # before 00:30 on the 1st February is not yet closed; January is
+		self.assertEqual(list(issued()), ["2027-01"])
+		jobs.run_all(self.h, self.at(2027, 3, 1, 0, 40))
+		self.assertEqual(sorted(issued()), ["2027-01", "2027-02"])
+		self.assertIsNone(issued()["2027-01"])
+		self.assertTrue(issued()["2027-02"].startswith("FLX-2027-"))
+		before = len(self.h.ledger.statements())
+		jobs.run_all(self.h, self.at(2027, 3, 2))
+		self.assertEqual(len(self.h.ledger.statements()), before)
+
+	def test_the_platform_ledger_shows_credit_received_income_and_vat_payable(self):
+		from estavo_hooks import statements
+		self.february()
+		self.issue()
+		self.assertEqual(statements.platform_report(self.h.ledger, "2027-02"),
+		                 {"period": "2027-02", "credit_received_liability": 5_030_000, "income_recognised": 2_300_000, "vat_payable": 172_500, "invoices": 1})
+
+	def test_the_documents_are_pdfs(self):
+		self.february()
+		self.issue()
+		for doc in ("statement", "invoice"):
+			r = self.api("get", f"/v1/statements/2027-02/{doc}", account_env=None)
+			self.assertEqual((r.status_code, r.content_type, r.data[:4]), (200, "application/pdf", b"%PDF"))
+		self.assertEqual(self.api("get", "/v1/statements/2027-02/other", account_env=None).status_code, 404)
+		self.assertEqual(self.api("get", "/v1/statements/2027-03/statement", account_env=None).status_code, 404)
+		self.assertEqual([s["invoice_number"] for s in self.api("get", "/v1/statements", account_env=None).get_json()["statements"]], ["FLX-2027-000001"])
+
+	def test_the_tax_invoice_shows_its_title_number_tax_id_and_the_split(self):
+		from estavo_hooks import statements
+		self.february()
+		html = statements.invoice_html(self.snap(self.issue()[0]))
+		for text in ("Tax Invoice", "FLX-2027-000001", "Tax ID: TIN-123456", "VAT at 7.5%", "₦23,000.00", "₦1,725.00", "₦24,725.00"):
+			self.assertIn(text, html)
+
+
+class TestTopUpReceipts(HooksBase):
+	"""Q50 (Gabriel, 24 Dec): a receipt for licence credit per top-up payment, with the amount, the date, the payment's reference and the
+	new balance; not a tax invoice. Sweeps get no individual receipts: the monthly statement itemises them with a total."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 0}
+
+	def setUp(self):
+		super().setUp()
+		self.licence("alpha", "alpha.example.com", None, issued="2027-01-02T00:00:00Z", plan="flow", terms=self.TERMS)
+
+	def credit(self, category, naira, reference):
+		from estavo_hooks import wallet
+		return wallet.post(self.h.ledger, "alpha", "test", "credit", category, naira, reference=reference, by="test")[0]
+
+	def issue(self):
+		from estavo_hooks import statements
+		return statements.issue_receipts(self.h.ledger, "alpha", "test", client_name="Alpha Estate")
+
+	def test_each_topup_gets_one_numbered_receipt_with_the_balance_it_left(self):
+		import json
+		from estavo_hooks import wallet
+		self.credit("onboarding_prepayment", 90_000, "ob")
+		first = self.credit("topup", 5_000, "ALP-TOPUP-1")
+		wallet.post(self.h.ledger, "alpha", "test", "debit", "subscription", 2_000, reference="2027-03", by="job")
+		self.credit("topup", 10_000, "ALP-TOPUP-2")
+		numbers = self.issue()
+		self.assertEqual(len(numbers), 2)
+		self.assertTrue(numbers[0].startswith("RCT-") and numbers[0].endswith("000001"))
+		self.assertEqual(self.issue(), [])  # once
+		rows = {json.loads(r["snapshot"])["reference"]: json.loads(r["snapshot"]) for r in self.h.ledger.receipts("alpha", "test")}
+		self.assertEqual((rows["ALP-TOPUP-1"]["amount"], rows["ALP-TOPUP-1"]["balance_after"]), (500_000, 9_500_000 + 0))
+		self.assertEqual((rows["ALP-TOPUP-2"]["amount"], rows["ALP-TOPUP-2"]["balance_after"]), (1_000_000, 10_300_000))
+
+	def test_sweeps_and_prepayments_get_no_receipt(self):
+		self.credit("sweep", 300, "ALP-S1")
+		self.credit("onboarding_prepayment", 90_000, "ob")
+		self.assertEqual(self.issue(), [])
+
+	def test_receipts_are_pdfs_listed_through_the_api_and_say_they_are_not_a_tax_invoice(self):
+		from estavo_hooks import statements
+		self.credit("topup", 5_000, "ALP-TOPUP-1")
+		listing = self.api("get", "/v1/receipts", account_env=None).get_json()["receipts"]
+		self.assertEqual([(r["amount"], r["reference"]) for r in listing], [(5000.0, "ALP-TOPUP-1")])
+		r = self.api("get", f"/v1/receipts/{listing[0]['number']}", account_env=None)
+		self.assertEqual((r.status_code, r.data[:4]), (200, b"%PDF"))
+		self.assertEqual(self.api("get", "/v1/receipts/RCT-2027-999999", account_env=None).status_code, 404)
+		import json
+		html = statements.receipt_html(json.loads(self.h.ledger.receipts("alpha", "test")[0]["snapshot"]))
+		for text in ("Receipt for licence credit", "ALP-TOPUP-1", "₦5,000.00", "not a tax invoice"):
+			self.assertIn(text, html)
+
+	def test_the_monthly_job_issues_them(self):
+		from estavo_hooks import jobs
+		self.credit("topup", 5_000, "ALP-TOPUP-1")
+		out = {c: d for c, e, d in jobs.run_all(self.h, self.at_now())}
+		self.assertEqual(len(out["alpha"]["receipts"]), 1)
+
+	def at_now(self):
+		import datetime as dt
+		from estavo_hooks import jobs
+		return dt.datetime.now(jobs.LAGOS)
+
+	def test_a_receipt_cannot_be_edited_or_removed(self):
+		import sqlite3
+		self.credit("topup", 5_000, "ALP-TOPUP-1")
+		self.issue()
+		for sql in ("update receipts set snapshot = 'x'", "delete from receipts"):
+			with self.subTest(sql=sql), self.assertRaises(sqlite3.DatabaseError):
+				self.h.ledger._write(sql)
+
+
+class TestRenewalInvoices(HooksBase):
+	"""Milestone 8: the Annual renewal invoice (30 days before the term ends) and the Own maintenance invoice, paid outside the credit."""
+
+	ANNUAL = {**core.default_terms("annual"), "licensed_units": 20, "annual_price": 1_200_000, "term_months": 12, "prepay_discount_percent": 10}
+	OWN = {**core.default_terms("perpetual"), "licensed_units": 20, "annual_maintenance": 250_000, "maintenance_paid_until": "2027-12-31"}
+
+	def at(self, y, m, d, hh=12):
+		import datetime as dt
+		from estavo_hooks import jobs
+		return dt.datetime(y, m, d, hh, 0, tzinfo=jobs.LAGOS)
+
+	def annual(self):
+		self.licence("alpha", "alpha.example.com", "2027-12-31", issued="2027-01-02T00:00:00Z", plan="annual", terms=self.ANNUAL)
+
+	def own(self):
+		self.licence("alpha", "alpha.example.com", None, issued="2027-01-02T00:00:00Z", plan="perpetual", terms=self.OWN)
+
+	def go(self, now):
+		from estavo_hooks import jobs
+		return {c: d for c, e, d in jobs.run_all(self.h, now)}["alpha"]["renewal_invoice"]
+
+	def invoices(self):
+		import json
+		return [(r["number"], r["kind"], r["covers_from"], json.loads(r["snapshot"])) for r in self.h.ledger.renewal_invoices("alpha", "test")]
+
+	def test_the_annual_renewal_is_invoiced_thirty_days_before_the_term_ends_at_the_discount_with_vat(self):
+		self.vat(tax_id="TIN-123456")
+		self.annual()
+		self.assertIsNone(self.go(self.at(2027, 11, 30)))  # 31 days before 31 December: not yet
+		out = self.go(self.at(2027, 12, 1))
+		self.assertEqual((out["kind"], out["covers_from"]), ("renewal", "2028-01-01"))
+		(number, kind, covers, snap), = self.invoices()
+		inv = snap["invoice"]
+		self.assertEqual((inv["title"], inv["net"], inv["vat"], inv["gross"]), ("Tax Invoice", 108_000_000, 8_100_000, 116_100_000))  # 1,200,000 less 10%, plus 7.5%
+		self.assertEqual((snap["covers_from"], snap["covers_to"], inv["tax_id"]), ("2028-01-01", "2028-12-31", "TIN-123456"))
+		self.assertIsNone(self.go(self.at(2027, 12, 2)))  # once
+		self.assertEqual(len(self.invoices()), 1)
+
+	def test_a_24_month_term_takes_the_15_percent_discount_and_covers_two_years(self):
+		self.vat(registered=False)
+		terms = {**self.ANNUAL, "term_months": 24, "prepay_discount_percent": 15}
+		self.licence("alpha", "alpha.example.com", "2028-12-31", issued="2027-01-02T00:00:00Z", plan="annual", terms=terms)
+		out = self.go(self.at(2028, 12, 1))
+		(number, kind, covers, snap), = self.invoices()
+		self.assertEqual((snap["invoice"]["title"], snap["invoice"]["gross"], snap["covers_to"]), ("Invoice", 204_000_000, "2030-12-31"))  # 2 x 1,200,000 less 15%
+
+	def test_the_own_maintenance_is_invoiced_thirty_days_before_it_runs_out(self):
+		self.vat(tax_id="TIN-123456")
+		self.own()
+		self.assertIsNone(self.go(self.at(2027, 11, 30)))
+		out = self.go(self.at(2027, 12, 1))
+		self.assertEqual((out["kind"], out["covers_from"]), ("maintenance", "2028-01-01"))
+		(number, kind, covers, snap), = self.invoices()
+		self.assertEqual(snap["invoice"]["gross"], 26_875_000)  # 250,000 + 7.5%
+		self.assertEqual(snap["covers_to"], "2028-12-31")
+
+	def test_without_the_tax_id_the_tax_invoice_is_held_and_alerted_once_then_issued(self):
+		import json
+		other = hooks_app.Ledger(str(self.tmp / "data" / "other.db"))
+		for key, value in (("vat_registered", True), ("prices_include_vat", False), ("vat_rate", 7.5)):
+			other.add_platform_setting(key, json.dumps(value), "2000-01-01", "t", "t")
+		self.h.ledger = other
+		self.annual()
+		self.assertEqual(self.go(self.at(2027, 12, 1)), {"held": "renewal:2028-01-01"})
+		self.assertEqual(self.go(self.at(2027, 12, 2)), {"held": "renewal:2028-01-01"})
+		self.assertEqual([(a["kind"], a["reference"]) for a in other.open_alerts()], [("invoice_held", "renewal:2028-01-01")])
+		self.assertEqual(other.renewal_invoices("alpha", "test"), [])
+		other.add_platform_setting("flexsource_tax_id", json.dumps("TIN-777777"), "2027-12-01", "t", "t")
+		self.assertEqual(self.go(self.at(2027, 12, 3))["kind"], "renewal")
+
+	def test_other_plans_and_a_free_licence_get_nothing(self):
+		self.licence("alpha", "alpha.example.com", None, issued="2027-01-02T00:00:00Z", plan="flow", terms={**core.default_terms("flow"), "licensed_units": 20})
+		self.assertIsNone(self.go(self.at(2027, 12, 1)))
+		self.licence("alpha", "alpha.example.com", "2027-12-31", issued="2027-02-02T00:00:00Z", plan="annual", terms={**self.ANNUAL, "annual_price": 0})
+		self.assertIsNone(self.go(self.at(2027, 12, 1)))
+
+	def test_documents_listing_payment_and_immutability(self):
+		import sqlite3
+		self.vat(tax_id="TIN-123456")
+		self.annual()
+		self.go(self.at(2027, 12, 1))
+		listing = self.api("get", "/v1/invoices", account_env=None).get_json()["invoices"]
+		self.assertEqual([(i["kind"], i["gross"], i["paid"]) for i in listing], [("renewal", 1_161_000.0, False)])
+		number = listing[0]["number"]
+		r = self.api("get", f"/v1/invoices/{number}", account_env=None)
+		self.assertEqual((r.status_code, r.data[:4]), (200, b"%PDF"))
+		self.assertEqual(self.api("get", "/v1/invoices/FLX-2027-999999", account_env=None).status_code, 404)
+		from estavo_hooks import cli
+		self.assertTrue(cli.run(self.h, ["invoice-paid", number, "--reference", "TRF-1"], by="gabriel")["recorded"])
+		self.assertFalse(cli.run(self.h, ["invoice-paid", number, "--reference", "TRF-2"], by="gabriel")["recorded"])
+		self.assertTrue(self.api("get", "/v1/invoices", account_env=None).get_json()["invoices"][0]["paid"])
+		for sql in ("update renewal_invoices set snapshot = 'x'", "delete from renewal_invoices", "delete from invoice_payments"):
+			with self.subTest(sql=sql), self.assertRaises(sqlite3.DatabaseError):
+				self.h.ledger._write(sql)
+
+	def test_the_numbers_share_one_sequence_with_the_monthly_invoices(self):
+		self.vat(tax_id="TIN-123456")
+		self.annual()
+		self.go(self.at(2027, 12, 1))
+		from estavo_hooks import statements
+		self.h.ledger._write("insert into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) values (?,?,?,?,?,?,?,?,?)",
+		                     (self.at(2027, 11, 1).timestamp(), "alpha", "test", "debit", "whatsapp", 100000, "2027-11", "t", "t"))
+		row, _ = statements.issue(self.h.ledger, "alpha", "test", "2027-11", client_name="Alpha", now=self.at(2027, 12, 1))
+		self.assertEqual([self.invoices()[0][0], row["invoice_number"]], ["FLX-2027-000001", "FLX-2027-000002"])
+
+
+class TestASimulatedQuarter(HooksBase):
+	"""Milestone 8's integration test: three months of one Flow client through the real jobs on a clock of the test's own - onboarding, the
+	subscription and its VAT, a true-up, a top-up with its receipt, sweeps, statements and Tax Invoices - checking that every statement
+	reconciles, each month opens where the last closed, and the invoices, receipts and platform books agree with the ledger."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 50_000}
+
+	def at(self, y, m, d, hh=12, mm=0):
+		import datetime as dt
+		from estavo_hooks import jobs
+		return dt.datetime(y, m, d, hh, mm, tzinfo=jobs.LAGOS)
+
+	def credit(self, when, category, naira, reference):
+		self.h.ledger._write("insert into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) values (?,?,?,?,?,?,?,?,?)",
+		                     (when.timestamp(), "alpha", "test", "credit", category, int(round(naira * 100)), reference, "sim", "sim"))
+
+	def test_three_months_reconcile_end_to_end(self):
+		import json
+		from estavo_hooks import jobs, platform_settings as ps, statements, wallet
+		self.licence("alpha", "alpha.example.com", None, issued="2027-01-02T00:00:00Z", plan="flow", terms=self.TERMS)
+		self.vat(tax_id="TIN-123456")
+		ledger = self.h.ledger
+		run = lambda now: {c: d for c, e, d in jobs.run_all(self.h, now)}["alpha"]  # noqa: E731
+		# January: the prepayment (gross: 50,000 + 2 x 20,000, plus 7.5% = 96,750), then activation
+		self.credit(self.at(2027, 1, 10), "onboarding_prepayment", 100_000, "ob")
+		done = run(self.at(2027, 1, 10, 13))
+		self.assertEqual(done["onboarding_fee"], 50000.0)
+		ledger.add_unit_report("alpha", "test", "2027-01", 18, 22, 20)  # 22 at the peak: 2 units above the licence
+		# February 1st: subscription in advance, January's true-up, January's statement
+		done = run(self.at(2027, 2, 1, 0, 40))
+		self.assertEqual([p for p, _ in done["subscription"]], ["2027-02"])
+		self.assertEqual([p for p, _ in done["true_up"]], ["2027-01"])
+		ledger.add_unit_report("alpha", "test", "2027-02", 20, 20, 20)
+		self.credit(self.at(2027, 2, 5), "topup", 50_000, "ALP-TOPUP-1")
+		for i in range(3):
+			self.credit(self.at(2027, 2, 9 + i), "sweep", 100, f"ALP-S{i}")
+		run(self.at(2027, 2, 15))
+		# March 1st
+		done = run(self.at(2027, 3, 1, 0, 40))
+		self.assertEqual([p for p, _ in done["subscription"]], ["2027-03"])
+		self.assertEqual(len(done["receipts"]) + len(ledger.receipts("alpha", "test")) - len(done["receipts"]), 1)
+		again = run(self.at(2027, 3, 1, 5))  # a rerun posts and issues nothing more
+		self.assertEqual((again["subscription"], again["true_up"], again["statements"], again["receipts"]), ([], [], [], []))
+		run(self.at(2027, 4, 1, 0, 40))
+		stmts = {r["period"]: json.loads(r["snapshot"]) for r in ledger.query("select * from statements where client = 'alpha' order by period")}
+		self.assertEqual(list(stmts), ["2027-01", "2027-02", "2027-03"])
+		previous_close = 0
+		for period, s in stmts.items():
+			self.assertEqual(s["opening"], previous_close, period)  # each month opens where the last closed
+			self.assertEqual(s["opening"] + s["credits"] - s["debits"], s["closing"], period)
+			previous_close = s["closing"]
+			inv = s["invoice"]
+			self.assertEqual(inv["net"] + inv["vat"], inv["gross"], period)
+			self.assertEqual(inv["vat"], sum(g["amount"] for g in s["lines"] if g["category"] == "vat"), period)
+			self.assertLessEqual(abs(inv["vat"] - ps.vat_of(inv["net"], 7.5)), len(inv["items"]), period)  # per-charge rounding only
+		self.assertEqual(previous_close, ledger.wallet_balance_before("alpha", "test", self.at(2027, 4, 1, 0, 0).timestamp()))
+		jan, feb = stmts["2027-01"]["invoice"], stmts["2027-02"]["invoice"]
+		self.assertEqual((jan["net"], jan["vat"]), (5_000_000, 375_000))  # the onboarding fee
+		self.assertEqual((feb["net"], feb["vat"]), (2_200_000, 165_000))   # February's subscription 20,000 + January's true-up 2,000
+		numbers = [r["invoice_number"] for r in ledger.statements("alpha", "test")]
+		self.assertEqual(sorted(numbers), ["FLX-2027-000001", "FLX-2027-000002", "FLX-2027-000003"])
+		sweeps = [g for g in stmts["2027-02"]["lines"] if g["category"] == "sweep"][0]
+		self.assertEqual((sweeps["count"], sweeps["amount"]), (3, 30_000))  # itemised with a total, no receipts of their own
+		self.assertEqual(len(ledger.receipts("alpha", "test")), 1)
+		report = statements.platform_report(ledger, "2027-02")
+		self.assertEqual((report["income_recognised"], report["vat_payable"]), (feb["net"], feb["vat"]))
+		summary = wallet.summary(ledger, "alpha", "test", "flow", self.TERMS)
+		self.assertTrue(summary["activated"])

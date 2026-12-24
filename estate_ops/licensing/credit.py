@@ -70,8 +70,147 @@ def announce_topup(snap: dict):
 		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body)
 
 
+STATEMENT_NOTIFIED = "estavo_statement_notified"  # the latest month whose statement was e-mailed, kept in the site config
+
+
+def issued_statements() -> list:
+	from estate_ops.payments import hooks_client
+
+	if not (api.payload() or {}).get("terms"):
+		return []
+	try:
+		return hooks_client.call("GET", "/v1/statements").get("statements") or []
+	except hooks_client.HooksError:
+		return []
+
+
+def announce_statements():
+	"""Once per month: the client's staff are sent the statement (and the VAT invoice, when the month had charges) as PDFs, from billing@."""
+	import datetime as dt
+
+	from frappe.installer import update_site_config
+
+	from estate_ops.licensing import enforce
+	from estate_ops.payments import hooks_client
+
+	last = frappe.conf.get(STATEMENT_NOTIFIED) or ""
+	new = sorted((s for s in issued_statements() if s["period"] > last), key=lambda s: s["period"])
+	if not new:
+		return
+	update_site_config(STATEMENT_NOTIFIED, new[-1]["period"])
+	users = staff_recipients()
+	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in users) if e and not e.endswith(".example")]
+	for s in new:
+		subject = f"Your ESTAVO statement for {s['period']}" + (f" and VAT invoice {s['invoice_number']}" if s["invoice_number"] else "")
+		body = f"Your prepaid subscription credit statement for {s['period']} is ready" + (f", with VAT invoice {s['invoice_number']}" if s["invoice_number"] else "") + f". You can also download it at {frappe.utils.get_url(PAGE)}."
+		for user in users:
+			frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "subject": subject, "email_content": body}).insert(ignore_permissions=True)
+		if not emails or enforce.notices_stopped():
+			continue
+		attachments = []
+		try:
+			attachments.append({"fname": f"statement-{s['period']}.pdf", "fcontent": hooks_client.call_bytes(f"/v1/statements/{s['period']}/statement")})
+			if s["invoice_number"]:
+				attachments.append({"fname": f"{s['invoice_number']}.pdf", "fcontent": hooks_client.call_bytes(f"/v1/statements/{s['period']}/invoice")})
+		except hooks_client.HooksError:
+			pass  # the e-mail still goes, with the link
+		from estate_ops import mailsetup
+
+		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body, attachments=attachments)
+
+
+RECEIPT_NOTIFIED = "estavo_receipt_notified"  # the newest top-up receipt (its entry number) that was e-mailed, kept in the site config
+
+
+def issued_receipts() -> list:
+	from estate_ops.payments import hooks_client
+
+	if not (api.payload() or {}).get("terms"):
+		return []
+	try:
+		return hooks_client.call("GET", "/v1/receipts").get("receipts") or []
+	except hooks_client.HooksError:
+		return []
+
+
+def announce_receipts():
+	"""Each top-up gets a "Receipt for licence credit" (not a tax invoice), e-mailed once from billing@ to the Finance Office and President."""
+	from frappe.installer import update_site_config
+
+	from estate_ops.licensing import enforce
+	from estate_ops.payments import hooks_client
+
+	last = int(frappe.conf.get(RECEIPT_NOTIFIED) or 0)
+	new = sorted((r for r in issued_receipts() if r["entry_id"] > last), key=lambda r: r["entry_id"])
+	if not new:
+		return
+	update_site_config(RECEIPT_NOTIFIED, new[-1]["entry_id"])
+	users = staff_recipients()
+	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in users) if e and not e.endswith(".example")]
+	for r in new:
+		subject = f"Receipt for licence credit {r['number']}"
+		body = (f"We have received ₦{r['amount']:,.2f} into your prepaid subscription credit on {r['paid_on']} (reference {r['reference'] or '-'}). "
+		        f"Your credit is now ₦{r['balance_after']:,.2f}. This is a receipt, not a tax invoice. You can download it at {frappe.utils.get_url(PAGE)}.")
+		if not emails or enforce.notices_stopped():
+			continue
+		try:
+			attachments = [{"fname": f"{r['number']}.pdf", "fcontent": hooks_client.call_bytes(f"/v1/receipts/{r['number']}")}]
+		except hooks_client.HooksError:
+			attachments = []  # the e-mail still goes, with the link
+		from estate_ops import mailsetup
+
+		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body, attachments=attachments)
+
+
+INVOICE_NOTIFIED = "estavo_invoice_notified"  # the newest renewal or maintenance invoice (its number in hooks) that was e-mailed
+
+
+def issued_invoices() -> list:
+	from estate_ops.payments import hooks_client
+
+	if not (api.payload() or {}).get("terms"):
+		return []
+	try:
+		return hooks_client.call("GET", "/v1/invoices").get("invoices") or []
+	except hooks_client.HooksError:
+		return []
+
+
+def announce_invoices():
+	"""The renewal invoice (Annual) or the maintenance invoice (Own) is e-mailed once, as a PDF, to the Finance Office and President."""
+	from frappe.installer import update_site_config
+
+	from estate_ops.licensing import enforce
+	from estate_ops.payments import hooks_client
+
+	last = int(frappe.conf.get(INVOICE_NOTIFIED) or 0)
+	new = sorted((i for i in issued_invoices() if i["id"] > last), key=lambda i: i["id"])
+	if not new:
+		return
+	update_site_config(INVOICE_NOTIFIED, new[-1]["id"])
+	users = staff_recipients()
+	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in users) if e and not e.endswith(".example")]
+	for i in new:
+		what = "renewal" if i["kind"] == "renewal" else "yearly maintenance"
+		subject = f"{i['title']} {i['number']}: your ESTAVO {what}"
+		body = (f"Your ESTAVO {what} invoice {i['number']} for ₦{i['gross']:,.2f} covers the period from {i['covers_from']}. "
+		        f"Please pay it by bank transfer to Flexsource, quoting the invoice number. You can also download it at {frappe.utils.get_url(PAGE)}.")
+		if not emails or enforce.notices_stopped():
+			continue
+		try:
+			attachments = [{"fname": f"{i['number']}.pdf", "fcontent": hooks_client.call_bytes(f"/v1/invoices/{i['number']}")}]
+		except hooks_client.HooksError:
+			attachments = []
+		from estate_ops import mailsetup
+
+		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body, attachments=attachments)
+
+
 def hourly():
 	refresh()
+	announce_statements()
+	announce_receipts()
+	announce_invoices()
 
 
 # -- the staff's page: see the prepaid subscription credit, top it up by card (spec 8; Gabriel, 23 Dec) -----------------------
@@ -101,7 +240,59 @@ def view() -> dict:
 
 	entries = [{**e, "date": frappe.utils.formatdate(dt.datetime.fromtimestamp(e["at"]).date())} for e in out.get("entries") or []]
 	return {"available": True, **{k: out.get(k) for k in ("balance", "plan", "expected_monthly_charge", "target_balance", "activated", "negative_since",
-	                                                     "topup_request", "units", "environment")}, "entries": entries}
+	                                                     "topup_request", "units", "environment")}, "entries": entries,
+	        "statements": issued_statements(), "receipts": issued_receipts(), "invoices": issued_invoices()}
+
+
+@frappe.whitelist()
+def document(period, doc="statement"):
+	"""Download one issued statement or VAT invoice as a PDF (staff only)."""
+	import re
+
+	from estate_ops.payments import hooks_client
+
+	require_staff()
+	if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(period)) or doc not in ("statement", "invoice"):
+		frappe.throw("No such document.")
+	try:
+		content = hooks_client.call_bytes(f"/v1/statements/{period}/{doc}")
+	except hooks_client.HooksError:
+		frappe.throw("That document is not available.")
+	frappe.local.response.update({"filename": f"{doc}-{period}.pdf", "filecontent": content, "type": "pdf"})
+
+
+@frappe.whitelist()
+def receipt(number):
+	"""Download one receipt for licence credit as a PDF (staff only)."""
+	import re
+
+	from estate_ops.payments import hooks_client
+
+	require_staff()
+	if not re.fullmatch(r"RCT-\d{4}-\d{6}", str(number)):
+		frappe.throw("No such receipt.")
+	try:
+		content = hooks_client.call_bytes(f"/v1/receipts/{number}")
+	except hooks_client.HooksError:
+		frappe.throw("That receipt is not available.")
+	frappe.local.response.update({"filename": f"{number}.pdf", "filecontent": content, "type": "pdf"})
+
+
+@frappe.whitelist()
+def invoice(number):
+	"""Download one renewal or maintenance invoice as a PDF (staff only)."""
+	import re
+
+	from estate_ops.payments import hooks_client
+
+	require_staff()
+	if not re.fullmatch(r"FLX-\d{4}-\d{6}", str(number)):
+		frappe.throw("No such invoice.")
+	try:
+		content = hooks_client.call_bytes(f"/v1/invoices/{number}")
+	except hooks_client.HooksError:
+		frappe.throw("That invoice is not available.")
+	frappe.local.response.update({"filename": f"{number}.pdf", "filecontent": content, "type": "pdf"})
 
 
 @frappe.whitelist(methods=["POST"])

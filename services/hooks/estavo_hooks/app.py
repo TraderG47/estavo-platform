@@ -25,7 +25,10 @@ from werkzeug.routing import Map, Rule
 from werkzeug.wrappers import Request, Response
 
 from estavo_hooks import jobs as jobs_mod
+from estavo_hooks import renewals as renewals_mod  # noqa: F401
+from estavo_hooks import statements as statements_mod
 from estavo_hooks import licence as licence_mod
+from estavo_hooks import platform_settings as ps_mod
 from estavo_hooks import wallet as wallet_mod
 from estate_ops.licensing import billing
 from estavo_hooks.config import ENVIRONMENTS, Config, key_kind, load_tenants
@@ -308,6 +311,12 @@ class Hooks:
 		Rule("/v1/topup/quote", endpoint="topup_quote", methods=["POST"]),
 		Rule("/v1/topup", endpoint="topup", methods=["POST"]),
 		Rule("/v1/topup/verify/<reference>", endpoint="topup_verify", methods=["GET"]),
+		Rule("/v1/statements", endpoint="statements", methods=["GET"]),
+		Rule("/v1/statements/<period>/<doc>", endpoint="statement_doc", methods=["GET"]),
+		Rule("/v1/invoices", endpoint="invoices", methods=["GET"]),
+		Rule("/v1/invoices/<number>", endpoint="invoice_doc", methods=["GET"]),
+		Rule("/v1/receipts", endpoint="receipts", methods=["GET"]),
+		Rule("/v1/receipts/<number>", endpoint="receipt_doc", methods=["GET"]),
 		Rule("/v1/units", endpoint="units", methods=["POST"]),
 		Rule("/v1/verify/<reference>", endpoint="verify", methods=["GET"]),
 		Rule("/v1/refund", endpoint="refund", methods=["POST"]),
@@ -400,7 +409,8 @@ class Hooks:
 			return 0
 		rent = body.get("rent_kobo")
 		units = self.ledger.unit_report(tenant["id"], env)
-		return billing.sweep_share_kobo("flow", found["terms"], amount, self.ledger.wallet_balance(tenant["id"], env),
+		terms = ps_mod.gross_terms(found["terms"], ps_mod.vat_for(self.ledger, ps_mod.this_month()))  # the target includes the VAT it will be debited
+		return billing.sweep_share_kobo("flow", terms, amount, self.ledger.wallet_balance(tenant["id"], env),
 		                                self.ledger.sweeps_pending_total(tenant["id"], env), units["peak"] if units else None,
 		                                int(rent) if rent not in (None, "") else None)
 
@@ -712,6 +722,60 @@ class Hooks:
 		data = self.client(env).verify(ref)
 		out = self.confirm_topup(tenant, env, data)
 		return self.json({"status": str(data.get("status")), **out})
+
+	def api_statements(self, tenant, body):
+		"""The client's issued monthly statements (newest first) and which of them carry a VAT invoice."""
+		rows = self.ledger.statements(tenant["id"], self.env_of(tenant))
+		return self.json({"statements": [{"period": r["period"], "issued_at": r["issued_at"], "invoice_number": r["invoice_number"]} for r in rows]})
+
+	def api_statement_doc(self, tenant, body, period, doc):
+		"""One issued document as a PDF (`statement` or `invoice`), drawn from the snapshot made when it was issued."""
+		import json as _json
+
+		row = self.ledger.statement(tenant["id"], self.env_of(tenant), period)
+		if not row or doc not in ("statement", "invoice"):
+			raise ApiError("no such statement", 404)
+		snap = _json.loads(row["snapshot"])
+		if doc == "invoice" and not snap.get("invoice"):
+			raise ApiError("that month had no charges, so there is no invoice", 404)
+		markup = statements_mod.invoice_html(snap) if doc == "invoice" else statements_mod.statement_html(snap)
+		name = f"{row['invoice_number'] if doc == 'invoice' else 'statement-' + period}.pdf"
+		return Response(statements_mod.pdf(markup), status=200, content_type="application/pdf",
+		                headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+	def api_invoices(self, tenant, body):
+		"""The client's renewal (Annual) and maintenance (Own) invoices, newest first, with whether the Master has recorded the payment."""
+		out = []
+		for r in self.ledger.renewal_invoices(tenant["id"], self.env_of(tenant)):
+			inv = json.loads(r["snapshot"])["invoice"]
+			out.append({"id": r["id"], "number": r["number"], "kind": r["kind"], "covers_from": r["covers_from"], "gross": billing.to_naira(inv["gross"]),
+			            "title": inv["title"], "paid": r["paid_at"] is not None})
+		return self.json({"invoices": out})
+
+	def api_invoice_doc(self, tenant, body, number):
+		row = self.ledger.renewal_invoice(tenant["id"], self.env_of(tenant), number)
+		if not row:
+			raise ApiError("no such invoice", 404)
+		return Response(statements_mod.pdf(statements_mod.invoice_html(json.loads(row["snapshot"]))), status=200, content_type="application/pdf",
+		                headers={"Content-Disposition": f'inline; filename="{number}.pdf"'})
+
+	def api_receipts(self, tenant, body):
+		"""The client's receipts for licence credit (one per top-up payment), newest first."""
+		env = self.env_of(tenant)
+		statements_mod.issue_receipts(self.ledger, tenant["id"], env, client_name=tenant.get("display_name") or tenant["id"])  # a top-up just credited
+		out = []
+		for r in self.ledger.receipts(tenant["id"], env):
+			snap = json.loads(r["snapshot"])
+			out.append({"number": r["number"], "entry_id": r["entry_id"], "amount": billing.to_naira(snap["amount"]), "paid_on": snap["paid_on"],
+			            "reference": snap["reference"], "balance_after": billing.to_naira(snap["balance_after"])})
+		return self.json({"receipts": out})
+
+	def api_receipt_doc(self, tenant, body, number):
+		row = self.ledger.receipt(tenant["id"], self.env_of(tenant), number)
+		if not row:
+			raise ApiError("no such receipt", 404)
+		return Response(statements_mod.pdf(statements_mod.receipt_html(json.loads(row["snapshot"]))), status=200, content_type="application/pdf",
+		                headers={"Content-Disposition": f'inline; filename="{number}.pdf"'})
 
 	def api_wallet(self, tenant, body):
 		"""The client's prepaid subscription credit: balance, what is expected, whether the licence has been activated, the last entries."""

@@ -56,6 +56,20 @@ def call(method: str, path: str, body: dict | None = None) -> dict:
 	return out
 
 
+def call_bytes(path: str) -> bytes:
+	"""GET a document (a PDF) from estavo-hooks."""
+	token = _token()
+	if not token:
+		raise HooksError("This site has no estavo-hooks credential yet (ops/tenant.py hooks-credential).")
+	try:
+		r = requests.get(base_url() + path, timeout=TIMEOUT, headers={"X-Estavo-Site": frappe.local.site, "Authorization": f"Bearer {token}"})
+	except requests.RequestException as e:
+		raise HooksError(f"estavo-hooks unreachable: {type(e).__name__}") from None
+	if r.status_code >= 400:
+		raise HooksError("that document is not available")
+	return r.content
+
+
 # -- our prefix -------------------------------------------------------------------------------------------------------
 
 def own_prefix(company: str | None = None) -> str:

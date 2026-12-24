@@ -6,8 +6,10 @@ however often it is posted again."""
 
 from estate_ops.licensing import billing
 
+from estavo_hooks import platform_settings as ps
+
 CREDITS = ("onboarding_prepayment", "sweep", "topup", "refund_reversal", "adjustment")
-DEBITS = ("subscription", "whatsapp", "onboarding_fee", "true_up", "overage", "refund", "rent_fee_offline", "adjustment")
+DEBITS = ("subscription", "whatsapp", "onboarding_fee", "true_up", "overage", "vat", "refund", "rent_fee_offline", "adjustment")
 HAND_CREDITS = ("onboarding_prepayment", "topup", "refund_reversal", "adjustment")  # what the Master may enter by hand
 HAND_DEBITS = ("adjustment",)  # every other debit is made by a job, never by hand
 
@@ -16,7 +18,7 @@ class WalletError(ValueError):
 	pass
 
 
-def post(ledger, client: str, environment: str, kind: str, category: str, naira, *, reference: str = "", reason: str = "", by: str = "") -> tuple:
+def post(ledger, client: str, environment: str, kind: str, category: str, naira, *, reference: str = "", reason: str = "", by: str = "", at: float | None = None) -> tuple:
 	"""(entry, created): one ledger entry. Amounts are naira in, whole kobo stored; never zero or negative."""
 	if kind not in ("credit", "debit"):
 		raise WalletError("kind is credit or debit")
@@ -27,7 +29,7 @@ def post(ledger, client: str, environment: str, kind: str, category: str, naira,
 		raise WalletError("the amount must be above zero")
 	if category == "adjustment" and len((reason or "").strip()) < 3:
 		raise WalletError("an adjustment needs a reason")
-	return ledger.add_wallet_entry(client, environment, kind, category, amount, reference.strip(), (reason or "").strip(), by)
+	return ledger.add_wallet_entry(client, environment, kind, category, amount, reference.strip(), (reason or "").strip(), by, at)
 
 
 def view(entry: dict) -> dict:
@@ -56,6 +58,7 @@ def negative_since(ledger, client: str, environment: str) -> str | None:
 def summary(ledger, client: str, environment: str, plan: str | None, terms: dict | None, *, limit: int = 25) -> dict:
 	"""The client's credit as its staff and the Master see it. Amounts in naira. `activated` is the onboarding rule: a Flow licence
 	works once the required prepayment has arrived; every other licence (and one from before plans) is not held back by it."""
+	terms = ps.gross_terms(terms, ps.vat_for(ledger, ps.this_month()))  # what the client will really be debited, VAT included
 	balance = ledger.wallet_balance(client, environment)
 	units = ledger.unit_report(client, environment)
 	counted = units["peak"] if units else None

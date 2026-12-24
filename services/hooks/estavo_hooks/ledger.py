@@ -37,6 +37,34 @@ create table if not exists unit_reports (
 	count_on_first integer not null, peak integer not null, licensed_units integer not null, above_months integer not null default 0);
 create trigger if not exists unit_reports_no_update before update on unit_reports begin select raise(abort, 'append-only'); end;
 create trigger if not exists unit_reports_no_delete before delete on unit_reports begin select raise(abort, 'append-only'); end;
+create table if not exists platform_settings (
+	id integer primary key, key text not null, value text not null, effective_from text not null, at real not null, by text not null, reason text not null);
+create trigger if not exists platform_settings_no_update before update on platform_settings begin select raise(abort, 'append-only'); end;
+create trigger if not exists platform_settings_no_delete before delete on platform_settings begin select raise(abort, 'append-only'); end;
+create table if not exists receipts (
+	entry_id integer primary key, number text not null unique, year integer not null, serial integer not null, client text not null,
+	environment text not null, issued_at real not null, snapshot text not null);
+create trigger if not exists receipts_no_update before update on receipts begin select raise(abort, 'append-only'); end;
+create trigger if not exists receipts_no_delete before delete on receipts begin select raise(abort, 'append-only'); end;
+create table if not exists renewal_invoices (
+	id integer primary key, client text not null, environment text not null, kind text not null, covers_from text not null,
+	number text not null unique, issued_at real not null, snapshot text not null, unique (client, environment, kind, covers_from));
+create trigger if not exists renewal_invoices_no_update before update on renewal_invoices begin select raise(abort, 'append-only'); end;
+create trigger if not exists renewal_invoices_no_delete before delete on renewal_invoices begin select raise(abort, 'append-only'); end;
+create table if not exists invoice_payments (
+	id integer primary key, number text not null unique, amount integer not null, reference text not null, at real not null, by text not null);
+create trigger if not exists invoice_payments_no_update before update on invoice_payments begin select raise(abort, 'append-only'); end;
+create trigger if not exists invoice_payments_no_delete before delete on invoice_payments begin select raise(abort, 'append-only'); end;
+create table if not exists statements (
+	client text not null, environment text not null, period text not null, issued_at real not null, invoice_number text,
+	snapshot text not null, primary key (client, environment, period));
+create trigger if not exists statements_no_update before update on statements begin select raise(abort, 'append-only'); end;
+create trigger if not exists statements_no_delete before delete on statements begin select raise(abort, 'append-only'); end;
+create table if not exists invoice_numbers (
+	seq integer primary key autoincrement, year integer not null, serial integer not null, number text not null unique,
+	client text not null, environment text not null, period text not null, at real not null, unique (client, environment, period));
+create trigger if not exists invoice_numbers_no_update before update on invoice_numbers begin select raise(abort, 'append-only'); end;
+create trigger if not exists invoice_numbers_no_delete before delete on invoice_numbers begin select raise(abort, 'append-only'); end;
 create table if not exists topup_requests (
 	client text not null, environment text not null, period text not null, gap integer not null, at real not null,
 	primary key (client, environment, period));
@@ -246,12 +274,12 @@ class Ledger:
 
 	# -- the licence credit (licence wallet spec section 3): an append-only ledger per client and environment ----------------
 	def add_wallet_entry(self, client: str, environment: str, kind: str, category: str, amount: int, reference: str = "",
-	                     reason: str = "", by: str = "") -> tuple:
+	                     reason: str = "", by: str = "", at: float | None = None) -> tuple:
 		"""(entry, created). With a reference, posting the same (client, environment, category, reference) again returns the first entry
 		and changes nothing: a replayed webhook or a rerun job never doubles a debit or a credit."""
 		with self._lock, self._use() as c:
 			cur = c.execute("insert or ignore into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) "
-			                "values (?,?,?,?,?,?,?,?,?)", (time.time(), client, environment, kind, category, int(amount), reference or "", reason or "", by or ""))
+			                "values (?,?,?,?,?,?,?,?,?)", (at if at is not None else time.time(), client, environment, kind, category, int(amount), reference or "", reason or "", by or ""))
 			created = cur.rowcount == 1
 			row = c.execute("select * from wallet_entries where client = ? and environment = ? and category = ? and reference = ? "
 			                "order by id limit 1" if reference else "select * from wallet_entries where id = ?",
@@ -283,6 +311,132 @@ class Ledger:
 	def topup(self, reference: str) -> dict | None:
 		rows = self.query("select * from topups where reference = ?", (reference,))
 		return rows[0] if rows else None
+
+	# -- Flexsource's platform settings (VAT and its tax number): dated and append-only, so the history is the audit trail -----------
+	def add_platform_setting(self, key: str, value: str, effective_from: str, by: str, reason: str) -> int:
+		return self._write("insert into platform_settings (key, value, effective_from, at, by, reason) values (?,?,?,?,?,?)",
+		                   (key, value, effective_from, time.time(), by, reason))
+
+	def platform_setting_rows(self, key: str | None = None) -> list:
+		return self.query("select * from platform_settings " + ("where key = ? " if key else "") + "order by id", (key,) if key else ())
+
+	def platform_setting_at(self, key: str, day: str) -> str | None:
+		"""The value in force on a day (YYYY-MM-DD): the newest row dated on or before it, the later entry winning a tie."""
+		rows = self.query("select value from platform_settings where key = ? and effective_from <= ? order by effective_from desc, id desc limit 1", (key, day))
+		return rows[0]["value"] if rows else None
+
+	def alert_once(self, kind: str, tenant: str, environment: str, reference: str, detail: str) -> bool:
+		"""An alert for something that persists (a held invoice), raised once however often the job looks again."""
+		if self.query("select 1 from alerts where kind = ? and tenant = ? and environment = ? and reference = ?", (kind, tenant, environment, reference)):
+			return False
+		self.add_alert(kind, tenant, environment, reference, detail)
+		return True
+
+	# -- receipts for licence credit: one per top-up payment (not a tax invoice), numbered RCT-<year>-<serial> ---------------------------
+	def topups_without_receipt(self, client: str, environment: str) -> list:
+		return self.query("select * from wallet_entries e where client = ? and environment = ? and kind = 'credit' and category = 'topup' "
+		                  "and not exists (select 1 from receipts r where r.entry_id = e.id) order by id", (client, environment))
+
+	def balance_through(self, client: str, environment: str, entry_id: int) -> int:
+		rows = self.query("select coalesce(sum(case kind when 'credit' then amount else -amount end), 0) as b from wallet_entries "
+		                  "where client = ? and environment = ? and id <= ?", (client, environment, entry_id))
+		return int(rows[0]["b"])
+
+	def issue_receipt(self, entry_id: int, client: str, environment: str, snapshot: dict, year: int) -> tuple:
+		with self._lock, self._use() as c:
+			row = c.execute("select * from receipts where entry_id = ?", (entry_id,)).fetchone()
+			if row:
+				return dict(row), False
+			serial = c.execute("select coalesce(max(serial), 0) + 1 from receipts where year = ?", (year,)).fetchone()[0]
+			number = f"RCT-{year}-{serial:06d}"
+			c.execute("insert into receipts (entry_id, number, year, serial, client, environment, issued_at, snapshot) values (?,?,?,?,?,?,?,?)",
+			          (entry_id, number, year, serial, client, environment, time.time(), json.dumps({**snapshot, "number": number})))
+			return dict(c.execute("select * from receipts where entry_id = ?", (entry_id,)).fetchone()), True
+
+	def receipts(self, client: str, environment: str) -> list:
+		return self.query("select entry_id, number, issued_at, snapshot from receipts where client = ? and environment = ? order by entry_id desc", (client, environment))
+
+	def receipt(self, client: str, environment: str, number: str) -> dict | None:
+		rows = self.query("select * from receipts where client = ? and environment = ? and number = ?", (client, environment, number))
+		return rows[0] if rows else None
+
+	# -- renewal invoices (Annual) and maintenance invoices (Own): paid outside the credit, numbered in the same FLX-<year> sequence ------
+	def issue_renewal_invoice(self, client: str, environment: str, kind: str, covers_from: str, snapshot: dict, year: int) -> tuple:
+		with self._lock, self._use() as c:
+			row = c.execute("select * from renewal_invoices where client = ? and environment = ? and kind = ? and covers_from = ?", (client, environment, kind, covers_from)).fetchone()
+			if row:
+				return dict(row), False
+			serial = c.execute("select coalesce(max(serial), 0) + 1 from invoice_numbers where year = ?", (year,)).fetchone()[0]
+			number = f"FLX-{year}-{serial:06d}"
+			c.execute("insert into invoice_numbers (year, serial, number, client, environment, period, at) values (?,?,?,?,?,?,?)",
+			          (year, serial, number, client, environment, f"{kind}:{covers_from}", time.time()))
+			snapshot = {**snapshot, "invoice": {**snapshot["invoice"], "number": number}}
+			c.execute("insert into renewal_invoices (client, environment, kind, covers_from, number, issued_at, snapshot) values (?,?,?,?,?,?,?)",
+			          (client, environment, kind, covers_from, number, time.time(), json.dumps(snapshot)))
+			return dict(c.execute("select * from renewal_invoices where number = ?", (number,)).fetchone()), True
+
+	def renewal_invoices(self, client: str, environment: str) -> list:
+		return self.query("select r.id, r.number, r.kind, r.covers_from, r.issued_at, r.snapshot, p.reference as paid_reference, p.at as paid_at "
+		                  "from renewal_invoices r left join invoice_payments p on p.number = r.number where r.client = ? and r.environment = ? order by r.id desc", (client, environment))
+
+	def renewal_invoice(self, client: str, environment: str, number: str) -> dict | None:
+		rows = self.query("select * from renewal_invoices where client = ? and environment = ? and number = ?", (client, environment, number))
+		return rows[0] if rows else None
+
+	def renewal_invoice_by_number(self, number: str) -> dict | None:
+		rows = self.query("select * from renewal_invoices where number = ?", (number,))
+		return rows[0] if rows else None
+
+	def record_invoice_payment(self, number: str, amount: int, reference: str, by: str) -> bool:
+		with self._lock, self._use() as c:
+			return c.execute("insert or ignore into invoice_payments (number, amount, reference, at, by) values (?,?,?,?,?)", (number, int(amount), reference, time.time(), by)).rowcount == 1
+
+	# -- statements and VAT invoices (licence wallet spec section 7). The numbers run in one sequence per year for all of Flexsource's
+	# clients and live only here, so two sites can never issue the same number ----------------------------------------------------
+	def issue_statement(self, client: str, environment: str, period: str, snapshot: dict, year: int, invoice: bool) -> tuple:
+		"""(row, created). The month's statement is stored once; with an invoice it takes the next number of the year inside the same
+		transaction. Issuing again returns the first and changes nothing."""
+		import json
+
+		with self._lock, self._use() as c:
+			row = c.execute("select * from statements where client = ? and environment = ? and period = ?", (client, environment, period)).fetchone()
+			if row:
+				return dict(row), False
+			number = None
+			if invoice:
+				serial = (c.execute("select coalesce(max(serial), 0) + 1 from invoice_numbers where year = ?", (year,)).fetchone()[0])
+				number = f"FLX-{year}-{serial:06d}"
+				c.execute("insert into invoice_numbers (year, serial, number, client, environment, period, at) values (?,?,?,?,?,?,?)",
+				          (year, serial, number, client, environment, period, time.time()))
+				snapshot = {**snapshot, "invoice": {**snapshot["invoice"], "number": number}}
+			c.execute("insert into statements (client, environment, period, issued_at, invoice_number, snapshot) values (?,?,?,?,?,?)",
+			          (client, environment, period, time.time(), number, json.dumps(snapshot)))
+			return dict(c.execute("select * from statements where client = ? and environment = ? and period = ?", (client, environment, period)).fetchone()), True
+
+	def statement(self, client: str, environment: str, period: str) -> dict | None:
+		rows = self.query("select * from statements where client = ? and environment = ? and period = ?", (client, environment, period))
+		return rows[0] if rows else None
+
+	def statements(self, client: str | None = None, environment: str | None = None, period: str | None = None) -> list:
+		where, args = [], []
+		for col, val in (("client", client), ("environment", environment), ("period", period)):
+			if val:
+				where.append(f"{col} = ?")
+				args.append(val)
+		return self.query("select client, environment, period, issued_at, invoice_number from statements "
+		                  + ("where " + " and ".join(where) if where else "") + " order by period desc, client", args)
+
+	def wallet_window(self, client: str, environment: str, start: float, end: float) -> list:
+		return self.query("select * from wallet_entries where client = ? and environment = ? and at >= ? and at < ? order by id", (client, environment, start, end))
+
+	def first_wallet_at(self, client: str, environment: str) -> float | None:
+		rows = self.query("select min(at) as t from wallet_entries where client = ? and environment = ?", (client, environment))
+		return rows[0]["t"]
+
+	def wallet_balance_before(self, client: str, environment: str, at: float) -> int:
+		rows = self.query("select coalesce(sum(case kind when 'credit' then amount else -amount end), 0) as b from wallet_entries "
+		                  "where client = ? and environment = ? and at < ?", (client, environment, at))
+		return int(rows[0]["b"])
 
 	# -- top-up requests, one per client and month (the 20th's job) -------------------------------------------------
 	def add_topup_request(self, client: str, environment: str, period: str, gap: int) -> bool:

@@ -83,6 +83,19 @@ def parser():
 	sub.add_parser("unrouted")
 	sub.add_parser("retry-forwards")
 	sub.add_parser("dva-sync")  # deactivate DVAs past the licence cut-off, re-assign them on renewal (runs hourly anyway)
+	ss = sub.add_parser("statements")  # the issued monthly statements and VAT invoices (all clients, or one)
+	ss.add_argument("tenant", nargs="?")
+	ps_ = sub.add_parser("platform-settings")  # Flexsource's VAT settings and tax number: what is in force, and the history
+	pt = sub.add_parser("platform-setting")  # change one (dated; applies from the effective day, never to a month already begun)
+	pt.add_argument("key")
+	pt.add_argument("value")
+	pt.add_argument("--effective", help="YYYY-MM-DD (default: the 1st of next month; for the first value of a key, today)")
+	pt.add_argument("--reason", default="")
+	ip = sub.add_parser("invoice-paid")  # the Master records a bank transfer against a renewal or maintenance invoice
+	ip.add_argument("number")
+	ip.add_argument("--reference", required=True)
+	pl = sub.add_parser("platform-ledger")  # Flexsource's books for a month: credit received, income, VAT payable
+	pl.add_argument("period", help="YYYY-MM")
 	st = sub.add_parser("statement")
 	st.add_argument("tenant", nargs="?")
 	return ap
@@ -151,6 +164,34 @@ def run(h, argv, by=None) -> object:
 		import datetime as dt
 		at = dt.datetime.fromisoformat(a.at).replace(tzinfo=jobs_mod.LAGOS) if a.at else None
 		return [{"client": c, "environment": e, "done": d} for c, e, d in jobs_mod.run_all(h, at)]
+	if a.cmd == "statements":
+		t = tenant(a.tenant) if a.tenant else None
+		return [{k: r[k] for k in ("client", "environment", "period", "invoice_number")} for r in h.ledger.statements(t["id"] if t else None, h.env_of(t) if t else None)]
+	if a.cmd == "platform-settings":
+		from estavo_hooks import platform_settings as ps_mod
+		return ps_mod.snapshot(h.ledger, ps_mod.this_month())
+	if a.cmd == "platform-setting":
+		import datetime as dt
+		from estavo_hooks import platform_settings as ps_mod
+		today = dt.datetime.now(jobs_mod.LAGOS).date()
+		if a.effective:
+			day = dt.date.fromisoformat(a.effective)
+		else:
+			day = today if not h.ledger.platform_setting_rows(a.key) else (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+		try:
+			return ps_mod.set_setting(h.ledger, a.key, a.value, effective_from=day, today=today, by=by, reason=a.reason)
+		except ps_mod.SettingError as e:
+			sys.exit(str(e))
+	if a.cmd == "invoice-paid":
+		import json as _json
+		row = h.ledger.renewal_invoice_by_number(a.number)
+		if not row:
+			sys.exit(f"no renewal or maintenance invoice {a.number}")
+		inv = _json.loads(row["snapshot"])["invoice"]
+		return {"number": a.number, "recorded": h.ledger.record_invoice_payment(a.number, inv["gross"], a.reference, by), "amount": inv["gross"] / 100}
+	if a.cmd == "platform-ledger":
+		from estavo_hooks import statements as statements_mod
+		return {k: (round(v / 100, 2) if k != "period" and k != "invoices" else v) for k, v in statements_mod.platform_report(h.ledger, a.period).items()}
 	if a.cmd == "wallet":
 		t = tenant(a.tenant)
 		found = licence_mod.payload(h.cfg, t) or {}
