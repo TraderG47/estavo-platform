@@ -125,16 +125,23 @@ def issue_receipts(ledger, client: str, environment: str, *, client_name: str, n
 
 
 def receipt_html(snap: dict) -> str:
+	paid_invoice = snap.get("invoice_number")
+	title = "Receipt for invoice payment" if paid_invoice else "Receipt for licence credit"
+	rows = (f"<tr><td>Amount received</td><td class='n'>{naira(snap['amount'])}</td></tr>"
+	        f"<tr><td>Date of payment</td><td class='n'>{_e(snap['paid_on'])}</td></tr>"
+	        f"<tr><td>Payment reference</td><td class='n'>{_e(snap['reference'] or '-')}</td></tr>")
+	if paid_invoice:
+		rows += f"<tr class='total'><td>In payment of invoice</td><td class='n'>{_e(paid_invoice)}</td></tr>"
+		note = "This is a receipt for the payment of the invoice named above."
+	else:
+		rows += f"<tr class='total'><td>Licence credit after this payment</td><td class='n'>{naira(snap['balance_after'])}</td></tr>"
+		note = ("This is a receipt for a payment into your prepaid subscription credit. It is not a tax invoice: "
+		        "the tax invoice for each month's charges is issued on the monthly statement.")
 	return (f"<html><head><meta charset='utf-8'><style>{_CSS}</style></head><body>"
-	        f"<div class='head'><div><h1>Receipt for licence credit</h1><div class='muted'>{_e(snap['number'])}</div></div>"
+	        f"<div class='head'><div><h1>{title}</h1><div class='muted'>{_e(snap['number'])}</div></div>"
 	        f"<div>{''.join('<div>' + _e(v) + '</div>' for v in BILLER.values())}</div></div>"
 	        f"<h2>{_e(snap['client_name'])}</h2><div class='muted'>Issued {_e(snap['issued_on'])}</div>"
-	        f"<table><tr><td>Amount received</td><td class='n'>{naira(snap['amount'])}</td></tr>"
-	        f"<tr><td>Date of payment</td><td class='n'>{_e(snap['paid_on'])}</td></tr>"
-	        f"<tr><td>Payment reference</td><td class='n'>{_e(snap['reference'] or '-')}</td></tr>"
-	        f"<tr class='total'><td>Licence credit after this payment</td><td class='n'>{naira(snap['balance_after'])}</td></tr></table>"
-	        f"<p class='muted'>This is a receipt for a payment into your prepaid subscription credit. It is not a tax invoice: "
-	        f"the tax invoice for each month's charges is issued on the monthly statement.</p></body></html>")
+	        f"<table>{rows}</table><p class='muted'>{note}</p></body></html>")
 
 
 def naira(kobo: int) -> str:

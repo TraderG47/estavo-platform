@@ -277,10 +277,10 @@ def main(argv=None):
 		print(hooks_cli(args.cmd, *([args.tenant] if args.cmd == "statements" and args.tenant else []), *([args.period] if args.cmd == "platform-ledger" else [])).strip())
 		return None
 	if args.cmd == "invoice-paid":
-		print(hooks_cli("invoice-paid", args.number, "--reference", args.reference).strip())
+		print(hooks_cli("invoice-paid", args.number, "--reference", args.reference, "--by", getpass.getuser()).strip())
 		return None
 	if args.cmd == "platform-setting":
-		print(hooks_cli("platform-setting", args.key, args.value, "--reason", args.reason, *(["--effective", args.effective] if args.effective else [])).strip())
+		print(hooks_cli("platform-setting", args.key, args.value, "--reason", args.reason, "--by", getpass.getuser(), *(["--effective", args.effective] if args.effective else [])).strip())
 		return None
 	if args.cmd == "payment-alerts":
 		extra = ["--ack", str(args.ack), "--note", args.note] if args.ack is not None else []

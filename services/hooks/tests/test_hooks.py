@@ -2116,3 +2116,148 @@ class TestASimulatedQuarter(HooksBase):
 		self.assertEqual((report["income_recognised"], report["vat_payable"]), (feb["net"], feb["vat"]))
 		summary = wallet.summary(ledger, "alpha", "test", "flow", self.TERMS)
 		self.assertTrue(summary["activated"])
+
+
+class TestInvoicePayment(HooksBase):
+	"""Gabriel, 24 Dec: an Annual renewal or Own maintenance invoice can be paid on Paystack (card or bank transfer) to Flexsource's main account
+	with no split; the webhook marks it paid, issues the receipt and queues the licence's renewal. Test and live stay apart as in 3b."""
+
+	ANNUAL = {**core.default_terms("annual"), "licensed_units": 20, "annual_price": 1_200_000, "term_months": 12, "prepay_discount_percent": 10}
+
+	def setUp(self):
+		super().setUp()
+		self.vat(tax_id="TIN-123456")
+		self.licence("alpha", "alpha.example.com", "2027-12-31", issued="2027-01-02T00:00:00Z", plan="annual", terms=self.ANNUAL)
+		import datetime as dt
+		from estavo_hooks import jobs
+		out = {c: d for c, e, d in jobs.run_all(self.h, dt.datetime(2027, 12, 1, 12, tzinfo=jobs.LAGOS))}["alpha"]["renewal_invoice"]
+		self.number = out["number"]
+
+	def pay(self, **extra):
+		body = {"email": "fin@example.com", "account_environment": "sandbox", "callback_url": "https://x/y", **extra}
+		return self.api("post", f"/v1/invoices/{self.number}/pay", account_env=None, body=body)
+
+	def sent(self):
+		return [c for c in self.fake.calls if c[1] == "/transaction/initialize"][-1][2]
+
+	def paid_event(self, ref, amount=116_100_000, status="success"):
+		return self.webhook({"event": "charge.success", "data": {"id": 9, "status": status, "reference": ref, "amount": amount, "currency": "NGN", "fees": 1000}})
+
+	def test_it_goes_to_the_main_account_with_no_subaccount_and_no_split_for_the_invoices_total(self):
+		r = self.pay()
+		self.assertEqual((r.status_code, r.get_json()["total"]), (200, 1_161_000.0))
+		sent = self.sent()
+		self.assertEqual((sent["amount"], sent["channels"]), (116_100_000, ["card", "bank_transfer"]))
+		for forbidden in ("subaccount", "split", "transaction_charge", "bearer"):
+			self.assertNotIn(forbidden, sent)
+		self.assertTrue(sent["reference"].startswith("ALP-INVPAY-"))
+		self.assertEqual(sent["metadata"]["invoice"], self.number)
+
+	def test_the_webhook_marks_it_paid_issues_the_receipt_and_queues_the_renewal_once(self):
+		ref = self.pay().get_json()["reference"]
+		self.paid_event(ref)
+		self.paid_event(ref)  # replayed
+		listing = self.api("get", "/v1/invoices", account_env=None).get_json()["invoices"]
+		self.assertTrue(listing[0]["paid"])
+		receipts = self.api("get", "/v1/receipts", account_env=None).get_json()["receipts"]
+		self.assertEqual([(r["invoice_number"], r["amount"], r["balance_after"]) for r in receipts], [(self.number, 1_161_000.0, None)])
+		waiting = self.h.ledger.renewals_waiting()
+		self.assertEqual([(w["number"], w["covers_from"], w["covers_to"]) for w in waiting], [(self.number, "2028-01-01", "2028-12-31")])
+		self.assertEqual(self.h.ledger.wallet_balance("alpha", "test"), 0)  # it is not a top-up: the credit is untouched
+		self.assertEqual(self.pay().status_code, 409)  # a paid invoice cannot be paid again
+
+	def test_a_different_amount_is_an_alert_and_settles_nothing(self):
+		ref = self.pay().get_json()["reference"]
+		self.paid_event(ref, amount=100)
+		self.assertFalse(self.api("get", "/v1/invoices", account_env=None).get_json()["invoices"][0]["paid"])
+		self.assertEqual([a["kind"] for a in self.h.ledger.open_alerts()], ["payment mismatch"])
+
+	def test_the_payers_return_settles_it_without_the_webhook(self):
+		ref = self.pay().get_json()["reference"]
+		self.fake.verify[ref] = {"id": 9, "status": "success", "reference": ref, "amount": 116_100_000, "currency": "NGN"}
+		r = self.api("get", f"/v1/invoice-pay/verify/{ref}", account_env=None)
+		self.assertEqual((r.status_code, r.get_json()["paid"]), (200, True))
+		self.assertTrue(self.api("get", "/v1/invoices", account_env=None).get_json()["invoices"][0]["paid"])
+
+	def test_test_and_live_stay_apart(self):
+		self.assertEqual(self.pay(account_environment="production").status_code, 409)  # the site's account is not the tenant's environment
+		self.assertEqual(self.api("post", "/v1/invoices/FLX-2027-999999/pay", account_env=None, body={"email": "a@b.c", "account_environment": "sandbox"}).status_code, 404)
+
+	def test_the_master_can_still_record_a_bank_transfer_which_settles_the_same_way(self):
+		from estavo_hooks import cli
+		out = cli.run(self.h, ["invoice-paid", self.number, "--reference", "TRF-1"], by="gabriel")
+		self.assertEqual((out["recorded"], out["receipt_new"], out["renewal_queued"]), (True, True, True))
+		again = cli.run(self.h, ["invoice-paid", self.number, "--reference", "TRF-2"], by="gabriel")
+		self.assertEqual((again["recorded"], again["receipt_new"], again["renewal_queued"]), (False, False, False))
+		self.assertEqual(len(self.h.ledger.renewals_waiting()), 1)
+		due = cli.run(self.h, ["renewals-due"])
+		self.assertEqual([d["number"] for d in due], [self.number])
+		cli.run(self.h, ["renewal-done", self.number, "--serial", "L-1"])
+		self.assertEqual(cli.run(self.h, ["renewals-due"]), [])
+
+	def test_the_receipt_is_a_pdf_that_names_the_invoice(self):
+		from estavo_hooks import statements
+		self.paid_event(self.pay().get_json()["reference"])
+		import json
+		row = self.h.ledger.receipts("alpha", "test")[0]
+		html = statements.receipt_html(json.loads(row["snapshot"]))
+		for text in ("Receipt for invoice payment", self.number, "₦1,161,000.00"):
+			self.assertIn(text, html)
+		r = self.api("get", f"/v1/receipts/{row['number']}", account_env=None)
+		self.assertEqual((r.status_code, r.data[:4]), (200, b"%PDF"))
+
+
+class TestInvoiceReminders(HooksBase):
+	"""Gabriel, 24 Dec: an unpaid renewal or maintenance invoice is chased at 14 days, 7 days and on the day the term ends, then a notice that
+	grace has started; nothing once it is paid."""
+
+	ANNUAL = {**core.default_terms("annual"), "licensed_units": 20, "annual_price": 1_200_000, "term_months": 12, "prepay_discount_percent": 10}
+
+	def setUp(self):
+		super().setUp()
+		self.vat(tax_id="TIN-123456")
+		self.licence("alpha", "alpha.example.com", "2027-12-31", issued="2027-01-02T00:00:00Z", plan="annual", terms=self.ANNUAL)
+
+	def go(self, y, m, d):
+		import datetime as dt
+		from estavo_hooks import jobs
+		return {c: x for c, e, x in jobs.run_all(self.h, dt.datetime(y, m, d, 12, tzinfo=jobs.LAGOS))}["alpha"]
+
+	def stages(self):
+		inv = self.api("get", "/v1/invoices", account_env=None).get_json()["invoices"]
+		return inv[0]["reminders"] if inv else None
+
+	def test_each_stage_is_recorded_once_on_its_day(self):
+		self.go(2027, 12, 1)  # invoiced (30 days out)
+		self.assertEqual(self.stages(), [])
+		self.go(2027, 12, 16)
+		self.assertEqual(self.stages(), [])
+		self.assertEqual(self.go(2027, 12, 17)["reminders"][0][1], "d14")
+		self.go(2027, 12, 17)
+		self.assertEqual(self.go(2027, 12, 24)["reminders"][0][1], "d7")
+		self.assertEqual(self.go(2027, 12, 31)["reminders"][0][1], "d0")
+		self.assertEqual(self.go(2028, 1, 1)["reminders"][0][1], "grace")
+		self.assertEqual(self.go(2028, 1, 2)["reminders"], [])
+		self.assertEqual(self.stages(), ["d14", "d7", "d0", "grace"])
+
+	def test_a_late_look_sends_only_the_stage_it_has_reached(self):
+		self.go(2027, 12, 1)
+		self.assertEqual(self.go(2027, 12, 28)["reminders"][0][1], "d7")  # not d14 as well
+		self.assertEqual(self.stages(), ["d7"])
+
+	def test_nothing_more_once_it_is_paid(self):
+		from estavo_hooks import cli
+		self.go(2027, 12, 1)
+		self.go(2027, 12, 17)
+		number = self.api("get", "/v1/invoices", account_env=None).get_json()["invoices"][0]["number"]
+		cli.run(self.h, ["invoice-paid", number, "--reference", "TRF-1"], by="g")
+		self.assertEqual(self.go(2027, 12, 24)["reminders"], [])
+		self.assertEqual(self.go(2028, 1, 1)["reminders"], [])
+		self.assertEqual(self.stages(), ["d14"])
+
+	def test_the_stage_rule(self):
+		import datetime as dt
+		from estavo_hooks import renewals
+		end = dt.date(2027, 12, 31)
+		got = {d: renewals.stage_for(end, end + dt.timedelta(days=d)) for d in (-15, -14, -8, -7, -1, 0, 1, 9)}
+		self.assertEqual(got, {-15: None, -14: "d14", -8: "d14", -7: "d7", -1: "d7", 0: "d0", 1: "grace", 9: "grace"})

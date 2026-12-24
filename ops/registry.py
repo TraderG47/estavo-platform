@@ -36,7 +36,7 @@ SECRET_VALUE = re.compile(r"^(EAA[A-Za-z0-9]{20,}|sk_(live|test)_|pk_(live|test)
 SCHEMA = {
 	"id": "required", "display_name": "required", "short_code": "required", "tenant_type": "required",
 	"bench": "required", "site_name": "required", "extra_domains": "optional", "status": "required",
-	"staging": "optional", "notes": "optional", "prefix_locked": "optional", "licences": "optional",
+	"staging": "optional", "notes": "optional", "prefix_locked": "optional", "licences": "optional", "licence_auto_renew": "optional",
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
 	"whatsapp": {"phone_number_id": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional",
 	             "staging_real_number": "optional", "note": "optional"},
