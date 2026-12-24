@@ -370,6 +370,41 @@ class TestConsole(SsoBase):
 			with self.assertRaises(frappe.ValidationError):
 				call()
 
+	def test_setup_marks_the_wizard_complete_so_an_operator_never_lands_on_it(self):
+		frappe.db.sql("update `tabInstalled Application` set is_setup_complete = 0 where app_name = 'estate_ops'")
+		frappe.clear_cache()
+		sso.finish_console_setup()
+		self.assertTrue(frappe.is_setup_complete())
+		sso.setup_console()
+		self.assertEqual(frappe.db.get_value("Role", sso.OPERATOR_ROLE, "home_page"), "/console")
+		with patch.dict(frappe.local.conf, {"estavo_console": 0}):
+			sso.console_after_migrate()  # a tenant site: nothing happens, no error
+
+	def test_the_landing_page_lists_the_tenants_for_operators_only(self):
+		from estate_ops.www.console import index as page
+
+		sso.setup_console()
+		if not frappe.db.exists("OAuth Client", "t1.example.com"):
+			frappe.get_doc({"doctype": "OAuth Client", "app_name": "ESTAVO t1", "scopes": "openid all", "grant_type": "Authorization Code",
+			                "response_type": "Code", "redirect_uris": "https://t1.admin.flexsource.internal:8044/api/method/estate_ops.sso.callback",
+			                "default_redirect_uri": "https://t1.admin.flexsource.internal:8044/api/method/estate_ops.sso.callback"}
+			               ).insert(ignore_permissions=True, set_name="t1.example.com")
+		rows = page.tenants()
+		self.assertIn({"site": "t1.example.com", "open": "https://t1.admin.flexsource.internal:8044/api/method/estate_ops.sso.login"}, rows)
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.Redirect):
+			page.get_context(frappe._dict())
+		frappe.set_user("Administrator")
+		if not frappe.db.exists("User", "plain.user@example.com"):
+			frappe.get_doc({"doctype": "User", "email": "plain.user@example.com", "first_name": "Plain", "send_welcome_email": 0}).insert(ignore_permissions=True)
+		frappe.set_user("plain.user@example.com")
+		with self.assertRaises(frappe.PermissionError):
+			page.get_context(frappe._dict())  # a signed-in user without the operator role is refused
+		frappe.set_user("Administrator")
+		frappe.local.conf["estavo_console"] = 0
+		with self.assertRaises(frappe.DoesNotExistError):
+			page.get_context(frappe._dict())
+
 	def test_setup_makes_the_role_with_2fa_and_is_repeatable(self):
 		sso.setup_console()
 		sso.setup_console()

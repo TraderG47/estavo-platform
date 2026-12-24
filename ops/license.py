@@ -449,6 +449,45 @@ def show(args):
 	print(json.dumps(site_status(t), indent=1))
 
 
+MASTER_KEY_DIR = pathlib.Path(os.environ.get("ESTAVO_MASTER_KEYS", pathlib.Path.home() / ".config/estavo/master"))
+
+
+def key_archive(dirs: dict) -> bytes:
+	"""A tar (in memory only) of every regular file in the key directories, under the name of each directory (licence/, master/)."""
+	import io
+	import tarfile
+
+	buf = io.BytesIO()
+	with tarfile.open(fileobj=buf, mode="w") as tar:
+		for label, d in dirs.items():
+			for f in sorted(pathlib.Path(d).glob("*")) if pathlib.Path(d).is_dir() else []:
+				if f.is_file():
+					info = tar.gettarinfo(str(f), arcname=f"{label}/{f.name}")
+					info.uid = info.gid = 0
+					info.uname = info.gname = ""
+					with open(f, "rb") as fh:
+						tar.addfile(info, fh)
+	return buf.getvalue()
+
+
+def backup_keys(args):
+	"""The signing keys (licence and Master link), encrypted with age to the backup recipient, written to stdout. The plain keys
+	exist only in memory and are never printed; the output is ciphertext, so it refuses to write to a terminal."""
+	import backup
+
+	if sys.stdout.isatty():
+		die("REFUSED: the output is the encrypted archive: redirect it, e.g. ops/license.py backup-keys > estavo-keys-$(date +%F).tar.age")
+	data = key_archive({"licence": KEY_DIR, "master": MASTER_KEY_DIR})
+	if not data.strip(b"\0"):
+		die("no key files found")
+	enc = subprocess.run([backup.age_bin(), "-e", *[x for r in backup.recipients() for x in ("-r", r)]], input=data, capture_output=True)
+	if enc.returncode or not enc.stdout.startswith(backup.AGE_HEADER):
+		die("encryption failed; nothing written")
+	sys.stdout.buffer.write(enc.stdout)
+	sys.stdout.buffer.flush()
+	print("keys encrypted to the backup recipient; archive holds licence/ and master/ key files", file=sys.stderr)
+
+
 def main(argv=None):
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	sub = ap.add_subparsers(dest="cmd", required=True)
@@ -477,6 +516,7 @@ def main(argv=None):
 	e.add_argument("tenant")
 	e.add_argument("--kid")
 	sub.add_parser("digest")
+	sub.add_parser("backup-keys", help="the licence and Master link keys, age-encrypted to the backup key, on stdout")
 	rp = sub.add_parser("renew-paid")
 	rp.add_argument("--dry-run", action="store_true", help="say what would be renewed and sign nothing")
 	a = sub.add_parser("apply")
@@ -485,7 +525,7 @@ def main(argv=None):
 	args = ap.parse_args(argv)
 	try:
 		{"keygen": lambda a: keygen(a.kid), "issue": issue, "renew": renew, "show": show, "apply": apply, "ensure": ensure,
-		 "digest": digest, "renew-paid": renew_paid}[args.cmd](args)
+		 "digest": digest, "renew-paid": renew_paid, "backup-keys": backup_keys}[args.cmd](args)
 	except core.LicenceInvalid as e:
 		die(f"REFUSED: {e}")
 
