@@ -1,6 +1,56 @@
-# Rentals module: build plan (draft for Gabriel's review, 19 Dec 2026)
+# Rent module: build plan (draft for Gabriel's review, 19 Dec 2026; updated 24 Dec)
 
 Plan only, nothing built yet. It is based on [`spec-rentals-module.md`](spec-rentals-module.md); its section 16 is the decision log I build to. Q-R1 and Q-R2 take their defaults: the exit certificate is **blocked** while money is owed, and there is **no part-period billing**.
+
+## Update, 24 Dec 2026: Rent module additions (spec section 17)
+
+Plan only. The module is now the **Rent module** (key `rentals`). The R1–R6 table and doctype list below stay; this section adds the new work and **supersedes the estimates**. Section 17 of the spec wins where it differs. The fee side is the licence wallet's sweep (no fee or VAT line on a renter's invoice).
+
+**New work and where it lands**
+
+| Piece | Lands in | Added |
+|---|---|---|
+| **Tenant registration** (17.3): `Renter Registration` doctype, invitation by one-time 7-day link (WhatsApp/email), public page with phone OTP, the field set, ID upload (private files, every view logged), consents with time/IP/version, review flow Submitted → Under review → Approved/Rejected, optional primary-owner approval, staff entry on the renter's behalf (renter still consents by OTP link), approval creates the renter, lease activation needs an Approved registration | R2 | 3.5–4.5 d |
+| **Verification provider interface** (17.3): `verification/` with a `Provider` interface, a test-mode provider (match / partial / no match / down), config-selected, NIN masked to the last 4, provider photo never stored, "NIN check pending" retry when the provider is down, per-check cost metered to the client's credit at provider rate plus margin (the metering is shared with WhatsApp in 3w-2) | R2 | 1.5–2 d |
+| **Data protection** (17.4): privacy notice on the page, three separate consents, retention job (rejected +90 d; approved ID images +12 months after lease end unless a dispute is open), ID-image role visibility | R2 | 1–1.5 d (within the R2 figure below) |
+| **Rent frequencies** (17.2): monthly, quarterly, half-yearly, yearly; per-client offered set (default quarterly, half-yearly, yearly); 12-month advance limit kept; lead days by frequency (7/14/21/30) | R3 | 0.5–1 d |
+| **Receipts** (17.2): automatic PDF per payment, online or offline, on the client's letterhead, by email, kept in the renter's portal (WhatsApp delivery with phase 2) | R3 | 1–1.5 d |
+| **Notices through the message board** (17.6): see below | R4 | 2–3 d |
+| **Owner copies of reminders** (17.5): every section 11 reminder also to the primary owner (co-owners if they opt in), worded for the owner; owner events: due soon, paid, overdue, lease expiring, quit notice served | R6 | 1 d |
+| **Templates** (17.7): registration invitation, registration outcome, receipt, board pointers per notice type | phase 2 | +1 d |
+
+**The message board is not a port.** Kingsbay's announcements already live in estavo-platform as shared code (`estate_ops/announcements`, doctypes `Estate Notice`, `Announcement Recipient`, `Announcement Audience`): personal token link (`/n/<token>`), first opened, open count, acknowledged on, scheduled send (`send_at`), reminder days, WhatsApp and email pointers, withdrawal. What R4 adds is a generalisation, not a rebuild:
+- notice types and recipients for renters and owners (not only estate residents), tied to a lease;
+- the response **Accept / Object / Decline** with its time (rent reviews and renewal offers);
+- the unopened alert to staff after N days (default 3) with a resend of the pointer;
+- service by hand or post, with a scan of the signed copy;
+- the notice period (spec section 14) checked against the scheduled send date;
+- sign-in or OTP before opening, as 17.6 requires;
+- the "electronic service" clause added to the client's agreement template (wording for a lawyer to confirm).
+
+**Revised estimates** (working days)
+
+| # | Phase | Before | Now |
+|---|---|---|---|
+| R1 | Properties, owners, payee | 2.5–3.5 | 2.5–3.5 |
+| R2 | Leases and documents, **registration, verification interface, data protection** | 3–4 | 8.5–11 |
+| R3 | Schedule, invoicing, payments, **all four frequencies, receipts** | 3–4.5 | 4.5–7 |
+| R4 | Reviews and quit notices, **board generalisation** | 3–4 | 5–7 |
+| R5 | Move-out, settlement, exit certificate | 2.5–3.5 | 2.5–3.5 |
+| R6 | Reminders, reports, portal, roles, **owner copies** | 3–4 | 4–5 |
+| (2) | Rent module on WhatsApp, **plus the new templates** | +2–3 | +3–4 |
+
+**Total R1–R6: about 27–37 d** (was 17–23.5): **+10 to +13.5 d**, plus 1 d more in phase 2.
+
+**Effect on go-live (Q25: R1–R3 before it, R4–R6 after).** R1–R3 grows by 7–9.5 d, so the rental go-live moves about **1.5–2 weeks later** than the 3w plan's estimate (23 Mar – 28 Apr 2027). The registration page and receipts come before go-live; the board generalisation and owner copies come after, so until R4 a notice is sent by the existing board or by hand.
+
+**Dependencies and risks**
+- NIN metering needs the credit-metering built for WhatsApp in 3w-2; until then the test provider only.
+- Providers need a business account and consent flags on each call; none is chosen (Q57). The interface keeps the choice swappable.
+- A data protection impact assessment and a processing agreement per client come before the first live client (Gabriel and a lawyer; not build work). Q60.
+- New tests: the list in spec 17.7, distributed over R2, R3, R4 and R6.
+
+---
 
 ## Where it sits in the queue
 After the Paystack work in phase 3b (test button → no-subaccount test payments → test/live separation), and before the rest:
