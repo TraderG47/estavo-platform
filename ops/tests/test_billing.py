@@ -48,6 +48,38 @@ class TestCharges(unittest.TestCase):
 		self.assertEqual(billing.target_balance("flow", flow(), 25), 25000)
 
 
+class TestTopUpFee(unittest.TestCase):
+	def test_paystacks_fee_matches_what_it_charged_in_test_mode(self):
+		self.assertEqual(billing.paystack_fee_kobo(1_000_000), 25_000)  # 10,000: 1.5% + 100 = 250 (as in the test payments)
+		self.assertEqual(billing.paystack_fee_kobo(1_530_000), 32_950)  # 15,300 -> 329.50
+		self.assertEqual(billing.paystack_fee_kobo(200_000), 3_000)  # under 2,500 no flat fee
+		self.assertEqual(billing.paystack_fee_kobo(250_000), 3_750 + 10_000)
+		self.assertEqual(billing.paystack_fee_kobo(10**9), 200_000)  # capped at 2,000
+
+	def test_the_gross_leaves_exactly_the_amount_and_is_the_smallest_that_does(self):
+		for net in (100_000, 123_456, 240_000, 245_000, 246_000, 250_000, 1_000_000, 5_000_000, 13_000_000, 13_500_000, 20_000_000, 99_999_999):
+			g = billing.gross_for_net_kobo(net)
+			self.assertGreaterEqual(g - billing.paystack_fee_kobo(g), net, net)
+			self.assertLess((g - 1) - billing.paystack_fee_kobo(g - 1), net, net)  # one kobo less would fall short
+			self.assertLessEqual(g - billing.paystack_fee_kobo(g) - net, 2, net)  # and it overshoots by at most a kobo or two
+
+	def test_the_quote_for_a_client_who_bears_the_fee_and_for_one_who_does_not(self):
+		q = billing.topup_quote(10000, "client")
+		self.assertEqual((q["credited"], q["bearer"]), (10000.0, "client"))
+		self.assertEqual(q["total"], q["credited"] + q["fee"])
+		self.assertAlmostEqual(q["fee"], 253.81, places=2)
+		free = billing.topup_quote(10000, "flexsource")
+		self.assertEqual((free["credited"], free["fee"], free["total"]), (10000.0, 0.0, 10000.0))
+
+	def test_the_licence_term(self):
+		self.assertEqual(core.default_terms("flow")["topup_fee_bearer"], "client")
+		for plan in ("annual", "perpetual"):
+			self.assertEqual(core.default_terms(plan)["topup_fee_bearer"], "client")
+		core.validate_terms("flow", {**core.default_terms("flow"), "licensed_units": 5, "topup_fee_bearer": "flexsource"})
+		with self.assertRaises(core.LicenceInvalid):
+			core.validate_terms("flow", {**core.default_terms("flow"), "licensed_units": 5, "topup_fee_bearer": "nobody"})
+
+
 class TestMonthEnd(unittest.TestCase):
 	def test_flow_bills_a_unit_added_mid_month_once_for_that_month(self):
 		t = flow()  # 20 licensed units at 1,000

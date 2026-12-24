@@ -2,6 +2,7 @@
 to the licence state, the staff-only pause (residents keep paying), and the once-a-month top-up request."""
 
 import datetime as dt
+import pathlib
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -214,3 +215,130 @@ class TestTopUpRequest(CreditBase):
 			credit.announce_topup({"topup_request": self.REQ})
 		mail.assert_not_called()
 		self.assertEqual(frappe.db.count("Notification Log", {"for_user": self.finance, "type": "Alert"}), 1)
+
+
+class TestTheTopUpPage(CreditBase):
+	"""The staff's page (spec 8): who may use it, what it asks of estavo-hooks, and that it still answers while the credit pauses their tools."""
+
+	def setUp(self):
+		super().setUp()
+		self.finance = make_user([roles.FINANCE])
+		self.president = make_user([roles.PRESIDENT])
+		self.office = make_user([roles.OFFICE])
+		self.resident = make_user([roles.RESIDENT], user_type="Website User")
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def as_user(self, user):
+		frappe.set_user(user)
+
+	def test_only_the_finance_office_the_president_and_the_master(self):
+		from estate_ops import master
+
+		for user in (self.finance, self.president):
+			self.as_user(user)
+			credit.require_staff()
+		master.ensure_master_user()
+		self.as_user(master.MASTER_USER)
+		credit.require_staff()
+		for user in (self.office, self.resident, "Guest"):
+			self.as_user(user)
+			with self.assertRaises(frappe.PermissionError):
+				credit.require_staff()
+			with self.assertRaises(frappe.PermissionError):
+				credit.quote(10000)
+
+	def test_quote_asks_hooks_and_passes_its_answer_on(self):
+		self.as_user(self.finance)
+		with patch("estate_ops.payments.hooks_client.call", return_value={"credited": 10000.0, "fee": 253.81, "total": 10253.81, "bearer": "client"}) as call:
+			out = credit.quote(10000)
+		call.assert_called_once_with("POST", "/v1/topup/quote", {"amount": 10000})
+		self.assertEqual(out["total"], 10253.81)
+
+	def test_a_refusal_from_hooks_is_shown_as_a_message(self):
+		from estate_ops.payments import hooks_client
+
+		self.as_user(self.finance)
+		with patch("estate_ops.payments.hooks_client.call", side_effect=hooks_client.HooksError("a top-up is between 1,000 and 100,000,000 naira")):
+			with self.assertRaises(frappe.ValidationError):
+				credit.quote(5)
+
+	def test_start_builds_a_reference_in_the_clients_own_prefix_and_logs_it(self):
+		self.as_user(self.finance)
+		reply = {"authorization_url": "https://checkout.paystack.com/abc", "credited": 10000.0, "fee": 253.81, "total": 10253.81}
+		with patch("estate_ops.payments.hooks_client.call", return_value=reply) as call:
+			out = credit.start(10000)
+		method, path, body = call.call_args.args
+		self.assertEqual((method, path), ("POST", "/v1/topup"))
+		prefix = frappe.get_module("estate_ops.payments.hooks_client").own_prefix()
+		self.assertRegex(body["reference"], rf"^{prefix}-TOPUP-\d{{14}}-[0-9a-f]{{5}}$")
+		self.assertEqual((body["amount"], body["account_environment"]), (10000, "sandbox"))
+		self.assertTrue(body["callback_url"].endswith("/subscription-credit"))
+		self.assertEqual((out["url"], out["reference"], out["total"]), ("https://checkout.paystack.com/abc", body["reference"], 10253.81))
+		self.assertTrue(frappe.db.exists("Master Action Log", {"action": "Top-up started", "target": body["reference"]}))
+
+	def test_status_credits_and_refreshes_the_licence_state_once_paid(self):
+		self.as_user(self.president)
+		with patch("estate_ops.payments.hooks_client.call", return_value={"status": "success", "credited": True}) as call, patch.object(credit, "refresh") as refresh:
+			self.assertEqual(credit.status("ALP-TOPUP-1"), {"status": "success", "credited": True})
+		call.assert_called_once_with("GET", "/v1/topup/verify/ALP-TOPUP-1")
+		refresh.assert_called_once()
+		with patch("estate_ops.payments.hooks_client.call", return_value={"status": "abandoned", "credited": False}), patch.object(credit, "refresh") as refresh:
+			self.assertFalse(credit.status("ALP-TOPUP-1")["credited"])
+		refresh.assert_not_called()
+
+	def test_the_view_shows_what_hooks_has_with_dates(self):
+		self.as_user(self.finance)
+		reply = {"balance": 12000.0, "plan": "flow", "expected_monthly_charge": 20000.0, "activated": True, "entries": [{"at": 1_800_000_000.0, "kind": "credit", "amount": 5.0}]}
+		with patch("estate_ops.payments.hooks_client.call", return_value=reply):
+			out = credit.view()
+		self.assertTrue(out["available"])
+		self.assertRegex(out["entries"][0]["date"], r"\d")
+		from estate_ops.payments import hooks_client
+
+		with patch("estate_ops.payments.hooks_client.call", side_effect=hooks_client.HooksError("down")):
+			self.assertEqual(credit.view(), {"available": False})
+
+	def test_the_page_sends_a_signed_out_visitor_to_the_login(self):
+		page = frappe.get_module("estate_ops.www.subscription-credit")
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.Redirect):
+			page.get_context(frappe._dict())
+		self.assertIn("/login", frappe.local.flags.redirect_location)
+
+	def test_the_page_and_its_methods_answer_during_the_pause_and_nothing_else_of_the_staffs_does(self):
+		hold = self.state_with(EMPTY)
+		self.assertEqual(hold.credit, "hold")
+		allowed = ("/subscription-credit", "/api/method/estate_ops.licensing.credit.quote", "/api/method/estate_ops.licensing.credit.start",
+		           "/api/method/estate_ops.licensing.credit.status")
+		for user in (self.finance, self.president):
+			frappe.set_user(user)
+			for path in allowed:
+				frappe.local.request = SimpleNamespace(path=path)
+				with patch.object(api, "state", return_value=hold):
+					enforce.before_request()  # no refusal
+			for path in ("/desk", "/api/method/estate_ops.licensing.credit.view", "/api/method/frappe.client.get_list"):
+				frappe.local.request = SimpleNamespace(path=path)
+				with patch.object(api, "state", return_value=hold), self.assertRaises(ServiceUnavailable):
+					enforce.before_request()
+
+	def test_the_pause_page_links_to_it_and_the_words_are_ours(self):
+		frappe.set_user(self.finance)
+		resp = enforce.credit_hold_response("/desk")
+		body = resp.get_data(as_text=True)
+		self.assertIn('href="/subscription-credit"', body)
+		self.assertNotIn("wallet", body.lower())
+		html = (pathlib.Path(__file__).resolve().parents[1] / "www" / "subscription-credit.html").read_text()
+		self.assertNotIn("wallet", html.lower())
+		self.assertIn("bank transfer", html)  # the checkout says bank transfer is recorded by the Master, no fee
+		self.assertIn("no fee applies", html)
+
+	def test_the_request_email_carries_the_link(self):
+		from estate_ops.licensing import credit as c
+
+		self.addCleanup(frappe.local.conf.pop, c.NOTIFIED, None)
+		frappe.local.conf.pop(c.NOTIFIED, None)
+		make_user([roles.FINANCE])
+		with patch("frappe.installer.update_site_config", side_effect=lambda k, v: frappe.local.conf.__setitem__(k, v)), patch("frappe.sendmail") as mail:
+			c.announce_topup({"topup_request": {"period": "2027-09", "gap": 100.0}})
+		self.assertIn("/subscription-credit", mail.call_args.kwargs["message"])
+		self.assertNotIn("wallet", mail.call_args.kwargs["message"].lower())

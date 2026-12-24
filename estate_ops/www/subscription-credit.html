@@ -1,0 +1,77 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<style>
+.sc{max-width:46rem;margin:1.5rem auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.sc h1{font-size:1.3rem}.sc table{width:100%;border-collapse:collapse;margin:.75rem 0}.sc td,.sc th{padding:.35rem .5rem;border-bottom:1px solid #e5e7eb;text-align:left}
+.sc .num{text-align:right}.sc .box{background:#f6f7f9;border-radius:10px;padding:1rem;margin:1rem 0}.sc .warn{background:#fff4e5;color:#7a4b00}
+.sc input{padding:.45rem;width:11rem}.sc button{padding:.5rem 1rem;margin-left:.5rem}.sc .muted{color:#6b7280;font-size:.9rem}
+</style>
+<div class="sc" id="sc" data-csrf="{{ csrf_token }}">
+<h1>Prepaid subscription credit</h1>
+{% if not credit.available %}
+<div class="box warn">The credit could not be read just now. Please try again in a few minutes.</div>
+{% else %}
+<div class="box">
+	<div>Balance: <strong>₦{{ "{:,.2f}".format(credit.balance) }}</strong></div>
+	{% if credit.expected_monthly_charge %}<div>Next month's charge: ₦{{ "{:,.2f}".format(credit.expected_monthly_charge) }} (the credit is kept at this level by the small share taken from your residents' online payments)</div>{% endif %}
+	{% if credit.topup_request %}<div class="warn" style="padding:.5rem;margin-top:.5rem">Flexsource asks you to add ₦{{ "{:,.2f}".format(credit.topup_request.gap) }} for {{ credit.topup_request.period }}.</div>{% endif %}
+	{% if credit.negative_since %}<div class="warn" style="padding:.5rem;margin-top:.5rem">The credit has been below zero since {{ credit.negative_since }}. Staff tools are paused when the grace ends; residents are not affected.</div>{% endif %}
+</div>
+<div class="box">
+	<strong>Top up by card</strong>
+	<div style="margin:.5rem 0"><input id="amount" type="number" min="1000" step="1" placeholder="Amount in naira"> <button id="quote" type="button">Show the total</button></div>
+	<div id="breakdown" class="muted" hidden></div>
+	<div style="margin-top:.5rem"><button id="pay" type="button" hidden>Pay by card</button></div>
+	<div id="err" class="warn" style="padding:.5rem;margin-top:.5rem" hidden></div>
+	<p class="muted">You pay on Paystack's secure page, and the full amount you enter is added to the credit. To pay by bank transfer instead, contact Flexsource: the Master records it, and no fee applies.</p>
+</div>
+<div id="back" class="box" hidden></div>
+<h2 style="font-size:1.05rem">Recent entries</h2>
+<table><tr><th>Date</th><th>What</th><th class="num">Amount</th></tr>
+{% for e in credit.entries %}
+<tr><td>{{ e.date }}</td>
+<td>{{ e.category.replace("_", " ") }}{% if e.reference %} <span class="muted">{{ e.reference }}</span>{% endif %}</td>
+<td class="num">{{ "-" if e.kind == "debit" else "+" }}₦{{ "{:,.2f}".format(e.amount) }}</td></tr>
+{% endfor %}</table>
+{% endif %}
+</div>
+<script>
+(function () {
+	var root = document.getElementById("sc"); if (!root) return;
+	var csrf = root.dataset.csrf, amount = document.getElementById("amount");
+	function show(id, text) { var e = document.getElementById(id); e.textContent = text; e.hidden = !text; }
+	function call(method, args, post) {
+		var url = "/api/method/estate_ops.licensing.credit." + method, opts = {method: post ? "POST" : "GET", headers: {"Accept": "application/json", "X-Frappe-CSRF-Token": csrf}};
+		if (post) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(args); } else url += "?" + new URLSearchParams(args).toString();
+		return fetch(url, opts).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw j; return j.message; }); });
+	}
+	function err(e) { try { show("err", JSON.parse(JSON.parse(e._server_messages)[0]).message.replace(/<[^>]+>/g, "")); } catch (x) { show("err", "Something went wrong. Please try again."); } }
+	var naira = function (n) { return "₦" + Number(n).toLocaleString("en-NG", {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
+	document.getElementById("quote").addEventListener("click", function () {
+		show("err", ""); show("breakdown", ""); document.getElementById("pay").hidden = true;
+		call("quote", {amount: amount.value}, true).then(function (q) {
+			show("breakdown", "Added to your credit: " + naira(q.credited) + (q.fee ? " · Paystack's fee: " + naira(q.fee) : "") + " · Total to pay: " + naira(q.total));
+			document.getElementById("pay").hidden = false;
+		}).catch(err);
+	});
+	document.getElementById("pay").addEventListener("click", function () {
+		var b = this; b.disabled = true; show("err", "");
+		call("start", {amount: amount.value}, true).then(function (s) {
+			try { sessionStorage.setItem("estavo-topup-ref", s.reference); } catch (x) {}
+			window.location.href = s.url;
+		}).catch(function (e) { err(e); b.disabled = false; });
+	});
+	var ref = null; try { ref = sessionStorage.getItem("estavo-topup-ref"); } catch (x) {}
+	var seen = new URLSearchParams(window.location.search).get("reference");
+	if (ref && seen) {  // back from Paystack
+		show("back", "Checking your payment…"); document.getElementById("back").hidden = false;
+		var tries = 0, check = function () {
+			call("status", {reference: ref}, false).then(function (r) {
+				if (r.credited) { show("back", "Thank you: your top-up has been added to the credit."); try { sessionStorage.removeItem("estavo-topup-ref"); } catch (x) {} setTimeout(function () { window.location.href = window.location.pathname; }, 2500); }
+				else if (++tries < 12) setTimeout(check, 5000); else show("back", "Your payment has not been confirmed yet. If you were charged, the credit is added as soon as Paystack confirms it.");
+			}).catch(function () { if (++tries < 12) setTimeout(check, 5000); });
+		}; check();
+	}
+})();
+</script>
+{% endblock %}

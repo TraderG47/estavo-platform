@@ -1520,3 +1520,116 @@ class TestNegativeSince(HooksBase):
 		self.entry(1, "credit", 100)
 		self.entry(3, "debit", 150)
 		self.assertEqual(self.api("get", "/v1/wallet").get_json()["negative_since"], "2027-03-03")
+
+
+class TestTopUp(HooksBase):
+	"""Licence wallet spec section 8 (Gabriel, 23 Dec): a client tops up its prepaid subscription credit by card; it bears Paystack's fee on top
+	unless its licence says otherwise; the full amount entered is credited; the money is Flexsource's own, so it goes with no subaccount and
+	no split, and is credited here, never shared with an estate or forwarded to its site."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 0}
+
+	def setUp(self):
+		super().setUp()
+		self.licence("alpha", "alpha.example.com", None, issued="2027-02-01T00:00:00Z", plan="flow", terms=self.TERMS)
+
+	def start(self, ref="ALP-TOPUP-1", amount=10_000, **extra):
+		body = {"reference": ref, "amount": amount, "email": "fin@example.com", "account_environment": "sandbox", "callback_url": "https://x/y"}
+		return self.api("post", "/v1/topup", account_env=None, body={**body, **extra})
+
+	def sent(self):
+		return [c for c in self.fake.calls if c[1] == "/transaction/initialize"][-1][2]
+
+	def paid(self, ref="ALP-TOPUP-1", amount=1_025_381, status="success", event="charge.success"):
+		return self.webhook({"event": event, "data": {"id": 9, "status": status, "reference": ref, "amount": amount, "currency": "NGN", "fees": 25_381}})
+
+	def balance(self):
+		return self.h.ledger.wallet_balance("alpha", "test")
+
+	def test_the_quote_adds_paystacks_fee_on_top(self):
+		r = self.api("post", "/v1/topup/quote", body={"amount": 10_000})
+		out = r.get_json()
+		self.assertEqual((r.status_code, out["credited"], out["bearer"]), (200, 10000.0, "client"))
+		self.assertAlmostEqual(out["fee"], 253.82, delta=0.02)
+		self.assertAlmostEqual(out["total"], 10253.82, delta=0.02)
+
+	def test_a_licence_can_waive_the_fee(self):
+		self.licence("alpha", "alpha.example.com", None, issued="2027-03-01T00:00:00Z", plan="flow", terms={**self.TERMS, "topup_fee_bearer": "flexsource"})
+		out = self.api("post", "/v1/topup/quote", body={"amount": 10_000}).get_json()
+		self.assertEqual((out["credited"], out["fee"], out["total"], out["bearer"]), (10000.0, 0.0, 10000.0, "flexsource"))
+		self.start()
+		self.assertEqual(self.sent()["amount"], 1_000_000)  # no fee on top: the client pays what it entered
+
+	def test_amounts_are_limited_and_must_be_numbers(self):
+		for amount in (999, 0, -5, 100_000_001, "lots", None):
+			with self.subTest(amount=amount):
+				self.assertEqual(self.api("post", "/v1/topup/quote", body={"amount": amount}).status_code, 400)
+				self.assertEqual(self.start(amount=amount).status_code, 400)
+		self.assertEqual([c for c in self.fake.calls if c[1] == "/transaction/initialize"], [])
+
+	def test_the_checkout_is_for_the_total_with_no_subaccount_and_no_split(self):
+		r = self.start()
+		self.assertEqual(r.status_code, 200, r.get_json())
+		out = r.get_json()
+		self.assertEqual((out["authorization_url"], out["credited"]), ("https://checkout.paystack.com/x", 10000.0))
+		request = self.sent()
+		self.assertEqual((request["amount"], request["currency"], request["channels"]), (1_025_381, "NGN", ["card"]))
+		for absent in ("subaccount", "transaction_charge", "bearer", "split_code", "split"):
+			self.assertNotIn(absent, request)  # Flexsource's own prepaid fees: the main account, nothing else
+		self.assertEqual(request["metadata"]["purpose"], "licence_topup")
+		self.assertEqual(self.h.ledger.topup("ALP-TOPUP-1")["net"], 1_000_000)
+		self.assertEqual(self.balance(), 0)  # nothing is credited until Paystack confirms
+
+	def test_only_a_clients_own_top_up_reference(self):
+		for ref in ("BET-TOPUP-1", "ALP-U1-5", "ALP-TOPUP", "ZZZ-TOPUP-1"):
+			with self.subTest(ref=ref):
+				self.assertEqual(self.start(ref=ref).status_code, 403)
+		self.assertEqual(self.start(account_environment="live").status_code, 409)  # the environment checks of 3b
+		self.assertEqual([c for c in self.fake.calls if c[1] == "/transaction/initialize"], [])
+
+	def test_a_client_without_licence_terms_has_nothing_to_top_up(self):
+		self.licence("alpha", "alpha.example.com", "2027-12-31", issued="2027-04-01T00:00:00Z")  # a licence from before plans, now the newest
+		self.assertEqual(self.start().status_code, 409)
+
+	def test_success_credits_the_amount_entered_once_and_is_not_forwarded_or_shared(self):
+		self.start()
+		self.paid()
+		self.assertEqual(self.balance(), 1_000_000)  # the 10,000 that was entered, not the total that was paid
+		self.paid()  # Paystack sends it again
+		self.assertEqual(self.balance(), 1_000_000)
+		self.assertEqual([(e["kind"], e["category"], e["reference"]) for e in self.h.ledger.wallet_entries("alpha", "test")], [("credit", "topup", "ALP-TOPUP-1")])
+		self.assertEqual(self.site.posts, [])  # an estate's site never hears of it
+		self.assertIsNone(self.h.ledger.share("ALP-TOPUP-1"))  # and it is not an estate's share
+		self.assertEqual(self.h.ledger.open_alerts(), [])
+
+	def test_a_wrong_amount_a_failure_or_an_unknown_reference_credits_nothing(self):
+		self.start()
+		self.paid(amount=1_000_000)  # paid less than the quoted total
+		self.assertEqual(self.balance(), 0)
+		self.assertEqual(self.h.ledger.open_alerts()[0]["kind"], "payment mismatch")
+		self.paid(status="failed", event="charge.failed")
+		self.assertEqual(self.balance(), 0)
+		self.paid(ref="ALP-TOPUP-NEVER")  # never started here: an ordinary unknown reference, not credited
+		self.assertEqual(self.balance(), 0)
+
+	def test_the_payer_returning_is_credited_without_waiting_for_the_webhook(self):
+		self.start()
+		self.fake.verify["ALP-TOPUP-1"] = {"status": "success", "reference": "ALP-TOPUP-1", "amount": 1_025_381, "currency": "NGN"}
+		out = self.api("get", "/v1/topup/verify/ALP-TOPUP-1").get_json()
+		self.assertEqual((out["status"], out["credited"], out["new"]), ("success", True, True))
+		self.assertEqual(self.balance(), 1_000_000)
+		again = self.api("get", "/v1/topup/verify/ALP-TOPUP-1").get_json()
+		self.assertEqual((again["credited"], again["new"]), (True, False))
+		self.paid()  # and the webhook after it: still once
+		self.assertEqual(self.balance(), 1_000_000)
+
+	def test_verify_refuses_what_is_not_this_clients_top_up(self):
+		self.assertEqual(self.api("get", "/v1/topup/verify/ALP-TOPUP-9").status_code, 404)
+		self.assertEqual(self.api("get", "/v1/topup/verify/BET-TOPUP-1").status_code, 403)
+
+	def test_a_top_up_is_credited_on_the_environment_it_was_paid_on(self):
+		self.start()
+		self.go_live("alpha")
+		self.paid()  # a test event for a tenant that is now on live: refused as any mismatch
+		self.assertEqual(self.h.ledger.wallet_balance("alpha", "live"), 0)
+		self.assertEqual(self.balance(), 0)

@@ -60,6 +60,7 @@ SHARED_TERMS = {
 	"whatsapp_margin_percent": (_NUM, 0, 500, 20),       # PLACEHOLDER
 	"vat_percent": (_NUM, 0, 100, 7.5),
 	"wallet_grace_days": (_INT, 1, 60, 7),               # grace when the credit is empty (Q48)
+	"topup_fee_bearer": (_STR, ("client", "flexsource"), None, "client"),  # who bears Paystack's fee on an online top-up (Gabriel, 23 Dec)
 }
 PLAN_TERMS = {
 	"flow": {

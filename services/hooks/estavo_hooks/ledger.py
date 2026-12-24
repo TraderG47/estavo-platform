@@ -27,6 +27,11 @@ create table if not exists wallet_entries (
 create unique index if not exists wallet_entries_ref on wallet_entries (client, environment, category, reference) where reference != '';
 create trigger if not exists wallet_entries_no_update before update on wallet_entries begin select raise(abort, 'append-only'); end;
 create trigger if not exists wallet_entries_no_delete before delete on wallet_entries begin select raise(abort, 'append-only'); end;
+create table if not exists topups (
+	reference text primary key, client text not null, environment text not null, net integer not null, gross integer not null,
+	bearer text not null, created_at real not null);
+create trigger if not exists topups_no_update before update on topups begin select raise(abort, 'append-only'); end;
+create trigger if not exists topups_no_delete before delete on topups begin select raise(abort, 'append-only'); end;
 create table if not exists unit_reports (
 	id integer primary key, at real not null, client text not null, environment text not null, period text not null,
 	count_on_first integer not null, peak integer not null, licensed_units integer not null, above_months integer not null default 0);
@@ -269,6 +274,15 @@ class Ledger:
 		rows = self.query("select coalesce(sum(amount), 0) as t from wallet_entries where client = ? and environment = ? and kind = ? and category = ?",
 		                  (client, environment, kind, category))
 		return int(rows[0]["t"])
+
+	# -- online top-ups of the licence credit: Flexsource's own money, paid to the main account with no client split ----------
+	def add_topup(self, reference: str, client: str, environment: str, net: int, gross: int, bearer: str):
+		self._write("insert or ignore into topups (reference, client, environment, net, gross, bearer, created_at) values (?,?,?,?,?,?,?)",
+		            (reference, client, environment, int(net), int(gross), bearer, time.time()))
+
+	def topup(self, reference: str) -> dict | None:
+		rows = self.query("select * from topups where reference = ?", (reference,))
+		return rows[0] if rows else None
 
 	# -- top-up requests, one per client and month (the 20th's job) -------------------------------------------------
 	def add_topup_request(self, client: str, environment: str, period: str, gap: int) -> bool:
