@@ -1,5 +1,8 @@
 ## OPEN — needs Gabriel
 
+**Q61** · raised 24 Dec · VAT on the statements (accountant check, with Q50): I built the invoice with the licence prices **VAT-inclusive** (the credit is debited the price; the invoice shows the 7.5% inside it). If your accountant says the prices are before VAT, VAT must be added on top and debited too; that is one function (`statements.vat_split`) plus the expected-charge arithmetic. Also: Flexsource's tax number for the invoice letterhead (left blank), and whether sweep credits and top-ups need a receipt to the client.
+Blocks: nothing now (placeholder prices); the first real invoice.
+
 **Q57** · raised 24 Dec · Rent module: which NIN verification provider? Prices (Dec 2026): Monnify ₦60 per check (published); Ninja ₦100; Dojah about $0.04–0.06 a call (roughly ₦60–90, exact NIN rate after sign-up); Prembly from $0.50; Youverify and Korapay unpublished. I build against an interface with a test-mode provider; first real adapter Monnify, Dojah the alternative. The final choice is yours.
 Blocks: live NIN checks (not the build, which is R2).
 

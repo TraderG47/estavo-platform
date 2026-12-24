@@ -25,6 +25,7 @@ from werkzeug.routing import Map, Rule
 from werkzeug.wrappers import Request, Response
 
 from estavo_hooks import jobs as jobs_mod
+from estavo_hooks import statements as statements_mod
 from estavo_hooks import licence as licence_mod
 from estavo_hooks import wallet as wallet_mod
 from estate_ops.licensing import billing
@@ -308,6 +309,8 @@ class Hooks:
 		Rule("/v1/topup/quote", endpoint="topup_quote", methods=["POST"]),
 		Rule("/v1/topup", endpoint="topup", methods=["POST"]),
 		Rule("/v1/topup/verify/<reference>", endpoint="topup_verify", methods=["GET"]),
+		Rule("/v1/statements", endpoint="statements", methods=["GET"]),
+		Rule("/v1/statements/<period>/<doc>", endpoint="statement_doc", methods=["GET"]),
 		Rule("/v1/units", endpoint="units", methods=["POST"]),
 		Rule("/v1/verify/<reference>", endpoint="verify", methods=["GET"]),
 		Rule("/v1/refund", endpoint="refund", methods=["POST"]),
@@ -712,6 +715,26 @@ class Hooks:
 		data = self.client(env).verify(ref)
 		out = self.confirm_topup(tenant, env, data)
 		return self.json({"status": str(data.get("status")), **out})
+
+	def api_statements(self, tenant, body):
+		"""The client's issued monthly statements (newest first) and which of them carry a VAT invoice."""
+		rows = self.ledger.statements(tenant["id"], self.env_of(tenant))
+		return self.json({"statements": [{"period": r["period"], "issued_at": r["issued_at"], "invoice_number": r["invoice_number"]} for r in rows]})
+
+	def api_statement_doc(self, tenant, body, period, doc):
+		"""One issued document as a PDF (`statement` or `invoice`), drawn from the snapshot made when it was issued."""
+		import json as _json
+
+		row = self.ledger.statement(tenant["id"], self.env_of(tenant), period)
+		if not row or doc not in ("statement", "invoice"):
+			raise ApiError("no such statement", 404)
+		snap = _json.loads(row["snapshot"])
+		if doc == "invoice" and not snap.get("invoice"):
+			raise ApiError("that month had no charges, so there is no invoice", 404)
+		markup = statements_mod.invoice_html(snap) if doc == "invoice" else statements_mod.statement_html(snap)
+		name = f"{row['invoice_number'] if doc == 'invoice' else 'statement-' + period}.pdf"
+		return Response(statements_mod.pdf(markup), status=200, content_type="application/pdf",
+		                headers={"Content-Disposition": f'inline; filename="{name}"'})
 
 	def api_wallet(self, tenant, body):
 		"""The client's prepaid subscription credit: balance, what is expected, whether the licence has been activated, the last entries."""

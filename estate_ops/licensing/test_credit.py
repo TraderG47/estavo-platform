@@ -217,6 +217,67 @@ class TestTopUpRequest(CreditBase):
 		self.assertEqual(frappe.db.count("Notification Log", {"for_user": self.finance, "type": "Alert"}), 1)
 
 
+class TestStatements(CreditBase):
+	"""Spec section 7 on the site: each issued month is e-mailed once, with its PDFs, and staff can download them."""
+
+	LIST = [{"period": "2027-02", "invoice_number": "FLX-2027-000001", "issued_at": 1}, {"period": "2027-01", "invoice_number": None, "issued_at": 1}]
+
+	def setUp(self):
+		super().setUp()
+		self.finance = make_user([roles.FINANCE])
+		self.addCleanup(frappe.local.conf.pop, credit.STATEMENT_NOTIFIED, None)
+		frappe.local.conf.pop(credit.STATEMENT_NOTIFIED, None)
+		patcher = patch("frappe.installer.update_site_config", side_effect=lambda k, v: frappe.local.conf.__setitem__(k, v))
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def announce(self, listing=None):
+		with patch.object(credit, "issued_statements", return_value=listing if listing is not None else self.LIST), \
+				patch("estate_ops.payments.hooks_client.call_bytes", return_value=b"%PDF-x") as pdf, patch("frappe.sendmail") as mail:
+			credit.announce_statements()
+			credit.announce_statements()  # the hourly job runs again: nothing new
+		return mail, pdf
+
+	def test_each_new_month_is_sent_once_with_its_pdfs_from_billing(self):
+		mail, pdf = self.announce()
+		self.assertEqual(mail.call_count, 2)
+		by_subject = {c.kwargs["subject"]: c.kwargs for c in mail.call_args_list}
+		invoiced = by_subject["Your ESTAVO statement for 2027-02 and VAT invoice FLX-2027-000001"]
+		self.assertEqual([a["fname"] for a in invoiced["attachments"]], ["statement-2027-02.pdf", "FLX-2027-000001.pdf"])
+		self.assertIn(self.finance, invoiced["recipients"])
+		quiet = by_subject["Your ESTAVO statement for 2027-01"]
+		self.assertEqual([a["fname"] for a in quiet["attachments"]], ["statement-2027-01.pdf"])
+		self.assertEqual(frappe.local.conf.get(credit.STATEMENT_NOTIFIED), "2027-02")
+
+	def test_a_later_month_is_sent_and_an_old_one_is_not_sent_again(self):
+		self.announce()
+		mail, _ = self.announce([{"period": "2027-03", "invoice_number": "FLX-2027-000009", "issued_at": 1}, *self.LIST])
+		self.assertEqual([c.kwargs["subject"] for c in mail.call_args_list], ["Your ESTAVO statement for 2027-03 and VAT invoice FLX-2027-000009"])
+
+	def test_a_pdf_that_cannot_be_fetched_still_sends_the_email_with_the_link(self):
+		from estate_ops.payments import hooks_client
+
+		with patch.object(credit, "issued_statements", return_value=self.LIST[:1]), \
+				patch("estate_ops.payments.hooks_client.call_bytes", side_effect=hooks_client.HooksError("x")), patch("frappe.sendmail") as mail:
+			credit.announce_statements()
+		self.assertEqual(mail.call_args.kwargs["attachments"], [])
+		self.assertIn("/subscription-credit", mail.call_args.kwargs["message"])
+
+	def test_the_download_is_for_staff_and_takes_only_a_month_and_a_known_document(self):
+		frappe.set_user(self.finance)
+		with patch("estate_ops.payments.hooks_client.call_bytes", return_value=b"%PDF-x") as pdf:
+			credit.document("2027-02", "invoice")
+		pdf.assert_called_once_with("/v1/statements/2027-02/invoice")
+		self.assertEqual((frappe.local.response["type"], frappe.local.response["filename"]), ("pdf", "invoice-2027-02.pdf"))
+		for period, doc in (("2027-13", "statement"), ("../x", "statement"), ("2027-02", "other")):
+			with self.subTest(period=period, doc=doc), self.assertRaises(frappe.ValidationError):
+				credit.document(period, doc)
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			credit.document("2027-02", "statement")
+
+
 class TestTheTopUpPage(CreditBase):
 	"""The staff's page (spec 8): who may use it, what it asks of estavo-hooks, and that it still answers while the credit pauses their tools."""
 

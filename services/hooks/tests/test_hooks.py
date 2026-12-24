@@ -1633,3 +1633,128 @@ class TestTopUp(HooksBase):
 		self.paid()  # a test event for a tenant that is now on live: refused as any mismatch
 		self.assertEqual(self.h.ledger.wallet_balance("alpha", "live"), 0)
 		self.assertEqual(self.balance(), 0)
+
+
+class TestStatements(HooksBase):
+	"""Licence wallet spec section 7: a monthly statement that reconciles to the kobo, and a VAT invoice with a sequential number for the
+	month's charges only (sweeps, top-ups and adjustments are not charges)."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 0}
+
+	def setUp(self):
+		super().setUp()
+		self.licence("alpha", "alpha.example.com", None, issued="2027-01-02T00:00:00Z", plan="flow", terms=self.TERMS)
+
+	def at(self, y, m, d, hh=12, mm=0):
+		import datetime as dt
+		from estavo_hooks import jobs
+		return dt.datetime(y, m, d, hh, mm, tzinfo=jobs.LAGOS)
+
+	def entry(self, when, kind, category, naira, reference="", client="alpha"):
+		self.h.ledger._write("insert into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) values (?,?,?,?,?,?,?,?,?)",
+		                     (when.timestamp(), client, "test", kind, category, int(round(naira * 100)), reference, "test", "test"))
+
+	def february(self, client="alpha"):
+		self.entry(self.at(2027, 1, 10), "credit", "onboarding_prepayment", 90_000, client=client)
+		self.entry(self.at(2027, 2, 1, 0, 30), "debit", "subscription", 20_000, "2027-02", client)
+		self.entry(self.at(2027, 2, 1, 0, 30), "debit", "true_up", 3_000, "2027-01", client)
+		self.entry(self.at(2027, 2, 5), "credit", "topup", 50_000, "ALP-TOPUP-1", client)
+		for i in range(3):
+			self.entry(self.at(2027, 2, 9 + i), "credit", "sweep", 100, f"ALP-S{i}", client)
+		self.entry(self.at(2027, 2, 20), "debit", "adjustment", 500, "", client)
+
+	def issue(self, period="2027-02", now=None, client="alpha"):
+		from estavo_hooks import statements
+		return statements.issue(self.h.ledger, client, "test", period, client_name="Alpha Estate", vat_percent=7.5, now=now or self.at(2027, 3, 1, 0, 30))
+
+	def snap(self, row):
+		import json
+		return json.loads(row["snapshot"])
+
+	def test_opening_plus_credits_minus_debits_is_the_closing_balance(self):
+		self.february()
+		s = self.snap(self.issue()[0])
+		self.assertEqual((s["opening"], s["credits"], s["debits"], s["closing"]), (9_000_000, 5_030_000, 2_350_000, 11_680_000))
+		self.assertEqual(s["opening"] + s["credits"] - s["debits"], s["closing"])
+		sweeps = [g for g in s["lines"] if g["category"] == "sweep"][0]
+		self.assertEqual((sweeps["count"], sweeps["amount"]), (3, 30_000))
+
+	def test_the_invoice_covers_charges_only_and_vat_is_inside_the_price(self):
+		self.february()
+		row, created = self.issue()
+		inv = self.snap(row)["invoice"]
+		self.assertTrue(created)
+		self.assertEqual(inv["gross"], 2_300_000)  # subscription + true-up; not the sweeps, the top-up or the adjustment
+		self.assertEqual((inv["net"], inv["vat"]), (2_139_535, 160_465))
+		self.assertEqual(inv["net"] + inv["vat"], inv["gross"])
+		self.assertEqual({i["label"] for i in inv["items"]}, {"Subscription", "Unit true-up"})
+
+	def test_numbers_run_in_one_sequence_for_the_year_across_clients_and_months(self):
+		self.february()
+		self.february("beta")
+		a, b = self.issue(client="alpha")[0], self.issue(client="beta")[0]
+		self.assertEqual((a["invoice_number"], b["invoice_number"]), ("FLX-2027-000001", "FLX-2027-000002"))
+		self.entry(self.at(2027, 3, 1, 0, 30), "debit", "subscription", 20_000, "2027-03")
+		self.assertEqual(self.issue("2027-03", self.at(2027, 4, 1, 0, 30))[0]["invoice_number"], "FLX-2027-000003")
+		self.entry(self.at(2028, 1, 1, 0, 30), "debit", "subscription", 20_000, "2028-01")
+		self.assertEqual(self.issue("2028-01", self.at(2028, 2, 1, 0, 30))[0]["invoice_number"], "FLX-2028-000001")
+
+	def test_issuing_again_changes_nothing_and_a_month_without_charges_takes_no_number(self):
+		self.february()
+		first = self.issue()[0]
+		again, created = self.issue()
+		self.assertEqual((created, again["invoice_number"], again["snapshot"]), (False, first["invoice_number"], first["snapshot"]))
+		self.entry(self.at(2027, 4, 3), "credit", "topup", 1_000, "ALP-TOPUP-2")
+		quiet, created = self.issue("2027-04", self.at(2027, 5, 1, 0, 30))
+		self.assertEqual((created, quiet["invoice_number"], self.snap(quiet)["invoice"]), (True, None, None))
+		self.entry(self.at(2027, 5, 1, 0, 30), "debit", "subscription", 20_000, "2027-05")
+		self.assertEqual(self.issue("2027-05", self.at(2027, 6, 1, 0, 30))[0]["invoice_number"], "FLX-2027-000002")
+
+	def test_a_statement_cannot_be_edited_or_removed(self):
+		import sqlite3
+		self.february()
+		self.issue()
+		for sql in ("update statements set snapshot = 'x'", "delete from statements", "delete from invoice_numbers", "update invoice_numbers set number = 'x'"):
+			with self.subTest(sql=sql), self.assertRaises(sqlite3.DatabaseError):
+				self.h.ledger._write(sql)
+
+	def test_the_monthly_job_issues_each_closed_month_once_after_the_days_debits(self):
+		from estavo_hooks import jobs
+		self.february()
+		# (the job's own debits are stamped with the real clock, long before these 2027 entries, so only the months of 2027 are looked at)
+		def issued():
+			return {r["period"]: r["invoice_number"] for r in self.h.ledger.statements() if r["period"] >= "2027-01"}
+		self.assertEqual(issued(), {})
+		jobs.run_all(self.h, self.at(2027, 3, 1, 0, 10))  # before 00:30 on the 1st February is not yet closed; January is
+		self.assertEqual(list(issued()), ["2027-01"])
+		jobs.run_all(self.h, self.at(2027, 3, 1, 0, 40))
+		self.assertEqual(sorted(issued()), ["2027-01", "2027-02"])
+		self.assertIsNone(issued()["2027-01"])
+		self.assertTrue(issued()["2027-02"].startswith("FLX-2027-"))
+		before = len(self.h.ledger.statements())
+		jobs.run_all(self.h, self.at(2027, 3, 2))
+		self.assertEqual(len(self.h.ledger.statements()), before)
+
+	def test_the_platform_ledger_shows_credit_received_income_and_vat_payable(self):
+		from estavo_hooks import statements
+		self.february()
+		self.issue()
+		self.assertEqual(statements.platform_report(self.h.ledger, "2027-02"),
+		                 {"period": "2027-02", "credit_received_liability": 5_030_000, "income_recognised": 2_139_535, "vat_payable": 160_465, "invoices": 1})
+
+	def test_the_documents_are_pdfs(self):
+		self.february()
+		self.issue()
+		for doc in ("statement", "invoice"):
+			r = self.api("get", f"/v1/statements/2027-02/{doc}", account_env=None)
+			self.assertEqual((r.status_code, r.content_type, r.data[:4]), (200, "application/pdf", b"%PDF"))
+		self.assertEqual(self.api("get", "/v1/statements/2027-02/other", account_env=None).status_code, 404)
+		self.assertEqual(self.api("get", "/v1/statements/2027-03/statement", account_env=None).status_code, 404)
+		self.assertEqual([s["invoice_number"] for s in self.api("get", "/v1/statements", account_env=None).get_json()["statements"]], ["FLX-2027-000001"])
+
+	def test_the_invoice_html_shows_the_number_the_split_and_the_total(self):
+		from estavo_hooks import statements
+		self.february()
+		html = statements.invoice_html(self.snap(self.issue()[0]))
+		for text in ("FLX-2027-000001", "VAT at 7.5%", "₦21,395.35", "₦1,604.65", "₦23,000.00"):
+			self.assertIn(text, html)

@@ -7,7 +7,8 @@ missed run is made up the next time. The jobs, in the order they matter on the 1
     sweep and by the offline debits, never a monthly charge);
   - for the month just closed: the unit true-up (Flow) or the overage (Annual and Own), on the peak the site reported;
   - from the 20th: a top-up request for the gap when the credit will not cover next month.
-The WhatsApp usage debit and the statements are separate (3w-2 and milestone 7)."""
+  - for every closed month, once: its statement and VAT invoice (statements.py).
+The WhatsApp usage debit is separate (3w-2)."""
 
 import datetime as dt
 import zoneinfo
@@ -15,6 +16,7 @@ import zoneinfo
 from estate_ops.licensing import billing
 
 from estavo_hooks import licence as licence_mod
+from estavo_hooks import statements as statements_mod
 from estavo_hooks import wallet as wallet_mod
 
 LAGOS = zoneinfo.ZoneInfo("Africa/Lagos")
@@ -76,7 +78,7 @@ def post(ledger, client, env, kind, category, naira, reference, reason) -> bool:
 def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) -> dict:
 	"""All of one client's jobs as of `now` (Lagos time). Returns what was posted, for the log."""
 	plan, terms, client = payload.get("plan"), payload.get("terms"), tenant["id"]
-	done = {"onboarding_fee": 0, "subscription": [], "true_up": [], "overage": [], "topup_request": None}
+	done = {"onboarding_fee": 0, "subscription": [], "true_up": [], "overage": [], "topup_request": None, "statements": []}
 	if not terms or plan not in ("flow", "annual", "perpetual"):
 		return done  # a licence from before plans: nothing to debit
 	current = period_of(now.date())
@@ -109,6 +111,15 @@ def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) 
 		category, amount = billing.month_end_extra(plan, terms, report["count_on_first"], report["peak"])
 		if category and post(ledger, client, env, "debit", category, amount, p, f"{category.replace('_', '-')} {p}: {report['count_on_first']} units on the 1st, peak {report['peak']}"):
 			done[category].append((p, amount))
+	# every closed month gets its statement (and VAT invoice) once, after that day's debits have been posted
+	first_at = ledger.first_wallet_at(client, env)
+	if first_at is not None:
+		for p in periods(period_of(dt.datetime.fromtimestamp(first_at, LAGOS).date()), previous_period(current)):
+			if now >= first_of(next_period(p)):
+				row, created = statements_mod.issue(ledger, client, env, p, client_name=tenant.get("display_name") or tenant["id"],
+				                                    vat_percent=terms.get("vat_percent", 7.5), now=now)
+				if created:
+					done["statements"].append((p, row["invoice_number"]))
 	# from the 20th: ask for the gap when the credit will not cover next month
 	if now.day >= TOPUP_DAY and plan in ("flow", "annual", "perpetual"):
 		gap = topup_gap(ledger, client, env, plan, terms)

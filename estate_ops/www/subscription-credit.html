@@ -33,6 +33,12 @@
 <td>{{ e.category.replace("_", " ") }}{% if e.reference %} <span class="muted">{{ e.reference }}</span>{% endif %}</td>
 <td class="num">{{ "-" if e.kind == "debit" else "+" }}₦{{ "{:,.2f}".format(e.amount) }}</td></tr>
 {% endfor %}</table>
+<h2 style="font-size:1.05rem">Statements and VAT invoices</h2>
+{% if credit.statements %}<table><tr><th>Month</th><th>Statement</th><th>VAT invoice</th></tr>
+{% for st in credit.statements %}
+<tr><td>{{ st.period }}</td><td><a href="/api/method/estate_ops.licensing.credit.document?period={{ st.period }}&doc=statement">PDF</a></td>
+<td>{% if st.invoice_number %}<a href="/api/method/estate_ops.licensing.credit.document?period={{ st.period }}&doc=invoice">{{ st.invoice_number }}</a>{% else %}<span class="muted">no charges</span>{% endif %}</td></tr>
+{% endfor %}</table>{% else %}<p class="muted">The first statement is issued on the 1st after your first month.</p>{% endif %}
 {% endif %}
 </div>
 <script>

@@ -70,8 +70,58 @@ def announce_topup(snap: dict):
 		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body)
 
 
+STATEMENT_NOTIFIED = "estavo_statement_notified"  # the latest month whose statement was e-mailed, kept in the site config
+
+
+def issued_statements() -> list:
+	from estate_ops.payments import hooks_client
+
+	if not (api.payload() or {}).get("terms"):
+		return []
+	try:
+		return hooks_client.call("GET", "/v1/statements").get("statements") or []
+	except hooks_client.HooksError:
+		return []
+
+
+def announce_statements():
+	"""Once per month: the client's staff are sent the statement (and the VAT invoice, when the month had charges) as PDFs, from billing@."""
+	import datetime as dt
+
+	from frappe.installer import update_site_config
+
+	from estate_ops.licensing import enforce
+	from estate_ops.payments import hooks_client
+
+	last = frappe.conf.get(STATEMENT_NOTIFIED) or ""
+	new = sorted((s for s in issued_statements() if s["period"] > last), key=lambda s: s["period"])
+	if not new:
+		return
+	update_site_config(STATEMENT_NOTIFIED, new[-1]["period"])
+	users = staff_recipients()
+	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in users) if e and not e.endswith(".example")]
+	for s in new:
+		subject = f"Your ESTAVO statement for {s['period']}" + (f" and VAT invoice {s['invoice_number']}" if s["invoice_number"] else "")
+		body = f"Your prepaid subscription credit statement for {s['period']} is ready" + (f", with VAT invoice {s['invoice_number']}" if s["invoice_number"] else "") + f". You can also download it at {frappe.utils.get_url(PAGE)}."
+		for user in users:
+			frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "subject": subject, "email_content": body}).insert(ignore_permissions=True)
+		if not emails or enforce.notices_stopped():
+			continue
+		attachments = []
+		try:
+			attachments.append({"fname": f"statement-{s['period']}.pdf", "fcontent": hooks_client.call_bytes(f"/v1/statements/{s['period']}/statement")})
+			if s["invoice_number"]:
+				attachments.append({"fname": f"{s['invoice_number']}.pdf", "fcontent": hooks_client.call_bytes(f"/v1/statements/{s['period']}/invoice")})
+		except hooks_client.HooksError:
+			pass  # the e-mail still goes, with the link
+		from estate_ops import mailsetup
+
+		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body, attachments=attachments)
+
+
 def hourly():
 	refresh()
+	announce_statements()
 
 
 # -- the staff's page: see the prepaid subscription credit, top it up by card (spec 8; Gabriel, 23 Dec) -----------------------
@@ -101,7 +151,25 @@ def view() -> dict:
 
 	entries = [{**e, "date": frappe.utils.formatdate(dt.datetime.fromtimestamp(e["at"]).date())} for e in out.get("entries") or []]
 	return {"available": True, **{k: out.get(k) for k in ("balance", "plan", "expected_monthly_charge", "target_balance", "activated", "negative_since",
-	                                                     "topup_request", "units", "environment")}, "entries": entries}
+	                                                     "topup_request", "units", "environment")}, "entries": entries,
+	        "statements": issued_statements()}
+
+
+@frappe.whitelist()
+def document(period, doc="statement"):
+	"""Download one issued statement or VAT invoice as a PDF (staff only)."""
+	import re
+
+	from estate_ops.payments import hooks_client
+
+	require_staff()
+	if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(period)) or doc not in ("statement", "invoice"):
+		frappe.throw("No such document.")
+	try:
+		content = hooks_client.call_bytes(f"/v1/statements/{period}/{doc}")
+	except hooks_client.HooksError:
+		frappe.throw("That document is not available.")
+	frappe.local.response.update({"filename": f"{doc}-{period}.pdf", "filecontent": content, "type": "pdf"})
 
 
 @frappe.whitelist(methods=["POST"])

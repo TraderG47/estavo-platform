@@ -83,6 +83,10 @@ def parser():
 	sub.add_parser("unrouted")
 	sub.add_parser("retry-forwards")
 	sub.add_parser("dva-sync")  # deactivate DVAs past the licence cut-off, re-assign them on renewal (runs hourly anyway)
+	ss = sub.add_parser("statements")  # the issued monthly statements and VAT invoices (all clients, or one)
+	ss.add_argument("tenant", nargs="?")
+	pl = sub.add_parser("platform-ledger")  # Flexsource's books for a month: credit received, income, VAT payable
+	pl.add_argument("period", help="YYYY-MM")
 	st = sub.add_parser("statement")
 	st.add_argument("tenant", nargs="?")
 	return ap
@@ -151,6 +155,12 @@ def run(h, argv, by=None) -> object:
 		import datetime as dt
 		at = dt.datetime.fromisoformat(a.at).replace(tzinfo=jobs_mod.LAGOS) if a.at else None
 		return [{"client": c, "environment": e, "done": d} for c, e, d in jobs_mod.run_all(h, at)]
+	if a.cmd == "statements":
+		t = tenant(a.tenant) if a.tenant else None
+		return [{k: r[k] for k in ("client", "environment", "period", "invoice_number")} for r in h.ledger.statements(t["id"] if t else None, h.env_of(t) if t else None)]
+	if a.cmd == "platform-ledger":
+		from estavo_hooks import statements as statements_mod
+		return {k: (round(v / 100, 2) if k != "period" and k != "invoices" else v) for k, v in statements_mod.platform_report(h.ledger, a.period).items()}
 	if a.cmd == "wallet":
 		t = tenant(a.tenant)
 		found = licence_mod.payload(h.cfg, t) or {}
