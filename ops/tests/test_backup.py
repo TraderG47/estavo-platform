@@ -132,6 +132,25 @@ class Backup(unittest.TestCase):
 			with self.assertRaises(SystemExit):
 				REAL_TENANT("console")
 
+	def test_the_hooks_ledger_is_in_every_nightly_run(self):
+		with mock.patch.object(backup.registry, "load_platform", return_value={}):
+			self.assertIn("hooks", backup.active_here())
+		with mock.patch.object(backup, "run_hooks", return_value={"tenant": "hooks"}) as run_hooks:
+			self.assertEqual(backup.run_one("hooks", upload=False, keep=3), {"tenant": "hooks"})
+		run_hooks.assert_called_once_with(False, 3)
+
+	def test_ledger_copy_uses_the_online_backup_and_the_integrity_check(self):
+		import sqlite3, subprocess, sys
+		src = self.tmp / "ledger.sqlite"
+		db = sqlite3.connect(src)
+		db.execute("create table wallet_entries (id integer primary key)")
+		db.execute("insert into wallet_entries default values")
+		db.commit()
+		code = backup.LEDGER_COPY.replace("/data/ledger.sqlite", str(src))
+		r = subprocess.run([sys.executable, "-c", code, str(self.tmp / "copy.sqlite")], capture_output=True, text=True)
+		self.assertEqual((r.returncode, r.stdout.split()), (0, ["ok", "1"]))
+		self.assertEqual(sqlite3.connect(self.tmp / "copy.sqlite").execute("select count(*) from wallet_entries").fetchone()[0], 1)
+
 	def test_no_upload_without_credentials(self):
 		with mock.patch.object(backup, "RCLONE_CONF", self.tmp / "missing.conf"):
 			self.assertFalse(backup.upload_one(self.tmp / "f.tar.age", "x"))
