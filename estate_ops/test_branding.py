@@ -67,11 +67,46 @@ class TestBranding(IntegrationTestCase):
 		frappe.db.set_value("Estate Settings", COMPANY, "email_sender_name", "Palm Grove")
 		with patch.object(branding, "estate_company", return_value=COMPANY):
 			doc = frappe._dict(sender="Notification <noreply@example.com>")
-			branding.apply_sender_name(doc)
-			self.assertEqual(doc.sender, "Palm Grove <noreply@example.com>")
+			with patch.object(branding, "_role_of", return_value=None):
+				branding.apply_sender_name(doc)
+			self.assertEqual(doc.sender, "Palm Grove via ESTAVO <noreply@example.com>")
 			doc = frappe._dict(sender="Ada Obi <noreply@example.com>")
-			branding.apply_sender_name(doc)
+			with patch.object(branding, "_role_of", return_value=None):
+				branding.apply_sender_name(doc)
 			self.assertEqual(doc.sender, "Ada Obi <noreply@example.com>")
+
+	def test_platform_mail_shows_its_role_and_resident_mail_replies_to_the_office(self):
+		frappe.db.set_value("Estate Settings", COMPANY, {"email_sender_name": "Palm Grove", "office_email": "office@palmgrove.example"})
+		msg = "From: ESTAVO Noreply <noreply@example.com>\r\nTo: <!--recipient-->\r\nReply-To: noreply@example.com\r\nSubject: x\r\n\r\nbody"
+		with patch.object(branding, "estate_company", return_value=COMPANY):
+			for role, address, shown, reply in (
+				("alerts", "alerts@example.com", "ESTAVO Alerts", "noreply@example.com"),
+				("billing", "billing@example.com", "Flexsource Billing", "noreply@example.com"),
+				("noreply", "noreply@example.com", "Palm Grove via ESTAVO", "office@palmgrove.example"),
+			):
+				doc = frappe._dict(sender=f"Notification <{address}>", message=msg)
+				with patch.object(branding, "_role_of", return_value=role):
+					branding.apply_sender_name(doc)
+				self.assertEqual(doc.sender, f"{shown} <{address}>")
+				self.assertIn(f"From: {shown} <{address}>\r\n", doc.message)
+				self.assertIn(f"Reply-To: {reply}\r\n", doc.message)
+				self.assertTrue(doc.message.endswith("\r\n\r\nbody"))
+
+	def test_a_reply_never_goes_to_noreply_and_a_missing_office_falls_back_to_support(self):
+		frappe.db.set_value("Estate Settings", COMPANY, "office_email", "")
+		with patch.object(branding, "estate_company", return_value=COMPANY), patch.dict(frappe.conf, {"estavo_support_email": ""}):
+			doc = frappe._dict(sender="Notification <noreply@example.com>", message="From: x <noreply@example.com>\r\nReply-To: noreply@example.com\r\n\r\nb")
+			with patch.object(branding, "_role_of", return_value="noreply"):
+				branding.apply_sender_name(doc)
+		self.assertIn(f"Reply-To: {branding.SUPPORT_PLACEHOLDER}\r\n", doc.message)
+		self.assertNotIn("Reply-To: noreply", doc.message)
+
+	def test_no_sent_via_erpnext_footer(self):
+		frappe.db.set_single_value("System Settings", "disable_standard_email_footer", 0)
+		frappe.db.set_default("disable_standard_email_footer", 0)
+		branding.ensure_mail_defaults()
+		self.assertEqual(frappe.db.get_single_value("System Settings", "disable_standard_email_footer"), 1)
+		self.assertEqual(str(frappe.db.get_default("disable_standard_email_footer")), "1")
 
 	def test_the_site_scan_finds_a_forked_name_in_settings(self):
 		self.assertNotIn(f"Estate Settings {COMPANY}: estate_display_name", branding.scan_site())

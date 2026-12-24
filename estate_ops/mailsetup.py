@@ -23,6 +23,8 @@ DEFAULT_PATH = "/run/estavo-secrets/smtp.env"
 DEFAULT_HOST, DEFAULT_PORT = "smtp-relay.gmail.com", 587
 ROLES = {"alerts": "ESTAVO Alerts", "billing": "ESTAVO Billing", "noreply": "ESTAVO Noreply"}  # role -> the Email Account's name
 DEFAULT_ROLE = "noreply"
+# The name people see on the platform's own mail; resident and renter mail (the default role) shows "<Estate name> via ESTAVO" instead (branding).
+DISPLAY = {"alerts": "ESTAVO Alerts", "billing": "Flexsource Billing"}
 
 
 def parse_env(text: str) -> dict:
