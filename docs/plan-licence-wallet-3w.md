@@ -64,7 +64,7 @@ A monthly PDF statement per client (opening balance, subscription, WhatsApp usag
 | **3w-1** | **19-24** |
 | **3w-2**: WhatsApp metering and rate table | 2-3 |
 | **3w total** | **21-27** |
-R3 of the rentals module shrinks by 2-3 days (no fee modes or VAT lines). Net effect on the queue: +18-25 days before the rental go-live.
+R3 of the rent module shrinks by 2-3 days (no fee modes or VAT lines). Net effect on the queue: +18-25 days before the rental go-live.
 
 ## Where it goes in the queue (proposal)
 **Merges (6, 4, 5r, 7) → 3w-1 → console v1 → merge 5 and 2 → 3w-2 and console v2 → rentals R1-R6 → go-live.**
