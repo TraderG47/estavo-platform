@@ -55,6 +55,20 @@ create table if not exists invoice_payments (
 	id integer primary key, number text not null unique, amount integer not null, reference text not null, at real not null, by text not null);
 create trigger if not exists invoice_payments_no_update before update on invoice_payments begin select raise(abort, 'append-only'); end;
 create trigger if not exists invoice_payments_no_delete before delete on invoice_payments begin select raise(abort, 'append-only'); end;
+create table if not exists invoice_pay_attempts (
+	reference text primary key, number text not null, client text not null, environment text not null, gross integer not null, created_at real not null);
+create trigger if not exists invoice_pay_attempts_no_update before update on invoice_pay_attempts begin select raise(abort, 'append-only'); end;
+create trigger if not exists invoice_pay_attempts_no_delete before delete on invoice_pay_attempts begin select raise(abort, 'append-only'); end;
+create table if not exists renewal_requests (
+	number text primary key, client text not null, environment text not null, kind text not null, covers_from text not null, covers_to text not null, at real not null);
+create table if not exists renewal_done (number text primary key, serial text not null, at real not null, by text not null);
+create table if not exists invoice_reminders (number text not null, stage text not null, at real not null, primary key (number, stage));
+create trigger if not exists renewal_requests_no_update before update on renewal_requests begin select raise(abort, 'append-only'); end;
+create trigger if not exists renewal_requests_no_delete before delete on renewal_requests begin select raise(abort, 'append-only'); end;
+create trigger if not exists renewal_done_no_update before update on renewal_done begin select raise(abort, 'append-only'); end;
+create trigger if not exists renewal_done_no_delete before delete on renewal_done begin select raise(abort, 'append-only'); end;
+create trigger if not exists invoice_reminders_no_update before update on invoice_reminders begin select raise(abort, 'append-only'); end;
+create trigger if not exists invoice_reminders_no_delete before delete on invoice_reminders begin select raise(abort, 'append-only'); end;
 create table if not exists statements (
 	client text not null, environment text not null, period text not null, issued_at real not null, invoice_number text,
 	snapshot text not null, primary key (client, environment, period));
@@ -354,7 +368,7 @@ class Ledger:
 			return dict(c.execute("select * from receipts where entry_id = ?", (entry_id,)).fetchone()), True
 
 	def receipts(self, client: str, environment: str) -> list:
-		return self.query("select entry_id, number, issued_at, snapshot from receipts where client = ? and environment = ? order by entry_id desc", (client, environment))
+		return self.query("select entry_id, number, issued_at, snapshot from receipts where client = ? and environment = ? order by year desc, serial desc", (client, environment))
 
 	def receipt(self, client: str, environment: str, number: str) -> dict | None:
 		rows = self.query("select * from receipts where client = ? and environment = ? and number = ?", (client, environment, number))
@@ -390,6 +404,37 @@ class Ledger:
 	def record_invoice_payment(self, number: str, amount: int, reference: str, by: str) -> bool:
 		with self._lock, self._use() as c:
 			return c.execute("insert or ignore into invoice_payments (number, amount, reference, at, by) values (?,?,?,?,?)", (number, int(amount), reference, time.time(), by)).rowcount == 1
+
+	def add_invoice_attempt(self, reference: str, number: str, client: str, environment: str, gross: int):
+		self._write("insert or ignore into invoice_pay_attempts (reference, number, client, environment, gross, created_at) values (?,?,?,?,?,?)",
+		            (reference, number, client, environment, int(gross), time.time()))
+
+	def invoice_attempt(self, reference: str) -> dict | None:
+		rows = self.query("select * from invoice_pay_attempts where reference = ?", (reference,))
+		return rows[0] if rows else None
+
+	def invoice_payment(self, number: str) -> dict | None:
+		rows = self.query("select * from invoice_payments where number = ?", (number,))
+		return rows[0] if rows else None
+
+	def add_renewal_request(self, number: str, client: str, environment: str, kind: str, covers_from: str, covers_to: str) -> bool:
+		with self._lock, self._use() as c:
+			return c.execute("insert or ignore into renewal_requests (number, client, environment, kind, covers_from, covers_to, at) values (?,?,?,?,?,?,?)",
+			                 (number, client, environment, kind, covers_from, covers_to, time.time())).rowcount == 1
+
+	def renewals_waiting(self) -> list:
+		return self.query("select q.* from renewal_requests q where not exists (select 1 from renewal_done d where d.number = q.number) order by q.at")
+
+	def mark_renewal_done(self, number: str, serial: str, by: str) -> bool:
+		with self._lock, self._use() as c:
+			return c.execute("insert or ignore into renewal_done (number, serial, at, by) values (?,?,?,?)", (number, serial, time.time(), by)).rowcount == 1
+
+	def add_invoice_reminder(self, number: str, stage: str) -> bool:
+		with self._lock, self._use() as c:
+			return c.execute("insert or ignore into invoice_reminders (number, stage, at) values (?,?,?)", (number, stage, time.time())).rowcount == 1
+
+	def invoice_reminders(self, number: str) -> list:
+		return [r["stage"] for r in self.query("select stage from invoice_reminders where number = ? order by at", (number,))]
 
 	# -- statements and VAT invoices (licence wallet spec section 7). The numbers run in one sequence per year for all of Flexsource's
 	# clients and live only here, so two sites can never issue the same number ----------------------------------------------------

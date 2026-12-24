@@ -91,9 +91,15 @@ def parser():
 	pt.add_argument("value")
 	pt.add_argument("--effective", help="YYYY-MM-DD (default: the 1st of next month; for the first value of a key, today)")
 	pt.add_argument("--reason", default="")
+	pt.add_argument("--by", default="", help="who is making the change (the host user, passed by ops/tenant.py)")
+	sub.add_parser("renewals-due")  # paid invoices whose licence has not been renewed yet (ops/license.py renew-paid reads this)
+	rd = sub.add_parser("renewal-done")
+	rd.add_argument("number")
+	rd.add_argument("--serial", required=True)
 	ip = sub.add_parser("invoice-paid")  # the Master records a bank transfer against a renewal or maintenance invoice
 	ip.add_argument("number")
 	ip.add_argument("--reference", required=True)
+	ip.add_argument("--by", default="")
 	pl = sub.add_parser("platform-ledger")  # Flexsource's books for a month: credit received, income, VAT payable
 	pl.add_argument("period", help="YYYY-MM")
 	st = sub.add_parser("statement")
@@ -179,16 +185,20 @@ def run(h, argv, by=None) -> object:
 		else:
 			day = today if not h.ledger.platform_setting_rows(a.key) else (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
 		try:
-			return ps_mod.set_setting(h.ledger, a.key, a.value, effective_from=day, today=today, by=by, reason=a.reason)
+			return ps_mod.set_setting(h.ledger, a.key, a.value, effective_from=day, today=today, by=a.by or by, reason=a.reason)
 		except ps_mod.SettingError as e:
 			sys.exit(str(e))
 	if a.cmd == "invoice-paid":
-		import json as _json
-		row = h.ledger.renewal_invoice_by_number(a.number)
-		if not row:
+		import datetime as dt
+		from estavo_hooks import renewals as renewals_mod
+		out = renewals_mod.settle(h.ledger, a.number, reference=a.reference, by=a.by or by, now=dt.datetime.now(jobs_mod.LAGOS))
+		if out is None:
 			sys.exit(f"no renewal or maintenance invoice {a.number}")
-		inv = _json.loads(row["snapshot"])["invoice"]
-		return {"number": a.number, "recorded": h.ledger.record_invoice_payment(a.number, inv["gross"], a.reference, by), "amount": inv["gross"] / 100}
+		return {"number": a.number, **out}
+	if a.cmd == "renewals-due":
+		return [{k: r[k] for k in ("number", "client", "environment", "kind", "covers_from", "covers_to")} for r in h.ledger.renewals_waiting()]
+	if a.cmd == "renewal-done":
+		return {"number": a.number, "recorded": h.ledger.mark_renewal_done(a.number, a.serial, by)}
 	if a.cmd == "platform-ledger":
 		from estavo_hooks import statements as statements_mod
 		return {k: (round(v / 100, 2) if k != "period" and k != "invoices" else v) for k, v in statements_mod.platform_report(h.ledger, a.period).items()}

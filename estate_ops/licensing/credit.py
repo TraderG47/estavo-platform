@@ -119,7 +119,7 @@ def announce_statements():
 		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body, attachments=attachments)
 
 
-RECEIPT_NOTIFIED = "estavo_receipt_notified"  # the newest top-up receipt (its entry number) that was e-mailed, kept in the site config
+RECEIPT_NOTIFIED = "estavo_receipt_notified"  # the newest receipt (its RCT number) that was e-mailed, kept in the site config
 
 
 def issued_receipts() -> list:
@@ -140,17 +140,22 @@ def announce_receipts():
 	from estate_ops.licensing import enforce
 	from estate_ops.payments import hooks_client
 
-	last = int(frappe.conf.get(RECEIPT_NOTIFIED) or 0)
-	new = sorted((r for r in issued_receipts() if r["entry_id"] > last), key=lambda r: r["entry_id"])
+	last = frappe.conf.get(RECEIPT_NOTIFIED) or ""
+	new = sorted((r for r in issued_receipts() if r["number"] > last), key=lambda r: r["number"])  # RCT-<year>-<serial> sorts in issue order
 	if not new:
 		return
-	update_site_config(RECEIPT_NOTIFIED, new[-1]["entry_id"])
+	update_site_config(RECEIPT_NOTIFIED, new[-1]["number"])
 	users = staff_recipients()
 	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in users) if e and not e.endswith(".example")]
 	for r in new:
 		subject = f"Receipt for licence credit {r['number']}"
-		body = (f"We have received ₦{r['amount']:,.2f} into your prepaid subscription credit on {r['paid_on']} (reference {r['reference'] or '-'}). "
-		        f"Your credit is now ₦{r['balance_after']:,.2f}. This is a receipt, not a tax invoice. You can download it at {frappe.utils.get_url(PAGE)}.")
+		if r.get("invoice_number"):
+			subject = f"Receipt {r['number']} for invoice {r['invoice_number']}"
+			body = (f"We have received ₦{r['amount']:,.2f} on {r['paid_on']} (reference {r['reference'] or '-'}) in payment of invoice {r['invoice_number']}. "
+			        f"Thank you. You can download the receipt at {frappe.utils.get_url(PAGE)}.")
+		else:
+			body = (f"We have received ₦{r['amount']:,.2f} into your prepaid subscription credit on {r['paid_on']} (reference {r['reference'] or '-'}). "
+			        f"Your credit is now ₦{r['balance_after']:,.2f}. This is a receipt, not a tax invoice. You can download it at {frappe.utils.get_url(PAGE)}.")
 		if not emails or enforce.notices_stopped():
 			continue
 		try:
@@ -206,11 +211,48 @@ def announce_invoices():
 		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body, attachments=attachments)
 
 
+REMINDER_NOTIFIED = "estavo_invoice_reminders"  # "<invoice>:<stage>" keys already e-mailed (a list, in the site config)
+STAGE_TEXT = {
+	"d14": "falls due in 14 days", "d7": "falls due in 7 days", "d0": "falls due today: your term ends today",
+	"grace": "was not paid by the end of your term: your licence grace has started. Staff tools are paused when the grace ends; residents are not affected",
+}
+
+
+def announce_reminders():
+	"""An unpaid renewal or maintenance invoice is chased at 14 days, 7 days and on the day the term ends, then a notice that grace has
+	started (Gabriel, 24 Dec): from billing@ to the Finance Office and President. Nothing is sent for an invoice that has been paid."""
+	from frappe.installer import update_site_config
+
+	from estate_ops.licensing import enforce
+
+	sent = list(frappe.conf.get(REMINDER_NOTIFIED) or [])
+	todo = [(i, st) for i in issued_invoices() if not i["paid"] for st in i.get("reminders") or [] if f"{i['number']}:{st}" not in sent]
+	if not todo:
+		return
+	users = staff_recipients()
+	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in users) if e and not e.endswith(".example")]
+	for i, stage in todo:
+		sent.append(f"{i['number']}:{stage}")
+		what = "renewal" if i["kind"] == "renewal" else "yearly maintenance"
+		subject = f"Reminder: ESTAVO {what} invoice {i['number']}" + (" - grace has started" if stage == "grace" else "")
+		body = (f"Your ESTAVO {what} invoice {i['number']} for ₦{i['gross']:,.2f} {STAGE_TEXT[stage]}. "
+		        f"Pay it by card or bank transfer at {frappe.utils.get_url(PAGE)}, or by bank transfer to Flexsource quoting the invoice number. "
+		        "If you have already paid, please ignore this message.")
+		for user in users:
+			frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "subject": subject, "email_content": body}).insert(ignore_permissions=True)
+		if emails and not enforce.notices_stopped():
+			from estate_ops import mailsetup
+
+			frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body)
+	update_site_config(REMINDER_NOTIFIED, sent[-200:])
+
+
 def hourly():
 	refresh()
 	announce_statements()
 	announce_receipts()
 	announce_invoices()
+	announce_reminders()
 
 
 # -- the staff's page: see the prepaid subscription credit, top it up by card (spec 8; Gabriel, 23 Dec) -----------------------
@@ -293,6 +335,44 @@ def invoice(number):
 	except hooks_client.HooksError:
 		frappe.throw("That invoice is not available.")
 	frappe.local.response.update({"filename": f"{number}.pdf", "filecontent": content, "type": "pdf"})
+
+
+@frappe.whitelist(methods=["POST"])
+def pay_invoice(number):
+	"""Pay a renewal or maintenance invoice by card or bank transfer on Paystack's page (to Flexsource's own account, no split)."""
+	import re
+
+	from estate_ops.payments import hooks_client
+	from estate_ops.payments.gateway import active_account
+
+	require_staff()
+	if not re.fullmatch(r"FLX-\d{4}-\d{6}", str(number)):
+		frappe.throw("No such invoice.")
+	company = frappe.db.get_single_value("Global Defaults", "default_company") or (frappe.get_all("Company", pluck="name", limit=1) or [None])[0]
+	account = active_account(company) if company else None
+	body = {"email": frappe.db.get_value("User", frappe.session.user, "email") or "billing@flexsourceltd.com",
+	        "account_environment": getattr(account, "environment", None) or "sandbox", "callback_url": frappe.utils.get_url(PAGE)}
+	try:
+		out = hooks_client.call("POST", f"/v1/invoices/{number}/pay", body)
+	except hooks_client.HooksError as e:
+		frappe.throw(str(e))
+	from estate_ops import master
+
+	master.log_action("Invoice payment started", target=number, reason=f"{frappe.session.user} started a payment of invoice {number}", details=frappe.as_json({"total": out.get("total")}))
+	return {"url": out["authorization_url"], "reference": out["reference"], "total": out["total"]}
+
+
+@frappe.whitelist()
+def invoice_payment_status(reference):
+	"""The payer is back from Paystack: settle the invoice now if it was paid, and say so."""
+	from estate_ops.payments import hooks_client
+
+	require_staff()
+	try:
+		out = hooks_client.call("GET", "/v1/invoice-pay/verify/" + frappe.utils.escape_html(str(reference)))
+	except hooks_client.HooksError as e:
+		return {"status": "unknown", "paid": False, "note": str(e)[:160]}
+	return {"status": out.get("status"), "paid": bool(out.get("paid"))}
 
 
 @frappe.whitelist(methods=["POST"])

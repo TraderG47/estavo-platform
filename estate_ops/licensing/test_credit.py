@@ -307,7 +307,7 @@ class TestReceipts(CreditBase):
 		self.assertIn("not a tax invoice", first["message"])
 		self.assertIn("₦5,000.00", first["message"])
 		self.assertNotIn("wallet", (first["subject"] + first["message"]).lower())
-		self.assertEqual(frappe.local.conf.get(credit.RECEIPT_NOTIFIED), 9)
+		self.assertEqual(frappe.local.conf.get(credit.RECEIPT_NOTIFIED), "RCT-2027-000002")
 
 	def test_a_later_receipt_is_sent_and_nothing_is_sent_twice(self):
 		with patch.object(credit, "issued_receipts", return_value=self.LIST[1:]), patch("estate_ops.payments.hooks_client.call_bytes", return_value=b"x"), patch("frappe.sendmail") as mail:
@@ -368,6 +368,90 @@ class TestRenewalInvoices(CreditBase):
 		frappe.set_user("Guest")
 		with self.assertRaises(frappe.PermissionError):
 			credit.invoice("FLX-2027-000007")
+
+
+class TestInvoiceReminders(CreditBase):
+	"""Gabriel, 24 Dec: 14 days, 7 days, the day the term ends, then a "grace started" notice; from billing@; nothing once paid."""
+
+	def inv(self, reminders, paid=False, number="FLX-2027-000007", kind="renewal"):
+		return {"id": 1, "number": number, "kind": kind, "covers_from": "2028-01-01", "gross": 1161000.0, "title": "Tax Invoice", "paid": paid, "reminders": reminders}
+
+	def setUp(self):
+		super().setUp()
+		self.finance = make_user([roles.FINANCE])
+		self.addCleanup(frappe.local.conf.pop, credit.REMINDER_NOTIFIED, None)
+		frappe.local.conf.pop(credit.REMINDER_NOTIFIED, None)
+		patcher = patch("frappe.installer.update_site_config", side_effect=lambda k, v: frappe.local.conf.__setitem__(k, v))
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def run_job(self, invoices):
+		with patch.object(credit, "issued_invoices", return_value=invoices), patch("frappe.sendmail") as mail:
+			credit.announce_reminders()
+			credit.announce_reminders()  # the hourly job again: nothing twice
+		return mail
+
+	def test_each_stage_is_sent_once_from_billing_to_the_finance_office_and_president(self):
+		mail = self.run_job([self.inv(["d14"])])
+		mail.assert_called_once()
+		kwargs = mail.call_args.kwargs
+		self.assertEqual(kwargs["subject"], "Reminder: ESTAVO renewal invoice FLX-2027-000007")
+		self.assertIn("falls due in 14 days", kwargs["message"])
+		self.assertIn(self.finance, kwargs["recipients"])
+		self.assertEqual(self.run_job([self.inv(["d14", "d7"])]).call_count, 1)  # the next stage only
+		mail = self.run_job([self.inv(["d14", "d7", "d0", "grace"])])
+		self.assertEqual(sorted(c.kwargs["subject"] for c in mail.call_args_list),
+		                 ["Reminder: ESTAVO renewal invoice FLX-2027-000007", "Reminder: ESTAVO renewal invoice FLX-2027-000007 - grace has started"])
+
+	def test_the_grace_notice_says_what_is_paused_and_what_is_not(self):
+		mail = self.run_job([self.inv(["grace"], kind="maintenance")])
+		text = mail.call_args.kwargs["message"]
+		self.assertIn("yearly maintenance", text)
+		self.assertIn("grace has started", text)
+		self.assertIn("residents are not affected", text)
+		self.assertIn("/subscription-credit", text)
+
+	def test_a_paid_invoice_is_never_chased(self):
+		mail = self.run_job([self.inv(["d14", "d7", "d0"], paid=True)])
+		mail.assert_not_called()
+
+	def test_the_desk_notice_is_made_too_and_notices_stopped_means_no_email(self):
+		with patch.object(credit, "issued_invoices", return_value=[self.inv(["d7"])]), patch("frappe.sendmail") as mail, \
+				patch("estate_ops.licensing.enforce.notices_stopped", return_value=True):
+			credit.announce_reminders()
+		mail.assert_not_called()
+		self.assertTrue(frappe.db.count("Notification Log", {"for_user": self.finance, "subject": "Reminder: ESTAVO renewal invoice FLX-2027-000007"}))
+
+
+class TestPayingAnInvoice(CreditBase):
+	def setUp(self):
+		super().setUp()
+		self.finance = make_user([roles.FINANCE])
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def test_staff_start_the_payment_and_the_site_asks_hooks_with_its_own_page_as_the_return(self):
+		frappe.set_user(self.finance)
+		with patch("estate_ops.payments.hooks_client.call", return_value={"authorization_url": "https://checkout.paystack.com/x", "reference": "ALP-INVPAY-1", "total": 1161000.0}) as call:
+			out = credit.pay_invoice("FLX-2027-000007")
+		self.assertEqual((out["url"], out["reference"]), ("https://checkout.paystack.com/x", "ALP-INVPAY-1"))
+		method, path, body = call.call_args.args
+		self.assertEqual((method, path), ("POST", "/v1/invoices/FLX-2027-000007/pay"))
+		self.assertTrue(body["callback_url"].endswith("/subscription-credit"))
+		self.assertNotIn("amount", body)  # the amount is the invoice's: hooks decides, the page cannot
+
+	def test_only_staff_and_only_an_invoice_number(self):
+		frappe.set_user(self.finance)
+		for bad in ("../x", "RCT-2027-000001", "FLX-1-1"):
+			with self.subTest(bad=bad), self.assertRaises(frappe.ValidationError):
+				credit.pay_invoice(bad)
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			credit.pay_invoice("FLX-2027-000007")
+
+	def test_coming_back_asks_hooks_and_reports_paid(self):
+		frappe.set_user(self.finance)
+		with patch("estate_ops.payments.hooks_client.call", return_value={"status": "success", "paid": True}):
+			self.assertEqual(credit.invoice_payment_status("ALP-INVPAY-1"), {"status": "success", "paid": True})
 
 
 class TestTheTopUpPage(CreditBase):

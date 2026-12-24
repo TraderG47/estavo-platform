@@ -99,6 +99,17 @@ def _alert_flexsource(reason: str):
 		                message=f"{reason}. Grace has started on {frappe.local.site}.", now=True)
 
 
+def send_ops_alert(subject: str, body: str):
+	"""An operations alert from alerts@ to the platform address (`estavo_alert_email` in the common config), for ops/license.py renew-paid."""
+	to = frappe.get_conf().get("estavo_alert_email")
+	if not to:
+		return "no estavo_alert_email set"
+	from estate_ops import mailsetup
+
+	frappe.sendmail(recipients=[to], sender=mailsetup.sender("alerts"), subject=subject, message=body.replace("\n", "<br>"), now=True)
+	return "sent"
+
+
 def clear_cache():
 	frappe.cache.delete_value(CACHE_KEY)
 

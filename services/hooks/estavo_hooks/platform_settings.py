@@ -93,7 +93,7 @@ def set_setting(ledger, key: str, value, *, effective_from: dt.date, today: dt.d
 
 def snapshot(ledger, day: dt.date) -> dict:
 	"""What is in force on a day, and the full history, for the CLI and the console."""
-	vat = vat_for(ledger, day)
+	vat = vat_for(ledger, day, dt.datetime.now(dt.UTC).date())  # the tax number in force today, the rest for the billing month
 	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None}, "history": [
 		{k: r[k] for k in ("id", "key", "value", "effective_from", "by", "reason")} for r in ledger.platform_setting_rows()]}
 

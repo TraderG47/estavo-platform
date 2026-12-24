@@ -169,6 +169,10 @@ class Hooks:
 			log.warning("unrouted Paystack %s event %s (%s): %s", env, event_id, event, reason)
 			self.alert_if_mismatch(reason, env, reference, data)
 			return Response("ok", status=200)  # kept and reported, never dropped (spec 4.1)
+		if self.ledger.invoice_attempt(reference):  # a renewal or maintenance invoice paid on Paystack: Flexsource's own money too
+			if event == "charge.success":
+				self.confirm_invoice_payment(tenant, env, data)
+			return Response("ok", status=200)
 		if self.ledger.topup(reference):  # Flexsource's own money: credited here, not an estate's payment, so no share and no forward
 			if event == "charge.success":
 				self.confirm_topup(tenant, env, data)
@@ -315,6 +319,8 @@ class Hooks:
 		Rule("/v1/statements/<period>/<doc>", endpoint="statement_doc", methods=["GET"]),
 		Rule("/v1/invoices", endpoint="invoices", methods=["GET"]),
 		Rule("/v1/invoices/<number>", endpoint="invoice_doc", methods=["GET"]),
+		Rule("/v1/invoices/<number>/pay", endpoint="invoice_pay", methods=["POST"]),
+		Rule("/v1/invoice-pay/verify/<reference>", endpoint="invoice_pay_verify", methods=["GET"]),
 		Rule("/v1/receipts", endpoint="receipts", methods=["GET"]),
 		Rule("/v1/receipts/<number>", endpoint="receipt_doc", methods=["GET"]),
 		Rule("/v1/units", endpoint="units", methods=["POST"]),
@@ -743,13 +749,60 @@ class Hooks:
 		return Response(statements_mod.pdf(markup), status=200, content_type="application/pdf",
 		                headers={"Content-Disposition": f'inline; filename="{name}"'})
 
+	def api_invoice_pay(self, tenant, body, number):
+		"""Start a card or bank-transfer payment of one invoice on Paystack's hosted page. It settles to Flexsource's main account: no
+		subaccount, no split. The client pays the invoice's total as it stands; Paystack's fee is Flexsource's."""
+		env = self.env_of(tenant)
+		if body.get("account_environment") is None:
+			raise ApiError("the site must say which environment its gateway account is on", 400)
+		self.check_account_environment(tenant, body)
+		row = self.ledger.renewal_invoice(tenant["id"], env, number)
+		if not row:
+			raise ApiError("no such invoice", 404)
+		if self.ledger.invoice_payment(number):
+			raise ApiError("that invoice is already paid", 409)
+		gross = json.loads(row["snapshot"])["invoice"]["gross"]
+		ref = f"{tenant['short_code']}-INVPAY-{secrets.token_hex(5).upper()}"
+		request = {"email": str(body.get("email") or ""), "amount": gross, "reference": ref, "currency": "NGN", "channels": ["card", "bank_transfer"],
+		           "metadata": {"purpose": "licence_invoice", "invoice": number, "tenant": tenant["id"], "estavo_environment": env}}
+		if body.get("callback_url"):
+			request["callback_url"] = str(body["callback_url"])
+		data = self.client(env).initialize(**request)  # no subaccount, no split
+		self.ledger.add_invoice_attempt(ref, number, tenant["id"], env, gross)
+		return self.json({"authorization_url": data.get("authorization_url"), "reference": data.get("reference") or ref, "total": billing.to_naira(gross)})
+
+	def confirm_invoice_payment(self, tenant, env, data: dict) -> dict:
+		"""An invoice payment succeeded: the invoice is paid, its receipt issued and the licence's renewal queued, once. A different amount
+		from the invoice's is an alert and settles nothing."""
+		ref = str(data.get("reference") or "")
+		row = self.ledger.invoice_attempt(ref)
+		if not row or row["client"] != tenant["id"] or row["environment"] != env:
+			return {"paid": False, "reason": "unknown invoice payment"}
+		if str(data.get("status")).lower() != "success":
+			return {"paid": False, "reason": str(data.get("status"))}
+		if int(data.get("amount") or 0) != row["gross"]:
+			self.ledger.add_alert("payment mismatch", tenant["id"], env, ref, f"invoice {row['number']} of {row['gross']} kobo was paid as {data.get('amount')} kobo: not settled")
+			return {"paid": False, "reason": "amount mismatch"}
+		import datetime as dt
+
+		out = renewals_mod.settle(self.ledger, row["number"], reference=ref, by="paystack", now=dt.datetime.now(statements_mod.LAGOS))
+		return {"paid": True, **(out or {})}
+
+	def api_invoice_pay_verify(self, tenant, body, reference):
+		"""The payer is back from Paystack: ask it now (a missed webhook loses nothing) and settle the invoice."""
+		ref = self.own_reference(tenant, reference)
+		if not self.ledger.invoice_attempt(ref):
+			raise ApiError("not an invoice payment of this client", 404)
+		data = self.client(self.env_of(tenant)).verify(ref)
+		return self.json({"status": str(data.get("status")), **self.confirm_invoice_payment(tenant, self.env_of(tenant), data)})
+
 	def api_invoices(self, tenant, body):
 		"""The client's renewal (Annual) and maintenance (Own) invoices, newest first, with whether the Master has recorded the payment."""
 		out = []
 		for r in self.ledger.renewal_invoices(tenant["id"], self.env_of(tenant)):
 			inv = json.loads(r["snapshot"])["invoice"]
 			out.append({"id": r["id"], "number": r["number"], "kind": r["kind"], "covers_from": r["covers_from"], "gross": billing.to_naira(inv["gross"]),
-			            "title": inv["title"], "paid": r["paid_at"] is not None})
+			            "title": inv["title"], "paid": r["paid_at"] is not None, "reminders": self.ledger.invoice_reminders(r["number"])})
 		return self.json({"invoices": out})
 
 	def api_invoice_doc(self, tenant, body, number):
@@ -767,7 +820,8 @@ class Hooks:
 		for r in self.ledger.receipts(tenant["id"], env):
 			snap = json.loads(r["snapshot"])
 			out.append({"number": r["number"], "entry_id": r["entry_id"], "amount": billing.to_naira(snap["amount"]), "paid_on": snap["paid_on"],
-			            "reference": snap["reference"], "balance_after": billing.to_naira(snap["balance_after"])})
+			            "reference": snap["reference"], "invoice_number": snap.get("invoice_number"),
+			            "balance_after": billing.to_naira(snap["balance_after"]) if snap.get("balance_after") is not None else None})
 		return self.json({"receipts": out})
 
 	def api_receipt_doc(self, tenant, body, number):

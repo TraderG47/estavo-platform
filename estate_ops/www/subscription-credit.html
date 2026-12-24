@@ -37,14 +37,14 @@
 {% if credit.receipts %}<table><tr><th>Receipt</th><th>Paid</th><th class="num">Amount</th><th class="num">Credit after</th></tr>
 {% for r in credit.receipts %}
 <tr><td><a href="/api/method/estate_ops.licensing.credit.receipt?number={{ r.number }}">{{ r.number }}</a></td><td>{{ r.paid_on }}</td>
-<td class="num">₦{{ "{:,.2f}".format(r.amount) }}</td><td class="num">₦{{ "{:,.2f}".format(r.balance_after) }}</td></tr>
+<td class="num">₦{{ "{:,.2f}".format(r.amount) }}</td><td class="num">{% if r.balance_after is not none %}₦{{ "{:,.2f}".format(r.balance_after) }}{% else %}<span class="muted">invoice {{ r.invoice_number }}</span>{% endif %}</td></tr>
 {% endfor %}</table><p class="muted">A receipt is not a tax invoice. The sweeps from your residents' payments are itemised, with their monthly total, on the monthly statement.</p>
 {% else %}<p class="muted">Each top-up you make gets a receipt here.</p>{% endif %}
 {% if credit.invoices %}<h2 style="font-size:1.05rem">Renewal and maintenance invoices</h2>
 <table><tr><th>Invoice</th><th>Covers from</th><th class="num">Amount</th><th>Status</th></tr>
 {% for i in credit.invoices %}
 <tr><td><a href="/api/method/estate_ops.licensing.credit.invoice?number={{ i.number }}">{{ i.number }}</a></td><td>{{ i.covers_from }}</td>
-<td class="num">₦{{ "{:,.2f}".format(i.gross) }}</td><td>{{ "Paid" if i.paid else "Awaiting payment" }}</td></tr>
+<td class="num">₦{{ "{:,.2f}".format(i.gross) }}</td><td>{% if i.paid %}Paid{% else %}Awaiting payment <button type="button" class="payinv" data-number="{{ i.number }}">Pay by card or transfer</button>{% endif %}</td></tr>
 {% endfor %}</table>{% endif %}
 <h2 style="font-size:1.05rem">Statements and VAT invoices</h2>
 {% if credit.statements %}<table><tr><th>Month</th><th>Statement</th><th>VAT invoice</th></tr>
@@ -66,6 +66,24 @@
 	}
 	function err(e) { try { show("err", JSON.parse(JSON.parse(e._server_messages)[0]).message.replace(/<[^>]+>/g, "")); } catch (x) { show("err", "Something went wrong. Please try again."); } }
 	var naira = function (n) { return "₦" + Number(n).toLocaleString("en-NG", {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
+	Array.prototype.forEach.call(document.querySelectorAll(".payinv"), function (b) {
+		b.addEventListener("click", function () {
+			b.disabled = true; show("err", "");
+			call("pay_invoice", {number: b.dataset.number}, true).then(function (s) {
+				try { sessionStorage.setItem("estavo-invoice-ref", s.reference); } catch (x) {}
+				window.location = s.url;
+			}).catch(function (e) { b.disabled = false; err(e); });
+		});
+	});
+	(function () {
+		var ref = null; try { ref = sessionStorage.getItem("estavo-invoice-ref"); } catch (x) {}
+		var back = new URLSearchParams(window.location.search).get("reference") || new URLSearchParams(window.location.search).get("trxref");
+		if (!ref || !back) return;
+		call("invoice_payment_status", {reference: ref}, false).then(function (r) {
+			try { sessionStorage.removeItem("estavo-invoice-ref"); } catch (x) {}
+			show("back", r.paid ? "Thank you: your invoice payment has been received and your receipt is in the list above." : "We could not confirm that payment yet. If you paid, it will show here within a few minutes.");
+		});
+	})();
 	document.getElementById("quote").addEventListener("click", function () {
 		show("err", ""); show("breakdown", ""); document.getElementById("pay").hidden = true;
 		call("quote", {amount: amount.value}, true).then(function (q) {

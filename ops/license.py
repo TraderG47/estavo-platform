@@ -11,6 +11,7 @@
         defaults and the platform file's `licence_defaults`; every price is a placeholder until set. A customer tenant needs
         `billing_approval` (approver, date, document) in its registry file first.
     ops/license.py renew <tenant> --years 1..5 [--grace-weeks N]
+    ops/license.py renew-paid [--dry-run]     renew every client whose Annual renewal or Own maintenance invoice has been paid (registry: licence_auto_renew: true)
     ops/license.py show <tenant>
 
 A customer tenant (not `staging: true` in the registry) needs --confirm --requested-by "<name>" on issue and renew;
@@ -272,6 +273,118 @@ def renew(args):
 	save_and_log(t, doc, installed=install(t, doc), requested_by=args.requested_by)
 
 
+def newest_licence(t: dict) -> dict | None:
+	"""The newest genuine licence payload kept for a tenant in ~/estavo-stack/licences/<tenant>/ (copies, not secret)."""
+	from estate_ops.licensing import keys
+
+	best = None
+	folder = STACK / "licences" / t["id"]
+	for f in sorted(folder.glob("*.json")) if folder.exists() else []:
+		try:
+			found = core.verify(json.loads(f.read_text()), keys.PUBLIC_KEYS, site=t["site_name"])
+		except (core.LicenceInvalid, ValueError, OSError):
+			continue
+		if best is None or str(found.get("issued_at")) > str(best.get("issued_at")):
+			best = found
+	return best
+
+
+def plan_renewal(current: dict, request: dict, today: dt.date) -> dict | None:
+	"""What a paid renewal or maintenance invoice makes of the tenant's licence, as data (no signing): None to wait.
+	Annual: a new term from the day the paid period begins (a licence cannot start in the future, so it waits for that day).
+	Own: the maintenance date moves to the end of the paid year, now."""
+	plan, terms = current.get("plan"), dict(current.get("terms") or {})
+	covers_from = dt.date.fromisoformat(request["covers_from"])
+	if plan == "annual" and request["kind"] == "renewal":
+		if today < covers_from:
+			return None
+		start = covers_from
+		return {"mode": "term", "start": start, "expiry": core.add_months(start, terms["term_months"]), "plan": plan, "terms": terms}
+	if plan == "perpetual" and request["kind"] == "maintenance":
+		terms["maintenance_paid_until"] = request["covers_to"]
+		return {"mode": "perpetual", "start": dt.date.fromisoformat(current["start"]), "expiry": None, "plan": plan, "terms": terms}
+	raise core.LicenceInvalid(f"invoice {request['number']} ({request['kind']}) does not match the {plan} licence")
+
+
+def alert_ops(subject: str, body: str):
+	"""An e-mail from alerts@ to Gabriel (the platform's `estavo_alert_email`), sent through the console site. Never raises: an alert that
+	cannot be sent is printed, and the cron's own log keeps it."""
+	import console
+
+	site = console.console_site() or next((t["site_name"] for t in registry.load().values() if t["bench"] == BENCH), None)
+	print(f"ALERT: {subject}\n{body}")
+	if not site:
+		return
+	out = subprocess.run([str(STACK_SH), "exec", "-T", "backend", "bench", "--site", site, "execute", "estate_ops.licensing.api.send_ops_alert",
+	                      "--kwargs", json.dumps({"subject": subject, "body": body})], capture_output=True, text=True)
+	if out.returncode != 0:
+		print(f"(the alert e-mail could not be sent: {(out.stderr or out.stdout).strip()[-200:]})")
+
+
+def failure_once(key: str, subject: str, body: str):
+	"""A failure alert once per cause, not once an hour: the cause is remembered in the stack's state file until it stops happening."""
+	path = STACK / "renew-paid-alerted.json"
+	seen = json.loads(path.read_text()) if path.exists() else []
+	if key in seen:
+		return
+	alert_ops(subject, body)
+	path.write_text(json.dumps(seen[-100:] + [key]))
+
+
+def term_text(plan: dict) -> str:
+	if plan["plan"] == "perpetual":
+		return f"maintenance paid until {plan['terms']['maintenance_paid_until']}"
+	return f"{plan['start']} to {plan['expiry']}"
+
+
+def renew_paid(args):
+	"""Renew the licence of every client whose Annual renewal or Own maintenance invoice has been paid (Gabriel, 24 Dec). Only a tenant with
+	`licence_auto_renew: true` in its registry file; the licence is signed here, by this command, the one place that opens the key. Each
+	renewal e-mails alerts@ to Gabriel (client, plan, old and new term, invoice); a failure e-mails too."""
+	import tenant as tenant_cli
+
+	try:
+		waiting = json.loads(tenant_cli.hooks_cli("renewals-due") or "[]")
+	except (SystemExit, Exception) as e:  # noqa: BLE001 - the cron must say so when it cannot even look
+		failure_once("hooks", "ESTAVO renew-paid: could not read the paid invoices", f"estavo-hooks did not answer `renewals-due`: {str(e)[:300]}")
+		return
+	tenants = registry.load()
+	for request in waiting:
+		t = tenants.get(request["client"])
+		if not t:
+			print(f"{request['number']}: {request['client']} is not in the registry")
+			continue
+		if not t.get("licence_auto_renew"):
+			print(f"{request['number']}: {t['id']} is paid but has no licence_auto_renew in its registry file: renew it by hand")
+			continue
+		try:
+			current = newest_licence(t)
+			if not current:
+				raise core.LicenceInvalid("no licence on file")
+			plan = plan_renewal(current, request, site_today(t))
+			if not plan:
+				print(f"{request['number']}: {t['id']} renews on {request['covers_from']}")
+				continue
+			if args.dry_run:
+				print(f"{request['number']}: would renew {t['id']} ({plan['plan']}) from {plan['start']} to {plan['expiry'] or 'no expiry'}")
+				continue
+			kid, key = load_key(None)
+			doc = core.sign(build(t, mode=plan["mode"], start=plan["start"], expiry=plan["expiry"], grace_weeks=current.get("grace_weeks") or 2, kid=kid,
+			                      issuer="automatic", plan=plan["plan"], terms=plan["terms"]), key)
+			installed = install(t, doc)
+			save_and_log(t, doc, installed=installed, requested_by=f"automatic: invoice {request['number']} was paid")
+			tenant_cli.hooks_cli("renewal-done", request["number"], "--serial", doc["payload"]["serial"])
+		except (SystemExit, Exception) as e:  # noqa: BLE001 - one client's failure must not stop the others, and must be told
+			failure_once(f"{request['number']}:{type(e).__name__}", f"ESTAVO renew-paid FAILED: {t['id']}, invoice {request['number']}",
+			             f"The licence of {t['id']} was not renewed although invoice {request['number']} is paid: {str(e)[:400] or type(e).__name__}.\n"
+			             "Renew it by hand (ops/license.py) or fix the cause; the next run tries again.")
+			continue
+		old = f"{current['start']} to {current['expiry']}" if current.get("plan") == "annual" else f"maintenance paid until {(current.get('terms') or {}).get('maintenance_paid_until')}"
+		alert_ops(f"ESTAVO licence renewed: {t['display_name']}",
+		          f"Client: {t['display_name']} ({t['id']})\nPlan: {plan['plan']}\nOld term: {old}\nNew term: {term_text(plan)}\n"
+		          f"Invoice: {request['number']}\nLicence serial: {doc['payload']['serial']}\nInstalled on the site: {'yes' if installed else 'NO - apply the file by hand'}")
+
+
 def apply(args):
 	t = tenant(args.tenant)
 	doc = json.loads(pathlib.Path(args.file).read_text())
@@ -364,13 +477,15 @@ def main(argv=None):
 	e.add_argument("tenant")
 	e.add_argument("--kid")
 	sub.add_parser("digest")
+	rp = sub.add_parser("renew-paid")
+	rp.add_argument("--dry-run", action="store_true", help="say what would be renewed and sign nothing")
 	a = sub.add_parser("apply")
 	a.add_argument("tenant")
 	a.add_argument("file")
 	args = ap.parse_args(argv)
 	try:
 		{"keygen": lambda a: keygen(a.kid), "issue": issue, "renew": renew, "show": show, "apply": apply, "ensure": ensure,
-		 "digest": digest}[args.cmd](args)
+		 "digest": digest, "renew-paid": renew_paid}[args.cmd](args)
 	except core.LicenceInvalid as e:
 		die(f"REFUSED: {e}")
 

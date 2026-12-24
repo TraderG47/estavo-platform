@@ -175,6 +175,7 @@ def run_all(hooks, now: dt.datetime | None = None) -> list:
 		done = run_client(hooks.ledger, tenant, env, payload, now)
 		done["renewal_invoice"] = renewals_mod.issue_due(hooks.ledger, tenant["id"], env, payload.get("plan"), payload.get("terms"), payload,
 		                                                  client_name=tenant.get("display_name") or tenant["id"], now=now)
+		done["reminders"] = renewals_mod.remind_due(hooks.ledger, tenant["id"], env, now.date())
 		done["receipts"] = statements_mod.issue_receipts(hooks.ledger, tenant["id"], env, client_name=tenant.get("display_name") or tenant["id"], now=now)
 		out.append((tenant["id"], env, done))
 	return out
