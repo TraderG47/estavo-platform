@@ -278,6 +278,58 @@ class TestStatements(CreditBase):
 			credit.document("2027-02", "statement")
 
 
+class TestReceipts(CreditBase):
+	"""Q50: a receipt for licence credit per top-up payment, e-mailed once from billing@ and downloadable; not a tax invoice."""
+
+	LIST = [{"number": "RCT-2027-000002", "entry_id": 9, "amount": 10000.0, "paid_on": "2027-03-04 10:00", "reference": "ALP-TOPUP-2", "balance_after": 31000.0},
+	        {"number": "RCT-2027-000001", "entry_id": 4, "amount": 5000.0, "paid_on": "2027-02-02 09:00", "reference": "ALP-TOPUP-1", "balance_after": 21000.0}]
+
+	def setUp(self):
+		super().setUp()
+		self.finance = make_user([roles.FINANCE])
+		self.addCleanup(frappe.local.conf.pop, credit.RECEIPT_NOTIFIED, None)
+		frappe.local.conf.pop(credit.RECEIPT_NOTIFIED, None)
+		patcher = patch("frappe.installer.update_site_config", side_effect=lambda k, v: frappe.local.conf.__setitem__(k, v))
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def test_each_receipt_is_sent_once_with_its_pdf_and_says_it_is_not_a_tax_invoice(self):
+		with patch.object(credit, "issued_receipts", return_value=self.LIST), patch("estate_ops.payments.hooks_client.call_bytes", return_value=b"%PDF-x"), \
+				patch("frappe.sendmail") as mail:
+			credit.announce_receipts()
+			credit.announce_receipts()
+		self.assertEqual(mail.call_count, 2)
+		first = mail.call_args_list[0].kwargs
+		self.assertEqual(first["subject"], "Receipt for licence credit RCT-2027-000001")
+		self.assertEqual([a["fname"] for a in first["attachments"]], ["RCT-2027-000001.pdf"])
+		self.assertIn(self.finance, first["recipients"])
+		self.assertIn("not a tax invoice", first["message"])
+		self.assertIn("₦5,000.00", first["message"])
+		self.assertNotIn("wallet", (first["subject"] + first["message"]).lower())
+		self.assertEqual(frappe.local.conf.get(credit.RECEIPT_NOTIFIED), 9)
+
+	def test_a_later_receipt_is_sent_and_nothing_is_sent_twice(self):
+		with patch.object(credit, "issued_receipts", return_value=self.LIST[1:]), patch("estate_ops.payments.hooks_client.call_bytes", return_value=b"x"), patch("frappe.sendmail") as mail:
+			credit.announce_receipts()
+		with patch.object(credit, "issued_receipts", return_value=self.LIST), patch("estate_ops.payments.hooks_client.call_bytes", return_value=b"x"), patch("frappe.sendmail") as mail:
+			credit.announce_receipts()
+		self.assertEqual([c.kwargs["subject"] for c in mail.call_args_list], ["Receipt for licence credit RCT-2027-000002"])
+
+	def test_the_download_is_for_staff_and_takes_only_a_receipt_number(self):
+		frappe.set_user(self.finance)
+		with patch("estate_ops.payments.hooks_client.call_bytes", return_value=b"%PDF-x") as pdf:
+			credit.receipt("RCT-2027-000001")
+		pdf.assert_called_once_with("/v1/receipts/RCT-2027-000001")
+		self.assertEqual((frappe.local.response["type"], frappe.local.response["filename"]), ("pdf", "RCT-2027-000001.pdf"))
+		for bad in ("../x", "RCT-27-1", "FLX-2027-000001"):
+			with self.subTest(bad=bad), self.assertRaises(frappe.ValidationError):
+				credit.receipt(bad)
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			credit.receipt("RCT-2027-000001")
+
+
 class TestTheTopUpPage(CreditBase):
 	"""The staff's page (spec 8): who may use it, what it asks of estavo-hooks, and that it still answers while the credit pauses their tools."""
 

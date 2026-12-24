@@ -41,6 +41,11 @@ create table if not exists platform_settings (
 	id integer primary key, key text not null, value text not null, effective_from text not null, at real not null, by text not null, reason text not null);
 create trigger if not exists platform_settings_no_update before update on platform_settings begin select raise(abort, 'append-only'); end;
 create trigger if not exists platform_settings_no_delete before delete on platform_settings begin select raise(abort, 'append-only'); end;
+create table if not exists receipts (
+	entry_id integer primary key, number text not null unique, year integer not null, serial integer not null, client text not null,
+	environment text not null, issued_at real not null, snapshot text not null);
+create trigger if not exists receipts_no_update before update on receipts begin select raise(abort, 'append-only'); end;
+create trigger if not exists receipts_no_delete before delete on receipts begin select raise(abort, 'append-only'); end;
 create table if not exists statements (
 	client text not null, environment text not null, period text not null, issued_at real not null, invoice_number text,
 	snapshot text not null, primary key (client, environment, period));
@@ -317,6 +322,34 @@ class Ledger:
 			return False
 		self.add_alert(kind, tenant, environment, reference, detail)
 		return True
+
+	# -- receipts for licence credit: one per top-up payment (not a tax invoice), numbered RCT-<year>-<serial> ---------------------------
+	def topups_without_receipt(self, client: str, environment: str) -> list:
+		return self.query("select * from wallet_entries e where client = ? and environment = ? and kind = 'credit' and category = 'topup' "
+		                  "and not exists (select 1 from receipts r where r.entry_id = e.id) order by id", (client, environment))
+
+	def balance_through(self, client: str, environment: str, entry_id: int) -> int:
+		rows = self.query("select coalesce(sum(case kind when 'credit' then amount else -amount end), 0) as b from wallet_entries "
+		                  "where client = ? and environment = ? and id <= ?", (client, environment, entry_id))
+		return int(rows[0]["b"])
+
+	def issue_receipt(self, entry_id: int, client: str, environment: str, snapshot: dict, year: int) -> tuple:
+		with self._lock, self._use() as c:
+			row = c.execute("select * from receipts where entry_id = ?", (entry_id,)).fetchone()
+			if row:
+				return dict(row), False
+			serial = c.execute("select coalesce(max(serial), 0) + 1 from receipts where year = ?", (year,)).fetchone()[0]
+			number = f"RCT-{year}-{serial:06d}"
+			c.execute("insert into receipts (entry_id, number, year, serial, client, environment, issued_at, snapshot) values (?,?,?,?,?,?,?,?)",
+			          (entry_id, number, year, serial, client, environment, time.time(), json.dumps({**snapshot, "number": number})))
+			return dict(c.execute("select * from receipts where entry_id = ?", (entry_id,)).fetchone()), True
+
+	def receipts(self, client: str, environment: str) -> list:
+		return self.query("select entry_id, number, issued_at, snapshot from receipts where client = ? and environment = ? order by entry_id desc", (client, environment))
+
+	def receipt(self, client: str, environment: str, number: str) -> dict | None:
+		rows = self.query("select * from receipts where client = ? and environment = ? and number = ?", (client, environment, number))
+		return rows[0] if rows else None
 
 	# -- statements and VAT invoices (licence wallet spec section 7). The numbers run in one sequence per year for all of Flexsource's
 	# clients and live only here, so two sites can never issue the same number ----------------------------------------------------

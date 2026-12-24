@@ -312,6 +312,8 @@ class Hooks:
 		Rule("/v1/topup/verify/<reference>", endpoint="topup_verify", methods=["GET"]),
 		Rule("/v1/statements", endpoint="statements", methods=["GET"]),
 		Rule("/v1/statements/<period>/<doc>", endpoint="statement_doc", methods=["GET"]),
+		Rule("/v1/receipts", endpoint="receipts", methods=["GET"]),
+		Rule("/v1/receipts/<number>", endpoint="receipt_doc", methods=["GET"]),
 		Rule("/v1/units", endpoint="units", methods=["POST"]),
 		Rule("/v1/verify/<reference>", endpoint="verify", methods=["GET"]),
 		Rule("/v1/refund", endpoint="refund", methods=["POST"]),
@@ -737,6 +739,24 @@ class Hooks:
 		name = f"{row['invoice_number'] if doc == 'invoice' else 'statement-' + period}.pdf"
 		return Response(statements_mod.pdf(markup), status=200, content_type="application/pdf",
 		                headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+	def api_receipts(self, tenant, body):
+		"""The client's receipts for licence credit (one per top-up payment), newest first."""
+		env = self.env_of(tenant)
+		statements_mod.issue_receipts(self.ledger, tenant["id"], env, client_name=tenant.get("display_name") or tenant["id"])  # a top-up just credited
+		out = []
+		for r in self.ledger.receipts(tenant["id"], env):
+			snap = json.loads(r["snapshot"])
+			out.append({"number": r["number"], "entry_id": r["entry_id"], "amount": billing.to_naira(snap["amount"]), "paid_on": snap["paid_on"],
+			            "reference": snap["reference"], "balance_after": billing.to_naira(snap["balance_after"])})
+		return self.json({"receipts": out})
+
+	def api_receipt_doc(self, tenant, body, number):
+		row = self.ledger.receipt(tenant["id"], self.env_of(tenant), number)
+		if not row:
+			raise ApiError("no such receipt", 404)
+		return Response(statements_mod.pdf(statements_mod.receipt_html(json.loads(row["snapshot"]))), status=200, content_type="application/pdf",
+		                headers={"Content-Disposition": f'inline; filename="{number}.pdf"'})
 
 	def api_wallet(self, tenant, body):
 		"""The client's prepaid subscription credit: balance, what is expected, whether the licence has been activated, the last entries."""

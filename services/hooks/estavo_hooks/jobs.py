@@ -171,5 +171,7 @@ def run_all(hooks, now: dt.datetime | None = None) -> list:
 		if not payload:
 			continue
 		env = hooks.env_of(tenant)
-		out.append((tenant["id"], env, run_client(hooks.ledger, tenant, env, payload, now)))
+		done = run_client(hooks.ledger, tenant, env, payload, now)
+		done["receipts"] = statements_mod.issue_receipts(hooks.ledger, tenant["id"], env, client_name=tenant.get("display_name") or tenant["id"], now=now)
+		out.append((tenant["id"], env, done))
 	return out

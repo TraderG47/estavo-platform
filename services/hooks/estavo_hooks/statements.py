@@ -106,6 +106,37 @@ def issue(ledger, client: str, environment: str, period: str, *, client_name: st
 	return ledger.issue_statement(client, environment, period, snapshot, now.year, bool(snapshot["invoice"]))
 
 
+def receipt_snapshot(ledger, entry: dict, *, client_name: str, now: dt.datetime) -> dict:
+	"""A receipt for one top-up: what was received, when, the payment's reference, and the credit it left. Not a tax invoice."""
+	return {"client": entry["client"], "client_name": client_name, "environment": entry["environment"], "amount": entry["amount"],
+	        "paid_on": dt.datetime.fromtimestamp(entry["at"], LAGOS).strftime("%Y-%m-%d %H:%M"), "reference": entry["reference"],
+	        "balance_after": ledger.balance_through(entry["client"], entry["environment"], entry["id"]), "issued_on": now.strftime("%Y-%m-%d")}
+
+
+def issue_receipts(ledger, client: str, environment: str, *, client_name: str, now: dt.datetime | None = None) -> list:
+	"""Every top-up payment of the client that has no receipt yet gets one (once). Returns the numbers issued."""
+	now = now or dt.datetime.now(LAGOS)
+	out = []
+	for entry in ledger.topups_without_receipt(client, environment):
+		row, created = ledger.issue_receipt(entry["id"], client, environment, receipt_snapshot(ledger, entry, client_name=client_name, now=now), now.year)
+		if created:
+			out.append(row["number"])
+	return out
+
+
+def receipt_html(snap: dict) -> str:
+	return (f"<html><head><meta charset='utf-8'><style>{_CSS}</style></head><body>"
+	        f"<div class='head'><div><h1>Receipt for licence credit</h1><div class='muted'>{_e(snap['number'])}</div></div>"
+	        f"<div>{''.join('<div>' + _e(v) + '</div>' for v in BILLER.values())}</div></div>"
+	        f"<h2>{_e(snap['client_name'])}</h2><div class='muted'>Issued {_e(snap['issued_on'])}</div>"
+	        f"<table><tr><td>Amount received</td><td class='n'>{naira(snap['amount'])}</td></tr>"
+	        f"<tr><td>Date of payment</td><td class='n'>{_e(snap['paid_on'])}</td></tr>"
+	        f"<tr><td>Payment reference</td><td class='n'>{_e(snap['reference'] or '-')}</td></tr>"
+	        f"<tr class='total'><td>Licence credit after this payment</td><td class='n'>{naira(snap['balance_after'])}</td></tr></table>"
+	        f"<p class='muted'>This is a receipt for a payment into your prepaid subscription credit. It is not a tax invoice: "
+	        f"the tax invoice for each month's charges is issued on the monthly statement.</p></body></html>")
+
+
 def naira(kobo: int) -> str:
 	return f"₦{kobo / 100:,.2f}"
 

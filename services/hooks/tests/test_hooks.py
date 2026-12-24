@@ -1869,3 +1869,74 @@ class TestStatements(HooksBase):
 		html = statements.invoice_html(self.snap(self.issue()[0]))
 		for text in ("Tax Invoice", "FLX-2027-000001", "Tax ID: TIN-123456", "VAT at 7.5%", "₦23,000.00", "₦1,725.00", "₦24,725.00"):
 			self.assertIn(text, html)
+
+
+class TestTopUpReceipts(HooksBase):
+	"""Q50 (Gabriel, 24 Dec): a receipt for licence credit per top-up payment, with the amount, the date, the payment's reference and the
+	new balance; not a tax invoice. Sweeps get no individual receipts: the monthly statement itemises them with a total."""
+
+	TERMS = {**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 0}
+
+	def setUp(self):
+		super().setUp()
+		self.licence("alpha", "alpha.example.com", None, issued="2027-01-02T00:00:00Z", plan="flow", terms=self.TERMS)
+
+	def credit(self, category, naira, reference):
+		from estavo_hooks import wallet
+		return wallet.post(self.h.ledger, "alpha", "test", "credit", category, naira, reference=reference, by="test")[0]
+
+	def issue(self):
+		from estavo_hooks import statements
+		return statements.issue_receipts(self.h.ledger, "alpha", "test", client_name="Alpha Estate")
+
+	def test_each_topup_gets_one_numbered_receipt_with_the_balance_it_left(self):
+		import json
+		from estavo_hooks import wallet
+		self.credit("onboarding_prepayment", 90_000, "ob")
+		first = self.credit("topup", 5_000, "ALP-TOPUP-1")
+		wallet.post(self.h.ledger, "alpha", "test", "debit", "subscription", 2_000, reference="2027-03", by="job")
+		self.credit("topup", 10_000, "ALP-TOPUP-2")
+		numbers = self.issue()
+		self.assertEqual(len(numbers), 2)
+		self.assertTrue(numbers[0].startswith("RCT-") and numbers[0].endswith("000001"))
+		self.assertEqual(self.issue(), [])  # once
+		rows = {json.loads(r["snapshot"])["reference"]: json.loads(r["snapshot"]) for r in self.h.ledger.receipts("alpha", "test")}
+		self.assertEqual((rows["ALP-TOPUP-1"]["amount"], rows["ALP-TOPUP-1"]["balance_after"]), (500_000, 9_500_000 + 0))
+		self.assertEqual((rows["ALP-TOPUP-2"]["amount"], rows["ALP-TOPUP-2"]["balance_after"]), (1_000_000, 10_300_000))
+
+	def test_sweeps_and_prepayments_get_no_receipt(self):
+		self.credit("sweep", 300, "ALP-S1")
+		self.credit("onboarding_prepayment", 90_000, "ob")
+		self.assertEqual(self.issue(), [])
+
+	def test_receipts_are_pdfs_listed_through_the_api_and_say_they_are_not_a_tax_invoice(self):
+		from estavo_hooks import statements
+		self.credit("topup", 5_000, "ALP-TOPUP-1")
+		listing = self.api("get", "/v1/receipts", account_env=None).get_json()["receipts"]
+		self.assertEqual([(r["amount"], r["reference"]) for r in listing], [(5000.0, "ALP-TOPUP-1")])
+		r = self.api("get", f"/v1/receipts/{listing[0]['number']}", account_env=None)
+		self.assertEqual((r.status_code, r.data[:4]), (200, b"%PDF"))
+		self.assertEqual(self.api("get", "/v1/receipts/RCT-2027-999999", account_env=None).status_code, 404)
+		import json
+		html = statements.receipt_html(json.loads(self.h.ledger.receipts("alpha", "test")[0]["snapshot"]))
+		for text in ("Receipt for licence credit", "ALP-TOPUP-1", "₦5,000.00", "not a tax invoice"):
+			self.assertIn(text, html)
+
+	def test_the_monthly_job_issues_them(self):
+		from estavo_hooks import jobs
+		self.credit("topup", 5_000, "ALP-TOPUP-1")
+		out = {c: d for c, e, d in jobs.run_all(self.h, self.at_now())}
+		self.assertEqual(len(out["alpha"]["receipts"]), 1)
+
+	def at_now(self):
+		import datetime as dt
+		from estavo_hooks import jobs
+		return dt.datetime.now(jobs.LAGOS)
+
+	def test_a_receipt_cannot_be_edited_or_removed(self):
+		import sqlite3
+		self.credit("topup", 5_000, "ALP-TOPUP-1")
+		self.issue()
+		for sql in ("update receipts set snapshot = 'x'", "delete from receipts"):
+			with self.subTest(sql=sql), self.assertRaises(sqlite3.DatabaseError):
+				self.h.ledger._write(sql)
