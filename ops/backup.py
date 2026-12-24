@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-site backups of the ESTAVO tenants (spec section 11). Run on the ops host.
 
-    ops/backup.py run <tenant>... | --all  back up each active tenant site of this bench and the console site (named `console`) [--no-upload] [--keep N]
+    ops/backup.py run <tenant>... | --all  back up each active tenant site of this bench, the console site (named `console`) and the hooks ledger (named `hooks`) [--no-upload] [--keep N]
     ops/backup.py list <tenant>            the local backups, newest first
     ops/backup.py verify <tenant> [file]   integrity check on the server: SHA-256 and the age header
     ops/backup.py verify <tenant> [file] --decrypted -
@@ -122,6 +122,8 @@ def log(entry: dict):
 # --- run ------------------------------------------------------------------------------------------------------------------
 
 def run_one(tid: str, upload: bool, keep: int) -> dict:
+	if tid == HOOKS:
+		return run_hooks(upload, keep)
 	t = tenant(tid)
 	site, prefix = t["site_name"], t["backup"]["r2_prefix"]
 	encrypt = [age_bin(), "-e", *[x for r in recipients() for x in ("-r", r)]]
@@ -155,6 +157,54 @@ def run_one(tid: str, upload: bool, keep: int) -> dict:
 	if upload:
 		result["uploaded"] = upload_one(target, prefix)
 	result["pruned"] = prune(tid, keep)
+	log({"action": "run", **result})
+	return result
+
+
+HOOKS = "hooks"  # the estavo-hooks ledger (licence credit, invoices, receipts, platform settings): its own backup set, `hooks`
+LEDGER_COPY = ("import sqlite3, sys; src = sqlite3.connect('/data/ledger.sqlite'); dst = sqlite3.connect(sys.argv[1]); "
+	"src.backup(dst); ok = dst.execute('pragma integrity_check').fetchone()[0]; "
+	"rows = dst.execute('select count(*) from wallet_entries').fetchone()[0]; dst.close(); "
+	"print(ok, rows); sys.exit(0 if ok == 'ok' else 1)")
+
+
+def run_hooks(upload: bool, keep: int) -> dict:
+	"""The ledger is one SQLite file in the hooks-data volume. SQLite's online backup gives a consistent copy while hooks
+	keeps running (no lock held for long, no half-written page); the copy is integrity-checked before it leaves the container,
+	then packed, encrypted with age and uploaded like a site backup (prefix `hooks`)."""
+	encrypt = [age_bin(), "-e", *[x for r in recipients() for x in ("-r", r)]]
+	stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+	inside = f"/tmp/ledger-backup-{stamp}"
+	started = time.monotonic()
+	py = "/home/frappe/frappe-bench/env/bin/python"
+	stack("exec", "-T", "hooks", "mkdir", "-p", inside, capture_output=True)
+	r = stack("exec", "-T", "hooks", py, "-c", LEDGER_COPY, f"{inside}/ledger.sqlite", capture_output=True, text=True)
+	if r.returncode:
+		stack("exec", "-T", "hooks", "rm", "-rf", inside, capture_output=True)
+		raise SystemExit(f"{HOOKS}: ledger copy failed or did not pass the integrity check: {(r.stderr or r.stdout)[-300:]}")
+	out_dir = BACKUPS / HOOKS
+	out_dir.mkdir(parents=True, exist_ok=True)
+	target = out_dir / f"ledger-{stamp}.tar.age"
+	try:
+		with open(target, "wb") as out:
+			tar = subprocess.Popen([str(REPO / "ops" / "stack.sh"), "exec", "-T", "hooks", "tar", "-C", inside, "-cf", "-", "."],
+				stdout=subprocess.PIPE)
+			enc = subprocess.run(encrypt, stdin=tar.stdout, stdout=out)
+			tar.stdout.close()
+			if tar.wait() or enc.returncode:
+				raise SystemExit(f"{HOOKS}: packing or encrypting the ledger backup failed")
+	except BaseException:
+		target.unlink(missing_ok=True)
+		raise
+	finally:
+		stack("exec", "-T", "hooks", "rm", "-rf", inside, capture_output=True)
+	digest = hashlib.sha256(target.read_bytes()).hexdigest()
+	(target.with_suffix(target.suffix + ".sha256")).write_text(f"{digest}  {target.name}\n")
+	result = {"tenant": HOOKS, "site": "ledger", "file": str(target), "bytes": target.stat().st_size, "sha256": digest,
+		"ledger_rows": r.stdout.split()[-1] if r.stdout.split() else "?", "seconds": round(time.monotonic() - started, 1), "uploaded": False}
+	if upload:
+		result["uploaded"] = upload_one(target, HOOKS)
+	result["pruned"] = prune(HOOKS, keep)
 	log({"action": "run", **result})
 	return result
 
@@ -193,7 +243,7 @@ def prune(tid: str, keep: int) -> int:
 def active_here() -> list:
 	bench = env().get("ESTAVO_BENCH", "billing-main")
 	found = [tid for tid, t in registry.load().items() if t.get("bench") == bench and t.get("status") == "active"]
-	return found + ([CONSOLE] if console_site() else [])
+	return found + ([CONSOLE] if console_site() else []) + [HOOKS]
 
 
 # --- verify (restore test) ----------------------------------------------------------------------------------------------
