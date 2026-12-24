@@ -369,7 +369,7 @@ Still open:
   - rejected applications are deleted 90 days after the decision;
   - approved renters' ID images are deleted 12 months after the lease ends, unless a dispute is open;
   - verification results are kept with the lease records.
-- **Flexsource's role:** it's the processor, and needs a processing agreement in each client's contract. Do a short data protection impact assessment before the first live client.
+- **Flexsource's role:** it's the processor, and needs a processing agreement in each client's contract. Flexsource does a short data protection impact assessment for the platform itself before the first live client.
 
 ### 17.5 Reminders to landlords and renters
 - Every reminder in section 11 goes to **both the renter and the building's owners** (primary owner always; co-owners if they opt in). Each message is worded for its audience.
@@ -386,7 +386,7 @@ Still open:
   - for rent reviews and renewal offers, **Accept / Object / Decline**, with the time.
 - **If a notice isn't opened within N days** (default 3), staff are alerted and the pointer is sent again. Staff can also record service by hand delivery or post, with a scan of the signed copy.
 - **Scheduling:** the landlord or operator writes the notice, picks a send date, and the system sends it on that date. Notice periods (section 14) are checked against the scheduled date.
-- **Legal note:** a portal opening or acknowledgement is strong evidence of receipt, but it only counts as legal service if the **tenancy agreement includes a clause agreeing to electronic service of notices.** Add that clause to the client's agreement template, and keep hand-delivery service as the fallback. Have a lawyer check the wording before the first client goes live.
+- **Legal note:** a portal opening or acknowledgement is strong evidence of receipt, but it only counts as legal service if the **tenancy agreement includes a clause agreeing to electronic service of notices.** Add that clause to the client's agreement template, and keep hand-delivery service as the fallback. The clause and its wording are the client's responsibility (17.8 item 3).
 
 ### 17.7 Changes to earlier sections
 - **Section 4:** frequency is now as in 17.2. Lease activation needs an **Approved registration** (17.3) for each renter, in addition to the signed agreement.
@@ -410,8 +410,15 @@ Still open:
   - a scheduled send on the right date;
   - the notice period checked against the scheduled date.
 
-### 17.8 Open points for Gabriel
-1. **The verification provider:** pick one after comparing price per check and terms. Claude Code builds against an interface, with a test-mode provider.
-2. **Guarantor:** required by default, or a client setting?
-3. **Owner approval of applicants:** off by default (staff approve), or on?
-4. **A lawyer to confirm:** the electronic-service clause, the privacy notice, and the retention periods.
+### 17.8 Decisions (Gabriel, 24 Dec 2026)
+1. **Guarantor:** required by default. A client can switch it off.
+2. **Owner approval of applicants:** on by default. After staff review, the primary owner approves or rejects in the owner portal or on WhatsApp, and the lease can't proceed without that approval. A client can switch it off.
+3. **Legal documents are handled offline.** The client and its lawyer vet the tenancy agreement, the notice wording (Notice to Quit, Rent Review Notice and the rest), the electronic-service clause and the privacy notice outside ESTAVO. **ESTAVO assumes every document and template a client uploads or sends has already been vetted or issued by the client's lawyer.** ESTAVO doesn't review legal content and doesn't block on legal checks. It enforces only the configured notice periods and keeps the delivery and acknowledgement records. The client terms of service say the client is responsible for the legal content of its documents. The earlier "confirm with a lawyer before go-live" notes in sections 14 and 17.6 are replaced by this rule: they are now client responsibilities, not ESTAVO steps.
+4. **Verification provider:** still open (Q). Build against a provider interface with a test-mode provider. Price comparison, Dec 2026:
+   - **Monnify:** ₦60 per NIN check, published price;
+   - **Ninja:** ₦100 per NIN lookup, published price;
+   - **Dojah:** from about $0.04–0.06 per call (roughly ₦60–90), with the exact NIN rate shown after sign-up;
+   - **Prembly:** from $0.50 per check;
+   - **Youverify and Korapay:** no published prices; contact sales.
+
+   Suggested: Monnify first, Dojah as the alternative.

@@ -10,7 +10,7 @@ Plan only. The module is now the **Rent module** (key `rentals`). The R1–R6 ta
 
 | Piece | Lands in | Added |
 |---|---|---|
-| **Tenant registration** (17.3): `Renter Registration` doctype, invitation by one-time 7-day link (WhatsApp/email), public page with phone OTP, the field set, ID upload (private files, every view logged), consents with time/IP/version, review flow Submitted → Under review → Approved/Rejected, optional primary-owner approval, staff entry on the renter's behalf (renter still consents by OTP link), approval creates the renter, lease activation needs an Approved registration | R2 | 3.5–4.5 d |
+| **Tenant registration** (17.3): `Renter Registration` doctype, invitation by one-time 7-day link (WhatsApp/email), public page with phone OTP, the field set, ID upload (private files, every view logged), consents with time/IP/version, review flow Submitted → Under review → Approved/Rejected, primary-owner approval on by default (after staff review, in the owner portal or on WhatsApp; a client setting), guarantor required by default (a client setting), staff entry on the renter's behalf (renter still consents by OTP link), approval creates the renter, lease activation needs an Approved registration | R2 | 3.5–4.5 d |
 | **Verification provider interface** (17.3): `verification/` with a `Provider` interface, a test-mode provider (match / partial / no match / down), config-selected, NIN masked to the last 4, provider photo never stored, "NIN check pending" retry when the provider is down, per-check cost metered to the client's credit at provider rate plus margin (the metering is shared with WhatsApp in 3w-2) | R2 | 1.5–2 d |
 | **Data protection** (17.4): privacy notice on the page, three separate consents, retention job (rejected +90 d; approved ID images +12 months after lease end unless a dispute is open), ID-image role visibility | R2 | 1–1.5 d (within the R2 figure below) |
 | **Rent frequencies** (17.2): monthly, quarterly, half-yearly, yearly; per-client offered set (default quarterly, half-yearly, yearly); 12-month advance limit kept; lead days by frequency (7/14/21/30) | R3 | 0.5–1 d |
@@ -26,7 +26,7 @@ Plan only. The module is now the **Rent module** (key `rentals`). The R1–R6 ta
 - service by hand or post, with a scan of the signed copy;
 - the notice period (spec section 14) checked against the scheduled send date;
 - sign-in or OTP before opening, as 17.6 requires;
-- the "electronic service" clause added to the client's agreement template (wording for a lawyer to confirm).
+- the "electronic service" clause offered as editable default wording in the agreement template (the client vets it).
 
 **Revised estimates** (working days)
 
@@ -46,8 +46,8 @@ Plan only. The module is now the **Rent module** (key `rentals`). The R1–R6 ta
 
 **Dependencies and risks**
 - NIN metering needs the credit-metering built for WhatsApp in 3w-2; until then the test provider only.
-- Providers need a business account and consent flags on each call; none is chosen (Q57). The interface keeps the choice swappable.
-- A data protection impact assessment and a processing agreement per client come before the first live client (Gabriel and a lawyer; not build work). Q60.
+- **Provider (Q57, open: the choice is Gabriel's).** Build against the interface with the test-mode provider; first real adapter **Monnify** (₦60 per NIN check), **Dojah** the alternative. Providers need a business account and a consent flag on each call.
+- **Legal content is the client's** (spec 17.8 item 3): ESTAVO does not review or block on legal wording; it enforces only the configured notice periods and keeps delivery and acknowledgement records. The terms of service say so. No lawyer step is a build or go-live gate for ESTAVO. The privacy notice, agreement and notice templates are shipped as editable defaults; the client's lawyer vets them.
 - New tests: the list in spec 17.7, distributed over R2, R3, R4 and R6.
 
 ---

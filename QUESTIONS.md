@@ -1,5 +1,8 @@
 ## OPEN — needs Gabriel
 
+**Q57** · raised 24 Dec · Rent module: which NIN verification provider? Prices (Dec 2026): Monnify ₦60 per check (published); Ninja ₦100; Dojah about $0.04–0.06 a call (roughly ₦60–90, exact NIN rate after sign-up); Prembly from $0.50; Youverify and Korapay unpublished. I build against an interface with a test-mode provider; first real adapter Monnify, Dojah the alternative. The final choice is yours.
+Blocks: live NIN checks (not the build, which is R2).
+
 **Q44** · raised 20 Dec · Two things test mode could not prove: a completed hosted-checkout payment that uses a per-payment split group, and any completed transfer (Paystack's test mode cannot complete a transfer). Stands, and now it tests the sweep (3w): would you pay one ₦15,300 checkout from the Paystack test page with a per-payment split group I attach (the client's ₦15,000 and Flexsource's ₦300)? The transfer's fee can only be seen in live mode.
 Blocks: nothing. Detail: licence wallet spec, section 5; Q38.
 
@@ -13,7 +16,7 @@ Blocks: nothing yet; it sets the rental go-live order. Options: (a) email-only a
 
 ## Rentals plan (for your review)
 
-Full plan: `docs/plan-rentals-module.md` on main. Its queue line is out of date: rentals now come after the licence wallet (3w) and console v2. The ESTAVO fee side of R3 is replaced by the wallet's sweep (`docs/spec-licence-wallet.md`, section 9). The open questions are Q21, Q22 and Q25 above.
+Now the **Rent module** (key `rentals`). Full plan: `docs/plan-rentals-module.md` on main; its 24 Dec update adds registration with NIN verification, quarterly and half-yearly rent, receipts, owner copies and the message-board notices (spec section 17), and moves the total to about 27–37 d (the table below is the older one). Its queue line is out of date: rentals now come after the licence wallet (3w) and console v2. The ESTAVO fee side of R3 is replaced by the wallet's sweep (`docs/spec-licence-wallet.md`, section 9). The open questions are Q21, Q22 and Q25 above.
 
 | # | Phase | Estimate |
 |---|---|---|
@@ -56,6 +59,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 
 ## Answered
 
+- **Q58–Q60** · 24 Dec · Rent module (spec 17.8): guarantor required by default (client can switch it off); owner approval of applicants on by default (primary owner approves after staff review, in the owner portal or on WhatsApp; client can switch it off); legal documents (agreement, notice wording, electronic-service clause, privacy notice) are vetted offline by the client and its lawyer. ESTAVO never reviews or blocks on legal content; it enforces only configured notice periods and keeps delivery and acknowledgement records. The terms of service say the client is responsible.
 - **Q21** · 23 Dec · Ownership on estate clients that enable rentals: (b) the unit's existing owner counts as the sole owner; one-unit buildings only for rental clients.
 - **Q22** · 23 Dec · Several payees in one payment: (a) multi-split via split groups, the same mechanism as the sweep. Paystack confirmed (23 Dec) that a group accepts several verified subaccounts.
 - **Q25** · 23 Dec · Rental go-live: (b) R1–R3 before it, R4–R6 after. Gabriel confirms the owner statements with the client.
