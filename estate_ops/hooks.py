@@ -22,7 +22,7 @@ doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/e
 doctype_list_js = {"Contact": "public/js/contact_list.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.branding.ensure_mail_defaults", "estate_ops.master.ensure_master_user", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image", "estate_ops.services.apply_visibility"]
+after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.sso.console_after_migrate", "estate_ops.branding.ensure_mail_defaults", "estate_ops.master.ensure_master_user", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image", "estate_ops.services.apply_visibility"]
 
 scheduler_events = {
 	"hourly": [

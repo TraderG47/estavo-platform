@@ -40,7 +40,22 @@ def _ensure_role():
 	"""The operator role, with 2FA required for it (Frappe applies 2FA per role)."""
 	if not frappe.db.exists("Role", OPERATOR_ROLE):
 		frappe.get_doc({"doctype": "Role", "role_name": OPERATOR_ROLE, "desk_access": 1}).insert(ignore_permissions=True)
-	frappe.db.set_value("Role", OPERATOR_ROLE, {"two_factor_auth": 1, "desk_access": 1})
+	frappe.db.set_value("Role", OPERATOR_ROLE, {"two_factor_auth": 1, "desk_access": 1, "home_page": "/console"})
+
+
+def finish_console_setup() -> dict:
+	"""The console does no accounting, so it needs no Company or chart of accounts: the setup wizard is marked complete instead of
+	run (it would only add dead accounting data). Country, time zone and currency are set so the desk has its defaults. Without
+	this an operator who signs in lands on the wizard and is refused (only Administrator may run it). Idempotent; console only."""
+	_console_only()
+	frappe.db.set_single_value("System Settings", {"country": "Nigeria", "time_zone": "Africa/Lagos", "language": "en"})
+	if frappe.db.exists("Currency", "NGN"):
+		frappe.db.set_value("Currency", "NGN", "enabled", 1)
+		frappe.db.set_single_value("Global Defaults", {"default_currency": "NGN", "country": "Nigeria"})
+	frappe.db.sql("update `tabInstalled Application` set is_setup_complete = 1")
+	frappe.db.commit()
+	frappe.clear_cache()
+	return {"setup_complete": bool(frappe.is_setup_complete())}
 
 
 def setup_console() -> dict:
@@ -52,7 +67,15 @@ def setup_console() -> dict:
 	frappe.db.set_single_value("System Settings", {"enable_two_factor_auth": 1, "session_expiry": "08:00:00", "login_with_email_link": 0,
 	                                               "two_factor_method": "OTP App"})
 	frappe.db.commit()
-	return {"role": OPERATOR_ROLE, "two_factor": True}
+	finish_console_setup()
+	return {"role": OPERATOR_ROLE, "two_factor": True, "setup_complete": bool(frappe.is_setup_complete())}
+
+
+def console_after_migrate():
+	"""Every migrate of the console site re-applies its setup (role, 2FA, setup wizard marked complete, landing page), so a rebuilt
+	or migrated console never lands an operator on the wizard. Does nothing on tenant sites."""
+	if frappe.conf.get("estavo_console"):
+		setup_console()
 
 
 def add_operator(email: str, full_name: str) -> dict:
