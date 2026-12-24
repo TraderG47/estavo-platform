@@ -25,6 +25,7 @@ from werkzeug.routing import Map, Rule
 from werkzeug.wrappers import Request, Response
 
 from estavo_hooks import jobs as jobs_mod
+from estavo_hooks import renewals as renewals_mod  # noqa: F401
 from estavo_hooks import statements as statements_mod
 from estavo_hooks import licence as licence_mod
 from estavo_hooks import platform_settings as ps_mod
@@ -312,6 +313,8 @@ class Hooks:
 		Rule("/v1/topup/verify/<reference>", endpoint="topup_verify", methods=["GET"]),
 		Rule("/v1/statements", endpoint="statements", methods=["GET"]),
 		Rule("/v1/statements/<period>/<doc>", endpoint="statement_doc", methods=["GET"]),
+		Rule("/v1/invoices", endpoint="invoices", methods=["GET"]),
+		Rule("/v1/invoices/<number>", endpoint="invoice_doc", methods=["GET"]),
 		Rule("/v1/receipts", endpoint="receipts", methods=["GET"]),
 		Rule("/v1/receipts/<number>", endpoint="receipt_doc", methods=["GET"]),
 		Rule("/v1/units", endpoint="units", methods=["POST"]),
@@ -739,6 +742,22 @@ class Hooks:
 		name = f"{row['invoice_number'] if doc == 'invoice' else 'statement-' + period}.pdf"
 		return Response(statements_mod.pdf(markup), status=200, content_type="application/pdf",
 		                headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+	def api_invoices(self, tenant, body):
+		"""The client's renewal (Annual) and maintenance (Own) invoices, newest first, with whether the Master has recorded the payment."""
+		out = []
+		for r in self.ledger.renewal_invoices(tenant["id"], self.env_of(tenant)):
+			inv = json.loads(r["snapshot"])["invoice"]
+			out.append({"id": r["id"], "number": r["number"], "kind": r["kind"], "covers_from": r["covers_from"], "gross": billing.to_naira(inv["gross"]),
+			            "title": inv["title"], "paid": r["paid_at"] is not None})
+		return self.json({"invoices": out})
+
+	def api_invoice_doc(self, tenant, body, number):
+		row = self.ledger.renewal_invoice(tenant["id"], self.env_of(tenant), number)
+		if not row:
+			raise ApiError("no such invoice", 404)
+		return Response(statements_mod.pdf(statements_mod.invoice_html(json.loads(row["snapshot"]))), status=200, content_type="application/pdf",
+		                headers={"Content-Disposition": f'inline; filename="{number}.pdf"'})
 
 	def api_receipts(self, tenant, body):
 		"""The client's receipts for licence credit (one per top-up payment), newest first."""

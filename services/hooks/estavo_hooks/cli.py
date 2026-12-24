@@ -91,6 +91,9 @@ def parser():
 	pt.add_argument("value")
 	pt.add_argument("--effective", help="YYYY-MM-DD (default: the 1st of next month; for the first value of a key, today)")
 	pt.add_argument("--reason", default="")
+	ip = sub.add_parser("invoice-paid")  # the Master records a bank transfer against a renewal or maintenance invoice
+	ip.add_argument("number")
+	ip.add_argument("--reference", required=True)
 	pl = sub.add_parser("platform-ledger")  # Flexsource's books for a month: credit received, income, VAT payable
 	pl.add_argument("period", help="YYYY-MM")
 	st = sub.add_parser("statement")
@@ -179,6 +182,13 @@ def run(h, argv, by=None) -> object:
 			return ps_mod.set_setting(h.ledger, a.key, a.value, effective_from=day, today=today, by=by, reason=a.reason)
 		except ps_mod.SettingError as e:
 			sys.exit(str(e))
+	if a.cmd == "invoice-paid":
+		import json as _json
+		row = h.ledger.renewal_invoice_by_number(a.number)
+		if not row:
+			sys.exit(f"no renewal or maintenance invoice {a.number}")
+		inv = _json.loads(row["snapshot"])["invoice"]
+		return {"number": a.number, "recorded": h.ledger.record_invoice_payment(a.number, inv["gross"], a.reference, by), "amount": inv["gross"] / 100}
 	if a.cmd == "platform-ledger":
 		from estavo_hooks import statements as statements_mod
 		return {k: (round(v / 100, 2) if k != "period" and k != "invoices" else v) for k, v in statements_mod.platform_report(h.ledger, a.period).items()}

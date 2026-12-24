@@ -330,6 +330,46 @@ class TestReceipts(CreditBase):
 			credit.receipt("RCT-2027-000001")
 
 
+class TestRenewalInvoices(CreditBase):
+	LIST = [{"id": 2, "number": "FLX-2027-000007", "kind": "maintenance", "covers_from": "2028-02-01", "gross": 268750.0, "title": "Tax Invoice", "paid": False},
+	        {"id": 1, "number": "FLX-2026-000003", "kind": "renewal", "covers_from": "2027-02-01", "gross": 1000.0, "title": "Invoice", "paid": True}]
+
+	def setUp(self):
+		super().setUp()
+		self.finance = make_user([roles.FINANCE])
+		self.addCleanup(frappe.local.conf.pop, credit.INVOICE_NOTIFIED, None)
+		frappe.local.conf.pop(credit.INVOICE_NOTIFIED, None)
+		patcher = patch("frappe.installer.update_site_config", side_effect=lambda k, v: frappe.local.conf.__setitem__(k, v))
+		patcher.start()
+		self.addCleanup(patcher.stop)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def test_each_invoice_is_sent_once_with_its_pdf_and_asks_for_a_transfer(self):
+		with patch.object(credit, "issued_invoices", return_value=self.LIST), patch("estate_ops.payments.hooks_client.call_bytes", return_value=b"%PDF-x"), \
+				patch("frappe.sendmail") as mail:
+			credit.announce_invoices()
+			credit.announce_invoices()
+		self.assertEqual(mail.call_count, 2)
+		subjects = sorted(c.kwargs["subject"] for c in mail.call_args_list)
+		self.assertEqual(subjects, ["Invoice FLX-2026-000003: your ESTAVO renewal", "Tax Invoice FLX-2027-000007: your ESTAVO yearly maintenance"])
+		kwargs = [c.kwargs for c in mail.call_args_list if "maintenance" in c.kwargs["subject"]][0]
+		self.assertIn(self.finance, kwargs["recipients"])
+		self.assertIn("₦268,750.00", kwargs["message"])
+		self.assertEqual([a["fname"] for a in kwargs["attachments"]], ["FLX-2027-000007.pdf"])
+
+	def test_the_download_takes_only_an_invoice_number_and_only_staff(self):
+		frappe.set_user(self.finance)
+		with patch("estate_ops.payments.hooks_client.call_bytes", return_value=b"%PDF-x") as pdf:
+			credit.invoice("FLX-2027-000007")
+		pdf.assert_called_once_with("/v1/invoices/FLX-2027-000007")
+		for bad in ("../x", "RCT-2027-000001", "FLX-27-1"):
+			with self.subTest(bad=bad), self.assertRaises(frappe.ValidationError):
+				credit.invoice(bad)
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			credit.invoice("FLX-2027-000007")
+
+
 class TestTheTopUpPage(CreditBase):
 	"""The staff's page (spec 8): who may use it, what it asks of estavo-hooks, and that it still answers while the credit pauses their tools."""
 

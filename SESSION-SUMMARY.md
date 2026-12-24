@@ -161,11 +161,14 @@ Merged and deployed: 1, 1a, 1b (+ login fix), 3, 3b, 3c (Pay with Transfer on ou
 ## Deploy routine (every time main changes)
 1. `ops/build_image.sh main` (from `~/estavo` on main). 2. `ops/stack.sh sync` (**regenerates `~/estavo-stack/generated/tenants` and the site map; hooks reads its registry from there, not from the image**: forgetting it left demo-estate without `allow_no_subaccount` on 20 Dec). 3. `ops/stack.sh up -d`. 4. `bench --site <site> migrate` on each staging site AND on the console site `master.admin.flexsource.internal`. 5. `ops/check_stack.sh`. 6. **`git -C ~/estavo-cron fetch -q origin && git -C ~/estavo-cron checkout -q --detach origin/main`**: the 01:30 backup cron (`ops/backup.py run --all`, installed 21 Dec, log `~/estavo-stack/backups/cron.log`) runs from that fixed checkout, never from `~/estavo`, which switches branches. Local retention: the newest 14 per tenant. The console site is not in the registry, so it is not backed up yet.
 
+## State (24 Dec)
+Merged and deployed: 3w-1 milestones 1-7a (units and credit ledger, sweep, monthly jobs, credit driving grace/hold, card top-up and `/subscription-credit`) and the mail fixes (Google Workspace SMTP, three senders, display names, Reply-To the estate office, no "Sent via ERPNext" footer; SPF, DKIM and DMARC pass). On `feature/phase3w-1-statements` (in CI, merges when green): 7b monthly statements and Tax Invoices (FLX-<year>-<serial>), VAT as dated platform settings (`ops/tenant.py platform-settings|platform-setting`; **Tax Invoices are held until Gabriel sets `flexsource_tax_id`**), receipts for top-ups (RCT-...), milestone 8 (Annual renewal and Own maintenance invoices, `invoice-paid`) and the simulated-quarter integration test. Rent module (renamed from Rentals): spec section 17 and the plan update are on main (27-37 d; Q57 NIN provider still open).
+
 ## Next steps on resume
-Gabriel paused after phase 7 (usage limit). Proposed next (Q51): 3w-1 (licence wallet), console v1, merge 5 and 2, 3w-2 + console v2, rentals R1-R6, go-live. Waiting first on his answers (QUESTIONS.md) and the admin-channel steps.
+Merge 3w-1 when CI is green and deploy; then console v1 (read-only plus "Open"; wallet balances, statements, receipts, rate table, licence fields, platform settings), merge phases 5 and 2, 3w-2 (WhatsApp metering) with console v2 (actions, including the platform settings), then the Rent module R1-R6 and go-live.
 
 ## Waiting on Gabriel
 1. Age backup test-decrypt result (then OK to delete the old per-tenant keys and the 18 Dec `.enc` backup).
-2. Rentals Q21–Q25; v2 before rentals or after go-live (assumed before).
+2. Q57 (NIN verification provider), Q50 (accountant: VAT on receipt of prepayment or on charge; the build assumes on charge), Q44, Q12, Q9, Q8; the tax number (`flexsource_tax_id`).
 3. Paystack KYC; R2 credentials; Meta app secret; WhatsApp template review (Q12).
 4. Public DNS/NPM for demo-estate (no record) and rent-portal (Cloudflare 525: no NPM host/cert).

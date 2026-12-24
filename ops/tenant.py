@@ -15,6 +15,7 @@
     ops/tenant.py platform-setting <key> <value> --reason R [--effective YYYY-MM-DD]   change one (vat_registered, prices_include_vat,
         vat_rate, flexsource_tax_id); applies from next month at the earliest, never to issued invoices; the tax number from the day set
     ops/tenant.py statements [tenant] | platform-ledger YYYY-MM   issued statements and invoices; Flexsource's books for a month
+    ops/tenant.py invoice-paid <FLX-number> --reference R    record the transfer for an Annual renewal or Own maintenance invoice
     ops/tenant.py lock-prefixes                             mark prefix_locked: true on every tenant that has been paid
     ops/tenant.py paystack-key test|live                    store estavo-hooks' Paystack key (asked without echo, never printed)
     ops/tenant.py paystack-key migrate                      move phase 3's paystack_secret_key to paystack-test.env (test keys only)
@@ -254,6 +255,9 @@ def main(argv=None):
 	pst.add_argument("value")
 	pst.add_argument("--effective")
 	pst.add_argument("--reason", default="")
+	ipd = sub.add_parser("invoice-paid")
+	ipd.add_argument("number")
+	ipd.add_argument("--reference", required=True)
 	stm = sub.add_parser("statements")
 	stm.add_argument("tenant", nargs="?")
 	plg = sub.add_parser("platform-ledger")
@@ -271,6 +275,9 @@ def main(argv=None):
 		return None
 	if args.cmd in ("platform-settings", "statements", "platform-ledger"):
 		print(hooks_cli(args.cmd, *([args.tenant] if args.cmd == "statements" and args.tenant else []), *([args.period] if args.cmd == "platform-ledger" else [])).strip())
+		return None
+	if args.cmd == "invoice-paid":
+		print(hooks_cli("invoice-paid", args.number, "--reference", args.reference).strip())
 		return None
 	if args.cmd == "platform-setting":
 		print(hooks_cli("platform-setting", args.key, args.value, "--reason", args.reason, *(["--effective", args.effective] if args.effective else [])).strip())

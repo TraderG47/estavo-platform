@@ -17,6 +17,7 @@ from estate_ops.licensing import billing
 
 from estavo_hooks import licence as licence_mod
 from estavo_hooks import platform_settings as ps
+from estavo_hooks import renewals as renewals_mod
 from estavo_hooks import statements as statements_mod
 from estavo_hooks import wallet as wallet_mod
 
@@ -71,20 +72,20 @@ def activated_at(ledger, client: str, env: str, plan: str, terms: dict, payload:
 	return None
 
 
-def post(ledger, client, env, kind, category, naira, reference, reason) -> bool:
+def post(ledger, client, env, kind, category, naira, reference, reason, at=None) -> bool:
 	if billing.to_kobo(naira) <= 0:
 		return False
-	return wallet_mod.post(ledger, client, env, kind, category, naira, reference=reference, reason=reason, by="job")[1]
+	return wallet_mod.post(ledger, client, env, kind, category, naira, reference=reference, reason=reason, by="job", at=at)[1]
 
 
 def post_charge(ledger, client, env, category, naira, reference, reason, vat, now) -> bool:
 	"""A charge, and with it (when VAT is added on top of the price) its VAT as an entry of its own, so statements and the invoice show
 	both and reconcile. The VAT follows the regime of the month the charge is posted in."""
-	created = post(ledger, client, env, "debit", category, naira, reference, reason)
+	created = post(ledger, client, env, "debit", category, naira, reference, reason, now.timestamp())
 	if vat.exclusive and billing.to_kobo(naira) > 0:
 		vat_kobo = ps.vat_of(billing.to_kobo(naira), vat.rate)
 		if vat_kobo > 0 and (created or _posted_this_month(ledger, client, env, category, reference, now)):
-			wallet_mod.post(ledger, client, env, "debit", "vat", billing.to_naira(vat_kobo), reference=f"{category}:{reference}", reason=f"VAT {vat.rate:g}% on {reason}", by="job")
+			wallet_mod.post(ledger, client, env, "debit", "vat", billing.to_naira(vat_kobo), reference=f"{category}:{reference}", reason=f"VAT {vat.rate:g}% on {reason}", by="job", at=now.timestamp())
 	return created
 
 
@@ -172,6 +173,8 @@ def run_all(hooks, now: dt.datetime | None = None) -> list:
 			continue
 		env = hooks.env_of(tenant)
 		done = run_client(hooks.ledger, tenant, env, payload, now)
+		done["renewal_invoice"] = renewals_mod.issue_due(hooks.ledger, tenant["id"], env, payload.get("plan"), payload.get("terms"), payload,
+		                                                  client_name=tenant.get("display_name") or tenant["id"], now=now)
 		done["receipts"] = statements_mod.issue_receipts(hooks.ledger, tenant["id"], env, client_name=tenant.get("display_name") or tenant["id"], now=now)
 		out.append((tenant["id"], env, done))
 	return out

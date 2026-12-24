@@ -176,15 +176,15 @@ def invoice_html(snap: dict) -> str:
 	inv = snap["invoice"]
 	rows = "".join(f"<tr><td>{_e(i['label'])}{' (' + str(i['count']) + ')' if i['count'] > 1 else ''}</td><td class='n'>{naira(i['amount'])}</td></tr>" for i in inv["items"])
 	if inv["registered"]:
-		note = "Prices include VAT." if inv["prices_include_vat"] else "Prices are before VAT; the VAT was debited with each charge."
+		note = "Prices include VAT." if inv["prices_include_vat"] else ("Prices are before VAT." if snap.get("kind") else "Prices are before VAT; the VAT was debited with each charge.")
 		tail = (f"<tr><td>Amount before VAT</td><td class='n'>{naira(inv['net'])}</td></tr>"
 		        f"<tr><td>VAT at {_e(inv['rate'])}%</td><td class='n'>{naira(inv['vat'])}</td></tr>")
 	else:
 		note, tail = "", ""
 	return (f"<html><head><meta charset='utf-8'><style>{_CSS}</style></head><body>{_head(inv['title'], snap, inv.get('number', ''), inv['tax_id'])}"
-	        f"<h2>Charges for {_e(snap['period'])}</h2><table><tr><th>Description</th><th class='n'>Amount</th></tr>{rows}{tail}"
+	        f"<h2>{_e(snap.get('heading') or 'Charges for')} {_e(snap['period'])}</h2><table><tr><th>Description</th><th class='n'>Amount</th></tr>{rows}{tail}"
 	        f"<tr class='total'><td>Total</td><td class='n'>{naira(inv['gross'])}</td></tr></table>"
-	        f"<p class='muted'>{_e(note)} Paid from the client's prepaid subscription credit when each charge was debited.</p></body></html>")
+	        f"<p class='muted'>{_e(note)} {'Payable to Flexsource by bank transfer; quote the invoice number.' if snap.get('kind') else 'Paid from the client' + chr(39) + 's prepaid subscription credit when each charge was debited.'}</p></body></html>")
 
 
 def pdf(markup: str) -> bytes:

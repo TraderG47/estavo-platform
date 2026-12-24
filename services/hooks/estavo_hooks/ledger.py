@@ -46,6 +46,15 @@ create table if not exists receipts (
 	environment text not null, issued_at real not null, snapshot text not null);
 create trigger if not exists receipts_no_update before update on receipts begin select raise(abort, 'append-only'); end;
 create trigger if not exists receipts_no_delete before delete on receipts begin select raise(abort, 'append-only'); end;
+create table if not exists renewal_invoices (
+	id integer primary key, client text not null, environment text not null, kind text not null, covers_from text not null,
+	number text not null unique, issued_at real not null, snapshot text not null, unique (client, environment, kind, covers_from));
+create trigger if not exists renewal_invoices_no_update before update on renewal_invoices begin select raise(abort, 'append-only'); end;
+create trigger if not exists renewal_invoices_no_delete before delete on renewal_invoices begin select raise(abort, 'append-only'); end;
+create table if not exists invoice_payments (
+	id integer primary key, number text not null unique, amount integer not null, reference text not null, at real not null, by text not null);
+create trigger if not exists invoice_payments_no_update before update on invoice_payments begin select raise(abort, 'append-only'); end;
+create trigger if not exists invoice_payments_no_delete before delete on invoice_payments begin select raise(abort, 'append-only'); end;
 create table if not exists statements (
 	client text not null, environment text not null, period text not null, issued_at real not null, invoice_number text,
 	snapshot text not null, primary key (client, environment, period));
@@ -265,12 +274,12 @@ class Ledger:
 
 	# -- the licence credit (licence wallet spec section 3): an append-only ledger per client and environment ----------------
 	def add_wallet_entry(self, client: str, environment: str, kind: str, category: str, amount: int, reference: str = "",
-	                     reason: str = "", by: str = "") -> tuple:
+	                     reason: str = "", by: str = "", at: float | None = None) -> tuple:
 		"""(entry, created). With a reference, posting the same (client, environment, category, reference) again returns the first entry
 		and changes nothing: a replayed webhook or a rerun job never doubles a debit or a credit."""
 		with self._lock, self._use() as c:
 			cur = c.execute("insert or ignore into wallet_entries (at, client, environment, kind, category, amount, reference, reason, by) "
-			                "values (?,?,?,?,?,?,?,?,?)", (time.time(), client, environment, kind, category, int(amount), reference or "", reason or "", by or ""))
+			                "values (?,?,?,?,?,?,?,?,?)", (at if at is not None else time.time(), client, environment, kind, category, int(amount), reference or "", reason or "", by or ""))
 			created = cur.rowcount == 1
 			row = c.execute("select * from wallet_entries where client = ? and environment = ? and category = ? and reference = ? "
 			                "order by id limit 1" if reference else "select * from wallet_entries where id = ?",
@@ -350,6 +359,37 @@ class Ledger:
 	def receipt(self, client: str, environment: str, number: str) -> dict | None:
 		rows = self.query("select * from receipts where client = ? and environment = ? and number = ?", (client, environment, number))
 		return rows[0] if rows else None
+
+	# -- renewal invoices (Annual) and maintenance invoices (Own): paid outside the credit, numbered in the same FLX-<year> sequence ------
+	def issue_renewal_invoice(self, client: str, environment: str, kind: str, covers_from: str, snapshot: dict, year: int) -> tuple:
+		with self._lock, self._use() as c:
+			row = c.execute("select * from renewal_invoices where client = ? and environment = ? and kind = ? and covers_from = ?", (client, environment, kind, covers_from)).fetchone()
+			if row:
+				return dict(row), False
+			serial = c.execute("select coalesce(max(serial), 0) + 1 from invoice_numbers where year = ?", (year,)).fetchone()[0]
+			number = f"FLX-{year}-{serial:06d}"
+			c.execute("insert into invoice_numbers (year, serial, number, client, environment, period, at) values (?,?,?,?,?,?,?)",
+			          (year, serial, number, client, environment, f"{kind}:{covers_from}", time.time()))
+			snapshot = {**snapshot, "invoice": {**snapshot["invoice"], "number": number}}
+			c.execute("insert into renewal_invoices (client, environment, kind, covers_from, number, issued_at, snapshot) values (?,?,?,?,?,?,?)",
+			          (client, environment, kind, covers_from, number, time.time(), json.dumps(snapshot)))
+			return dict(c.execute("select * from renewal_invoices where number = ?", (number,)).fetchone()), True
+
+	def renewal_invoices(self, client: str, environment: str) -> list:
+		return self.query("select r.id, r.number, r.kind, r.covers_from, r.issued_at, r.snapshot, p.reference as paid_reference, p.at as paid_at "
+		                  "from renewal_invoices r left join invoice_payments p on p.number = r.number where r.client = ? and r.environment = ? order by r.id desc", (client, environment))
+
+	def renewal_invoice(self, client: str, environment: str, number: str) -> dict | None:
+		rows = self.query("select * from renewal_invoices where client = ? and environment = ? and number = ?", (client, environment, number))
+		return rows[0] if rows else None
+
+	def renewal_invoice_by_number(self, number: str) -> dict | None:
+		rows = self.query("select * from renewal_invoices where number = ?", (number,))
+		return rows[0] if rows else None
+
+	def record_invoice_payment(self, number: str, amount: int, reference: str, by: str) -> bool:
+		with self._lock, self._use() as c:
+			return c.execute("insert or ignore into invoice_payments (number, amount, reference, at, by) values (?,?,?,?,?)", (number, int(amount), reference, time.time(), by)).rowcount == 1
 
 	# -- statements and VAT invoices (licence wallet spec section 7). The numbers run in one sequence per year for all of Flexsource's
 	# clients and live only here, so two sites can never issue the same number ----------------------------------------------------
