@@ -3,7 +3,27 @@
 Master and Flexsource operator access (Administrator, the Master user, any System Manager or ESTAVO Master) works **only** through a
 private frontend on `10.100.56.12:8044`, never through NPM or Cloudflare. Estate staff and residents are unaffected.
 
-## One-time set-up (in this order)
+## Live since 25 Dec 2026: the self-signed certificate (this replaces steps 3 and 4 below; no CA)
+The channel runs on one **self-signed wildcard certificate** for `*.admin.flexsource.internal` (and `admin.flexsource.internal`), made on
+billing-main from the admin TLS key, SHA-256 fingerprint `C4:74:6A:FF:…:1D:17`, expires **25 Jan 2028**. There is no CA. A self-signed
+certificate is trusted only by what you tell your browser to trust, so:
+- **First visit:** the browser warns. Before accepting, compare the fingerprint it shows (certificate details, SHA-256) with the one above
+  or with `ops/admin_cert.py check` on billing-main. Equal means it is ours; accept, or add it to the Mac's keychain as trusted for this name.
+- **Anything different** (a changed fingerprint outside a renewal) means stop and tell me: someone may be in the middle.
+- `ops/admin_cert.py check` prints the expiry and fingerprint read from the live port (it never opens the key or the file). A daily cron
+  runs it and **e-mails alerts@ to you 30 days before expiry** (once per certificate).
+
+### Renewing it (before the expiry; run it yourself on billing-main, the key stays there)
+```
+cd ~/estavo-stack/secrets/admin-tls && umask 077
+openssl req -x509 -new -key admin.key -sha256 -days 397 -subj "/O=Flexsource/CN=*.admin.flexsource.internal" \
+  -addext "subjectAltName=DNS:*.admin.flexsource.internal,DNS:admin.flexsource.internal" -out admin.crt.new
+mv admin.crt.new admin.crt
+cd ~/estavo && ops/stack.sh --profile admin restart frontend-admin && ops/admin_cert.py check
+```
+Then compare the new fingerprint printed by `check` with what the browser shows, and update the fingerprint in this section.
+
+## One-time set-up (in this order; steps 3 and 4's CA and signing are not used: see above)
 1. **Your firewall (10.100.56.1)**: your chosen hosts -> `10.100.56.12:8044/tcp`. NPM's 100.67.133.46 keeps 8042-8043 only. Hosts on
    the 10.100.56.0/24 segment reach the port without passing the firewall; the channel still needs TLS and the secret.
 2. **Names**: on your resolver one line covers every tenant, `address=/admin.flexsource.internal/10.100.56.12`, or hosts lines on each
@@ -47,7 +67,7 @@ private frontend on `10.100.56.12:8044`, never through NPM or Cloudflare. Estate
    otherwise. From then on: admin-only accounts and Master links work only on the admin channel (on the public path they get the same
    answer as an unknown user), and `ops/master.py` prints admin URLs. `ops/stack.sh admin-enforce off` undoes it at once.
 
-## Renewing the certificate (yearly)
+## Renewing a CA-signed certificate (not in use)
 `ops/stack.sh admin-csr`, sign, replace `admin.crt`, `docker compose ... restart frontend-admin` (`ops/stack.sh --profile admin restart frontend-admin`).
 The CA itself is valid 10 years.
 

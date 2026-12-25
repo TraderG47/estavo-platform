@@ -3,23 +3,14 @@
 **Q50** · reopened 24 Dec · Accountant to confirm: is VAT due on **receipt of a prepayment** (top-up, onboarding prepayment) or **on the charge** when it is debited? The build assumes on charge: VAT is debited with each charge and shown on the monthly Tax Invoice; a top-up gets a "Receipt for licence credit", not a tax invoice. Changing the answer would mean a tax invoice per prepayment.
 Blocks: nothing now; the first real invoice.
 
-**Q57** · raised 24 Dec · Rent module: which NIN verification provider? Prices (Dec 2026): Monnify ₦60 per check (published); Ninja ₦100; Dojah about $0.04–0.06 a call (roughly ₦60–90, exact NIN rate after sign-up); Prembly from $0.50; Youverify and Korapay unpublished. I build against an interface with a test-mode provider; first real adapter Monnify, Dojah the alternative. The final choice is yours.
-Blocks: live NIN checks (not the build, which is R2).
-
-**Q44** · raised 20 Dec · Two things test mode could not prove: a completed hosted-checkout payment that uses a per-payment split group, and any completed transfer (Paystack's test mode cannot complete a transfer). Stands, and now it tests the sweep (3w): would you pay one ₦15,300 checkout from the Paystack test page with a per-payment split group I attach (the client's ₦15,000 and Flexsource's ₦300)? The transfer's fee can only be seen in live mode.
+**Q44** · raised 20 Dec · Two things test mode could not prove: a completed hosted-checkout payment that uses a per-payment split group, and any completed transfer (Paystack's test mode cannot complete a transfer). **25 Dec: the test checkout is ready** (₦15,300; split group `SPL_vFn0JI1Lcw`: client ₦15,000 to the test subaccount, Flexsource ₦300; reference `DEM-Q4422BDE29A`). You pay it from the Paystack test page with a test card, then I verify the shares. The transfer's fee can only be seen in live mode.
 Blocks: nothing. Detail: licence wallet spec, section 5; Q38.
-
-**Q12** · raised 19 Dec · Approve the WhatsApp template set draft (`docs/whatsapp-template-set.md` on feature/phase2-whatsapp), including its 6 review points?
-Blocks: submitting the templates to Meta (phase 2 go-live). Detail: spec 5, open decision 1.
 
 **Q8** · raised 18 Dec · Paystack (asked again 23 Dec): how a refund on a **split** transaction is allocated between the main account and the subaccounts. It decides how refunds interact with the sweep, which never takes anything from a refund. Paystack has already confirmed (23 Dec) that a split group accepts several verified subaccounts with a split formula, and that dynamic splits via the API are supported.
 Blocks: refunds on split payments (3w). Detail: spec 13, open decision 3.
-**Q9** · raised 18 Dec · Must WhatsApp (phase 2) be live before the rental tenant goes live, or is email-only at launch OK? (to confirm with the client)
-Blocks: nothing yet; it sets the rental go-live order. Options: (a) email-only at launch, as planned now; (b) phase 2 first. Detail: spec 13, open decision 2.
-
 ## Rentals plan (for your review)
 
-Now the **Rent module** (key `rentals`). Full plan: `docs/plan-rentals-module.md` on main; its 24 Dec update adds registration with NIN verification, quarterly and half-yearly rent, receipts, owner copies and the message-board notices (spec section 17), and moves the total to about 27–37 d (the table below is the older one). Its queue line is out of date: rentals now come after the licence wallet (3w) and console v2. The ESTAVO fee side of R3 is replaced by the wallet's sweep (`docs/spec-licence-wallet.md`, section 9). The open questions are Q21, Q22 and Q25 above.
+Now the **Rent module** (key `rentals`). Full plan: `docs/plan-rentals-module.md` on main; its 24 Dec update adds registration with NIN verification, quarterly and half-yearly rent, receipts, owner copies and the message-board notices (spec section 17), and moves the total to about 27–37 d (the table below is the older one). Its queue line is out of date: rentals now come after the licence wallet (3w) and console v2. The ESTAVO fee side of R3 is replaced by the wallet's sweep (`docs/spec-licence-wallet.md`, section 9). Q21, Q22 and Q25 are answered (23 Dec, below); Q9 is answered (e-mail only at launch).
 
 | # | Phase | Estimate |
 |---|---|---|
@@ -40,29 +31,35 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 **PDFs** (client letterhead): rent invoice, Rent Review Notice, Notice to Quit, Notice of Intention to Quit, Move-out Settlement Statement, Certificate of Exit, Owner Statement.
 
 **Conflicts with 3a and what's built**:
-1. ownership per unit on estates (Q21);
-2. one payee per Paystack transaction (Q22: multi-split);
+1. ~~ownership per unit on estates~~: settled (Q21 (b): the unit's existing owner counts as the sole owner);
+2. ~~one payee per Paystack transaction~~: settled (Q22 (a): multi-split through split groups);
 3. ~~fee modes against 3a's licence methods~~ and 4. ~~VAT on the fee~~: settled by the licence wallet (Q43, Q24);
 5. the estate move-out stays separate and is linked;
 6. the six-value occupancy beside Occupied/Vacant;
 7. the switch comes with phase 5 (a Master-only flag until then); the fee is the wallet's sweep (3w);
-8. WhatsApp parts follow Q9.
+8. WhatsApp parts follow phase 2 (Q9 (a): e-mail only at launch).
 
 ## Waiting on Gabriel's action (not decisions)
 
 - **Paystack KYC** (you're on it with Paystack): until it clears, POST /subaccount answers 403 "Sorry, We cannot add subaccount at the moment" (the test subaccount you made on the dashboard works, see Q54). Meanwhile the staging tenants take test payments without a subaccount (3b step 2). Blocks: creating subaccounts from ESTAVO, and live payments.
-- **The admin channel is built and tested (phase A, merged ea5ff8e); it waits for you.** Steps in `docs/admin-channel.md`: (1) the 8044 firewall rule; (2) the resolver line `address=/admin.flexsource.internal/10.100.56.12`; (3) the CA on your Mac; (4) set `ESTAVO_ADMIN_BIND=10.100.56.12` in `~/estavo-stack/.env`, run `ops/stack.sh admin-csr`, sign the request, put `admin.crt` in `secrets/admin-tls/`; (5) `ops/stack.sh admin-up`; (6) try `https://demo-estate.admin.flexsource.internal:8044/login`; (7) `ops/stack.sh admin-enforce on` (restarts the backend; a few seconds of pause on staging). Until step 7 nothing changes for you.
-- **Single sign-on is built (phase S, merged)**; the console site exists on staging. Your operator account `gabriel.adeyemo@flexsourceltd.com` is created with no password. In your own shell (they print credentials): `ops/console.py operator-2fa gabriel.adeyemo@flexsourceltd.com` (the authenticator URI) and `ops/console.py operator-reset-link gabriel.adeyemo@flexsourceltd.com` (set your password). Then sign in to a tenant at `https://demo-estate.admin.flexsource.internal:8044/api/method/estate_ops.sso.login` once the admin channel is up. Guide: `docs/single-sign-on.md`. Optional: set `estavo_alert_email` in the common site config to be e-mailed when a break-glass Master link is used.
-- **renew-paid cron**: approved 24 Dec (hourly, from `~/estavo-cron`); I install it the moment the invoice-payment branch is merged and deployed (the command is not on main yet). Each renewal it signs e-mails alerts@ to you (client, plan, old and new term, invoice number); a failure e-mails too, once per cause. Per client you set `licence_auto_renew: true` in its registry file; no tenant has it yet.
+- **admin-enforce** (stays OFF): the admin channel is live (see Answered), the console landing is deployed. When you have logged in and `/console` works, tell me and run `ops/stack.sh admin-enforce on` (it checks every tenant first; `off` undoes it at once).
+- **Single sign-on**: working (operator 2FA and password set, login works). The setup-wizard landing problem is fixed (25 Dec): the console's setup is marked complete and the operator lands on `/console`. Nothing for you except confirming it.
+- **Key backup**: run `ops/license.py backup-keys > estavo-keys-$(date +%F).tar.age` on billing-main, copy the file to the Mac, the VirtualBox host and Apple Passwords, and test-decrypt it with `age -d -i ~/.estavo/backup-age.key`. Also test-decrypt the newest `hooks/ledger-*.tar.age` from R2.
+- **Monnify sign-up** (Q57): the NIN adapter's live credentials come with it.
+- **WhatsApp template set** (Q12): you review `docs/whatsapp-template-set.md` separately; nothing is submitted to Meta until you approve.
 - **Meta app secret**: put it in `~/estavo-stack/secrets/hooks/whatsapp_app_secret` (mode 600). Then run `ops/tenant.py whatsapp <tenant>` per tenant, which asks for the token and never prints it. When ready, point the Meta webhook to `https://hooks.flexsourceltd.com/whatsapp/webhook`. Blocks: phase 2 on real numbers.
 - **Optional, `sudo apt install age`**: replaces the copy unpacked without root in `~/estavo-stack/tools/age`.
 
 ## Answered
+- **Q57** · 25 Dec · NIN verification: Monnify is the first real adapter, Dojah the alternative; the choice is final once you have signed up. The build continues against the interface with the test-mode provider.
+- **Q9** · 25 Dec · (a) e-mail only at rental launch; WhatsApp follows with phase 2.
+- **Admin channel live** · 25 Dec · Self-signed wildcard certificate `*.admin.flexsource.internal`, SHA-256 `C4:74…1D:17`, expires 25 Jan 2028, made on billing-main from the admin TLS key; no CA. This supersedes Q32 (the internal CA). `docs/admin-channel.md` has the fingerprint check and the renewal command; `ops/admin_cert.py check` (daily cron) e-mails alerts@ 30 days before expiry. admin-enforce is still off.
+- **Console landing** · 25 Dec · The console's setup wizard is marked complete (the console does no accounting, so no Company is made) and again on every migrate; the operator lands on `/console`: the tenants with an Open link. Tenant sites already complete the wizard when created.
 
 - **Backups (off-site, test-decrypt)** · 24 Dec · R2 upload works (demo-estate test, both objects in the bucket); test-decrypt of the R2 copy on the Mac passed (SHA-256 matches, archive lists database dump, files, private files, site_config). The 18 Dec `.enc` backup is deleted. The old per-tenant keys in `~/estavo-stack/secrets/backup/` are approved for deletion but my access is denied there: you delete them (`rm ~/estavo-stack/secrets/backup/*.key`).
 - **Q28** · 24 Dec · Old backup keys and the 18 Dec `.enc` backup: approved after the test-decrypt; the `.enc` is gone, the keys wait for your `rm`.
 - **Queue detail** · 24 Dec · Console v2 and 3w-2 come before the Rent module, as in Q51.
-- **renew-paid cron** · 24 Dec · Approved: hourly, from `~/estavo-cron`; e-mails alerts@ to you on each renewal and on failure; `licence_auto_renew` is set per client by you (none yet). Installed after the merge.
+- **renew-paid cron** · 25 Dec · Installed 24 Dec: hourly at :05 from `~/estavo-cron`, log `~/estavo-stack/backups/renew-paid.log`; e-mails alerts@ to you on each renewal and on failure (once per cause); `licence_auto_renew` is yours to set per client (none yet). `ops/license.py renew-paid --dry-run` shows what it would do.
 - **Q50 (receipts)** · 24 Dec · Top-ups get a "Receipt for licence credit" per payment (amount, date, Paystack reference, new balance; numbered RCT-<year>-<serial>), e-mailed from billing@ to the Finance Office and President and listed on /subscription-credit; not a tax invoice. Sweeps get no individual receipts: they are itemised on the monthly statement with a monthly total. You set the tax number yourself. Built.
 - **Q61** · 24 Dec · (24 Dec, later: the three VAT defaults are seeded in the ledger as dated entries, reason "initial defaults", effective 2026-12-01, so the audit trail shows what was in force from the first billing month; the tax number was set by you the same day.) VAT: Flexsource is VAT-registered; prices are quoted before VAT; the rate is a setting. Built as platform settings (`vat_registered`, `prices_include_vat`, `vat_rate`, `flexsource_tax_id`), dated and append-only, applying from the next billing month and never to issued invoices; a Tax Invoice is held, with an alert, until the tax number is set. **Waiting on you: the tax number** (in your own shell: `ops/tenant.py platform-setting flexsource_tax_id <TIN> --reason "registered TIN"`; `ops/tenant.py platform-settings` shows what is in force). Editing these from the Master console (operator role only, logged) comes with console v2.
 - **Mail setup** · 24 Dec · Done. Google Workspace (`smtp.gmail.com`, app password), three roles from `smtp.env`; the three addresses are "Send mail as" aliases. Header check on the external copy: From correct, SPF pass, DKIM pass (d=flexsourceltd.com, s=google), DMARC pass, inbox. Display names: alerts "ESTAVO Alerts", billing "Flexsource Billing", resident mail "<Estate name> via ESTAVO" with Reply-To the estate office (never noreply@; if no office address is set, the support address and a logged warning); no "Sent via ERPNext" footer on any site. These last fixes are on `feature/phase3w-1-statements`, in CI.
@@ -92,7 +89,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **Q35** · 20 Dec · Test payment on demo-estate: three card payments went through Paystack checkout, hooks routed and forwarded them, the site posted three Payment Entries ("Paystack (Test)") and the ₦10,000 invoice is Paid. The no-subaccount note was recorded on each share.
 - **Q34** · 19 Dec · Reset and Master links: never printed in my output again; you run `ops/tenant.py reset-link` and `ops/master.py link` yourself. The access branch is merged (c45a2a8) and deployed.
 - **Q33** · 19 Dec · Queue approved: A+S → merge 6, 4, 5r, 7 → console v1 → merge 5, 2 → console v2 → rentals R1–R6 → go-live → 3a.
-- **Q32** · 19 Dec · Q26, admin TLS: internal CA, key on your Mac (copy in your password manager).
+- **Q32** · 19 Dec · Q26, admin TLS: internal CA, key on your Mac. **Superseded 25 Dec** by the self-signed wildcard certificate (no CA).
 - **Q31** · 19 Dec evening · Order: current activity → 3b → admin channel + SSO → console v1 → console v2 → rentals R1–R6, with 4, 5r, 6 (+ cron), 7, 2, 5, 3a merged as their suites pass. Specs for SSO (4.4) and the console (4.2), decisions (13) and estimates (14) merged 1de048e; my view on the order is in the 19 Dec evening report.
 - **Q30** · 19 Dec · DOCKER-USER rule: not applied. The 10.100.56.0/24 subnet is behind the gateway firewall at 10.100.56.1, which admits only what you allow. Recorded in spec 13 (decision 4a) and `docs/npm-cloudflare-hooks.md`.
 - **Q29** · 19 Dec · Admin channel: Master and Flexsource administration only on a private channel on 10.100.56.12, separate port, never via NPM/Cloudflare or Twingate. Port **8044**. Spec 4.3, 13 and 14 (phase A, about 4–5 d), merged 0d2ef37; building after 3b.
@@ -118,7 +115,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 
 ## Status
 
-Updated 21 Dec.
+Updated 25 Dec.
 
 | Phase | Branch | State |
 |---|---|---|
@@ -127,13 +124,14 @@ Updated 21 Dec.
 | 3b | feature/phase3b-paystack-test | **merged**, tag phase-3b-2026-12-19 |
 | 3c | feature/phase3c-pwt | **merged**, tag phase-3c-2026-12-20: Pay with Transfer on our own page |
 | 3e | feature/phase3e-safeguards | **merged**, tag phase-3e-2026-12-20 |
-| A | feature/phaseA-admin-channel | **merged**, deployed with the rules OFF; waits for your firewall, resolver, CA and certificate |
-| S | feature/phaseS-sso | **merged**; the console site exists on staging; waits for the admin channel to go live |
+| A | feature/phaseA-admin-channel | **merged and LIVE** (25 Dec): self-signed wildcard certificate; admin-enforce still off |
+| S | feature/phaseS-sso | **merged and working**; operator login works; console landing page at `/console` (25 Dec) |
 | 4, 5r, 6 | feature/phase6-ops | **merged** together, tag phase-6-2026-12-21; backup cron installed |
 | 7 | feature/phase7-staging | **merged**, tag phase-7-2026-12-21; demo data being loaded on the two staging sites |
+| Backups | feature/backup-hooks-ledger | **merged** (25 Dec): the ledger is in the nightly backup and R2 (`hooks/`); runbook `docs/runbook-data-recovery.md`; restore commands not built yet |
 | 3a | feature/phase3a-tech-fee | **retired**, superseded by 3w (never merged) |
-| 3w | (plan) | licence wallet, three plans: spec and plan on main (`docs/spec-licence-wallet.md`, `docs/plan-licence-wallet-3w.md`), 21-27 d; nothing built; proposed next, Q51 |
-| 8 | (spec) | console v1 and v2, after 3w-1 |
+| 3w-1 | feature/phase3w-1-* | **merged and deployed** (24 Dec, tags phase-3w-1-2026-12-24, phase-3w-1b-2026-12-24): licence credit, sweeps, VAT, statements, receipts, renewal invoices with pay links and reminders, renew-paid cron. 3w-2 (WhatsApp and NIN metering) follows console v1/v2 |
+| 8 | (spec) | console v1 (read-only screens) is next; v2 (actions, platform settings) after; then restore commands and the Scenario B drill (a go-live blocker) |
 | 5 | feature/phase5-entitlements | coded; merge after console v1 (conflicts in hooks app.py) |
 | 2 | feature/phase2-whatsapp | coded; merge after console v1; Q12 (templates) is open |
-| R | docs/plan-rentals-module.md | plan on main; waits on Q21, Q22, Q25; after 3w and console v2 |
+| R | docs/plan-rentals-module.md | plan on main (Q21, Q22, Q25, Q9 answered); after 3w-2 and console v2; no real client until the restore drill passes |
