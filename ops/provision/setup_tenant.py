@@ -28,6 +28,12 @@ try:
 		from frappe.desk.page.setup_wizard.setup_wizard import setup_complete
 
 		year = getdate(nowdate()).year
+		# Frappe v16 marks its own wizard complete when the site is created, so the app stages take country, time zone and
+		# currency from System Settings, not from what we pass (set_missing_values): set them first, or the wizard fails
+		# with "Global Defaults: default_currency" (found in the 25 Dec onboarding dry run).
+		frappe.db.set_single_value("System Settings", {"country": cfg["country"], "time_zone": cfg["time_zone"],
+		                                               "currency": cfg["currency"], "language": "en"})
+		frappe.db.commit()
 		result = setup_complete({
 			"language": "English",
 			"country": cfg["country"],

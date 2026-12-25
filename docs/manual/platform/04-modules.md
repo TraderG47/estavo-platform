@@ -38,3 +38,27 @@ _Status: derived from the code on main (`estate_ops/services.py`, Estate Setting
 2. `notifications_enabled` is Flexsource-only, a go-live gate after the data is verified; each change is written to the Master action log. Per-notice-type toggles stay with the Estate Administrator.
 3. **Go-live blocker: entitlements (phase 5).** Without them a client Administrator can switch on any module within their tenant type (only `access_codes`, `fines` and `move_out` are in the code's `SERVICES` table; the other switches are plain Estate Settings fields). No paying client until phase 5 is merged.
 4. WhatsApp stays *Built, off by default*; the messaging page is *Coming* until phase 2 is merged and the Meta secret is in.
+
+## Enabling and disabling today
+_Status: **Live**_
+
+There is no `ops` command for module switches: they are fields of **Estate Settings** on the client's site, so the procedure is the same for the client's Estate Administrator and for you.
+
+**Client-switchable** (Estate Administrator, or you through **Open**): Estate Settings → *Services & modules* (access codes, fines, move-out) and the `enable_*` fields of *Resident lifecycle*. **Flexsource-only** (permission level 1 or 2: payment mode, LAWMA, missed-payment checks, automatic notifications, the WhatsApp number and template names): sign in as an operator, **Open** the client from `/console`, then Estate Settings.
+
+1. `/console` → **Open** next to the client (or the client's Administrator signs in).
+2. Desk → Estate Settings → the client's estate.
+3. Tick or untick the switch. Switching **Access codes** off asks you to confirm the number of active codes, which are then expired; nothing is deleted.
+4. Save. The form's version history records who changed what; the notifications gate is also written to the Master action log.
+
+**What you should see:** the module's pages, reports and menu entries appear or vanish; its scheduled jobs return at once while it is off; nothing is billed for it.
+**If it goes wrong:** switch it back. Switching on again resumes from the next run, with no back-billing.
+
+## Enabling and disabling in console v2
+_Status: **Coming** (console v2: module switches per client, operator only, logged)_
+
+## What happens to data when a module is switched off
+_Status: **Live**_
+
+Nothing is deleted. Records stay but are hidden (permission hooks refuse, workspace links and portal pages go), its charge Items are not raised, its WhatsApp commands answer as unknown, its endpoints and jobs refuse or return. The only exception is active access codes, which are expired (after the confirmation above) when the access-codes service is switched off.
+
