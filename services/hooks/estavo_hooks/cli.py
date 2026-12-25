@@ -74,6 +74,7 @@ def parser():
 		x.add_argument("--amount", required=True, type=float)
 		x.add_argument("--reason", default="")
 		x.add_argument("--reference", default="")
+		x.add_argument("--by", default="", help="who is making the entry (the host user, passed by ops/tenant.py)")
 	hs = sub.add_parser("history")
 	hs.add_argument("tenant")
 	al = sub.add_parser("alerts")
@@ -214,7 +215,7 @@ def run(h, argv, by=None) -> object:
 		if len((a.reason or "").strip()) < 3:
 			sys.exit("a reason is required (it is kept with the entry)")
 		try:
-			entry, created = wallet_mod.post(h.ledger, t["id"], h.env_of(t), kind, a.category, a.amount, reference=a.reference, reason=a.reason, by=by)
+			entry, created = wallet_mod.post(h.ledger, t["id"], h.env_of(t), kind, a.category, a.amount, reference=a.reference, reason=a.reason, by=a.by or by)
 		except wallet_mod.WalletError as e:
 			sys.exit(f"refused: {e}")
 		return {"entry": wallet_mod.view(entry), "created": created, "balance": h.ledger.wallet_balance(t["id"], h.env_of(t)) / 100}

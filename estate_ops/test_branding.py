@@ -112,3 +112,34 @@ class TestBranding(IntegrationTestCase):
 		self.assertNotIn(f"Estate Settings {COMPANY}: estate_display_name", branding.scan_site())
 		frappe.db.set_value("Estate Settings", COMPANY, "estate_display_name", "Willc" + "rown Court")
 		self.assertIn(f"Estate Settings {COMPANY}: estate_display_name", branding.scan_site())
+
+
+class TestNoPoweredByFooter(IntegrationTestCase):
+	def test_the_footer_names_neither_erpnext_nor_frappe(self):
+		html = frappe.render_template("templates/includes/footer/footer_powered.html", {})
+		self.assertNotIn("ERPNext", html)
+		self.assertNotIn("Frappe", html)
+
+
+class TestFlexsourceOnlySettings(IntegrationTestCase):
+	def test_notification_gate_and_meta_fields_are_flexsource_only(self):
+		meta = frappe.get_meta("Estate Settings")
+		for name in ("notifications_enabled", "whatsapp_sender_number", "whatsapp_phone_number_id", "wa_template_invoice_issued",
+		             "owner_escalation_template"):
+			self.assertEqual(meta.get_field(name).permlevel, 2, name)
+		self.assertEqual(meta.get_field("announcement_requires_approval").permlevel, 0)  # the Estate Administrator's
+		self.assertNotIn("System Manager", [f.label or "" for f in meta.fields if f.fieldtype == "Section Break"][1])
+
+	def test_switching_the_gate_is_logged(self):
+		from estate_ops.utils.estate_test_fixtures import make_company
+
+		company = make_company("Gate Log Estate", "GLE")
+		before = frappe.db.count("Master Action Log")
+		doc = frappe.get_doc("Estate Settings", company) if frappe.db.exists("Estate Settings", company) else frappe.get_doc(
+			{"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
+		doc.notifications_enabled = 1
+		doc.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.count("Master Action Log"), before + 1)
+		doc.notifications_enabled = 1
+		doc.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.count("Master Action Log"), before + 1)  # no change, no entry

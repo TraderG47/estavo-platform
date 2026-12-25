@@ -208,7 +208,7 @@
   {
    "fieldname": "announcements_section",
    "fieldtype": "Section Break",
-   "label": "Announcements (only the System Manager changes these)"
+   "label": "Announcements"
   },
   {
    "fieldname": "announcement_requires_approval",
@@ -254,13 +254,15 @@
   {
    "fieldname": "whatsapp_sender_number",
    "fieldtype": "Data",
-   "label": "WhatsApp Sender Number"
+   "label": "WhatsApp Sender Number",
+   "permlevel": 2
   },
   {
    "fieldname": "whatsapp_phone_number_id",
    "fieldtype": "Data",
    "label": "WhatsApp Phone Number ID",
-   "description": "Meta Cloud API phone number ID. Access token / app secret stay in site_config.json, never here."
+   "description": "Meta Cloud API phone number ID. Access token / app secret stay in site_config.json, never here.",
+   "permlevel": 2
   },
   {
    "fieldname": "resident_email_domain",
@@ -397,7 +399,8 @@
    "fieldname": "owner_escalation_template",
    "fieldtype": "Data",
    "label": "Landlord escalation (template name)",
-   "description": "Approved template with one text variable: the unit. Email is used when the owner has a real email address."
+   "description": "Approved template with one text variable: the unit. Email is used when the owner has a real email address.",
+   "permlevel": 2
   },
   {
    "fieldname": "retention_section",
@@ -420,7 +423,8 @@
    "fieldtype": "Check",
    "default": "0",
    "label": "Automatic notifications enabled",
-   "description": "Master switch, OFF by default. While off, NO automatic notification goes out on any channel (invoices, receipts, reminders, statements, issue updates, levy notices, landlord escalation, estate-started verification prompts); each is logged as Suppressed. Replies to resident commands and the ADD invitation are not affected."
+   "description": "Go-live gate, set by Flexsource once the data is verified. OFF by default. While off, NO automatic notification goes out on any channel. (Each notice type has its own switch, which the Estate Administrator controls.) Every change is logged.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_templates_section",
@@ -436,49 +440,57 @@
    "fieldname": "wa_template_verification_prompt",
    "fieldtype": "Data",
    "label": "Verification prompt (template name)",
-   "description": "Variables: 1 name, 2 unit."
+   "description": "Variables: 1 name, 2 unit.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_household_invite",
    "fieldtype": "Data",
    "label": "Household ADD invitation (template name)",
-   "description": "Variables: 1 who added them, 2 unit."
+   "description": "Variables: 1 who added them, 2 unit.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_invoice_issued",
    "fieldtype": "Data",
    "label": "Invoice issued (template name)",
-   "description": "Variables: 1 invoice, 2 amount, 3 due date. Button suffix: none (static Pay now link)."
+   "description": "Variables: 1 invoice, 2 amount, 3 due date. Button suffix: none (static Pay now link).",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_payment_receipt",
    "fieldtype": "Data",
    "label": "Payment receipt (template name)",
-   "description": "Variables: 1 amount, 2 date, 3 reference. URL button suffix: payment entry ID."
+   "description": "Variables: 1 amount, 2 date, 3 reference. URL button suffix: payment entry ID.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_payment_reminder",
    "fieldtype": "Data",
    "label": "Payment reminder / overdue (template name)",
-   "description": "Variables: 1 invoice, 2 amount, 3 due date."
+   "description": "Variables: 1 invoice, 2 amount, 3 due date.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_issue_update",
    "fieldtype": "Data",
    "label": "Issue update (template name)",
-   "description": "Variables: 1 issue ID, 2 status."
+   "description": "Variables: 1 issue ID, 2 status.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_monthly_statement",
    "fieldtype": "Data",
    "label": "Monthly statement available (template name)",
-   "description": "Variables: 1 month."
+   "description": "Variables: 1 month.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_levy_notice",
    "fieldtype": "Data",
    "label": "Levy notice (template name)",
-   "description": "Variables: 1 levy, 2 amount per unit, 3 invoice date."
+   "description": "Variables: 1 levy, 2 amount per unit, 3 invoice date.",
+   "permlevel": 2
   },
   {
    "fieldname": "late_after_months",
@@ -573,48 +585,56 @@
    "fieldname": "wa_template_pre_due",
    "fieldtype": "Data",
    "label": "Pre-due reminder (template name)",
-   "description": "Variables: 1 amount, 2 month, 3 due date."
+   "description": "Variables: 1 amount, 2 month, 3 due date.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_overdue",
    "fieldtype": "Data",
    "label": "Overdue notice (template name)",
-   "description": "Variables: 1 unit, 2 months owed, 3 total, 4 date services are withdrawn."
+   "description": "Variables: 1 unit, 2 months owed, 3 total, 4 date services are withdrawn.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_suspended",
    "fieldtype": "Data",
    "label": "Account suspended (template name)",
-   "description": "Variables: 1 unit, 2 months owed, 3 amount to pay to restore."
+   "description": "Variables: 1 unit, 2 months owed, 3 amount to pay to restore.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_new_notice",
    "fieldtype": "Data",
-   "label": "New notice (template name)"
+   "label": "New notice (template name)",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_restored",
    "fieldtype": "Data",
    "label": "Services restored (template name)",
-   "description": "Variables: 1 unit, 2 balance still owed."
+   "description": "Variables: 1 unit, 2 balance still owed.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_lawma",
    "fieldtype": "Data",
    "label": "LAWMA reminder (template name)",
-   "description": "Variables: 1 month, 2 amount."
+   "description": "Variables: 1 month, 2 amount.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_credit_low",
    "fieldtype": "Data",
    "label": "Credit running out (template name)",
-   "description": "Variables: 1 credit, 2 monthly charges, 3 month, 4 amount still needed."
+   "description": "Variables: 1 credit, 2 monthly charges, 3 month, 4 amount still needed.",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_role_change",
    "fieldtype": "Data",
    "label": "Role change",
-   "description": "Approved template name for role-change notices (estavo_role_change)."
+   "description": "Approved template name for role-change notices (estavo_role_change).",
+   "permlevel": 2
   },
   {
    "fieldname": "payments_section",
@@ -804,13 +824,15 @@
    "fieldname": "wa_template_visitor_pass_used",
    "fieldtype": "Data",
    "label": "Visitor pass used (template name)",
-   "description": "Approved template name for the gate check-in notice of a Standard code, or the final use of a Special code (estavo_visitor_pass_used)."
+   "description": "Approved template name for the gate check-in notice of a Standard code, or the final use of a Special code (estavo_visitor_pass_used).",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_visitor_pass_checkin",
    "fieldtype": "Data",
    "label": "Visitor pass check-in (template name)",
-   "description": "Approved template name for the gate check-in notice of a Special code with uses left (estavo_visitor_pass_checkin)."
+   "description": "Approved template name for the gate check-in notice of a Special code with uses left (estavo_visitor_pass_checkin).",
+   "permlevel": 2
   },
   {
    "fieldname": "reconcile_section",
@@ -998,57 +1020,68 @@
   {
    "fieldname": "wa_template_access_hold",
    "fieldtype": "Data",
-   "label": "Template: access hold placed"
+   "label": "Template: access hold placed",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_access_hold_payment",
    "fieldtype": "Data",
-   "label": "Template: access hold lifted, awaiting payment"
+   "label": "Template: access hold lifted, awaiting payment",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_access_hold_lifted",
    "fieldtype": "Data",
-   "label": "Template: access-code service restored"
+   "label": "Template: access-code service restored",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_moveout_clearance_request",
    "fieldtype": "Data",
-   "label": "Move-out clearance request"
+   "label": "Move-out clearance request",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_moveout_cleared",
    "fieldtype": "Data",
-   "label": "Move-out cleared"
+   "label": "Move-out cleared",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_moveout_override_notice",
    "fieldtype": "Data",
-   "label": "Move-out override notice"
+   "label": "Move-out override notice",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_moveout_debt_transfer",
    "fieldtype": "Data",
-   "label": "Move-out debt transfer"
+   "label": "Move-out debt transfer",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_ownership_change_submitted",
    "fieldtype": "Data",
-   "label": "Ownership change received"
+   "label": "Ownership change received",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_ownership_change_approved",
    "fieldtype": "Data",
-   "label": "Ownership change approved"
+   "label": "Ownership change approved",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_new_owner_welcome",
    "fieldtype": "Data",
-   "label": "New owner welcome"
+   "label": "New owner welcome",
+   "permlevel": 2
   },
   {
    "fieldname": "wa_template_owner_changed_tenant",
    "fieldtype": "Data",
-   "label": "Owner changed (tenant notice)"
+   "label": "Owner changed (tenant notice)",
+   "permlevel": 2
   },
   {
    "fieldname": "approvals_section",
@@ -1078,7 +1111,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-19 05:00:00.000000",
+ "modified": "2026-12-25 08:43:38.154254",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

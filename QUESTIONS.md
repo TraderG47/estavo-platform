@@ -134,6 +134,6 @@ Updated 21 Dec.
 | 3a | feature/phase3a-tech-fee | **retired**, superseded by 3w (never merged) |
 | 3w | (plan) | licence wallet, three plans: spec and plan on main (`docs/spec-licence-wallet.md`, `docs/plan-licence-wallet-3w.md`), 21-27 d; nothing built; proposed next, Q51 |
 | 8 | (spec) | console v1 and v2, after 3w-1 |
-| 5 | feature/phase5-entitlements | coded; merge after console v1 (conflicts in hooks app.py) |
+| 5 | feature/phase5-entitlements | coded; merge after console v1 (conflicts in hooks app.py). **Go-live blocker (25 Dec): no paying client until it is merged**, because without entitlements a client Administrator can switch on any module in their tenant type |
 | 2 | feature/phase2-whatsapp | coded; merge after console v1; Q12 (templates) is open |
 | R | docs/plan-rentals-module.md | plan on main; waits on Q21, Q22, Q25; after 3w and console v2 |
