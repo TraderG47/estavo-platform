@@ -16,6 +16,10 @@
         vat_rate, flexsource_tax_id); applies from next month at the earliest, never to issued invoices; the tax number from the day set
     ops/tenant.py statements [tenant] | platform-ledger YYYY-MM   issued statements and invoices; Flexsource's books for a month
     ops/tenant.py invoice-paid <FLX-number> --reference R    record the transfer for an Annual renewal or Own maintenance invoice
+    ops/tenant.py wallet <tenant>                           the client's licence credit: balance, activation, entries (internal name: wallet)
+    ops/tenant.py wallet-credit <tenant> --category C --amount NAIRA --reason R [--reference REF]    onboarding_prepayment, topup (a bank transfer),
+        refund_reversal, adjustment; logged with your user name
+    ops/tenant.py wallet-debit <tenant> --category adjustment --amount NAIRA --reason R               the only debit made by hand
     ops/tenant.py lock-prefixes                             mark prefix_locked: true on every tenant that has been paid
     ops/tenant.py paystack-key test|live                    store estavo-hooks' Paystack key (asked without echo, never printed)
     ops/tenant.py paystack-key migrate                      move phase 3's paystack_secret_key to paystack-test.env (test keys only)
@@ -245,6 +249,15 @@ def main(argv=None):
 	ps.add_argument("--verified", action="store_true")
 	ps.add_argument("--confirm-name")
 	ps.add_argument("--reason", default="")
+	wl = sub.add_parser("wallet")
+	wl.add_argument("tenant")
+	for name in ("wallet-credit", "wallet-debit"):
+		w = sub.add_parser(name)
+		w.add_argument("tenant")
+		w.add_argument("--category", required=True)
+		w.add_argument("--amount", required=True, help="naira")
+		w.add_argument("--reason", required=True)
+		w.add_argument("--reference", default="")
 	pa = sub.add_parser("payment-alerts")
 	pa.add_argument("--ack", type=int)
 	pa.add_argument("--note", default="")
@@ -275,6 +288,11 @@ def main(argv=None):
 		return None
 	if args.cmd in ("platform-settings", "statements", "platform-ledger"):
 		print(hooks_cli(args.cmd, *([args.tenant] if args.cmd == "statements" and args.tenant else []), *([args.period] if args.cmd == "platform-ledger" else [])).strip())
+		return None
+	if args.cmd in ("wallet", "wallet-credit", "wallet-debit"):
+		extra = ["--category", args.category, "--amount", args.amount, "--reason", args.reason, "--reference", args.reference,
+		         "--by", getpass.getuser()] if args.cmd != "wallet" else []
+		print(hooks_cli(args.cmd, args.tenant, *extra).strip())
 		return None
 	if args.cmd == "invoice-paid":
 		print(hooks_cli("invoice-paid", args.number, "--reference", args.reference, "--by", getpass.getuser()).strip())

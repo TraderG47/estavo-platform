@@ -61,3 +61,10 @@ class TestBackupKeys(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestLicenceLiteral(unittest.TestCase):
+	def test_a_licence_with_nulls_and_booleans_is_a_python_literal(self):
+		import ast
+		doc = {"plan": "flow", "terms": {"maintenance_paid_until": None, "flag": True, "n": 1.5}, "list": [None, "a"]}
+		self.assertEqual(ast.literal_eval(lic.licence_literal(doc)), doc)

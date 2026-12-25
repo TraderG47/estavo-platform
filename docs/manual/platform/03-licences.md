@@ -1,31 +1,80 @@
 # A3 · Licences
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 173b822 + settings-gates, 25 Dec 2026  ·  Status: DRAFT for review (batch 1)
 
-## Plans: Flow, Annual, Own, with every licence field and its default
-_Status: **Live**_
-_(to write)_
+A licence is a signed document stored in the client's `site_config.json` and logged in its registry file. Only `ops/license.py` signs one. Plans: **Flow** (prepaid licence credit, no expiry), **Annual** (a 12 or 24 month term), **Own** (perpetual with yearly maintenance). The signed values below are the plan's terms; the defaults apply unless you set a term.
 
-## Issuing a licence (`ops/license.py`) and the client approval record
+## Plans and every term with its default
 _Status: **Live**_
-_(to write)_
+
+| Plan | Term | Allowed | Default |
+|---|---|---|---|
+| flow | `billing_basis` | per_unit, percent_of_rent, flat | per_unit |
+| flow | `unit_price` | 0–10000000 | 1000 |
+| flow | `billable_unit_rule` | occupied_with_floor, all_declared | occupied_with_floor |
+| flow | `minimum_monthly_charge` | 0–100000000 | 0 |
+| flow | `rent_fee_percent` | 0–100 | 0 |
+| flow | `rent_fee_minimum_per_unit` | 0–10000000 | 0 |
+| flow | `flat_monthly_charge` | 0–1000000000 | 0 |
+| flow | `onboarding_fee` | 0–1000000000 | 0 |
+| flow | `prepay_months_at_onboarding` | 0–12 | 2 |
+| flow | `sweep_cap_percent` | 0–10 | 3 |
+| flow | `wallet_target_months` | 1–3 | 1 |
+| flow | `wallet_buffer` | 0–1000000000 | 0 |
+| flow | `annual_prepay_discount_percent` | 0–50 | 10 |
+| flow | `whatsapp_allowance_per_month` | 0–1000000 | 0 |
+| annual | `term_months` | 12, 24 | 12 |
+| annual | `annual_price` | 0–10000000000 | 0 |
+| annual | `prepay_discount_percent` | 0–50 | 10 |
+| annual | `renewal_invoice_days` | 1–120 | 30 |
+| annual | `whatsapp_allowance_per_month` | 0–1000000 | 500 |
+| perpetual | `licence_fee` | 0–10000000000 | 500000 |
+| perpetual | `annual_maintenance` | 0–10000000000 | 250000 |
+| perpetual | `maintenance_paid_until` | date | None |
+| perpetual | `whatsapp_allowance_per_month` | 0–1000000 | 0 |
+
+Terms every plan carries (defaults): `overage_unit_price` 1000, `whatsapp_margin_percent` 20, `wallet_grace_days` 7, `topup_fee_bearer` `client`. `vat_percent` is no longer used: VAT comes from the platform settings (A5). Every price is a placeholder until you set it for the client with `--term NAME=VALUE`. Also signed with the licence: `licensed_units` (the number agreed with the client: a minimum, never a ceiling), the start, the expiry for Annual, and `grace_weeks` (1 to 4).
+
+## Issuing a licence
+_Status: **Live**_
+
+**When:** a client has approved the price in writing and you have decided. **Who:** only on Gabriel's word naming the client, plan and period. Claude Code never signs a real client's licence on its own.
+
+1. In `ops/tenants/<id>.yaml` add `billing_approval:` with `approver`, `date` and `document` (the client's approval of what it will pay). Without it a plan licence is refused for a customer.
+2. Run (Flow shown; `annual` takes `--term term_months=12|24`; `perpetual` is Own):
+```
+ops/license.py issue <id> --plan flow --licensed-units 40 --confirm --requested-by "Gabriel Adeyemo, <date>, <order form>"
+ops/license.py show <id>
+```
+3. Commit the registry change (`licences:` records every licence issued; never edit it by hand).
+
+**What you should see:** `show` prints the licence, its serial and expiry. The signed copy is kept in `~/estavo-stack/licences/<id>/<serial>.json` (not secret). Staging tenants (`staging: true`) are licensed automatically with a 3-month demo (`ops/license.py ensure`) and need no approval record. **If it goes wrong:** "REFUSED: no billing_approval" means step 1; "REFUSED" about `--confirm` means a customer needs `--confirm --requested-by`.
+
+Other commands: `renew <tenant> --years 1..5`, `apply <tenant> <file>` (install a licence issued earlier), `digest` (one line per tenant that needs attention).
 
 ## Licensed units, billable units and the true-up
 _Status: **Live**_
-_(to write)_
 
-## Renewal: manual, `renew-paid`, `licence_auto_renew`
-_Status: **Live**_
-_(to write)_
+`licensed_units` is the minimum agreed. Billable units follow `billable_unit_rule`: `occupied_with_floor` (occupied units, never fewer than the floor) or `all_declared`. At the end of the month the credit is charged the difference as a *true-up* if billable units exceeded the licensed number, and a statement lists it (A5). Details: `docs/spec-licence-wallet.md`.
 
-## Grace and hold, and what is blocked during hold
+## Renewal
 _Status: **Live**_
-_(to write)_
 
-## The signing key: where it lives, `backup-keys`, what happens if it is lost
+- **Manual:** `ops/license.py renew <tenant> --years N` (on Gabriel's word, as above).
+- **Paid renewal:** an Annual renewal invoice or an Own maintenance invoice is paid on the Paystack link or recorded with `ops/tenant.py invoice-paid`. Then `ops/license.py renew-paid` signs the renewal for every client with `licence_auto_renew: true` in its registry file; run hourly by cron. Annual starts on the day the paid term begins; Own moves its maintenance date at once. `--dry-run` shows what it would do and signs nothing.
+- **Your switch:** `licence_auto_renew: true` is set per client, by Gabriel only. Each renewal e-mails alerts@ to you with client, plan, old and new term and invoice; a failure e-mails once per cause.
+
+## Grace and hold
 _Status: **Live**_
-_(to write)_
+
+After a licence expires, `grace_weeks` run; then the client is **on hold**. On hold: staff tools are blocked, the gate stops checking codes and falls back to manual entry, residents' payments stay open. Flow also has `wallet_grace_days` for a negative credit (A5). Paying or renewing lifts the hold.
+
+## The signing key
+_Status: **Live**_
+
+The private key is `~/.config/estavo/licence/<kid>.key` (mode 600) on billing-main only; its public half is in `estate_ops/licensing/keys.py`. Only `ops/license.py` opens it. **Back it up:** `ops/license.py backup-keys > estavo-keys-$(date +%F).tar.age` writes the licence and Master link keys, age-encrypted to the backup key, to a file (it refuses to print to a terminal). Keep copies on the Mac, the VirtualBox host and Apple Passwords. **If the key is lost:** licences already signed keep verifying until they expire, but none can be issued or renewed; a new key would mean a new `kid` and every client re-signed.
 
 ## Verifying a licence
 _Status: **Live**_
-_(to write)_
+
+`ops/license.py show <tenant>` prints what a site holds; the site checks the signature against the public keys in the code. `ops/license.py digest` lists tenants needing attention (expiring, on hold, unlicensed).

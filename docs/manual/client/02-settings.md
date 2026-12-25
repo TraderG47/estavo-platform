@@ -1,10 +1,12 @@
 # B2 · Estate Settings
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 173b822 + settings-gates branch, 25 Dec 2026  ·  Status: OUTLINE (inventory from the DocType; effect text to be completed)
 
-Every field of Estate Settings, from the DocType. **Who may change**: *Estate Administrator* (everyone else reads: President, Finance Office); *Set by Flexsource* = permission level 1 or 2, only Flexsource can change it (the client sees the value, level 2 only; level 1 hidden from the client). **Logged**: Estate Settings keeps a version history of every change (the DocType tracks changes); the Resident lifecycle section also requires a written reason.
+Every field of Estate Settings, from the DocType. **Who may change:** *Estate Administrator* (the President and Finance Office can read); *Set by Flexsource* = only Flexsource can change it (you can still see level-2 values; the Payments block is hidden from you). **Logged:** Estate Settings keeps a version history of every change; the Resident lifecycle section also asks for a written reason, and switching automatic notifications on or off is also written to Flexsource's action log.
 
-_Status of each setting follows the feature it controls (see A4). Effect text is the field's own description; where it is empty, it is to be written from the code._
+**Automatic notifications are set by Flexsource at go-live**, after your data (units, residents, contact numbers) has been checked together with you. Until then no automatic message goes out on any channel. The notice-type switches (for example the check-in notice) stay yours.
+
+_Effect text is the field's own description; where empty it is to be written from the code (step 2)._
 
 ## Access Codes
 
@@ -16,7 +18,7 @@ _Status of each setting follows the feature it controls (see A4). Effect text is
 | `special_code_max_validity_days` | Special Code Max Validity (Days) | Int | 10 | Estate Administrator |  |
 | `special_code_max_uses` | Special Code Max Uses | Int | 12 | Estate Administrator |  |
 
-## Announcements (only the System Manager changes these)
+## Announcements
 
 | Field (name) | Label | Type | Default | Who may change | What it does |
 |---|---|---|---|---|---|
@@ -31,8 +33,8 @@ _Status of each setting follows the feature it controls (see A4). Effect text is
 
 | Field (name) | Label | Type | Default | Who may change | What it does |
 |---|---|---|---|---|---|
-| `whatsapp_sender_number` | WhatsApp Sender Number | Data |  | Estate Administrator |  |
-| `whatsapp_phone_number_id` | WhatsApp Phone Number ID | Data |  | Estate Administrator | Meta Cloud API phone number ID. Access token / app secret stay in site_config.json, never here. |
+| `whatsapp_sender_number` | WhatsApp Sender Number | Data |  | Set by Flexsource (visible to you) |  |
+| `whatsapp_phone_number_id` | WhatsApp Phone Number ID | Data |  | Set by Flexsource (visible to you) | Meta Cloud API phone number ID. Access token / app secret stay in site_config.json, never here. |
 | `resident_email_domain` | Resident Placeholder Email Domain | Data |  | Estate Administrator | Used to build a placeholder login email (<customer-id>@<this domain>) for residents who don't give us a real email. |
 
 ## Services & modules
@@ -69,7 +71,7 @@ _Status of each setting follows the feature it controls (see A4). Effect text is
 | Field (name) | Label | Type | Default | Who may change | What it does |
 |---|---|---|---|---|---|
 | `escalate_suspended_to_owner` | Tell the Building owner when a unit's account is suspended | Check | 1 | Estate Administrator |  |
-| `owner_escalation_template` | Landlord escalation (template name) | Data |  | Estate Administrator | Approved template with one text variable: the unit. Email is used when the owner has a real email address. |
+| `owner_escalation_template` | Landlord escalation (template name) | Data |  | Set by Flexsource (visible to you) | Approved template with one text variable: the unit. Email is used when the owner has a real email address. |
 
 ## Former Residents
 
@@ -81,26 +83,26 @@ _Status of each setting follows the feature it controls (see A4). Effect text is
 
 | Field (name) | Label | Type | Default | Who may change | What it does |
 |---|---|---|---|---|---|
-| `notifications_enabled` | Automatic notifications enabled | Check | 0 | Estate Administrator | Master switch, OFF by default. While off, NO automatic notification goes out on any channel (invoices, receipts, reminders, statements, issue updates, levy noti |
+| `notifications_enabled` | Automatic notifications enabled | Check | 0 | Set by Flexsource at go-live (visible to you) | Go-live gate, set by Flexsource once the data is verified. OFF by default. While off, NO automatic notification goes out on any channel. (Each notice type has its own swi |
 
 ## WhatsApp message templates
 
 | Field (name) | Label | Type | Default | Who may change | What it does |
 |---|---|---|---|---|---|
-| `wa_template_verification_prompt` | Verification prompt (template name) | Data |  | Estate Administrator | Variables: 1 name, 2 unit. |
-| `wa_template_household_invite` | Household ADD invitation (template name) | Data |  | Estate Administrator | Variables: 1 who added them, 2 unit. |
-| `wa_template_invoice_issued` | Invoice issued (template name) | Data |  | Estate Administrator | Variables: 1 invoice, 2 amount, 3 due date. Button suffix: none (static Pay now link). |
-| `wa_template_payment_receipt` | Payment receipt (template name) | Data |  | Estate Administrator | Variables: 1 amount, 2 date, 3 reference. URL button suffix: payment entry ID. |
-| `wa_template_payment_reminder` | Payment reminder / overdue (template name) | Data |  | Estate Administrator | Variables: 1 invoice, 2 amount, 3 due date. |
-| `wa_template_issue_update` | Issue update (template name) | Data |  | Estate Administrator | Variables: 1 issue ID, 2 status. |
-| `wa_template_monthly_statement` | Monthly statement available (template name) | Data |  | Estate Administrator | Variables: 1 month. |
-| `wa_template_levy_notice` | Levy notice (template name) | Data |  | Estate Administrator | Variables: 1 levy, 2 amount per unit, 3 invoice date. |
+| `wa_template_verification_prompt` | Verification prompt (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 name, 2 unit. |
+| `wa_template_household_invite` | Household ADD invitation (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 who added them, 2 unit. |
+| `wa_template_invoice_issued` | Invoice issued (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 invoice, 2 amount, 3 due date. Button suffix: none (static Pay now link). |
+| `wa_template_payment_receipt` | Payment receipt (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 amount, 2 date, 3 reference. URL button suffix: payment entry ID. |
+| `wa_template_payment_reminder` | Payment reminder / overdue (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 invoice, 2 amount, 3 due date. |
+| `wa_template_issue_update` | Issue update (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 issue ID, 2 status. |
+| `wa_template_monthly_statement` | Monthly statement available (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 month. |
+| `wa_template_levy_notice` | Levy notice (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 levy, 2 amount per unit, 3 invoice date. |
 | `late_after_months` | Late after (months owed) | Int | 3 | Estate Administrator | A unit that owes this many calendar months of bills is SUSPENDED (LAWMA excluded). |
 | `verification_expiry_hours` | WhatsApp verification prompt expires after (hours) | Int | 24 | Estate Administrator | An unanswered 'Are you ...?' prompt lapses after this long; the next message from that number sends it again, up to 3 times, then the estate office is told. |
 | `reactivation_min_percent` | Reactivation: minimum % of balance to pay | Int | 50 | Estate Administrator | Share of the outstanding balance (LAWMA excluded) a suspended unit must pay to get services back. No late fee. |
 | `pre_due_reminder_days` | Pre-due reminders: last N days of the month | Int | 7 | Estate Administrator |  |
 | `overdue_reminder_days` | Overdue reminders: days of the month | Data | 1,15 | Estate Administrator | Comma-separated days; a reminder also goes out on the first day of the last week of the month. |
-| `lawma_enabled` | LAWMA enabled | Check | 1 | Set by Flexsource | System Manager only. OFF: no LAWMA invoices, reminders, defaulter lists or emails, no "Pay LAWMA only" option, and the monthly total (pay ahead, covers you to,  |
+| `lawma_enabled` | LAWMA enabled | Check | 1 | Set by Flexsource | System Manager only. OFF: no LAWMA invoices, reminders, defaulter lists or emails, no "Pay LAWMA only" option, and the monthly total (pay ahead, covers you to, reminders) |
 | `lawma_reminder_days` | LAWMA reminders: first N days of the month | Int | 7 | Estate Administrator |  |
 
 ## Billing (Phase 4)
@@ -113,24 +115,24 @@ _Status of each setting follows the feature it controls (see A4). Effect text is
 
 | Field (name) | Label | Type | Default | Who may change | What it does |
 |---|---|---|---|---|---|
-| `access_code_income_treatment` | Access-code charge is | Select | Estate income | Estate Administrator | Where the Access Code Service charge is booked. Estate income: the estate's income account. Payable to Flexsource: a liability account, like LAWMA, so it is nev |
+| `access_code_income_treatment` | Access-code charge is | Select | Estate income | Estate Administrator | Where the Access Code Service charge is booked. Estate income: the estate's income account. Payable to Flexsource: a liability account, like LAWMA, so it is never estate  |
 | `access_code_liability_account` | Access-code fees payable account | Link |  | System-maintained (read-only) | Created under Current Liabilities when 'Payable to Flexsource' is chosen. |
 | `default_charges` | Default monthly charges | Table |  | Estate Administrator | One row per fee and unit type. A Unit's own Charge Settings override these for that unit only. |
-| `wa_template_pre_due` | Pre-due reminder (template name) | Data |  | Estate Administrator | Variables: 1 amount, 2 month, 3 due date. |
-| `wa_template_overdue` | Overdue notice (template name) | Data |  | Estate Administrator | Variables: 1 unit, 2 months owed, 3 total, 4 date services are withdrawn. |
-| `wa_template_suspended` | Account suspended (template name) | Data |  | Estate Administrator | Variables: 1 unit, 2 months owed, 3 amount to pay to restore. |
-| `wa_template_new_notice` | New notice (template name) | Data |  | Estate Administrator |  |
-| `wa_template_restored` | Services restored (template name) | Data |  | Estate Administrator | Variables: 1 unit, 2 balance still owed. |
-| `wa_template_lawma` | LAWMA reminder (template name) | Data |  | Estate Administrator | Variables: 1 month, 2 amount. |
-| `wa_template_credit_low` | Credit running out (template name) | Data |  | Estate Administrator | Variables: 1 credit, 2 monthly charges, 3 month, 4 amount still needed. |
-| `wa_template_role_change` | Role change | Data |  | Estate Administrator | Approved template name for role-change notices (estavo_role_change). |
+| `wa_template_pre_due` | Pre-due reminder (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 amount, 2 month, 3 due date. |
+| `wa_template_overdue` | Overdue notice (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 unit, 2 months owed, 3 total, 4 date services are withdrawn. |
+| `wa_template_suspended` | Account suspended (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 unit, 2 months owed, 3 amount to pay to restore. |
+| `wa_template_new_notice` | New notice (template name) | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_restored` | Services restored (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 unit, 2 balance still owed. |
+| `wa_template_lawma` | LAWMA reminder (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 month, 2 amount. |
+| `wa_template_credit_low` | Credit running out (template name) | Data |  | Set by Flexsource (visible to you) | Variables: 1 credit, 2 monthly charges, 3 month, 4 amount still needed. |
+| `wa_template_role_change` | Role change | Data |  | Set by Flexsource (visible to you) | Approved template name for role-change notices (estavo_role_change). |
 
 ## Payments
 
 | Field (name) | Label | Type | Default | Who may change | What it does |
 |---|---|---|---|---|---|
 | `active_gateway_account` | Active payment gateway account | Link |  | Set by Flexsource | The gateway account new payment sessions use (Paystack through estavo-hooks). Switching between the test and live account is a settings change. |
-| `payment_mode` | Payment mode | Select | Off | Set by Flexsource | Off: no Pay button anywhere (webhooks for sessions already issued are still processed). Demo: needs a sandbox account; only the Demo testers (and links belongin |
+| `payment_mode` | Payment mode | Select | Off | Set by Flexsource | Off: no Pay button anywhere (webhooks for sessions already issued are still processed). Demo: needs a sandbox account; only the Demo testers (and links belonging to them) |
 | `demo_testers` | Demo testers | Table |  | Set by Flexsource | Users who see the Pay button in Demo mode. A /p/<token> link also shows Pay when its customer is linked to one of them. |
 | `payments_fallback_email` | Payments email (fallback) | Data |  | Set by Flexsource | Paystack needs an email for each payment. Used when the payer has no real email (placeholder resident emails are never sent to Paystack). |
 | `min_custom_payment` | Minimum for 'Pay another amount' | Currency | 1000 | Set by Flexsource | The smallest amount a payer may choose under 'Pay another amount' (naira). |
@@ -140,8 +142,8 @@ _Status of each setting follows the feature it controls (see A4). Effect text is
 | `gateway_surcharge_cap` | Processing fee cap (before VAT) | Currency | 1000 | Set by Flexsource | The most the base processing fee can be, in naira, before VAT. |
 | `surcharge_vat_enabled` | VAT on the processing fee | Check | 1 | Set by Flexsource | Tick if VAT is charged on the processing fee. Untick to switch it off (e.g. on tax advice). |
 | `surcharge_vat_percent` | VAT % on the fee | Float | 7.5 | Set by Flexsource | VAT rate on the processing fee, as a percentage (7.5). |
-| `webhook_rejection_alert_threshold` | Webhook rejections that raise an alert (per hour) | Int | 10 | Set by Flexsource | Rejected webhooks (bad or missing signature) are recorded as Gateway Events. When more than this many arrive within an hour, the System Managers get one alert ( |
-| `failed_link_alert_threshold` | Failed link attempts that raise an alert (per hour) | Int | 10 | Set by Flexsource | Failed password, login, pay and issue links are recorded in Activity Log. When one address or one user has more than this many within an hour, the System Manage |
+| `webhook_rejection_alert_threshold` | Webhook rejections that raise an alert (per hour) | Int | 10 | Set by Flexsource | Rejected webhooks (bad or missing signature) are recorded as Gateway Events. When more than this many arrive within an hour, the System Managers get one alert (at most on |
+| `failed_link_alert_threshold` | Failed link attempts that raise an alert (per hour) | Int | 10 | Set by Flexsource | Failed password, login, pay and issue links are recorded in Activity Log. When one address or one user has more than this many within an hour, the System Managers get one |
 | `default_gate` | Default gate | Link |  | Estate Administrator | Recorded when a guard's check-in names no valid gate and the guard has no default gate of their own. Must be an active Gate of this estate. |
 | `notify_issuer_on_checkin` | Notify the code issuer on check-in | Check | 1 | Estate Administrator | WhatsApp the resident who issued a code when the guard confirms an entry (gate, time and guard). Not held by the notifications master switch. |
 | `send_code_qr_on_whatsapp` | QR codes on access codes | Check | 0 | Estate Administrator | On: every CODE / SPECIAL reply is one picture (QR and code), the portal shows the QR, and /gate offers Scan. Off: text only. |
@@ -152,17 +154,17 @@ _Status of each setting follows the feature it controls (see A4). Effect text is
 | `gate_record_retention_days` | Keep gate keys and sessions (days) | Int | 365 | Estate Administrator | At least 365. |
 | `access_code_retention_days` | Keep used, expired and cancelled access codes (days) | Int | 365 | Estate Administrator | At least 90. Older codes are archived (encrypted) to off-site storage, then deleted, a small batch each night. |
 | `gate_action_log_retention_years` | Keep the gate action log (years) | Int | 3 | Estate Administrator | At least 1. |
-| `wa_template_visitor_pass_used` | Visitor pass used (template name) | Data |  | Estate Administrator | Approved template name for the gate check-in notice of a Standard code, or the final use of a Special code (estavo_visitor_pass_used). |
-| `wa_template_visitor_pass_checkin` | Visitor pass check-in (template name) | Data |  | Estate Administrator | Approved template name for the gate check-in notice of a Special code with uses left (estavo_visitor_pass_checkin). |
+| `wa_template_visitor_pass_used` | Visitor pass used (template name) | Data |  | Set by Flexsource (visible to you) | Approved template name for the gate check-in notice of a Standard code, or the final use of a Special code (estavo_visitor_pass_used). |
+| `wa_template_visitor_pass_checkin` | Visitor pass check-in (template name) | Data |  | Set by Flexsource (visible to you) | Approved template name for the gate check-in notice of a Special code with uses left (estavo_visitor_pass_checkin). |
 
 ## Missed-payment checks
 
 | Field (name) | Label | Type | Default | Who may change | What it does |
 |---|---|---|---|---|---|
-| `reconcile_enabled` | Missed-payment checks on | Check | 1 | Set by Flexsource | Master switch. Off: nothing runs, including the startup, deploy and pre-suspension runs, and payments missed by the webhook are NOT recorded automatically. |
-| `reconcile_interval_minutes` | Check every (minutes) | Int | 10 | Set by Flexsource | From 5 to 1440 (300 = every 5 hours). Takes effect at once, no restart. |
-| `reconcile_on_startup_and_deploy` | Also check straight after a restart or deploy | Check | 1 | Set by Flexsource |  |
-| `reconcile_before_suspension_run` | Also check just before the 1st-of-month suspension run | Check | 1 | Set by Flexsource |  |
+| `reconcile_enabled` | Missed-payment checks on | Check | 1 | Set by Flexsource (visible to you) | Master switch. Off: nothing runs, including the startup, deploy and pre-suspension runs, and payments missed by the webhook are NOT recorded automatically. |
+| `reconcile_interval_minutes` | Check every (minutes) | Int | 10 | Set by Flexsource (visible to you) | From 5 to 1440 (300 = every 5 hours). Takes effect at once, no restart. |
+| `reconcile_on_startup_and_deploy` | Also check straight after a restart or deploy | Check | 1 | Set by Flexsource (visible to you) |  |
+| `reconcile_before_suspension_run` | Also check just before the 1st-of-month suspension run | Check | 1 | Set by Flexsource (visible to you) |  |
 | `last_reconcile_run` | Last check | Datetime |  | System-maintained (read-only) |  |
 | `last_reconcile_result` | Last result | Small Text |  | System-maintained (read-only) |  |
 
@@ -172,7 +174,7 @@ _Status of each setting follows the feature it controls (see A4). Effect text is
 |---|---|---|---|---|---|
 | `lifecycle_change_reason` | Reason for change | Small Text |  | Estate Administrator | Required when anything in this section is changed. Cleared after saving; kept in the version log. |
 | `enable_two_step_moveout` | Two-step move-out (Initiate, then Complete) | Check | 1 | Estate Administrator |  |
-| `enable_landlord_clearance` | Landlord clearance | Check | 0 | Estate Administrator | On: a tenant's move-out waits for the landlord to clear it in the portal (owner-occupied units, short-lets and exempt blocks are not held). Needs Two-step move- |
+| `enable_landlord_clearance` | Landlord clearance | Check | 0 | Estate Administrator | On: a tenant's move-out waits for the landlord to clear it in the portal (owner-occupied units, short-lets and exempt blocks are not held). Needs Two-step move-out and La |
 | `landlord_reminder_max` | Landlord reminders (most) | Int | 5 | Estate Administrator |  |
 | `enable_clearance_override` | Estate President may override clearance | Check | 0 | Estate Administrator | On: the Estate President can clear a waiting move-out without the landlord, with a written reason (logged). Needs Landlord clearance. |
 | `enable_tenant_debt_transfer` | Transfer a tenant's debt to the landlord | Check | 0 | Estate Administrator | On: when a tenant moves out owing money, the debt moves to the unit's owner by one Journal Entry. Off: the debt stays with the former tenant. |
@@ -184,22 +186,22 @@ _Status of each setting follows the feature it controls (see A4). Effect text is
 | `enable_gate_exit_check` | "Cleared exits" search on /gate | Check | 1 | Estate Administrator |  |
 | `enable_access_hold` | Access hold on a unit | Check | 1 | Estate Administrator |  |
 | `stop_access_billing_on_hold` | Do not bill the access-code charge while on hold | Check | 1 | Estate Administrator |  |
-| `enable_short_let` | Short-let units | Check | 0 | Estate Administrator | On: the Estate Administrator can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies. Cannot be switched of |
+| `enable_short_let` | Short-let units | Check | 0 | Estate Administrator | On: the Estate Administrator can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies. Cannot be switched off while a  |
 | `enable_arrival_grace` | Arrival grace (arrival month not billed) | Check | 1 | Estate Administrator |  |
-| `enable_landlord_portal` | Landlord portal | Check | 0 | Estate Administrator | On: owners can text LOGIN and see their units, bills and payments under My properties, even if they do not live there. Needed by Landlord clearance and Change o |
-| `enable_ownership_change` | Change of ownership by the owner | Check | 0 | Estate Administrator | On: after the Estate Administrator allows it on a unit, the owner can submit a change of ownership, approved on or after its effective date. Needs Landlord port |
+| `enable_landlord_portal` | Landlord portal | Check | 0 | Estate Administrator | On: owners can text LOGIN and see their units, bills and payments under My properties, even if they do not live there. Needed by Landlord clearance and Change of ownershi |
+| `enable_ownership_change` | Change of ownership by the owner | Check | 0 | Estate Administrator | On: after the Estate Administrator allows it on a unit, the owner can submit a change of ownership, approved on or after its effective date. Needs Landlord portal. |
 | `ownership_change_window_days` | Days a change-of-ownership permission stays open | Int | 90 | Estate Administrator |  |
-| `wa_template_access_hold` | Template: access hold placed | Data |  | Estate Administrator |  |
-| `wa_template_access_hold_payment` | Template: access hold lifted, awaiting payment | Data |  | Estate Administrator |  |
-| `wa_template_access_hold_lifted` | Template: access-code service restored | Data |  | Estate Administrator |  |
-| `wa_template_moveout_clearance_request` | Move-out clearance request | Data |  | Estate Administrator |  |
-| `wa_template_moveout_cleared` | Move-out cleared | Data |  | Estate Administrator |  |
-| `wa_template_moveout_override_notice` | Move-out override notice | Data |  | Estate Administrator |  |
-| `wa_template_moveout_debt_transfer` | Move-out debt transfer | Data |  | Estate Administrator |  |
-| `wa_template_ownership_change_submitted` | Ownership change received | Data |  | Estate Administrator |  |
-| `wa_template_ownership_change_approved` | Ownership change approved | Data |  | Estate Administrator |  |
-| `wa_template_new_owner_welcome` | New owner welcome | Data |  | Estate Administrator |  |
-| `wa_template_owner_changed_tenant` | Owner changed (tenant notice) | Data |  | Estate Administrator |  |
+| `wa_template_access_hold` | Template: access hold placed | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_access_hold_payment` | Template: access hold lifted, awaiting payment | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_access_hold_lifted` | Template: access-code service restored | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_moveout_clearance_request` | Move-out clearance request | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_moveout_cleared` | Move-out cleared | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_moveout_override_notice` | Move-out override notice | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_moveout_debt_transfer` | Move-out debt transfer | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_ownership_change_submitted` | Ownership change received | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_ownership_change_approved` | Ownership change approved | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_new_owner_welcome` | New owner welcome | Data |  | Set by Flexsource (visible to you) |  |
+| `wa_template_owner_changed_tenant` | Owner changed (tenant notice) | Data |  | Set by Flexsource (visible to you) |  |
 
 ## Estate President approvals
 

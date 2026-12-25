@@ -139,6 +139,18 @@ class EstateSettings(Document):
 		if self.has_value_changed("access_code_income_treatment"):
 			apply_access_code_account(self.company)
 		self.log_and_prepare_payments()
+		self.log_notification_gate()
+
+	def log_notification_gate(self):
+		"""The go-live gate (set by Flexsource once the data is verified) is logged every time it changes: who, when, from what."""
+		before = self.get_doc_before_save()
+		old = int(before.get("notifications_enabled") or 0) if before else 0
+		new = int(self.get("notifications_enabled") or 0)
+		if old != new:
+			from estate_ops import master
+
+			master.log_action("Automatic notifications switched " + ("on" if new else "off"), target=self.company,
+			                  details=f"notifications_enabled {old} -> {new}")
 
 	def log_and_prepare_payments(self):
 		from estate_ops.payments import accounting, gateway

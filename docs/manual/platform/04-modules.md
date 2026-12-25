@@ -10,7 +10,7 @@ _Status: derived from the code on main (`estate_ops/services.py`, Estate Setting
 | core | Core estate operations: buildings, units, residents, issues, resident portal, Customer and invoicing | Live | on | Master (tenant type) | — | — | n/a: always on for an estate | — |
 | `billing_enabled` | Monthly billing, suspension and reminders for residents (the estate's own charges) | Built, off by default | off | Client Administrator | core, charges set in default charges | invoice job, suspensions, reminders | Kept; resumes from the next run, no back-billing | — |
 | approvals | President approval of waivers, discounts, write-offs, refunds (thresholds; changes to levies always wait) | Live | on (threshold 0 = every one waits) | Client Administrator (thresholds) | billing | approval requests | Kept | — |
-| announcements | Notices to residents with approval, audience, reminders, attachments, archive | Live | on; Estate Office notices need approval | Client Administrator (see note 1) | core | notice pages, reminder job | Kept | — |
+| announcements | Notices to residents with approval, audience, reminders, attachments, archive | Live | on; Estate Office notices need approval | Client Administrator (cost-bearing parts: Flexsource only) | core | notice pages, reminder job | Kept | — |
 | message board tracking | Opened / acknowledged / response tracking per recipient | Coming | — | — | announcements | — | — | spec-rentals-module.md §17 (R4) |
 | `service_access_codes` | Access codes, gate page, guard keys, gate sessions, check-in notices, access holds, QR | Live | estate on, rental off | Client Administrator, within what Master entitles | core | /gate, /my-estate/access-codes, CODE/SPECIAL commands, access-code charge | Kept; active codes expire after a confirmation naming how many | — |
 | QR on codes (`send_code_qr_on_whatsapp`) | One picture (QR + code) per code; QR on the portal | Built, off by default | off | Client Administrator | access codes | code messages | Kept | — |
@@ -23,30 +23,42 @@ _Status: derived from the code on main (`estate_ops/services.py`, Estate Setting
 | change of ownership (`enable_ownership_change`) | Owner submits a change of ownership after the Administrator allows it on a unit | Built, off by default | off (window 90 days) | Client Administrator | landlord portal | ownership change requests | Kept (history kept) | — |
 | `service_fines` | Infractions, evidence and fines | Live | estate on, rental off | Client Administrator, within entitlement | billing | infraction pages, Fine charge | Kept | — |
 | LAWMA (`lawma_enabled`) | LAWMA invoices, reminders, defaulter lists | Live | on | Flexsource only (permission level 1) | billing | LAWMA invoices, lists, Pay links | Kept | — |
-| automatic notifications (`notifications_enabled`) | Master switch for every automatic notice on every channel | Built, off by default | off | Client Administrator (see note 2) | — | all automatic messages | n/a | — |
+| automatic notifications (`notifications_enabled`) | Go-live gate for every automatic notice on every channel; set after the data is verified; each change is logged | Built, off by default | off | **Flexsource only (permission level 2; the client can see it).** Per-notice-type switches stay with the Estate Administrator | — | all automatic messages | n/a | — |
 | Paystack payments (`payment_mode`) | Pay buttons: Off, Demo (listed testers), Live; environment test or live | Live | Off | Flexsource only (permission level 1; the environment by registry) | a gateway account, a subaccount | Pay buttons, sessions, webhooks | Kept; sessions already issued still settle | — |
 | Pay with Transfer | A one-time transfer account per payment (window `transfer_session_minutes`) | Live | with payments | Flexsource only | Paystack payments | transfer page | Kept | — |
 | missed-payment checks (`reconcile_enabled`) | Asks Paystack about payments a missed webhook did not report | Live | on, every 10 min | Flexsource only (permission level 2) | Paystack payments | reconcile job | Kept | — |
 | licence credit (Flow/Annual/Own) | Plans, monthly debit, sweep, statements, Tax Invoices, receipts, renewal invoices, pay links | Live | per signed licence | Flexsource only (licence) | hooks | /subscription-credit, jobs | n/a | — |
-| WhatsApp | Message sending, templates, commands over WhatsApp | Built, off by default (sending needs Meta secrets; phase 2 branch not merged) | off | Flexsource sets the number; client switches notifications | Meta app secret, approved templates | all WhatsApp messages and commands | Kept | Q12 templates under review |
+| WhatsApp | Message sending, templates, commands over WhatsApp | Built, off by default (sending needs Meta secrets; phase 2 branch not merged) | off | Flexsource only: sender number, phone number ID and every template name (level 2); the go-live gate above | Meta app secret, approved templates | all WhatsApp messages and commands | Kept | Q12 templates under review |
 | entitlements | Signed per-tenant list of modules a tenant may use | Coming | tenant-type base set | Flexsource only | — | — | — | phase 5 (branch, not merged) |
 | rentals (key `rentals`) | Properties, leases, rent schedule, reviews, quit notices, exit certificates | Coming | off | Flexsource only (Master flag) | entitlements, payee subaccounts | — | — | spec-rentals-module.md |
 | console v1 / v2 | Read-only screens; actions including module switches and New client | Coming | — | Operators | — | — | — | spec-multitenancy.md phase 8 |
 
-**Notes to verify (found while reading the code):**
-1. The Announcements section of Estate Settings is *labelled* "only the System Manager changes these", but its fields carry permission level 0, which the Estate Administrator can write. Which is intended?
-2. `notifications_enabled` has permission level 0 (Estate Administrator may switch it on). Should switching on every automatic notice be Flexsource-only, like `payment_mode`?
-3. Only three switches are in the code's `SERVICES` table (access codes, fines, move-out); the `enable_*` and other switches are plain Estate Settings fields that the code checks one by one. Entitlements (what the Master allows) are not built: today a tenant's type (`estavo_tenant_type`) gives it its set, and the Estate Administrator can still switch inside that set.
+**Decisions (Gabriel, 25 Dec):**
+1. Announcement settings are changed by the Estate Administrator (label corrected). Anything cost-bearing or tied to Flexsource's Meta account (WhatsApp sending, template names) is Flexsource-only.
+2. `notifications_enabled` is Flexsource-only, a go-live gate after the data is verified; each change is written to the Master action log. Per-notice-type toggles stay with the Estate Administrator.
+3. **Go-live blocker: entitlements (phase 5).** Without them a client Administrator can switch on any module within their tenant type (only `access_codes`, `fines` and `move_out` are in the code's `SERVICES` table; the other switches are plain Estate Settings fields). No paying client until phase 5 is merged.
+4. WhatsApp stays *Built, off by default*; the messaging page is *Coming* until phase 2 is merged and the Meta secret is in.
 
-
-## Enabling and disabling today (commands)
+## Enabling and disabling today
 _Status: **Live**_
-_(to write)_
+
+There is no `ops` command for module switches: they are fields of **Estate Settings** on the client's site, so the procedure is the same for the client's Estate Administrator and for you.
+
+**Client-switchable** (Estate Administrator, or you through **Open**): Estate Settings → *Services & modules* (access codes, fines, move-out) and the `enable_*` fields of *Resident lifecycle*. **Flexsource-only** (permission level 1 or 2: payment mode, LAWMA, missed-payment checks, automatic notifications, the WhatsApp number and template names): sign in as an operator, **Open** the client from `/console`, then Estate Settings.
+
+1. `/console` → **Open** next to the client (or the client's Administrator signs in).
+2. Desk → Estate Settings → the client's estate.
+3. Tick or untick the switch. Switching **Access codes** off asks you to confirm the number of active codes, which are then expired; nothing is deleted.
+4. Save. The form's version history records who changed what; the notifications gate is also written to the Master action log.
+
+**What you should see:** the module's pages, reports and menu entries appear or vanish; its scheduled jobs return at once while it is off; nothing is billed for it.
+**If it goes wrong:** switch it back. Switching on again resumes from the next run, with no back-billing.
 
 ## Enabling and disabling in console v2
-_Status: **Coming**_
-_(to write)_
+_Status: **Coming** (console v2: module switches per client, operator only, logged)_
 
 ## What happens to data when a module is switched off
 _Status: **Live**_
-_(to write)_
+
+Nothing is deleted. Records stay but are hidden (permission hooks refuse, workspace links and portal pages go), its charge Items are not raised, its WhatsApp commands answer as unknown, its endpoints and jobs refuse or return. The only exception is active access codes, which are expired (after the confirmation above) when the access-codes service is switched off.
+

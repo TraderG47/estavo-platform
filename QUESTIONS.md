@@ -132,6 +132,6 @@ Updated 25 Dec.
 | 3a | feature/phase3a-tech-fee | **retired**, superseded by 3w (never merged) |
 | 3w-1 | feature/phase3w-1-* | **merged and deployed** (24 Dec, tags phase-3w-1-2026-12-24, phase-3w-1b-2026-12-24): licence credit, sweeps, VAT, statements, receipts, renewal invoices with pay links and reminders, renew-paid cron. 3w-2 (WhatsApp and NIN metering) follows console v1/v2 |
 | 8 | (spec) | console v1 (read-only screens) is next; v2 (actions, platform settings) after; then restore commands and the Scenario B drill (a go-live blocker) |
-| 5 | feature/phase5-entitlements | coded; merge after console v1 (conflicts in hooks app.py) |
+| 5 | feature/phase5-entitlements | coded; merge after console v1 (conflicts in hooks app.py). **Go-live blocker (25 Dec): no paying client until it is merged**, because without entitlements a client Administrator can switch on any module in their tenant type |
 | 2 | feature/phase2-whatsapp | coded; merge after console v1; Q12 (templates) is open |
 | R | docs/plan-rentals-module.md | plan on main (Q21, Q22, Q25, Q9 answered); after 3w-2 and console v2; no real client until the restore drill passes |

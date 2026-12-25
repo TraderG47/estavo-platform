@@ -1,35 +1,61 @@
 # A1 · Access
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 173b822 + settings-gates, 25 Dec 2026  ·  Status: DRAFT for review (batch 1)
 
-## Admin channel: hosts entries, self-signed wildcard certificate (fingerprint check, renewal)
+Everything an operator does to a client goes through the **admin channel**: a private frontend on `10.100.56.12:8044`, never through NPM or Cloudflare. Estate staff and residents are unaffected.
+
+## Admin channel: names and certificate
 _Status: **Live**_
-_(to write)_
+
+**When to do this:** a new admin machine, or the certificate nears expiry. **Who:** Gabriel.
+
+1. Names: your resolver has one line, `address=/admin.flexsource.internal/10.100.56.12`. Without a resolver, run `ops/stack.sh admin-hosts` on billing-main and put the lines it prints in the machine's hosts file.
+2. Certificate: one self-signed wildcard for `*.admin.flexsource.internal`, expires **25 Jan 2028**, SHA-256 fingerprint `C4:74:6A:FF:…:1D:17`. There is no CA, so the browser warns on first visit.
+3. Before accepting the warning, compare the fingerprint the browser shows (certificate details, SHA-256) with `ops/admin_cert.py check` on billing-main. Equal: accept. Different: stop, someone may be in the middle.
+4. Renewal (before the expiry; the daily check e-mails alerts@ 30 days before): follow *Renewing it* in `docs/admin-channel.md`. You run it yourself on billing-main, because the key stays there.
+
+**What you should see:** `https://master.admin.flexsource.internal:8044/` loads the console sign-in. **If it goes wrong:** a 502 right after a deploy means the admin frontend still points at the old backend: `ops/stack.sh reload-map` (it reloads nginx), then `ops/check_stack.sh`.
+
+![ ](img/A-1-1.png) _Browser certificate details showing the SHA-256 fingerprint._
 
 ## `admin-up` and `admin-enforce`
-_Status: **Live** (enforce is off until the console landing is confirmed)_
-_(to write)_
+_Status: **Live** (enforce is OFF until the console landing is confirmed)_
 
-## Operator login with 2FA (`operator-2fa`, `operator-reset-link`)
+```
+ops/stack.sh admin-up                start the admin frontend (needs the certificate and ESTAVO_ADMIN_BIND)
+ops/stack.sh admin-enforce on|off    on: admin-only accounts and Master links work only on the admin channel
+```
+`on` first checks that the admin frontend answers for every active tenant and refuses otherwise. `off` undoes it at once. With enforcement on, an admin account that signs in on the public path gets the same answer as an unknown user. **If it goes wrong:** `ops/stack.sh admin-enforce off`.
+
+## Operator sign-in, 2FA and the console
+_Status: **Live**; the console's own screens (v1): **Coming**_
+
+An operator is an account on the console site with the role *Flexsource Operations Master*; two-factor (authenticator app) is required for the role.
+
+**Add an operator** (Gabriel):
+1. `ops/console.py operator-add <email> --name "Full Name"` creates the account with no password.
+2. In **your own SSH session** (these print a credential): `ops/console.py operator-reset-link <email>` gives the person a one-time link to set a password, and `ops/console.py operator-2fa <email>` prints the authenticator setup URI. Give each to the person over a private channel; never paste them into chat.
+3. The person signs in at `https://master.admin.flexsource.internal:8044/` with the password and the 6-digit code, and lands on `/console`: the list of clients with an **Open** button.
+
+**Remove an operator:** `ops/console.py operator-remove <email> --reason "…"` disables the account and ends their sessions on every client site. `ops/console.py revoke <email> --reason "…"` ends the sessions only.
+
+**Lost 2FA device:** the person installs the authenticator again from the same secret: run `ops/console.py operator-2fa <email>` in your own shell. If the device or the URI may have been stolen, remove the operator and add them again (a new secret).
+
+`ops/console.py status` shows the console site and its address. `ops/console.py create` and `register-client` are for building the console and adding a client's sign-in; provisioning runs them.
+
+![ ](img/A-1-2.png) _The /console landing with a client row and its Open button._
+
+## SSO: "Open" into a client
 _Status: **Live**_
-_(to write)_
 
-## The console and the `/console` landing
-_Status: **Live** (v1 screens: **Coming**)_
-_(to write)_
+On `/console`, **Open** next to a client starts the ordinary single sign-on to that client's site on the admin channel: you arrive signed in as an operator, with no password for the client. It works only for the operator role; the session lasts 8 hours and can be ended with `revoke`. Every operator session is recorded against the operator's name in the client's Master Action Log.
 
-## SSO “Open” into a tenant
+## Break-glass: Master links
 _Status: **Live**_
-_(to write)_
 
-## Break-glass Master links (`ops/master.py link`): when allowed, the alert it raises
-_Status: **Live**_
-_(to write)_
-
-## Adding and removing an operator
-_Status: **Live**_
-_(to write)_
-
-## Lost 2FA device
-_Status: **Live**_
-_(to write)_
+**When to use:** only when single sign-on is unavailable (the console is down). **Who:** Gabriel, on billing-main, in his own shell: the link is a credential and is never pasted anywhere.
+```
+ops/master.py open <tenant> --reason "…" [--as <user>] [--lan | --admin]
+ops/master.py link --all --reason "…" [--lan | --admin]
+```
+A link is one-time, valid 60 seconds, signed with the Master key and good for one client's site only. Using it opens that client's desk as its Master user (or as `--as`). **The alert it raises:** Frappe shows an in-app alert and sends a "Security Alert" e-mail to the impersonated user with your reason, and the use is logged in `~/estavo-stack/master-actions.jsonl` and in the site's Master Action Log. Once `admin-enforce` is on, links always point at `https://<tenant-id>.admin.flexsource.internal:<port>`.

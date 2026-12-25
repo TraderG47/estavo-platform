@@ -1067,6 +1067,11 @@ class TestLicenceCredit(HooksBase):
 			with self.subTest(sql=sql), self.assertRaises(Exception):
 				self.h.ledger._write(sql)
 
+	def test_a_hand_entry_names_the_host_user_passed_by_ops(self):
+		self.flow_licence()
+		out = self.cli("wallet-credit", "alpha", "--category", "adjustment", "--amount", "10", "--reason", "check", "--by", "ops-user")
+		self.assertEqual(out["entry"]["by"], "ops-user")
+
 	def test_the_master_enters_credits_and_adjustments_with_a_reason(self):
 		self.flow_licence()
 		out = self.cli("wallet-credit", "alpha", "--category", "topup", "--amount", "70000", "--reference", "GTB-20261223-77", "--reason", "bank transfer received")

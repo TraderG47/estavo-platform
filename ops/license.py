@@ -123,7 +123,7 @@ def install(t: dict, doc: dict):
 	if t["bench"] != BENCH:
 		print(f"{t['id']} is on bench {t['bench']}, not {BENCH}: copy the licence file there and run `apply`.")
 		return False
-	bench(t["site_name"], "set-config", "--parse", "estavo_licence", json.dumps(doc, separators=(",", ":")))
+	bench(t["site_name"], "set-config", "--parse", "estavo_licence", licence_literal(doc))
 	bench(t["site_name"], "execute", "estate_ops.licensing.api.clear_cache")
 	return True
 
@@ -450,6 +450,16 @@ def show(args):
 
 
 MASTER_KEY_DIR = pathlib.Path(os.environ.get("ESTAVO_MASTER_KEYS", pathlib.Path.home() / ".config/estavo/master"))
+
+
+def licence_literal(doc: dict) -> str:
+	"""What `bench set-config --parse` reads: a Python literal (it uses ast.literal_eval), not JSON. JSON's null, true and false are
+	not literals there, and a Flow licence carries nulls (found in the 25 Dec onboarding dry run)."""
+	import ast
+
+	text = repr(doc)
+	assert ast.literal_eval(text) == doc
+	return text
 
 
 def key_archive(dirs: dict) -> bytes:

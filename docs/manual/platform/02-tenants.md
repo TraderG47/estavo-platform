@@ -1,46 +1,65 @@
 # A2 · Tenants
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 173b822 + settings-gates, 25 Dec 2026  ·  Status: DRAFT for review (batch 1)
+
+The complete end-to-end procedure, with every command, is **`docs/onboarding-new-client.md`** (run once on a throwaway tenant on 25 Dec 2026; its section 12 lists what the run found). This chapter explains the parts and the other lifecycle actions.
 
 ## Tenant lifecycle at a glance
 _Status: **Live**_
-_(to write)_
 
-## The registry file: every field, with a template
-_Status: **Live**_
-_(to write)_
+registry file → `ops/provision_tenant.sh` → licence → first accounts → domain (Cloudflare, NPM, extra domains) → Paystack subaccount → licence credit prepayment → data import → go-live checklist. Later: suspend or resume (registry `status`), backups (A8), deprovision.
 
-## Provisioning (`ops/provision_tenant.sh`)
+## The registry file
 _Status: **Live**_
-_(to write)_
 
-## Domains: Cloudflare DNS, NPM proxy host, extra domains, admin hosts line
-_Status: **Live**_
-_(to write)_
+One file per tenant, `ops/tenants/<id>.yaml`, committed to git. **No secrets, ever** (the schema refuses keys such as `token` or `password`). Every key the schema allows:
 
-## Staff users and the first accounts
-_Status: **Live**_
-_(to write)_
+| Key | Required | Meaning |
+|---|---|---|
+| `id` | yes | Lowercase letters, digits, hyphens. Names the file |
+| `display_name` | yes | The client's name |
+| `short_code` | yes | Payment prefix, 3–4 capitals, unique; locked once the client has paid (`prefix_locked`) |
+| `tenant_type` | yes | `estate` or `rental` |
+| `bench` | yes | The bench host that runs it (`billing-main`) |
+| `site_name` | yes | The primary domain and the site's name |
+| `extra_domains` | no | More names for the same site |
+| `status` | yes | `active` or `suspended` (suspended = maintenance mode) |
+| `staging` | no | `true` for demo and test tenants: licensed automatically, no approval record |
+| `notes`, `prefix_locked` | no | Free text; set by `ops/tenant.py lock-prefixes` |
+| `company` | no | `name`, and `country`, `currency`, `time_zone` (default Nigeria, NGN, Africa/Lagos) |
+| `whatsapp` | no | `phone_number_id`, `waba_id`, `waba`, `test_number`, `staging_real_number`, `note` |
+| `payments` | no | `provider` (paystack), `environment` (test or live), `allow_no_subaccount` (staging only), `environment_log` |
+| `backup` | no | `r2_prefix` |
+| `billing_approval` | before a plan licence | `approver`, `date`, `document` |
+| `licences`, `licence_auto_renew` | no | Written by `ops/license.py` (never edit); the auto-renew switch is Gabriel's, per client |
 
-## Data import: units and residents, with templates
-_Status: **Live**_
-_(to write)_
+Template: see section 1 of the onboarding document. `python3 ops/registry.py validate` checks every file and refuses to work from an invalid registry, so a duplicate short code or domain never reaches routing.
 
-## Welcome mail
+## Provisioning
 _Status: **Live**_
-_(to write)_
+
+`ops/provision_tenant.sh <id> --migrate` (safe to repeat; it never deletes). It creates the site with ERPNext and the ESTAVO app, runs the setup wizard headlessly, sets the host name and maintenance mode, licenses a staging tenant, loads demo data for staging only, registers the client on the console, regenerates the domain map and smoke-checks the site. Allow about 25 minutes the first time.
+
+## Domains
+_Status: **Live**_
+
+Cloudflare DNS (proxied) and the NPM proxy host are yours to click (section 5 of the onboarding document gives the exact values). An extra name goes under `extra_domains:` in the registry, then `python3 ops/registry.py validate && ops/stack.sh reload-map`. The admin name `<id>.admin.flexsource.internal` needs nothing new (one resolver line covers every client); `ops/stack.sh admin-hosts` prints hosts-file lines for machines without it.
+
+## Staff users, data import, welcome mail
+_Status: **Live**_
+
+`ops/tenant.py create-estate-president|create-estate-admin <id> --email … --name "…"`: the person gets an e-mail to set a password (that e-mail is the welcome message), sent as "<Estate> via ESTAVO". Everyone else is added by the estate's own Administrator. Units and residents: Frappe's Data Import with the CSV templates in `docs/templates/` in the order Block, Customer, Building, Contact, Unit, Unit Occupant (`docs/bulk-onboarding.md`); `bench --site <site> data-import --file … --doctype … --type Insert --mute-emails` runs one from the command line.
 
 ## Suspend, hold, resume
 _Status: **Live**_
-_(to write)_
 
-## Deprovisioning (never automatic: backup and Gabriel's OK)
-_Status: **Live**_
-_(to write)_
+- **Suspend** (administrative): set `status: suspended` in the registry, commit, run `ops/provision_tenant.sh <id>`: the site goes into maintenance mode. **Resume:** set `status: active`, same command.
+- **Hold** (licence): not a command; it follows from the licence (A3): an expired licence and its grace, or an unpaid credit. Paying or renewing lifts it.
+
+## Deprovisioning
+_Status: **Live (manual, never automatic)**_
+
+Never by a script and never without Gabriel's OK. Order: take a final backup (`ops/backup.py run <id>`) and confirm it reached R2; export what the client needs; get Gabriel's written OK naming the client; then drop the site (`bench drop-site`) and remove the registry file, the site's secret files and its OAuth client on the console. The hooks ledger is append-only: the client's ledger rows stay (they are the financial record).
 
 ## New client from the console (console v2)
 _Status: **Coming**_
-_(to write)_
-
-## See also: `docs/onboarding-new-client.md`
-_(to write)_
