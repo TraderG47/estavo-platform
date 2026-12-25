@@ -176,7 +176,7 @@ Files under `~/estavo-stack/secrets/` (the directory is mode 700; each file 600 
 | `~/.config/estavo/licence/<kid>.key` | Ed25519 licence signing key (PEM, mode 600, only `ops/license.py` opens it). The public half is in `estate_ops/licensing/keys.py`, so existing licences keep verifying. **If the key is lost no licence can be renewed or issued; every client would need a new key and a re-signed licence.** Proposal below |
 | `~/.config/estavo/master/` | the Master link signing keys (`ops/master.py`). Losing them only means re-keying: operators get new links |
 
-**Proposal, offline copy of the licence key (not built; needs your OK):** `ops/license.py backup-keys > licence-keys-<date>.tar.age` packs the key files and encrypts them with age to the same backup recipient, writing to stdout, so the key never appears in plain form on disk or in output. You copy that one small file to the Mac, the VirtualBox host and Apple Passwords as an attachment, and verify with `age -d` on the Mac. It is decrypted only with the same `backup-age.key`, so no new secret to guard. Redo it whenever a key is added.
+**Offline copy (done 25 Dec):** `ops/license.py backup-keys > estavo-keys-<date>.tar.age` packs the licence and Master key files and encrypts them with age to the backup recipient, writing to stdout only (it refuses a terminal), so the keys never appear in plain form on disk or in output. The file was copied to the Mac vault (`~/.estavo/key-backups/`), test-decrypted there (it lists `licence/estavo-2026-1.key` and `master/master-2026-1.key`, and the hashes matched the live keys), and the server copy was deleted. It decrypts only with `backup-age.key`, so there is no new secret to guard. **Re-run `backup-keys` after any key rotation or addition, and test-decrypt the new file before deleting the old one.**
 
 `.env` (`~/estavo-stack/.env`, names only; values by hand or from `ops/stack.sh sync`): `ESTAVO_STACK`, `ESTAVO_BENCH`, `ESTAVO_IMAGE`, `ESTAVO_HOOKS_IMAGE`, `ESTAVO_BIND`, `ESTAVO_HTTP_PORT`, `ESTAVO_HOOKS_PORT`, `ESTAVO_NPM_ADDRESS` (100.67.133.46), `ESTAVO_ADMIN_BIND`, `ESTAVO_ADMIN_PORT`, `ESTAVO_ADMIN_ENFORCE`, `ESTAVO_R2_BUCKET`. Keep a copy of the *values* with the secrets in Apple Passwords.
 
@@ -185,7 +185,7 @@ Files under `~/estavo-stack/secrets/` (the directory is mode 700; each file 600 
 | `secrets/rclone.conf` | R2 access key, secret, endpoint (ESTAVO account) |
 | Paystack keys (test and live) | **[CC]** list the exact file names |
 | `secrets/admin-tls/` | Re-issue: new CSR, signed by the CA on the Mac |
-| Licence signing key | **[CC]** say where it lives and how to back it up. Losing it means no licence can be renewed |
+| Licence signing key | Lives in `~/.config/estavo/licence/<kid>.key` (only `ops/license.py` opens it). Backed up offline, encrypted to the backup age key (`ops/license.py backup-keys`, section above); restore by decrypting that file on the Mac and putting the key back, mode 600. Losing it with no backup means no licence can be renewed or issued |
 | `.env` values | `ESTAVO_NPM_ADDRESS=100.67.133.46`, `ESTAVO_ADMIN_BIND`, `ESTAVO_R2_BUCKET`, and the rest **[CC] list them** |
 
 ---

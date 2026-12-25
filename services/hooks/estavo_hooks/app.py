@@ -24,6 +24,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import Map, Rule
 from werkzeug.wrappers import Request, Response
 
+from estavo_hooks import console_api
 from estavo_hooks import jobs as jobs_mod
 from estavo_hooks import renewals as renewals_mod  # noqa: F401
 from estavo_hooks import statements as statements_mod
@@ -59,6 +60,9 @@ def sign_for_site(token: str, body: bytes, ts: int | None = None, env: str = "te
 	"""The forward to a site is signed over timestamp, environment and body, so the environment cannot be changed in transit."""
 	ts = int(time.time() if ts is None else ts)
 	return str(ts), hmac.new(token.encode(), f"{ts}.{env}.".encode() + body, hashlib.sha256).hexdigest()
+
+
+CONSOLE = object()  # the principal of the Master console's credential (never a tenant)
 
 
 class Hooks:
@@ -330,6 +334,12 @@ class Hooks:
 		Rule("/v1/status", endpoint="status", methods=["GET"]),
 		Rule("/v1/statement", endpoint="statement", methods=["GET"]),
 		Rule("/v1/selftest", endpoint="selftest", methods=["POST"]),
+		Rule("/v1/console/clients", endpoint="console_clients", methods=["GET"]),
+		Rule("/v1/console/platform", endpoint="console_platform", methods=["GET"]),
+		Rule("/v1/console/c/<tid>", endpoint="console_client", methods=["GET"]),
+		Rule("/v1/console/c/<tid>/statements/<period>/<doc>", endpoint="console_statement_doc", methods=["GET"]),
+		Rule("/v1/console/c/<tid>/invoices/<number>", endpoint="console_invoice_doc", methods=["GET"]),
+		Rule("/v1/console/c/<tid>/receipts/<number>", endpoint="console_receipt_doc", methods=["GET"]),
 		Rule("/health", endpoint="health", methods=["GET"]),
 	])
 
@@ -343,6 +353,8 @@ class Hooks:
 			return self.json({"ok": True, "keys": self.cfg.key_statuses()})(environ, start_response)
 		tenant = self.authenticate(request)
 		if not tenant:
+			return self.json({"error": "unauthorised"}, 401)(environ, start_response)
+		if (tenant is CONSOLE) != endpoint.startswith("console_"):  # the console reaches only console_*, a tenant never does
 			return self.json({"error": "unauthorised"}, 401)(environ, start_response)
 		try:
 			body = request.get_json(silent=True) or {}
@@ -359,6 +371,8 @@ class Hooks:
 		expected = self.cfg.site_token(site)
 		if not expected or not given or not hmac.compare_digest(expected, given):
 			return None
+		if site == self.cfg.console_site:
+			return CONSOLE
 		return self.tenant_by_site(site)
 
 	@staticmethod
@@ -847,6 +861,31 @@ class Hooks:
 		                  "no_subaccount_test": self.no_subaccount_allowed(tenant)})
 
 	# -- "Test Paystack" (spec 6, phase 3b) ------------------------------------------------------------------------
+
+	# -- the Master console's read-only views (console v1) ------------------------------------------------------------
+	def console_tenant(self, tid: str) -> dict:
+		t = next((t for t in self.tenants().values() if t["id"] == tid), None)
+		if not t:
+			raise ApiError("no such client", 404)
+		return t
+
+	def api_console_clients(self, _console, body):
+		return self.json(console_api.clients(self))
+
+	def api_console_platform(self, _console, body):
+		return self.json(console_api.platform(self))
+
+	def api_console_client(self, _console, body, tid):
+		return self.json(console_api.client(self, self.console_tenant(tid)))
+
+	def api_console_statement_doc(self, _console, body, tid, period, doc):
+		return self.api_statement_doc(self.console_tenant(tid), body, period, doc)
+
+	def api_console_invoice_doc(self, _console, body, tid, number):
+		return self.api_invoice_doc(self.console_tenant(tid), body, number)
+
+	def api_console_receipt_doc(self, _console, body, tid, number):
+		return self.api_receipt_doc(self.console_tenant(tid), body, number)
 
 	def api_selftest(self, tenant, body):
 		"""Each check in plain words, pass or fail: the key, its environment, the webhook URL, and (when asked) a signed fake

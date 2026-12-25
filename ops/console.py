@@ -8,6 +8,7 @@
     ops/console.py operator-reset-link <email>    a one-time password-reset link: prints a credential, run it in your own shell
     ops/console.py operator-remove <email> --reason R               disable the account AND end their sessions on every tenant
     ops/console.py revoke <email> --reason R      end an operator's open sessions on every tenant site
+    ops/console.py hooks-credential [--rotate]   the console's own credential for estavo-hooks' read-only views (never printed)
     ops/console.py status
 
 The console is reachable only on the admin channel (docs/admin-channel.md). Nothing here ever prints a client secret."""
@@ -121,10 +122,31 @@ def create(args):
 	stack("exec", "-T", "backend", "bench", "--site", console, "set-config", "host_name", f"https://{console}:{env_value('ESTAVO_ADMIN_PORT', '8044')}")
 	common_config(console)
 	print(last_line(bench(console, "estate_ops.sso.setup_console")))
+	hooks_credential(console=console)
 	stack("reload-map", check=False)
 	for t in active_tenants(tenants):
 		print(json.dumps(register_client(t, console)))
 	print(f"the console is {console}; add an operator with: ops/console.py operator-add <email> --name \"...\"")
+
+
+def hooks_credential(args=None, console: str | None = None):
+	"""The console's own credential for estavo-hooks' read-only views: one random token, kept in secrets/hooks/sites/<console>.token (what
+	hooks reads) and secrets/sites/<console>.hooks-token (what the backend mounts), then copied into the console's site_config. Never
+	printed. A tenant's credential cannot read those views, and this one cannot use a tenant's endpoints."""
+	console = console or need_console()
+	hooks_file = STACK / "secrets/hooks/sites" / f"{console}.token"
+	site_file = STACK / "secrets/sites" / f"{console}.hooks-token"
+	rotate = bool(getattr(args, "rotate", False))
+	if rotate and hooks_file.exists():
+		hooks_file.unlink()
+	created = new_client_secret(hooks_file)
+	site_file.parent.mkdir(parents=True, exist_ok=True)
+	token = hooks_file.read_text().strip()
+	fd = os.open(site_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)  # the backend reads it as uid 1000 through the read-only mount
+	with os.fdopen(fd, "w") as f:
+		f.write(token)
+	print(last_line(bench(console, "estate_ops.payments.hooks_client.install_token")))
+	print(json.dumps({"console": console, "credential": "rotated" if rotate else ("created" if created else "installed")}))
 
 
 def need_console() -> str:
@@ -206,12 +228,13 @@ def main(argv=None):
 		p = sub.add_parser(name)
 		p.add_argument("email")
 		p.add_argument("--reason", required=True)
+	sub.add_parser("hooks-credential").add_argument("--rotate", action="store_true")
 	sub.add_parser("status")
 	args = ap.parse_args(argv)
 	if args.cmd == "register-client" and not (args.tenant or args.all):
 		die("register-client needs a tenant or --all")
 	{"create": create, "register-client": register, "operator-add": operator_add, "operator-2fa": operator_2fa,
-	 "operator-reset-link": operator_reset_link, "operator-remove": operator_remove, "revoke": revoke, "status": status}[args.cmd](args)
+	 "operator-reset-link": operator_reset_link, "operator-remove": operator_remove, "revoke": revoke, "hooks-credential": hooks_credential, "status": status}[args.cmd](args)
 
 
 if __name__ == "__main__":

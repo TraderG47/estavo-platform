@@ -44,14 +44,14 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **Paystack KYC** (you're on it with Paystack): until it clears, POST /subaccount answers 403 "Sorry, We cannot add subaccount at the moment" (the test subaccount you made on the dashboard works, see Q54). Meanwhile the staging tenants take test payments without a subaccount (3b step 2). Blocks: creating subaccounts from ESTAVO, and live payments.
 - **admin-enforce** (stays OFF): the admin channel is live (see Answered), the console landing is deployed. When you have logged in and `/console` works, tell me and run `ops/stack.sh admin-enforce on` (it checks every tenant first; `off` undoes it at once).
 - **Single sign-on**: working (operator 2FA and password set, login works). The setup-wizard landing problem is fixed (25 Dec): the console's setup is marked complete and the operator lands on `/console`. Nothing for you except confirming it.
-- **Key backup**: run `ops/license.py backup-keys > estavo-keys-$(date +%F).tar.age` on billing-main, copy the file to the Mac, the VirtualBox host and Apple Passwords, and test-decrypt it with `age -d -i ~/.estavo/backup-age.key`. Also test-decrypt the newest `hooks/ledger-*.tar.age` from R2.
-- **Monnify sign-up** (Q57): the NIN adapter's live credentials come with it.
+- **Hooks ledger test-decrypt**: test-decrypt the newest `hooks/ledger-*.tar.age` from R2 with `age -d -i ~/.estavo/backup-age.key` (the same check you did for the site backup).
+- **Monnify sign-up** (Q57, 25 Dec): you will sign up after the holidays. Monnify stays the first real NIN adapter (Dojah the alternative; final once you have signed up). The build continues against the provider interface with the test-mode provider. Not blocking anything until rentals R2 goes live.
 - **WhatsApp template set** (Q12): you review `docs/whatsapp-template-set.md` separately; nothing is submitted to Meta until you approve.
 - **Meta app secret**: put it in `~/estavo-stack/secrets/hooks/whatsapp_app_secret` (mode 600). Then run `ops/tenant.py whatsapp <tenant>` per tenant, which asks for the token and never prints it. When ready, point the Meta webhook to `https://hooks.flexsourceltd.com/whatsapp/webhook`. Blocks: phase 2 on real numbers.
 - **Optional, `sudo apt install age`**: replaces the copy unpacked without root in `~/estavo-stack/tools/age`.
 
 ## Answered
-- **Q57** · 25 Dec · NIN verification: Monnify is the first real adapter, Dojah the alternative; the choice is final once you have signed up. The build continues against the interface with the test-mode provider.
+- **Licence and Master key backup** · 25 Dec · Done: `ops/license.py backup-keys` was run, the `.tar.age` copied to the Mac vault (`~/.estavo/key-backups/`) and test-decrypted (lists `licence/estavo-2026-1.key` and `master/master-2026-1.key`; hashes matched the live keys). The server copy and the old raw copies on the Mac are deleted. Re-run it after any key rotation (runbook section 7).
 - **Q9** · 25 Dec · (a) e-mail only at rental launch; WhatsApp follows with phase 2.
 - **Admin channel live** · 25 Dec · Self-signed wildcard certificate `*.admin.flexsource.internal`, SHA-256 `C4:74…1D:17`, expires 25 Jan 2028, made on billing-main from the admin TLS key; no CA. This supersedes Q32 (the internal CA). `docs/admin-channel.md` has the fingerprint check and the renewal command; `ops/admin_cert.py check` (daily cron) e-mails alerts@ 30 days before expiry. admin-enforce is still off.
 - **Console landing** · 25 Dec · The console's setup wizard is marked complete (the console does no accounting, so no Company is made) and again on every migrate; the operator lands on `/console`: the tenants with an Open link. Tenant sites already complete the wizard when created.
@@ -131,7 +131,7 @@ Updated 25 Dec.
 | Backups | feature/backup-hooks-ledger | **merged** (25 Dec): the ledger is in the nightly backup and R2 (`hooks/`); runbook `docs/runbook-data-recovery.md`; restore commands not built yet |
 | 3a | feature/phase3a-tech-fee | **retired**, superseded by 3w (never merged) |
 | 3w-1 | feature/phase3w-1-* | **merged and deployed** (24 Dec, tags phase-3w-1-2026-12-24, phase-3w-1b-2026-12-24): licence credit, sweeps, VAT, statements, receipts, renewal invoices with pay links and reminders, renew-paid cron. 3w-2 (WhatsApp and NIN metering) follows console v1/v2 |
-| 8 | (spec) | console v1 (read-only screens) is next; v2 (actions, platform settings) after; then restore commands and the Scenario B drill (a go-live blocker) |
+| 8 | feature/console-v1 | console v1 (read-only screens: clients, credit, statements, receipts, platform settings and books, Open) built 25 Dec, in CI; the rate table and health panel are Coming. v2 (actions, platform settings) after; then restore commands and the Scenario B drill (a go-live blocker) |
 | 5 | feature/phase5-entitlements | coded; merge after console v1 (conflicts in hooks app.py). **Go-live blocker (25 Dec): no paying client until it is merged**, because without entitlements a client Administrator can switch on any module in their tenant type |
 | 2 | feature/phase2-whatsapp | coded; merge after console v1; Q12 (templates) is open |
 | R | docs/plan-rentals-module.md | plan on main (Q21, Q22, Q25, Q9 answered); after 3w-2 and console v2; no real client until the restore drill passes |

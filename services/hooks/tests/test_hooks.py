@@ -2266,3 +2266,65 @@ class TestInvoiceReminders(HooksBase):
 		end = dt.date(2027, 12, 31)
 		got = {d: renewals.stage_for(end, end + dt.timedelta(days=d)) for d in (-15, -14, -8, -7, -1, 0, 1, 9)}
 		self.assertEqual(got, {-15: None, -14: "d14", -8: "d14", -7: "d7", -1: "d7", 0: "d0", 1: "grace", 9: "grace"})
+
+
+class TestConsoleReadOnlyViews(HooksBase):
+	"""Console v1: the Master console's own credential reads every client's credit, documents and the platform settings; a tenant's
+	credential cannot reach those views, and the console's cannot reach a tenant's own endpoints (spec 4.2)."""
+	CONSOLE = "master.admin.flexsource.internal"
+
+	def setUp(self):
+		super().setUp()
+		(self.tmp / f"secrets/sites/{self.CONSOLE}.token").write_text("console-token-789")
+
+	def console(self, path, token="console-token-789", site=None):
+		return self.internal.get(path, headers={"X-Estavo-Site": site or self.CONSOLE, "Authorization": f"Bearer {token}"})
+
+	def test_the_console_lists_every_client_with_its_credit(self):
+		r = self.console("/v1/console/clients")
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		rows = {c["id"]: c for c in r.json["clients"]}
+		self.assertEqual(set(rows), {"alpha", "beta"})
+		self.assertEqual(rows["alpha"]["split_status"], "active")
+		self.assertIn("balance", rows["alpha"])
+		self.assertEqual(rows["alpha"]["licence_status"], "active")
+
+	def test_one_client_in_full(self):
+		r = self.console("/v1/console/c/alpha")
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		for key in ("licence", "wallet", "statements", "invoices", "receipts", "alerts"):
+			self.assertIn(key, r.json)
+		self.assertTrue(r.json["licence"]["present"])
+		self.assertEqual(self.console("/v1/console/c/nobody").status_code, 404)
+
+	def test_platform_settings_books_and_alerts(self):
+		self.vat(registered=True, tax_id="TIN-123456")
+		r = self.console("/v1/console/platform")
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		self.assertTrue(r.json["settings"]["in_force"]["registered"])
+		self.assertIn("books", r.json)
+		self.assertIn("alerts", r.json)
+
+	def test_a_tenant_credential_cannot_read_the_console_views(self):
+		for path in ("/v1/console/clients", "/v1/console/platform", "/v1/console/c/beta"):
+			self.assertEqual(self.console(path, token="alpha-token-123", site="alpha.example.com").status_code, 401, path)
+
+	def test_the_console_credential_cannot_use_a_tenants_endpoints(self):
+		for path in ("/v1/wallet", "/v1/status", "/v1/statements"):
+			self.assertEqual(self.console(path).status_code, 401, path)
+
+	def test_a_wrong_or_missing_console_token_is_refused(self):
+		self.assertEqual(self.console("/v1/console/clients", token="nope").status_code, 401)
+		(self.tmp / f"secrets/sites/{self.CONSOLE}.token").unlink()
+		self.assertEqual(self.console("/v1/console/clients").status_code, 401)
+
+	def test_the_views_only_read(self):
+		before = self.h.ledger.query("select count(*) n from wallet_entries")[0]["n"] if self._has("wallet_entries") else 0
+		for path in ("/v1/console/clients", "/v1/console/platform", "/v1/console/c/alpha"):
+			self.assertEqual(self.console(path).status_code, 200)
+		after = self.h.ledger.query("select count(*) n from wallet_entries")[0]["n"] if self._has("wallet_entries") else 0
+		self.assertEqual(before, after)
+		self.assertEqual(self.internal.post("/v1/console/clients", headers={"X-Estavo-Site": self.CONSOLE, "Authorization": "Bearer console-token-789"}).status_code, 404)
+
+	def _has(self, table):
+		return bool(self.h.ledger.query("select 1 from sqlite_master where name = ?", (table,)))

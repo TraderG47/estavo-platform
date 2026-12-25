@@ -1,0 +1,53 @@
+{% extends "templates/web.html" %}
+{% block title %}Client - ESTAVO Console{% endblock %}
+{% block page_content %}
+<div style="max-width:1000px;margin:2rem auto">
+  {% include "www/console/_nav.html" %}
+  {% if error %}<p class="text-danger">{{ (error) | e }}</p>{% else %}
+  <h2>{{ (c.name) | e }}</h2>
+  <p class="text-muted">{{ (c.site) | e }} - {{ (c.type or "estate") | e }} - environment <b>{{ (c.environment) | e }}</b></p>
+
+  <h4>Licence</h4>
+  <table class="table table-sm">
+    <tr><td>Status</td><td>{{ (c.licence.status) | e }}{% if not c.licence.payments_open %} (payments closed){% endif %}</td></tr>
+    {% for k, v in (c.licence.fields or {}).items() %}<tr><td>{{ (k) | e }}</td><td>{{ (v if v is not none else "-") | e }}</td></tr>{% endfor %}
+    {% for k, v in (c.licence.terms or {}).items() %}<tr><td>term: {{ (k) | e }}</td><td>{{ (v if v is not none else "-") | e }}</td></tr>{% endfor %}
+  </table>
+
+  <h4>Prepaid subscription credit</h4>
+  <table class="table table-sm">
+    <tr><td>Balance</td><td>{{ (money(c.wallet.balance)) | e }}</td></tr>
+    <tr><td>Expected monthly charge</td><td>{{ (money(c.wallet.expected_monthly_charge)) | e }}</td></tr>
+    <tr><td>Target balance</td><td>{{ (money(c.wallet.target_balance)) | e }}</td></tr>
+    <tr><td>Required prepayment / received</td><td>{{ (money(c.wallet.required_prepayment)) | e }} / {{ (money(c.wallet.prepaid)) | e }}</td></tr>
+    <tr><td>Negative since</td><td>{{ (c.wallet.negative_since or "-") | e }}</td></tr>
+    <tr><td>Licence activated</td><td>{{ ("yes" if c.wallet.activated else "no") | e }}</td></tr>
+    <tr><td>Payment account (split)</td><td>{{ (c.split_status) | e }}{% if c.subaccount and not c.subaccount_verified %} (not verified){% endif %}</td></tr>
+  </table>
+  {% if c.wallet.entries %}
+  <table class="table table-sm"><thead><tr><th>#</th><th>Kind</th><th>Category</th><th class="text-right">Amount</th><th>Reference</th><th>Reason</th><th>By</th></tr></thead><tbody>
+    {% for e in c.wallet.entries %}<tr><td>{{ (e.id) | e }}</td><td>{{ (e.kind) | e }}</td><td>{{ (e.category) | e }}</td><td class="text-right">{{ (money(e.amount)) | e }}</td><td>{{ (e.reference or "") | e }}</td><td>{{ (e.reason or "") | e }}</td><td>{{ (e.by or "") | e }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+
+  <h4>Statements</h4>
+  {% for s in c.statements %}
+    <a href="/api/method/estate_ops.console_views.document?client_id={{ (c.id) | e }}&kind=statement&a={{ (s.period) | e }}">Statement {{ (s.period) | e }}</a>
+    {% if s.invoice_number %}- <a href="/api/method/estate_ops.console_views.document?client_id={{ (c.id) | e }}&kind=invoice&a={{ (s.period) | e }}">{{ (s.invoice_number) | e }}</a>{% endif %}<br>
+  {% else %}<p class="text-muted">None issued yet.</p>{% endfor %}
+
+  <h4>Renewal and maintenance invoices</h4>
+  {% for i in c.invoices %}
+    <a href="/api/method/estate_ops.console_views.document?client_id={{ (c.id) | e }}&kind=renewal&a={{ (i.number) | e }}">{{ (i.number) | e }}</a> - {{ (i.kind) | e }} - {{ (money(i.gross)) | e }} - {{ ("paid" if i.paid else "unpaid") | e }}<br>
+  {% else %}<p class="text-muted">None.</p>{% endfor %}
+
+  <h4>Receipts for licence credit</h4>
+  {% for r in c.receipts %}
+    <a href="/api/method/estate_ops.console_views.document?client_id={{ (c.id) | e }}&kind=receipt&a={{ (r.number) | e }}">{{ (r.number) | e }}</a> - {{ (money(r.amount)) | e }} - {{ (r.paid_on) | e }}<br>
+  {% else %}<p class="text-muted">None.</p>{% endfor %}
+
+  <h4>Open alerts</h4>
+  {% for a in c.alerts %}<p>#{{ (a.id) | e }} {{ (a.kind) | e }} - {{ (a.detail) | e }}</p>{% else %}<p class="text-muted">None.</p>{% endfor %}
+  {% endif %}
+</div>
+{% endblock %}
