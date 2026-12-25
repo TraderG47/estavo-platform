@@ -133,13 +133,15 @@ class TestFlexsourceOnlySettings(IntegrationTestCase):
 	def test_switching_the_gate_is_logged(self):
 		from estate_ops.utils.estate_test_fixtures import make_company
 
-		company = make_company("Gate Log Estate", "GLE")
+		company = make_company("Gate Log Estate")
 		before = frappe.db.count("Master Action Log")
 		doc = frappe.get_doc("Estate Settings", company) if frappe.db.exists("Estate Settings", company) else frappe.get_doc(
 			{"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
+		doc.reload()
 		doc.notifications_enabled = 1
 		doc.save(ignore_permissions=True)
 		self.assertEqual(frappe.db.count("Master Action Log"), before + 1)
+		doc.reload()
 		doc.notifications_enabled = 1
 		doc.save(ignore_permissions=True)
 		self.assertEqual(frappe.db.count("Master Action Log"), before + 1)  # no change, no entry
