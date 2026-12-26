@@ -64,7 +64,7 @@ _Status: **Live**_
 - **To pay:** choose **Pay by card** next to the invoice, or pay by bank transfer with the reference Flexsource gives you.
 - **What happens next:** the invoice shows as **Paid** on the page and you get a receipt. Flexsource then renews your licence: **card payments are normally renewed within about an hour; bank transfers once Flexsource has recorded the transfer.** When the licence is renewed, the Finance Office and the President get an e-mail from billing@: "Your licence is renewed until <date>" (for Own: "Maintenance renewed until <date>"), with the invoice and receipt numbers.
 
-**If a term ends unpaid:** from 7 days before the end, residents cannot start new online payments; after the end there is a **grace period** (the weeks in your licence, with warnings); then your estate is put **on hold**. On hold, staff tools and the resident pages are unavailable and new visitor codes cannot be issued, but **the gate keeps checking the codes already issued and logging entries.** Paying and renewing lifts the hold at once.
+**If a term ends unpaid:** you get warnings from 7 days before the end; after the end there is a **grace period** (the weeks in your licence, with warnings); then your estate is put **on hold**. On hold, the **staff tools are paused** and new visitor codes cannot be issued. **Residents are not affected:** they can still sign in, see their bills, pay online and get receipts, and **the gate keeps checking the codes already issued and logging entries.** Paying and renewing lifts the hold at once. An empty licence credit pauses the same staff tools in the same way; new visitor codes can still be issued then.
 
 ## WhatsApp usage
 _Status: **Coming**_
