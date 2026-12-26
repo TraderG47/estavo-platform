@@ -12,7 +12,7 @@ Your agreement with Flexsource is one of three plans. Ask your Estate Administra
 - **Annual:** a fixed term (12 or 24 months) paid in advance at a discount. About 30 days before it ends you get a renewal invoice. Nothing is taken monthly.
 - **Own:** a one-off licence fee at the start, then a yearly maintenance fee that you are invoiced for about 30 days before it falls due. Nothing is taken monthly.
 
-On Annual and Own, the credit is used only for extra units above your licence (and, later, WhatsApp messages).
+On Annual and Own, the credit is used only for extra units above your licence (and WhatsApp messages, once WhatsApp is on for your estate).
 
 ## The /subscription-credit page: balance, statements, Tax Invoices, receipts
 _Status: **Live**_
@@ -67,6 +67,6 @@ _Status: **Live**_
 **If a term ends unpaid:** you get warnings from 7 days before the end; after the end there is a **grace period** (the weeks in your licence, with warnings); then your estate is put **on hold**. On hold, the **staff tools are paused**, and nothing else. **Residents are not affected:** they can still sign in, see their bills, pay online and get receipts, residents can still issue visitor codes, and **the gate keeps checking visitor codes and logging entries.** Paying and renewing lifts the hold at once. An empty licence credit pauses exactly the same staff tools in the same way.
 
 ## WhatsApp usage
-_Status: **Coming**_
+_Status: **Applies once WhatsApp is switched on for your estate**_
 
-Charging for WhatsApp messages from your credit is planned and is not switched on. Nothing is taken for WhatsApp today.
+Messages Meta charges for (the notices and codes sent on WhatsApp) are added up each month and taken from your credit after the month ends, as a line called **WhatsApp usage** on your statement. Annual licences include a number of free messages each month (500 unless your licence says otherwise); Flow and Own licences pay for every message Meta charges for. Replies to a resident within Meta's free window cost nothing. The statement line shows how many messages were charged and the rates used. Until WhatsApp is switched on for your estate, nothing is taken.
