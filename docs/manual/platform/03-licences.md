@@ -1,6 +1,6 @@
 # A3 · Licences
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
 
 A licence is a signed document stored in the client's `site_config.json` and logged in its registry file. Only `ops/license.py` signs one. Plans: **Flow** (prepaid licence credit, no expiry), **Annual** (a 12 or 24 month term), **Own** (perpetual with yearly maintenance). The signed values below are the plan's terms; the defaults apply unless you set a term.
 

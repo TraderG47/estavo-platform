@@ -122,7 +122,7 @@ Move-in, move-out and the people around a unit. A reason is required whenever an
 | Exit form on every move-out | On | Estate Administrator | On, every move-out has an exit form. |
 | Email the exit form to staff | On | Estate Administrator | On, the exit form is e-mailed to staff. Off, only the Estate Administrator and the Estate President get it. |
 | Roles emailed the exit form | - | Estate Administrator | Which roles receive the exit form by e-mail. |
-| Short-let units | Off | Estate Administrator | On, the Estate Administrator can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies. It cannot be switched off while a unit is a short-let. |
+| Short-let units | Off | Estate Administrator | On, the Estate Administrator or the Estate Office can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies. It cannot be switched off while a unit is a short-let. |
 | Arrival grace (arrival month not billed) | On | Estate Administrator | On, the month a resident arrives is not billed. |
 | Landlord portal | Off | Estate Administrator | On, owners can text LOGIN and see their units, bills and payments under My properties, even if they do not live there. Landlord clearance and change of ownership need it. |
 | Change of ownership by the owner | Off | Estate Administrator | On, after the Estate Administrator allows it on a unit, the owner can submit a change of ownership, which is approved on or after its effective date. Needs the landlord portal. |
