@@ -39,6 +39,16 @@ It should list the database dump, the files and `site_config.json`. For a full r
 The licence signing key and the Master link keys have their own encrypted backup (`ops/license.py backup-keys`, A3 and A11); it decrypts with the same age key.
 
 ## Restores: see `docs/runbook-data-recovery.md`
-_Status: **Live** for the backups; the restore commands (`ops/backup.py restore`, `restore-scratch`, `restore-hooks`, `tenant maintenance on|off`) are **Coming**_
+_Status: **Live** for the backups; the restore commands are **Built** (26 Dec) and the Scenario B drill is recorded in the runbook, section 9_
 
-The recovery scenarios, the order of steps, the secrets to re-create by hand and the drill record are in `docs/runbook-data-recovery.md`. **No real client is onboarded until the restore commands exist and the Scenario B drill has passed on demo-estate.** Until then a restore is a manual procedure from that runbook; do not improvise it on a live tenant.
+The recovery scenarios, the order of steps, the secrets to re-create by hand and the drill record are in `docs/runbook-data-recovery.md`. The commands (A12 has every option), all working from a **decrypted** tar made on the Mac with the private age key, which is never on billing-main:
+
+```
+ops/tenant.py maintenance <tenant> on|off                                        # freeze a site for a restore
+ops/backup.py restore <tenant> <restore.tar> --confirm-site <site>               # Scenario A: replace a frozen tenant (takes a pre-restore copy first)
+ops/backup.py restore-scratch <tenant> <restore.tar>                             # Scenario B: the backup in a throwaway site that sends nothing
+ops/backup.py scratch-get <tenant> <DocType> [--name N]  |  drop-scratch <tenant>
+ops/backup.py restore-hooks <ledger.tar> [--replace --confirm-host billing-main --floor FLX-2027:N --reason "…"]   # Scenario C, the ledger
+ops/tenant.py paystack-reconcile <tenant> --since <date> [--apply]               # payments Paystack has and the ledger lacks
+```
+**No real client is onboarded until the Scenario B drill has passed on demo-estate** (its result is in the runbook). Do not improvise a restore on a live tenant: follow the runbook's order.

@@ -61,9 +61,9 @@ _Status: **Live**_
 A webhook whose reference prefix matches no tenant is stored and listed, never posted. With the hooks CLI line above: `unrouted` lists them, and `retry-forwards` re-sends any event that could not be delivered to its site (a site down, a bad answer); forwarding also retries by itself. Nothing is lost: the event is stored first.
 
 ## Reconciliation
-_Status: **Live** (the "paystack-reconcile --since" command for a long outage is **Coming**)_
+_Status: **Live**; after an outage or a restore, `ops/tenant.py paystack-reconcile` finds and re-applies what is missing_
 
-Each estate's site runs its own **missed-payment check** every few minutes (Estate Settings, set by Flexsource: *Missed-payment checks on*, *Check every (minutes)*): it verifies open payment sessions through estavo-hooks and posts what Paystack confirms, under the same rules (a confirmed success, NGN, our reference, the exact amount, nothing recorded yet). Anything else is flagged for a person, never posted. The same check runs after a restart or deploy and just before the 1st-of-month suspension run. After a long outage of the webhook path, check `unrouted` and the sites' Gateway Transactions; a dedicated catch-up command is planned with the restore commands (A8).
+Each estate's site runs its own **missed-payment check** every few minutes (Estate Settings, set by Flexsource: *Missed-payment checks on*, *Check every (minutes)*): it verifies open payment sessions through estavo-hooks and posts what Paystack confirms, under the same rules (a confirmed success, NGN, our reference, the exact amount, nothing recorded yet). Anything else is flagged for a person, never posted. The same check runs after a restart or deploy and just before the 1st-of-month suspension run. After a long outage of the webhook path, or after a restore, run `ops/tenant.py paystack-reconcile <tenant> --since <date>`: it lists the successful Paystack payments of that tenant that no stored event records, and with `--apply` re-applies each through the same path as a webhook (stored, shares and sweep recorded, forwarded to the site). It is safe to repeat. Also check `unrouted`. Numbers already sent to clients are never reused after a restore: A8 and the runbook explain the floors.
 
 ## Refunds: current rule; Q8 still open
 _Status: **Live** (split-payment refunds: open question)_
