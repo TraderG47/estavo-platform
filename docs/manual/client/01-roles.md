@@ -1,56 +1,15 @@
 # B1 · Roles and approvals
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 2)
-
-Every person who signs in has one or more **roles**. A role decides what the person can see and do. The estate's roles are the same for every estate.
+Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
 
 ## Every role: what it can see and do
 _Status: **Live**_
-
-| Role | What they can do | What they can never do |
-|---|---|---|
-| **Estate President** | Governs the estate: reads all reports, finances, documents and history; **approves or rejects** the sensitive actions below; the only role that appoints or removes an Estate Administrator; receives the estate's digests and licence notices | Day-to-day data entry |
-| **Estate Administrator** | Full estate operations: units, residents, billing, settings, access codes; creates staff and gives them roles below their own; switches on the services your estate has | Appoint another Estate Administrator |
-| **Estate Office** | Units, occupants, move-in and move-out, notices, issues, access-code administration. Can read buildings and units; changes to them are made by the Estate Administrator or President | Billing, estate settings, the financial ledger |
-| **Finance Office** | Billing, invoices, payments, receipts, statements, finance reports. Reads the household structure. Sees the licence credit and its documents (B9) | Estate settings |
-| **Auditor** | Reads finance and operations: reports, history, documents; can print and export | Create, edit, delete, submit or cancel anything |
-| **Security Gate** | The gate page only: check-in and check-out, code verification, manual gate entries | Anything else; no back-office access |
-| **Landlord** (portal) | Sees the units they own, their occupants and tenants, gets statements for their units, can pay on a tenant's behalf | The back office |
-| **Resident** (portal) | Their own portal only: their bills, payments, access codes, the message board | The back office |
-
-A person can hold both Landlord and Resident. **Levels:** President > Administrator > Estate Office = Finance Office > Auditor = Security Gate > Landlord = Resident. **A role can give out only roles below its own level**, so an Estate Office user can never make someone an Administrator, and an Administrator cannot make another Administrator.
-
-Nothing is ever deleted on ESTAVO: permissions are switched off, never removed along with the records.
+_(to write)_
 
 ## What needs the President's approval, thresholds, how approving works
 _Status: **Live**_
-
-**Always waits for the President:**
-- Changes to the estate's **charge schedule** (an amount changed, a charge added or removed).
-- A new **levy** (a levy run).
-- A unit's own charge amount **raised above** the schedule.
-
-**Waits only above your estate's threshold** (Estate Settings → *Estate President approvals*; the default of 0 means *everything* of that kind waits):
-
-| Kind | Setting | What counts |
-|---|---|---|
-| Waivers and discounts | *Waivers and discounts above* | A unit's charge waived or set below the schedule, a discount, a credit note |
-| Write-offs | *Write-offs above* | A write-off |
-| Refunds | *Refunds above* | A refund |
-
-**Never waits:** assigning units to existing charges (adding or removing a unit's charge, who pays it, switching it on or off), the estate's first charge schedule when it is set up, a new unit's first charges, and routine changes of occupants (move-in, move-out, deputies, household).
-
-**How it works:**
-1. A staff member does the action as usual. Instead of taking effect it is **sent for approval**; the request records who asked, what, the amount and a short summary. A change is not saved until approved: the new state is held on the request.
-2. The Estate President opens the request and **approves** (optionally with a note) or **rejects with a reason** (at least three characters). A rejection changes nothing.
-3. On approval a held change is applied at once. For an invoice or payment that was refused at submit, the staff member submits it again.
-4. The requester is told the outcome. **Nobody approves their own request**, even the President. Every request and decision is kept for good (it is never deleted), with who decided and when.
+_(to write)_
 
 ## Adding and removing staff
 _Status: **Live**_
-
-- **Add:** the Estate Administrator (or the President) creates the person's user (name and e-mail), chooses their role or roles, and saves. The person gets an e-mail to set their password. Only roles below your own level are offered.
-- **Appoint an Estate Administrator:** only the Estate President does this.
-- **Change a role:** edit the user and tick or untick the role. The change applies the next time the person signs in.
-- **Remove:** untick *Enabled* on the user. They can no longer sign in, and everything they did stays on record under their name. Users are disabled, never deleted. Do this the day someone leaves.
-- **Security Gate guards** can also sign in with one-time keys sent to their WhatsApp where that is switched on (B2, *Guard login with one-time keys*); a guard who does not sign in for the number of days set in B2 is disabled automatically.
+_(to write)_
