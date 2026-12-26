@@ -52,6 +52,7 @@ _Status: **Live**_
 _Status: **Live**_
 
 - **Add:** the Estate Administrator (or the President) creates the person's user (name and e-mail), chooses their role or roles, and saves. The person gets an e-mail to set their password. Only roles below your own level are offered.
+- **Two-factor sign-in:** the **Estate President, the Estate Administrator and the Finance Office** must use an authenticator app. The first time such a person signs in, ESTAVO shows a QR code: they scan it with an authenticator app (Google Authenticator, Microsoft Authenticator or similar) and then type the 6-digit code from the app at every sign-in. The Estate Office is not asked for it (a person who also holds one of the three roles is), and guards use one-time keys. **A lost or new phone:** the person writes to support@flexsourceltd.com and Flexsource resets their authenticator; the next sign-in shows a new QR code.
 - **Appoint an Estate Administrator:** only the Estate President does this.
 - **Change a role:** edit the user and tick or untick the role. The change applies from the person's **next page load**: they do not need to sign in again (a menu they did not have before appears when the page is refreshed).
 - **Remove:** untick *Enabled* on the user. They can no longer sign in, and everything they did stays on record under their name. Users are disabled, never deleted. Do this the day someone leaves.
