@@ -47,6 +47,7 @@ class Config:
 	bench: str = "billing-main"
 	paystack_base: str = "https://api.paystack.co"
 	public_url: str = "https://hooks.flexsourceltd.com"  # where Paystack reaches us (through Cloudflare and NPM)
+	console_site: str = "master.admin.flexsource.internal"  # the one site whose credential may read the console views
 
 	@classmethod
 	def from_env(cls, env=os.environ) -> "Config":
@@ -67,6 +68,7 @@ class Config:
 			bench=env.get("HOOKS_BENCH", "billing-main"),
 			paystack_base=env.get("HOOKS_PAYSTACK_BASE", "https://api.paystack.co"),
 			public_url=env.get("HOOKS_PUBLIC_URL", "https://hooks.flexsourceltd.com").rstrip("/"),
+			console_site=env.get("HOOKS_CONSOLE_SITE", "master.admin.flexsource.internal"),
 		)
 
 	# -- secrets: read when needed, never logged ------------------------------------------------------------------

@@ -29,18 +29,20 @@ ops/stack.sh admin-enforce on|off    on: admin-only accounts and Master links wo
 `on` first checks that the admin frontend answers for every active tenant and refuses otherwise. `off` undoes it at once. With enforcement on, an admin account that signs in on the public path gets the same answer as an unknown user. **If it goes wrong:** `ops/stack.sh admin-enforce off`.
 
 ## Operator sign-in, 2FA and the console
-_Status: **Live**; the console's own screens (v1): **Coming**_
+_Status: sign-in **Live**; the console's read-only screens (v1): **Built**, live from the next deploy; actions (v2): **Coming**_
 
 An operator is an account on the console site with the role *Flexsource Operations Master*; two-factor (authenticator app) is required for the role.
 
 **Add an operator** (Gabriel):
 1. `ops/console.py operator-add <email> --name "Full Name"` creates the account with no password.
 2. In **your own SSH session** (these print a credential): `ops/console.py operator-reset-link <email>` gives the person a one-time link to set a password, and `ops/console.py operator-2fa <email>` prints the authenticator setup URI. Give each to the person over a private channel; never paste them into chat.
-3. The person signs in at `https://master.admin.flexsource.internal:8044/` with the password and the 6-digit code, and lands on `/console`: the list of clients with an **Open** button.
+3. The person signs in at `https://master.admin.flexsource.internal:8044/` with the password and the 6-digit code, and lands on `/console`: every client with its environment, licence status, plan, prepaid credit, target balance and open alerts, and an **Open** button.
 
 **Remove an operator:** `ops/console.py operator-remove <email> --reason "…"` disables the account and ends their sessions on every client site. `ops/console.py revoke <email> --reason "…"` ends the sessions only.
 
 **Lost 2FA device:** the person installs the authenticator again from the same secret: run `ops/console.py operator-2fa <email>` in your own shell. If the device or the URI may have been stolen, remove the operator and add them again (a new secret).
+
+**The screens (v1, read-only):** `/console` (clients), `/console/client?id=<client>` (licence fields, the credit and its latest entries, statements, renewal invoices and receipts as PDF downloads, alerts) and `/console/platform` (VAT settings and their history, the platform's books for the month, every open alert). The figures come from the platform ledger through the console's own credential, which only reads: `ops/console.py hooks-credential` installs it (provisioning does it for a new console; `--rotate` changes it; it is never printed). If the ledger cannot be reached the page says so and the client list still shows. Nothing on these screens changes anything. The WhatsApp rate table, backups/health and the Master Action Log across clients are **Coming** (3w-2 and console v2).
 
 `ops/console.py status` shows the console site and its address. `ops/console.py create` and `register-client` are for building the console and adding a client's sign-in; provisioning runs them.
 
