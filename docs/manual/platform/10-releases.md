@@ -13,16 +13,19 @@ _Status: **Live**_
 ## Deploying, migrations, the stack check
 _Status: **Live**_
 
-From `~/estavo` after the merge, in order:
+From `~/estavo` (a worktree on `main`) after the merge, in order:
 ```
 ops/build_image.sh main                    # builds estavo-platform:main (takes several minutes; the host is under IO load meanwhile)
 ops/stack.sh sync                          # config and secrets files in place
 ops/stack.sh up -d                         # new containers on the new image
-ops/stack.sh exec -T backend bench --site <site> migrate     # for each site: demo-estate, rent-portal and the console (about 20 minutes in all)
+ops/migrate_all.sh                         # each active tenant in turn: maintenance on, backup, migrate, smoke check, maintenance off; stops at the first failure
+ops/stack.sh exec -T backend bench --site <console site> migrate     # the console site is not a tenant: migrate it by hand
 ops/stack.sh reload-map                    # the admin and public frontends re-read their maps
 ops/check_stack.sh                         # must end ALL CHECKS PASSED
 git -C ~/estavo-cron fetch -q origin && git -C ~/estavo-cron checkout -q --detach origin/main     # the cron jobs run from this checkout
 ```
+**`ops/migrate_all.sh` is the standard path.** It takes a backup before each site (the rollback point), keeps the site in maintenance mode while it migrates, and **stops on the first failure**: that site stays in maintenance mode and its backup is the way back. Sites already migrated stay on the new release. Fallback, if you must migrate one site by hand: `ops/stack.sh exec -T backend bench --site <site> migrate` (take `ops/backup.py run <tenant>` first, and turn maintenance mode on and off yourself with `ops/tenant.py maintenance <tenant> on|off`).
+
 Migrating may take a while on the first run after a large change. **If `check_stack.sh` reports "admin ping 502"** straight after a deploy, the admin frontend still points at the old backend: `ops/stack.sh reload-map`, then check again (the sequence above already does it). The hooks container runs the new image only after `up -d`: anything new in estavo-hooks is live from then.
 
 ## Rollback

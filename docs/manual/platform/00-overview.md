@@ -13,8 +13,9 @@ _Status: **Live**_
 - **The bench:** one Frappe/ERPNext installation (`estavo-platform` image). It runs one **site per tenant**, each with ERPNext and the ESTAVO app (`estate_ops`), plus the **console site** for operators. Tenants are declared in `ops/tenants/<id>.yaml` (the registry); everything else is generated from it.
 - **estavo-hooks:** a small separate service shared by all tenants. It holds the Paystack key, receives every Paystack webhook, keeps the financial **ledger** (payments, the licence credit, statements, invoices) and tells each site what happened. A tenant site never holds a Paystack key (A6).
 - **The console site** (`master.admin.flexsource.internal`): where operators sign in once (with 2FA) and **Open** any client's site with single sign-on. Read-only screens today; actions come with console v2 (A1).
+- **Entitlements:** what each client may use is a signed list in its site configuration (`estavo_entitlements`), set with `ops/features.py` (A4). Without a valid list a client gets only the base set for its kind (an estate: access codes, garbage collection, levies, fines, move-out, change of ownership and short-let; a rental business: levies) and Flexsource is alerted once. The estate may then switch what it is entitled to on or off in its own settings.
 - **The stack:** Docker Compose project `estavo` in `~/estavo-stack` (backend, scheduler, queues, frontends, database, redis, hooks, the admin frontend). The code is `~/estavo`; the cron jobs run from `~/estavo-cron`.
-- **Money, in one sentence:** a resident's payment goes straight to the estate's Paystack subaccount; Flexsource's own fee is a small capped share added to the same payment (the sweep) that tops up the client's prepaid **licence credit**, from which the monthly subscription is taken (A5).
+- **Money, in one sentence:** a resident's payment goes straight to the estate's Paystack subaccount; Flexsource's own share (the sweep) is a small capped part **taken from that same payment**, never added to it, and tops up the client's prepaid **licence credit**, from which the monthly subscription is taken (A5).
 
 ## Ports 8042 / 8043 / 8044
 _Status: **Live**_
@@ -35,7 +36,7 @@ A client's public name (or `hooks.flexsourceltd.com`) points at **Cloudflare** (
 ## The admin channel
 _Status: **Live**_
 
-A second, private door (port 8044) for everything that is Flexsource's rather than the client's: the console, single sign-on into a client's site, Master links, and the accounts that belong to operators. It has no public DNS record, no NPM host, and is open only to machines you allow, using the self-signed wildcard certificate for `*.admin.flexsource.internal`. With `admin-enforce` on, operator accounts and Master links work only here. A1 has the details.
+A second, private door (port 8044) for everything that is Flexsource's rather than the client's: the console, single sign-on into a client's site, Master links, and the accounts that belong to operators. It has no public DNS record, no NPM host, and is open only to machines you allow, using the self-signed wildcard certificate for `*.admin.flexsource.internal` (there is no certificate authority: each operator machine trusts that certificate itself). With `admin-enforce` on, operator accounts and Master links work only here. A1 has the details.
 
 ## Diagram
 _Status: **Live**_
@@ -62,7 +63,9 @@ _Status: **Live**_
 | Plan | Flow (monthly, from the credit), Annual (a prepaid term), Own (one-off fee plus yearly maintenance) |
 | Licence credit | The client's prepaid balance with Flexsource (internal name: wallet) (A5) |
 | Sweep | Flexsource's small capped share of an online payment that refills the credit |
-| Grace / hold | The warning period, then the pause, when a licence or the credit lapses (A3) |
+| Entitlement | A feature or service the client may use, granted by a signed list per client (A4) |
+| The pause (hold) | One thing with two causes (a lapsed licence, or an empty credit): the estate's **staff tools pause**, and nothing a resident does. Residents sign in, pay and get receipts, visitor codes and the gate carry on, and resident notices still go (A3) |
+| Grace | The warning period before the pause (A3) |
 | Subaccount | The client's own Paystack account that its residents' payments settle to |
 | Hooks | The estavo-hooks service |
 | `FLX-` / `RCT-` | Tax Invoice numbers / receipts for licence credit |

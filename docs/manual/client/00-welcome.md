@@ -10,7 +10,7 @@ ESTAVO runs the day-to-day business of your estate: who lives in which unit, wha
 ## Signing in
 _Status: **Live**_
 
-Open your estate's address in a browser and sign in with the e-mail and password you set from the invitation e-mail. Sign-in is by e-mail and password only: **two-factor authentication is not required for estate staff** (it is required for the read-only Auditor role and for Flexsource's own operators). If you have forgotten the password, use **Forgot password** on the sign-in page. Residents and landlords sign in to the portal; the Security Gate role signs in on the gate page (`/gate`) and cannot reach the back office. What each person sees depends on their role (B1).
+Open your estate's address in a browser and sign in with the e-mail and password you set from the invitation e-mail. The **Estate President, the Estate Administrator and the Finance Office** also use an **authenticator app**: the first sign-in shows a QR code to scan, and each later sign-in asks for the 6-digit code from the app (B1 explains how to set it up and what to do if you lose your phone). The Estate Office, landlords and residents sign in with e-mail and password only, and guards use one-time keys. If you have forgotten the password, use **Forgot password** on the sign-in page. Residents and landlords sign in to the portal; the Security Gate role signs in on the gate page (`/gate`) and cannot reach the back office. What each person sees depends on their role (B1).
 
 ## Roles at a glance
 _Status: **Live**_

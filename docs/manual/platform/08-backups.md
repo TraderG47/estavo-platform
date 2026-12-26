@@ -19,12 +19,12 @@ ops/backup.py run demo-estate            # one tenant now; also: console, hooks,
 ops/backup.py list <tenant>              # the local copies, newest first
 ops/backup.py verify <tenant> [file]     # SHA-256 and the age header, on the server
 ```
-**What you should see** after a run: `<name>: <bytes> in <s>, uploaded: True, pruned N`. **If it goes wrong:** `uploaded: False` means R2 was unreachable or not configured (below); a failed integrity check on the ledger is a stop-and-look, not something to retry past.
+**What you should see** after a run: `<name>: <bytes> in <s>, uploaded: True, pruned N`. **If it goes wrong:** `uploaded: False` means R2 was unreachable or not configured (below); a failed integrity check on the ledger is a stop-and-look, not something to retry past. **You are e-mailed:** when a night's run has a backup that **failed** or was made but **not uploaded**, an e-mail from `alerts@` names it (subject "ESTAVO nightly backup needs attention"); the same lines are in `cron.log` (A9).
 
 ## R2 and retention
 _Status: **Live**_
 
-When `~/estavo-stack/secrets/rclone.conf` exists and `~/estavo-stack/.env` names `ESTAVO_R2_BUCKET`, each file and its `.sha256` is also copied to **Cloudflare R2** under the tenant's own prefix (`<tenant>/`, the console under `console/`, the ledger under `hooks/`). Local copies beyond the newest 14 are pruned by the job; **R2 copies are not pruned by it**: they follow the bucket's own lifecycle rule in Cloudflare, so set the rule there to the retention you want. The R2 access key and endpoint live only in `rclone.conf` (mode 600, never printed).
+When `~/estavo-stack/secrets/rclone.conf` exists and `~/estavo-stack/.env` names `ESTAVO_R2_BUCKET`, each file and its `.sha256` is also copied to **Cloudflare R2** under the tenant's own prefix (`<tenant>/`, the console under `console/`, the ledger under `hooks/`). Local copies beyond the newest 14 are pruned by the job; **R2 copies are not pruned by it**: they follow the bucket's own lifecycle rule in Cloudflare. **The rule Gabriel will set (to be created in Cloudflare; it is not set yet):** the tenant prefixes and `console/` keep **90 days**; the `hooks/` prefix, which holds the financial ledger, keeps **at least 7 years**. Labelled copies made before a restore are never pruned locally. The R2 access key and endpoint live only in `rclone.conf` (mode 600, never printed).
 
 ## The age key and its three copies; the test-decrypt
 _Status: **Live**_
@@ -32,9 +32,9 @@ _Status: **Live**_
 The **private** age key (`backup-age.key`) is what decrypts every backup. It is **not on billing-main** (removed 25 Dec). Keep it in three places you control (Apple Passwords, the Mac and one more), and never together with the backup files. Test it, on the Mac, after any change and every quarter:
 
 ```
-ssh billing-main cat ~/estavo-stack/backups/<tenant>/<file>.tar.age | age -d -i ~/.estavo/backup-age.key | tar -t | head
+ssh gabriel@10.100.56.12 'cat ~/estavo-stack/backups/<tenant>/<file>.tar.age' | age -d -i ~/.estavo/backup-age.key | tar -t | head
 ```
-It should list the database dump, the files and `site_config.json`. For a full restore test (load the database into a throwaway MariaDB and compare row counts with the live site), pipe the decrypted tar into `ops/backup.py verify <tenant> <file>.tar.age --decrypted -` on the server (the example is in `ops/backup.py --help` and A12). The same check applies to the newest `hooks/ledger-*.tar.age`.
+**Quote the remote command** as shown: unquoted, your Mac expands `~` to its own home folder and the command fails. If your `~/.ssh/config` has a Host alias for the server (for example `billing-main`), you can use the alias in place of `gabriel@10.100.56.12`. It should list the database dump, the files and `site_config.json`. For a full restore test (load the database into a throwaway MariaDB and compare row counts with the live site), pipe the decrypted tar into `ops/backup.py verify <tenant> <file>.tar.age --decrypted -` on the server (the example is in `ops/backup.py --help` and A12). The same check applies to the newest `hooks/ledger-*.tar.age`.
 
 The licence signing key and the Master link keys have their own encrypted backup (`ops/license.py backup-keys`, A3 and A11); it decrypts with the same age key.
 
@@ -51,4 +51,4 @@ ops/backup.py scratch-get <tenant> <DocType> [--name N]  |  drop-scratch <tenant
 ops/backup.py restore-hooks <ledger.tar> [--replace --confirm-host billing-main --floor FLX-2027:N --reason "…"]   # Scenario C, the ledger
 ops/tenant.py paystack-reconcile <tenant> --since <date> [--apply]               # payments Paystack has and the ledger lacks
 ```
-**No real client is onboarded until the Scenario B drill has passed on demo-estate** (its result is in the runbook). Do not improvise a restore on a live tenant: follow the runbook's order.
+**Rehearsals (26 Dec), all passed and recorded in the runbook:** Scenario B (a backup read in a throwaway site, 1 hour on the shared disk), Scenario A on demo-estate in place (the site was frozen for 53 minutes, so allow at least an hour; counts, the encryption key's fingerprint, the hooks credential and entitlements all unchanged), and `restore-hooks --replace` on a throwaway volume (the old ledger kept, the number floors recorded, the next numbers continuing). The one path **not** rehearsed on the live ledger is `restore-hooks --replace` stopping and starting the live hooks services; it is unit-tested only. Do not improvise a restore on a live tenant: follow the runbook's order.

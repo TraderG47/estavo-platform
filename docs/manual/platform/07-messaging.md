@@ -5,7 +5,7 @@ Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 ## Email: Google Workspace setup, the three sender roles, display names, Reply-To rules, the footer setting
 _Status: **Live**_
 
-**One credentials file** drives all outgoing e-mail: `~/estavo-stack/secrets/sites/smtp.env` (mode 600; create it by hand with `umask 077` and `nano`, never paste it into chat). It holds `SMTP_HOST` (default `smtp-relay.gmail.com`), `SMTP_PORT` (587, STARTTLS), `SMTP_LOGIN` (the Workspace user), `SMTP_KEY` (its app password) and the three from-addresses `MAIL_FROM_ALERTS`, `MAIL_FROM_BILLING`, `MAIL_FROM_NOREPLY`. Any role can be sent through another provider later by adding `MAIL_<ROLE>_HOST / _PORT / _LOGIN / _KEY` and running `ops/mail.py apply` again: no code change. The backend reads the file inside its container; no value is ever printed or passed as an argument.
+**One credentials file** drives all outgoing e-mail. The three addresses below are **"Send mail as" aliases** of the one Workspace user, set up in that user's Gmail settings: without the aliases Google rewrites the From address to the user's own. The file is `~/estavo-stack/secrets/sites/smtp.env` (mode 600; create it by hand with `umask 077` and `nano`, never paste it into chat). It holds `SMTP_HOST` (**`smtp.gmail.com`**, Google Workspace's own server, not the `smtp-relay` service), `SMTP_PORT` (587, STARTTLS), `SMTP_LOGIN` (the Workspace user), `SMTP_KEY` (an app password for that user) and the three from-addresses `MAIL_FROM_ALERTS`, `MAIL_FROM_BILLING`, `MAIL_FROM_NOREPLY`. Any role can be sent through another provider later by adding `MAIL_<ROLE>_HOST / _PORT / _LOGIN / _KEY` and running `ops/mail.py apply` again: no code change. The backend reads the file inside its container; no value is ever printed or passed as an argument.
 
 ```
 ops/mail.py apply                              # give every active tenant site and the console its three Email Accounts
@@ -23,7 +23,7 @@ ops/mail.py test <to> [alerts|billing|noreply] [<site>]    # send one test messa
 
 **The footer and the sender name** are the estate's own settings: *Email footer* (the last line of every e-mail) and *Email sender name* (blank: the estate name) in Estate Settings (B2).
 
-**What you should see:** `ops/mail.py test you@example.com billing` delivers one message from "Flexsource Billing". **If it goes wrong:** an authentication error means the app password or the relay's allowed senders in Google Workspace; check `smtp.env` names (not values) with `ops/mail.py` help (A12).
+**What you should see:** `ops/mail.py test you@example.com billing` delivers one message from "Flexsource Billing". **If it goes wrong:** an authentication error means the app password is wrong or has been revoked (make a new one under Google Account → Security → App passwords) or the user has no 2-step verification; a message that arrives with the wrong From address means the alias is missing under "Send mail as"; check the `smtp.env` names (not values) against `ops/mail.py --help` (A12).
 
 ## Testing deliverability (header check)
 _Status: **Live**_
@@ -50,7 +50,7 @@ ops/tenant.py whatsapp <tenant> [--token-file F] [--rotate-verify]      # the nu
 
 **If it goes wrong:** a site that receives no WhatsApp events has no `whatsapp_phone_number_id` or the wrong one (check the registry, then `ops/provision_tenant.sh <tenant>`); a message that is not sent usually has no template name set for that message (Estate Settings shows the list).
 
-## Hold-mode rules for notices
+## Notices during the pause
 _Status: **Live**_
 
-While a tenant's **licence is on hold** (A3), **no notice goes out**: e-mail is muted and new Email Queue rows are marked not sent, and WhatsApp refuses every send in its guard. **One exception:** the payment receipt to the resident is still sent. An **empty credit** pauses staff tools only; it does not stop resident notices. The Master is never held, and the gate and payment webhooks keep working in both cases.
+A lapsed licence and an empty credit are **one pause** (A3): the estate's staff tools stop, and **nothing a resident does**. Resident notices therefore **carry on** in both cases: invoices, reminders, receipts and check-in notices still go out by e-mail and WhatsApp, as the estate has them set. The Master is never paused, and the gate and payment webhooks keep working.
