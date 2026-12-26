@@ -14,7 +14,7 @@ _Status: **Live** (test mode; no real client yet)_
 | Credit | `onboarding_prepayment`, `sweep`, `topup`, `refund_reversal`, `adjustment` |
 | Debit | `subscription`, `whatsapp`, `onboarding_fee`, `true_up`, `overage`, `vat`, `refund`, `rent_fee_offline`, `adjustment` |
 
-**Which plan uses what.** Flow takes a monthly subscription from the credit. Annual and Own take no subscription: their credit is used for unit overage and, later, WhatsApp (A3 explains the plans).
+**Which plan uses what.** Flow takes a monthly subscription from the credit. Annual and Own take no subscription: their credit is used for unit overage and WhatsApp (A3 explains the plans).
 
 **The cycle** (Africa/Lagos time; the jobs run in estavo-hooks and catch up if a run is missed, and every posting carries a reference built from the month, so running one twice never doubles it):
 
@@ -131,6 +131,16 @@ ops/tenant.py wallet-debit  <tenant> --category adjustment --amount NAIRA --reas
 By hand a credit may be only `onboarding_prepayment`, `topup`, `refund_reversal` or `adjustment`; the only debit by hand is `adjustment`. Every other entry is made by a job. A reason of at least three characters is required. Each entry records the category, amount, reference, reason and **your host user name** (not typed in), and entries are never edited or deleted; to undo one, post the opposite entry with a reason that names the original. The entries show on `ops/tenant.py wallet`, on the client's statement and on `/console/client`.
 
 ## WhatsApp metering
-_Status: **Coming** (3w-2, after the WhatsApp phase is merged)_
+_Status: **Built, off by default** (merged 27 Dec). Nothing is counted or charged until WhatsApp is switched on for a client (A7)_
 
-The design: usage is debited monthly in arrears from the WhatsApp status log, by Meta's pricing category times Meta's rate (held in a platform rate table only you can edit, dated), plus `whatsapp_margin_percent`; free service conversations are shown at ₦0. Nothing is metered today because WhatsApp sending is off (A7).
+**What is counted.** estavo-hooks reads Meta's status events (the same ones it forwards to the sites) and records every message Meta **priced**, once per message, with its day and Meta's category (utility, authentication, marketing, service). Only clients whose number sits on **Flexsource's** WhatsApp Business Account are counted: an estate with its own account pays Meta itself. The count lives in the hooks ledger, not on the site, so a site cannot under-report it.
+
+**What is charged, monthly in arrears** (with the month-end jobs): the billable messages, oldest first, less the licence's `whatsapp_allowance_per_month` (Annual: 500; Flow and Own: none unless the licence says), each at **Meta's US-dollar price for its category** times the **naira-per-dollar rate in force on that message's day**, plus `whatsapp_margin_percent` (default 20). Free service conversations (Meta marks them not billable) are recorded and cost nothing. VAT is added as for any charge. The debit's line on the statement names the counts, the allowance used and **the rates it used** (for example `utility USD 0.0200 from 2027-01-01; USD/NGN 1650 from 2027-02-01`).
+
+**The rate table is yours to keep current** (platform settings: dated, append-only, with who and why):
+```
+ops/tenant.py platform-setting wa_rate_utility 0.0200 --effective 2027-01-01 --reason "Meta rate card"     # US dollars per message
+ops/tenant.py platform-setting wa_rate_authentication|wa_rate_marketing|wa_rate_service <usd> --reason "..."
+ops/tenant.py platform-setting usd_ngn_rate 1650 --reason "what the bank charged on Meta's last payment"   # naira per US dollar, monthly
+```
+Enter Meta's rate card in dollars **when Meta changes it**, and `usd_ngn_rate` **each month** from the rate your bank actually charged on Meta's last payment (not the CBN rate). A new value may take effect from the 1st of the current month at the earliest, never earlier. **A month with no dollar rate for a category it used, or no `usd_ngn_rate` on a day it used, is held back**, with one alert (`wa_rate_missing`, A9); it is charged, once, as soon as the value is set. `ops/tenant.py wa-usage <tenant> YYYY-MM` shows a month's counts, its price and the rates used without posting anything.
