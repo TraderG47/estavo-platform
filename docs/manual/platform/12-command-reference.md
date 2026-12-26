@@ -817,6 +817,65 @@ The input is the DECRYPTED tar, made off the server with the private age key (th
 billing-main, so these commands cannot decrypt anything themselves. Nothing here prints a secret.
 ```
 
+## `ops/runner.py`
+
+```
+usage: runner.py [-h] {serve,status,init-key,call} ...
+
+The ops runner: what the console's actions go through (spec 4.2, console v2).
+A small service on the ops host, run as the ops user.
+
+positional arguments:
+  {serve,status,init-key,call}
+
+options:
+  -h, --help            show this help message and exit
+```
+
+### `ops/runner.py serve`
+
+```
+usage: runner.py serve [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/runner.py status`
+
+```
+usage: runner.py status [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/runner.py init-key`
+
+```
+usage: runner.py init-key [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/runner.py call`
+
+```
+usage: runner.py call [-h] [--args ARGS] --operator OPERATOR
+                      [--confirm CONFIRM]
+                      action
+
+positional arguments:
+  action
+
+options:
+  -h, --help           show this help message and exit
+  --args ARGS
+  --operator OPERATOR
+  --confirm CONFIRM
+```
+
 ## `ops/tenant.py`
 
 ```
