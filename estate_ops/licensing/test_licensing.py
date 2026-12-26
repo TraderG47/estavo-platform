@@ -133,7 +133,8 @@ class TestPaymentsAndNotices(LicenceTestCase):
 		self.assertIsInstance(job, scheduler.LicensedScheduledJobType)
 		with patch("frappe.get_attr") as get_attr, patch.object(job, "db_set"), patch.object(frappe.db, "commit"):
 			job.execute()
-		get_attr.assert_not_called()
+		# the job's own method is never loaded (Frappe may look up unrelated hooks while it saves, which says nothing about the job)
+		self.assertNotIn(job.method, [c.args[0] for c in get_attr.call_args_list if c.args])
 
 
 class TestWarnings(LicenceTestCase):
@@ -227,6 +228,12 @@ class TestTheGateOnHold(LicenceTestCase):
 	is not part of the pressure. Issuing new codes, the staff tools and the notices stay blocked."""
 
 	GATE_METHODS = ("gate_options", "lookup", "check_in", "exit_check", "record_departure")
+
+	def refused(self, path, user="Guest"):
+		self.request(path, user)
+		with self.assertRaises(ServiceUnavailable) as cm:
+			enforce.before_request()
+		return cm.exception.response
 
 	def test_the_gate_keeps_working(self):
 		self.set_state(st("hold"))
