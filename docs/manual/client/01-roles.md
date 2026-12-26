@@ -13,7 +13,7 @@ _Status: **Live**_
 | **Estate Administrator** | Full estate operations: units, residents, billing, settings, access codes; creates staff and gives them roles below their own; switches on the services in your plan | Appoint another Estate Administrator |
 | **Estate Office** | Units, occupants, move-in and move-out, notices, issues, access-code administration. Can read buildings and units; changes to them are made by the Estate Administrator or President | Billing, estate settings, the financial ledger |
 | **Finance Office** | Billing, invoices, payments, receipts, statements, finance reports. Reads the household structure. Sees the licence credit and its documents (B9) | Estate settings |
-| **Auditor** | Reads finance and operations: reports, history, documents; can print and export | Create, edit, delete, submit or cancel anything |
+| **Auditor** | Reads the finance records and reports, and the unit reports (Vacant units, Ownership conflicts); can print and export. Does **not** open the reports that show individuals (visitors and gate movements, former residents, guards, residents' message and contact details, payers' names): B10 lists them | Create, edit, delete, submit or cancel anything |
 | **Security Gate** | The gate page only: check-in and check-out, code verification, manual gate entries | Anything else; no back-office access |
 | **Landlord** (portal) | Sees the units they own, their occupants and tenants, gets statements for their units, can pay on a tenant's behalf | The back office |
 | **Resident** (portal) | Their own portal only: their bills, payments, access codes, the message board | The back office |
