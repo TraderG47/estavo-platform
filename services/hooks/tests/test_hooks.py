@@ -40,11 +40,14 @@ class FakePaystack:
 	"""requests.Session stand-in: records calls, answers from a table."""
 
 	def __init__(self):
-		self.calls, self.verify = [], {}
+		self.calls, self.verify, self.txns = [], {}, []
 
 	def request(self, method, url, params=None, timeout=None, headers=None, data=None):
 		body = json.loads(data) if data else None
 		self.calls.append((method, url.split("api.paystack.co")[-1], body, headers))
+		if url.split("api.paystack.co")[-1] == "/transaction" and method == "GET":  # the list used by paystack-reconcile (one page)
+			self.listed = dict(params or {})
+			return FakeResponse(200, {"status": True, "data": list(self.txns)})
 		path = url.split("api.paystack.co")[-1]
 		if path == "/transaction/initialize":
 			return FakeResponse(200, {"status": True, "data": {"authorization_url": "https://checkout.paystack.com/x", "access_code": "x", "reference": body["reference"]}})
@@ -2266,3 +2269,138 @@ class TestInvoiceReminders(HooksBase):
 		end = dt.date(2027, 12, 31)
 		got = {d: renewals.stage_for(end, end + dt.timedelta(days=d)) for d in (-15, -14, -8, -7, -1, 0, 1, 9)}
 		self.assertEqual(got, {-15: None, -14: "d14", -8: "d14", -7: "d7", -1: "d7", 0: "d0", 1: "grace", 9: "grace"})
+
+
+class TestConsoleReadOnlyViews(HooksBase):
+	"""Console v1: the Master console's own credential reads every client's credit, documents and the platform settings; a tenant's
+	credential cannot reach those views, and the console's cannot reach a tenant's own endpoints (spec 4.2)."""
+	CONSOLE = "master.admin.flexsource.internal"
+
+	def setUp(self):
+		super().setUp()
+		(self.tmp / f"secrets/sites/{self.CONSOLE}.token").write_text("console-token-789")
+
+	def console(self, path, token="console-token-789", site=None):
+		return self.internal.get(path, headers={"X-Estavo-Site": site or self.CONSOLE, "Authorization": f"Bearer {token}"})
+
+	def test_the_console_lists_every_client_with_its_credit(self):
+		r = self.console("/v1/console/clients")
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		rows = {c["id"]: c for c in r.json["clients"]}
+		self.assertEqual(set(rows), {"alpha", "beta"})
+		self.assertEqual(rows["alpha"]["split_status"], "active")
+		self.assertIn("balance", rows["alpha"])
+		self.assertEqual(rows["alpha"]["licence_status"], "active")
+
+	def test_one_client_in_full(self):
+		r = self.console("/v1/console/c/alpha")
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		for key in ("licence", "wallet", "statements", "invoices", "receipts", "alerts"):
+			self.assertIn(key, r.json)
+		self.assertTrue(r.json["licence"]["present"])
+		self.assertEqual(self.console("/v1/console/c/nobody").status_code, 404)
+
+	def test_platform_settings_books_and_alerts(self):
+		self.vat(registered=True, tax_id="TIN-123456")
+		r = self.console("/v1/console/platform")
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		self.assertTrue(r.json["settings"]["in_force"]["registered"])
+		self.assertIn("books", r.json)
+		self.assertIn("alerts", r.json)
+
+	def test_a_tenant_credential_cannot_read_the_console_views(self):
+		for path in ("/v1/console/clients", "/v1/console/platform", "/v1/console/c/beta"):
+			self.assertEqual(self.console(path, token="alpha-token-123", site="alpha.example.com").status_code, 401, path)
+
+	def test_the_console_credential_cannot_use_a_tenants_endpoints(self):
+		for path in ("/v1/wallet", "/v1/status", "/v1/statements"):
+			self.assertEqual(self.console(path).status_code, 401, path)
+
+	def test_a_wrong_or_missing_console_token_is_refused(self):
+		self.assertEqual(self.console("/v1/console/clients", token="nope").status_code, 401)
+		(self.tmp / f"secrets/sites/{self.CONSOLE}.token").unlink()
+		self.assertEqual(self.console("/v1/console/clients").status_code, 401)
+
+	def test_the_views_only_read(self):
+		before = self.h.ledger.query("select count(*) n from wallet_entries")[0]["n"] if self._has("wallet_entries") else 0
+		for path in ("/v1/console/clients", "/v1/console/platform", "/v1/console/c/alpha"):
+			self.assertEqual(self.console(path).status_code, 200)
+		after = self.h.ledger.query("select count(*) n from wallet_entries")[0]["n"] if self._has("wallet_entries") else 0
+		self.assertEqual(before, after)
+		self.assertEqual(self.internal.post("/v1/console/clients", headers={"X-Estavo-Site": self.CONSOLE, "Authorization": "Bearer console-token-789"}).status_code, 404)
+
+	def _has(self, table):
+		return bool(self.h.ledger.query("select 1 from sqlite_master where name = ?", (table,)))
+
+
+class TestAfterARestore(HooksBase):
+	"""Runbook section 6: numbers already sent to clients are never issued twice, and Paystack payments a restored ledger lost are found
+	and re-applied once."""
+
+	def test_a_floor_keeps_numbers_above_what_was_already_issued(self):
+		led = self.h.ledger
+		first = led.issue_receipt(1, "alpha", "test", {}, 2027)[0]["number"]
+		self.assertEqual(first, "RCT-2027-000001")
+		led.set_number_floor("RCT", 2027, 40, "tester", "restored to 3 Jan; 40 were sent")
+		self.assertEqual(led.issue_receipt(2, "alpha", "test", {}, 2027)[0]["number"], "RCT-2027-000041")
+		self.assertEqual(led.issue_receipt(3, "alpha", "test", {}, 2028)[0]["number"], "RCT-2028-000001")  # another year: its own series
+
+	def test_a_floor_below_the_highest_issued_changes_nothing_and_flx_is_a_separate_series(self):
+		led = self.h.ledger
+		led.set_number_floor("FLX", 2027, 5, "tester", "reason given")
+		a = led.issue_renewal_invoice("alpha", "test", "renewal", "2027-02-01", {"invoice": {}}, 2027)[0]["number"]
+		b = led.issue_renewal_invoice("beta", "test", "renewal", "2027-02-01", {"invoice": {}}, 2027)[0]["number"]
+		self.assertEqual((a, b), ("FLX-2027-000006", "FLX-2027-000007"))
+		led.set_number_floor("FLX", 2027, 3, "tester", "a lower one")
+		c = led.issue_renewal_invoice("alpha", "test", "maintenance", "2027-03-01", {"invoice": {}}, 2027)[0]["number"]
+		self.assertEqual(c, "FLX-2027-000008")
+		self.assertEqual(led.issue_receipt(9, "alpha", "test", {}, 2027)[0]["number"], "RCT-2027-000001")  # RCT is not affected by an FLX floor
+
+	def test_floors_are_checked_and_never_edited(self):
+		led = self.h.ledger
+		for args in (("XYZ", 2027, 1, "t", "a reason"), ("FLX", 1999, 1, "t", "a reason"), ("FLX", 2027, -1, "t", "a reason"), ("FLX", 2027, 1, "t", "")):
+			with self.assertRaises(ValueError):
+				led.set_number_floor(*args)
+		led.set_number_floor("FLX", 2027, 9, "t", "a reason")
+		with self.assertRaises(sqlite3.DatabaseError):
+			led._write("update number_floors set floor = 0")
+		with self.assertRaises(sqlite3.DatabaseError):
+			led._write("delete from number_floors")
+		self.assertEqual(led.highest_numbers(), {})
+
+	def lost(self, ref, sub="ACCT_alpha"):
+		return self.charge(ref, sub=sub)["data"]
+
+	def test_reconcile_lists_what_the_ledger_does_not_have_and_changes_nothing(self):
+		self.fake.txns = [self.lost("ALP-U1-L1"), self.lost("ALP-U1-L2")]
+		out = self.h.reconcile("alpha", "2027-01-01")
+		self.assertEqual([m["reference"] for m in out["missing"]], ["ALP-U1-L1", "ALP-U1-L2"])
+		self.assertEqual(out["applied"], [])
+		self.assertEqual(self.fake.listed["status"], "success")
+		self.assertEqual(self.h.ledger.query("select count(*) n from events where reference like 'ALP-U1-L%'")[0]["n"], 0)
+		self.assertFalse(self.site.posts)
+
+	def test_a_payment_the_ledger_already_has_is_not_missing(self):
+		self.webhook(self.charge("ALP-U1-HAVE"))  # arrived normally
+		self.fake.txns = [self.lost("ALP-U1-HAVE"), self.lost("ALP-U1-L3")]
+		self.assertEqual([m["reference"] for m in self.h.reconcile("alpha", "2027-01-01")["missing"]], ["ALP-U1-L3"])
+
+	def test_only_this_tenants_payments_are_considered(self):
+		self.fake.txns = [self.lost("BET-U1-OTHER", sub="ACCT_beta"), self.lost("ALP-U1-MINE"), self.lost("ZZZ-U1-NOBODY")]
+		self.assertEqual([m["reference"] for m in self.h.reconcile("alpha", "2027-01-01")["missing"]], ["ALP-U1-MINE"])
+
+	def test_apply_re_applies_each_once_through_the_same_path_as_a_webhook(self):
+		self.fake.txns = [self.lost("ALP-U1-R1")]
+		out = self.h.reconcile("alpha", "2027-01-01", apply=True)
+		self.assertEqual(out["applied"], ["ALP-U1-R1"])
+		ev = self.h.ledger.query("select * from events where reference = 'ALP-U1-R1'")
+		self.assertEqual((len(ev), ev[0]["valid"], ev[0]["tenant"], ev[0]["ip"]), (1, 1, "alpha", "reconcile"))
+		self.assertEqual(len(self.site.posts), 1)  # forwarded to the site that owns the prefix
+		self.assertEqual(self.h.ledger.query("select count(*) n from shares where reference = 'ALP-U1-R1'")[0]["n"], 1)
+		again = self.h.reconcile("alpha", "2027-01-01", apply=True)  # safe to repeat
+		self.assertEqual((again["missing"], again["applied"]), ([], []))
+		self.assertEqual(len(self.site.posts), 1)
+
+	def test_an_unknown_tenant_is_refused(self):
+		with self.assertRaises(hooks_app.ApiError):
+			self.h.reconcile("nobody", "2027-01-01")

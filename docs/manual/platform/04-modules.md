@@ -1,6 +1,6 @@
 # A4 · Modules and switchable functions
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
 
 ## The module table
 _Status: derived from the code on main (`estate_ops/services.py`, Estate Settings JSON, hooks)._
@@ -22,7 +22,7 @@ _Status: derived from the code on main (`estate_ops/services.py`, Estate Setting
 | landlord portal (`enable_landlord_portal`) | Owners see their units, bills and payments under My properties | Built, off by default | off | Client Administrator | core | landlord pages | Kept | — |
 | change of ownership (`enable_ownership_change`) | Owner submits a change of ownership after the Administrator allows it on a unit | Built, off by default | off (window 90 days) | Client Administrator | landlord portal | ownership change requests | Kept (history kept) | — |
 | `service_fines` | Infractions, evidence and fines | Live | estate on, rental off | Client Administrator, within entitlement | billing | infraction pages, Fine charge | Kept | — |
-| LAWMA (`lawma_enabled`) | LAWMA invoices, reminders, defaulter lists | Live | on | Flexsource only (permission level 1) | billing | LAWMA invoices, lists, Pay links | Kept | — |
+| LAWMA (`lawma_enabled`) | LAWMA invoices, reminders, defaulter lists | Live | **off for a newly provisioned client** (you switch it on per client); estates that existed before 26 Dec keep their setting | Flexsource only (permission level 1) | billing | LAWMA invoices, lists, Pay links | Kept | — |
 | automatic notifications (`notifications_enabled`) | Go-live gate for every automatic notice on every channel; set after the data is verified; each change is logged | Built, off by default | off | **Flexsource only (permission level 2; the client can see it).** Per-notice-type switches stay with the Estate Administrator | — | all automatic messages | n/a | — |
 | Paystack payments (`payment_mode`) | Pay buttons: Off, Demo (listed testers), Live; environment test or live | Live | Off | Flexsource only (permission level 1; the environment by registry) | a gateway account, a subaccount | Pay buttons, sessions, webhooks | Kept; sessions already issued still settle | — |
 | Pay with Transfer | A one-time transfer account per payment (window `transfer_session_minutes`) | Live | with payments | Flexsource only | Paystack payments | transfer page | Kept | — |
@@ -31,6 +31,7 @@ _Status: derived from the code on main (`estate_ops/services.py`, Estate Setting
 | WhatsApp | Message sending, templates, commands over WhatsApp | Built, off by default (sending needs Meta secrets; phase 2 branch not merged) | off | Flexsource only: sender number, phone number ID and every template name (level 2); the go-live gate above | Meta app secret, approved templates | all WhatsApp messages and commands | Kept | Q12 templates under review |
 | entitlements | Signed per-tenant list of modules a tenant may use | Coming | tenant-type base set | Flexsource only | — | — | — | phase 5 (branch, not merged) |
 | rentals (key `rentals`) | Properties, leases, rent schedule, reviews, quit notices, exit certificates | Coming | off | Flexsource only (Master flag) | entitlements, payee subaccounts | — | — | spec-rentals-module.md |
+| ISP integration with NETAVO (key `isp_netavo`) | Links units to residents' internet services, shows each service's status, and places or releases the estate's own holds by rule or by hand, through the NETAVO API only (ESTAVO never switches internet on) | Coming | off | Flexsource only (Master-assigned) | entitlements (phase 5), a NETAVO sandbox; the registry will carry `features: [isp_netavo]` | — | — | spec-netavo-integration.md (design only; the NETAVO API is a draft) |
 | console v1 / v2 | Read-only screens; actions including module switches and New client | Coming | — | Operators | — | — | — | spec-multitenancy.md phase 8 |
 
 **Decisions (Gabriel, 25 Dec):**
@@ -51,7 +52,7 @@ There is no `ops` command for module switches: they are fields of **Estate Setti
 3. Tick or untick the switch. Switching **Access codes** off asks you to confirm the number of active codes, which are then expired; nothing is deleted.
 4. Save. The form's version history records who changed what; the notifications gate is also written to the Master action log.
 
-**What you should see:** the module's pages, reports and menu entries appear or vanish; its scheduled jobs return at once while it is off; nothing is billed for it.
+**What you should see:** the module's pages, reports and menu entries appear or vanish; its scheduled jobs skip their work while it is off; nothing is billed for it.
 **If it goes wrong:** switch it back. Switching on again resumes from the next run, with no back-billing.
 
 ## Enabling and disabling in console v2

@@ -1,19 +1,28 @@
 {% extends "templates/web.html" %}
 {% block title %}ESTAVO Console{% endblock %}
 {% block page_content %}
-<div style="max-width:720px;margin:2rem auto">
+<div style="max-width:1000px;margin:2rem auto">
   <h2>ESTAVO Console</h2>
-  <p class="text-muted">Signed in as {{ full_name }}. Open a client's site with your operator sign-in.</p>
+  <p class="text-muted">Signed in as {{ (full_name) | e }}. Read-only: every figure comes from the platform ledger; open a client's site with your operator sign-in.</p>
+  {% include "www/console/_nav.html" %}
+  {% if error %}<p class="text-danger">The platform ledger is not reachable from the console ({{ (error) | e }}). The client list below is still correct; the figures are missing.</p>{% endif %}
   <table class="table">
-    <thead><tr><th>Client site</th><th></th></tr></thead>
+    <thead><tr><th>Client</th><th>Environment</th><th>Licence</th><th>Plan</th><th class="text-right">Credit</th><th class="text-right">Target</th><th>Alerts</th><th></th></tr></thead>
     <tbody>
     {% for t in tenants %}
-      <tr><td>{{ t.site }}</td><td class="text-right">{% if t.open %}<a class="btn btn-primary btn-sm" href="{{ t.open }}">Open</a>{% endif %}</td></tr>
+      <tr>
+        <td>{% if t.info %}<a href="/console/client?id={{ (t.info.id) | e }}">{{ (t.site) | e }}</a>{% else %}{{ (t.site) | e }}{% endif %}</td>
+        {% if t.info %}
+        <td>{{ (t.info.environment) | e }}</td><td>{{ (t.info.licence_status) | e }}</td><td>{{ (t.info.plan or "-") | e }}</td>
+        <td class="text-right">{{ (money(t.info.balance)) | e }}</td><td class="text-right">{{ (money(t.info.target_balance)) | e }}</td>
+        <td>{% if t.info.open_alerts %}<b>{{ (t.info.open_alerts) | e }}</b>{% else %}0{% endif %}</td>
+        {% else %}<td colspan="6" class="text-muted">no payment data</td>{% endif %}
+        <td class="text-right">{% if t.open %}<a class="btn btn-primary btn-sm" href="{{ (t.open) | e }}">Open</a>{% endif %}</td>
+      </tr>
     {% else %}
-      <tr><td colspan="2" class="text-muted">No client registered yet.</td></tr>
+      <tr><td colspan="8" class="text-muted">No client registered yet.</td></tr>
     {% endfor %}
     </tbody>
   </table>
-  <p><a href="/app/logout">Sign out</a></p>
 </div>
 {% endblock %}

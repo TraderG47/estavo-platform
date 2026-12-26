@@ -1,7 +1,7 @@
 # ESTAVO — Data Recovery Runbook
 
 **Owner:** Gabriel Adeyemo (Flexsource Solutions Limited)
-**Status:** v1, 24 Dec 2026. Steps marked **[CC]** are for Claude Code to confirm or build and then mark as verified.
+**Status:** v2, 26 Dec 2026. The restore commands are built (`ops/restore.py`, used through `ops/backup.py` and `ops/tenant.py`); the drill record is in section 9.
 **Applies to:** the ESTAVO multi-tenant stack on billing-main (10.100.56.12), compose project `estavo`. This runbook does **not** cover Kingsbay, which stays on its own repo.
 
 ---
@@ -106,36 +106,35 @@ rm -P ~/Downloads/<file>.tar.age*
 
 ### Scenario A — restore one tenant in place
 
-1. **Freeze the tenant.** Put the site in maintenance mode so nobody enters data during the restore:
-   **[CC]** `ops/tenant.py maintenance <tenant> on`
-2. **Snapshot what's there now**, even if it's broken. It may hold entries made after the backup:
-   **[CC]** `ops/backup.py run <tenant> --label pre-restore`
+1. **Freeze the tenant.** Put the site in maintenance mode so nobody enters data during the restore (and do not run `ops/provision_tenant.sh` on it meanwhile: provisioning turns maintenance off for an `active` tenant):
+   `ops/tenant.py maintenance <tenant> on`
+2. **Snapshot what's there now**, even if it's broken. It may hold entries made after the backup. The restore command does this itself first (a copy named `...-pre-restore.tar.age`, uploaded to R2 and **never pruned**, so remove it by hand when you no longer need it); to do it separately: `ops/backup.py run <tenant> --label pre-restore`.
 3. **Restore:**
-   **[CC] build if missing:** `ops/backup.py restore <tenant> ~/estavo-restore/<tenant>-restore.tar`
-   It should:
-   - unpack inside the backend container;
-   - run `bench --site <site> restore <database.sql.gz> --with-public-files <files.tgz> --with-private-files <private-files.tgz>`;
-   - put back `encryption_key` from `site_config_backup.json`. **Without the matching key, every stored password and API secret on the site is unreadable;**
-   - run `bench --site <site> migrate`;
-   - refuse to run unless the tenant is in maintenance mode, and ask for the site name to be typed to confirm.
+   `ops/backup.py restore <tenant> ~/estavo-restore/<tenant>-restore.tar --confirm-site <the tenant's site name, typed in full>`
+   It:
+   - refuses unless the site is frozen and the site name matches exactly, and refuses an archive that is still encrypted, incomplete or that holds an unsafe path;
+   - takes the pre-restore snapshot (skip with `--no-snapshot`, not recommended);
+   - unpacks inside the backend container and runs `bench --site <site> restore <database.sql.gz> --with-public-files … --with-private-files …`, with the database root password read inside the container (never passed through the host);
+   - puts back `encryption_key` from `site_config_backup.json`, read inside the container and never printed. **Without the matching key, every stored password and API secret on the site is unreadable;**
+   - runs `bench --site <site> migrate`, removes the plain copy from the container and **leaves the site frozen**.
 4. **Check:** log in through the admin channel. Then check the latest invoice and receipt dates, a few resident records, and that the licence status reads correctly.
 5. **Reconcile payments** (section 6).
-6. **Unfreeze:** **[CC]** `ops/tenant.py maintenance <tenant> off`
+6. **Unfreeze:** `ops/tenant.py maintenance <tenant> off`
 7. **Tell the client** it's done, and which date the data is back to.
 
 ### Scenario B — recover one record without rolling back the site
 
-1. **[CC]** `ops/backup.py restore-scratch <tenant> ~/estavo-restore/<tenant>-restore.tar`
-   This restores into a temporary site, `<tenant>-scratch`, reachable only through the admin channel. It sends no mail, no WhatsApp and no Paystack calls, and runs no scheduler.
-2. Find the record in the scratch site, export it (Data Export or JSON), and import it into the live site.
-3. **[CC]** `ops/backup.py drop-scratch <tenant>`
+1. `ops/backup.py restore-scratch <tenant> ~/estavo-restore/<tenant>-restore.tar`
+   This restores into a temporary site, `<tenant>-scratch.estavo.invalid`, next to the live one (a name that resolves nowhere, so **it is not reachable from a browser at all**: read it with the command below). It sends no mail, no WhatsApp and no Paystack calls: e-mail is muted, its scheduler is paused, it holds none of the live site's tokens, and the backup's encryption key is deliberately **not** put back, so its stored passwords and API secrets are unreadable. The live site is not touched and need not be frozen.
+2. Find the record in the scratch site: `ops/backup.py scratch-get <tenant> "<DocType>"` lists the newest 20 (`--limit N`), `--name "<record name>"` prints one record in full as JSON. Put it back in the live site with Frappe's Data Import, or by hand from the JSON. (This prints data to your terminal: run it yourself, not in a shared chat.)
+3. `ops/backup.py drop-scratch <tenant>` removes the scratch site and its database. It refuses any name that is not exactly `<tenant>-scratch.estavo.invalid`, so it can never drop a tenant's own site.
 
 ### Scenario C — billing-main is lost
 
 1. Rebuild the host: Docker, Tailscale, the 10.100.56.12 address, firewall.
-2. `git clone` estavo-platform, then bring up the stack per the repo's install guide **[CC]: link it here**.
+2. `git clone` estavo-platform, create `~/estavo-stack/.env` (the names in section 7), then `ops/build_image.sh main`, `ops/stack.sh sync` and `ops/stack.sh up -d` (the deploy steps of manual A10).
 3. Re-create `~/estavo-stack/secrets/` from Apple Passwords (section 7).
-4. Restore **estavo-hooks first**: licences, ledger and routing depend on it. **[CC]** `ops/backup.py restore-hooks <file>`
+4. Restore **estavo-hooks first**: licences, ledger and routing depend on it. First check the decrypted ledger backup (changes nothing; prints its integrity and the highest `FLX-` and `RCT-` numbers in it): `ops/backup.py restore-hooks ~/estavo-restore/ledger-<stamp>.tar`. Then replace the ledger, naming the highest numbers you know were already sent to clients (from the e-mail log, or the `numbers` command on a ledger you can still read): `ops/backup.py restore-hooks <file> --replace --confirm-host billing-main --floor FLX-2027:123 --floor RCT-2027:45 --reason "why"`. It stops the hooks services, keeps the old ledger beside the new (`ledger.sqlite.pre-restore-<stamp>` in the hooks-data volume), puts the file in place, records each floor, and starts hooks again.
 5. Restore the console, then each tenant (Scenario A, steps 3–4, for each). Freezing is unnecessary on a fresh host.
 6. NPM on the webcontrol VPS needs no change if the host keeps the same IP and ports.
 7. Re-install the cron jobs from `~/estavo-cron`: backup, renew-paid.
@@ -147,10 +146,10 @@ rm -P ~/Downloads/<file>.tar.age*
 
 Paystack has its own record of every payment, so nothing paid is ever lost. Payments made after the restore point may be missing from ESTAVO, though.
 
-- **[CC]** `ops/tenant.py paystack-reconcile <tenant> --since <restore-point>`
-  Lists Paystack transactions newer than the restore point that ESTAVO doesn't have, and re-applies them. Re-applying must be safe to repeat: a payment already recorded is skipped.
+- `ops/tenant.py paystack-reconcile <tenant> --since <restore point, YYYY-MM-DD or YYYY-MM-DDTHH:MM>`
+  Lists the successful Paystack payments of that tenant since then that no stored event records (read-only). Add `--apply` to re-apply each one through the same path as a webhook (stored, shares and sweep recorded, forwarded to the site). It is safe to repeat: once an event is stored the payment is no longer missing. A payment that was Flexsource's own money (a top-up or an invoice paid on Paystack) is listed but needs a person if the ledger that started it was lost.
 - **Licence credit:** if estavo-hooks was restored, run the same reconciliation for top-ups and sweeps. Check that `ops/tenant.py wallet <tenant>` agrees with the latest statement.
-- **Invoice numbers** (`FLX-`, `RCT-`) must never be reused. If a restore rolls the counter back, **[CC]** the restore must move it forward past the highest number Paystack or the e-mail log shows was issued.
+- **Invoice numbers** (`FLX-`, `RCT-`) must never be reused. If a restore rolls the counter back, record a **floor** so the next number is above the highest one already sent: `restore-hooks --floor` does it as part of the restore, or later with the hooks CLI `number-floor FLX 2027 123 --reason "…"`; `numbers` shows the highest issued and every floor. A floor is only ever added, never changed.
 
 ---
 
@@ -165,7 +164,7 @@ Files under `~/estavo-stack/secrets/` (the directory is mode 700; each file 600 
 | `sites/smtp.env` | smtp.gmail.com:587, the estavo@ app password, From addresses (by hand) |
 | `rclone.conf` | remote `r2`: R2 access key, secret, endpoint (by hand) |
 | `hooks/paystack-test.env`, `hooks/paystack-live.env` | one line each, `PAYSTACK_SECRET_KEY=…`. Re-create with `ops/tenant.py paystack-key test` / `live` (prompts, never echoed). Test and live are separate files |
-| `hooks/sites/<site>.token` and `sites/<site>.hooks-token` | per-site token pair between a site and hooks. Generated by the tooling, not typed; **[CC] to confirm** the re-issue command when `restore-hooks` is built |
+| `hooks/sites/<site>.token` and `sites/<site>.hooks-token` | per-site token pair between a site and hooks. Generated by the tooling, not typed: re-issue with `ops/tenant.py hooks-credential <tenant>` for each tenant and `ops/console.py hooks-credential` for the console (add `--rotate` to make new ones) |
 | `admin-tls/admin.crt`, `admin-tls/admin.key` | re-issue: `ops/stack.sh admin-csr`, sign on the Mac's CA, put `admin.crt` back |
 | `admin-channel`, `admin-nginx/channel.conf`, `db_root_password`, `sites/<site>.admin` | generated by `ops/stack.sh sync` / provisioning; on a new host they are new values (restored databases carry their own users) |
 
@@ -176,17 +175,11 @@ Files under `~/estavo-stack/secrets/` (the directory is mode 700; each file 600 
 | `~/.config/estavo/licence/<kid>.key` | Ed25519 licence signing key (PEM, mode 600, only `ops/license.py` opens it). The public half is in `estate_ops/licensing/keys.py`, so existing licences keep verifying. **If the key is lost no licence can be renewed or issued; every client would need a new key and a re-signed licence.** Proposal below |
 | `~/.config/estavo/master/` | the Master link signing keys (`ops/master.py`). Losing them only means re-keying: operators get new links |
 
-**Proposal, offline copy of the licence key (not built; needs your OK):** `ops/license.py backup-keys > licence-keys-<date>.tar.age` packs the key files and encrypts them with age to the same backup recipient, writing to stdout, so the key never appears in plain form on disk or in output. You copy that one small file to the Mac, the VirtualBox host and Apple Passwords as an attachment, and verify with `age -d` on the Mac. It is decrypted only with the same `backup-age.key`, so no new secret to guard. Redo it whenever a key is added.
+**Offline copy (done 25 Dec):** `ops/license.py backup-keys > estavo-keys-<date>.tar.age` packs the licence and Master key files and encrypts them with age to the backup recipient, writing to stdout only (it refuses a terminal), so the keys never appear in plain form on disk or in output. The file was copied to the Mac vault (`~/.estavo/key-backups/`), test-decrypted there (it lists `licence/estavo-2026-1.key` and `master/master-2026-1.key`, and the hashes matched the live keys), and the server copy was deleted. It decrypts only with `backup-age.key`, so there is no new secret to guard. **Re-run `backup-keys` after any key rotation or addition, and test-decrypt the new file before deleting the old one.**
 
 `.env` (`~/estavo-stack/.env`, names only; values by hand or from `ops/stack.sh sync`): `ESTAVO_STACK`, `ESTAVO_BENCH`, `ESTAVO_IMAGE`, `ESTAVO_HOOKS_IMAGE`, `ESTAVO_BIND`, `ESTAVO_HTTP_PORT`, `ESTAVO_HOOKS_PORT`, `ESTAVO_NPM_ADDRESS` (100.67.133.46), `ESTAVO_ADMIN_BIND`, `ESTAVO_ADMIN_PORT`, `ESTAVO_ADMIN_ENFORCE`, `ESTAVO_R2_BUCKET`. Keep a copy of the *values* with the secrets in Apple Passwords.
 
----|---|
-| `secrets/sites/smtp.env` | smtp.gmail.com, estavo@ app password, from-addresses |
-| `secrets/rclone.conf` | R2 access key, secret, endpoint (ESTAVO account) |
-| Paystack keys (test and live) | **[CC]** list the exact file names |
-| `secrets/admin-tls/` | Re-issue: new CSR, signed by the CA on the Mac |
-| Licence signing key | **[CC]** say where it lives and how to back it up. Losing it means no licence can be renewed |
-| `.env` values | `ESTAVO_NPM_ADDRESS=100.67.133.46`, `ESTAVO_ADMIN_BIND`, `ESTAVO_R2_BUCKET`, and the rest **[CC] list them** |
+The admin certificate is self-signed since 25 Dec (`docs/admin-channel.md`, *Renewing it*): it is re-issued, not restored. The Paystack keys are the two files `hooks/paystack-test.env` and `hooks/paystack-live.env` in the table above.
 
 ---
 
@@ -210,7 +203,7 @@ A backup that has never been restored is only a hope.
 | When | Drill |
 |---|---|
 | Done 24 Dec 2026 | Decrypt test from R2 on the Mac. **Passed:** sha256 matched, archive listed DB, files, private files, site_config |
-| **[CC]** before go-live | Full Scenario B on demo-estate: restore to scratch, open it, drop it. **Waiting:** needs `restore-scratch` / `drop-scratch` (not built yet; proposal reported 24 Dec) |
+| **Done 26 Dec 2026** | **Scenario B on demo-estate: passed.** A fresh backup of demo-estate (made the way `ops/backup.py` makes it, without the encryption step because the private key is not on the server; staging data only) was restored with `restore-scratch` into `demo-estate-scratch.estavo.invalid`. Counts matched the live site exactly (Company 1, User 7, Customer 37, Unit 21, Sales Invoice 41, Payment Entry 3, GL Entry 97); the scratch site had its scheduler paused, e-mail muted, no hooks token and no encryption key; `scratch-get` read a record from it; `drop-scratch` removed it, and the plaintext tar was shredded. **It took about an hour** (the restore itself loading 853 tables), on a disk shared with a test run and CI: allow that, and do not start a restore you need quickly on a busy host. **Not yet drilled live:** the decrypt leg on the Mac for this tar (the 24 Dec R2 test covered that path), Scenario A (`restore` in place) and Scenario C (`restore-hooks --replace`); these are tested in unit tests with a fake stack and a throwaway volume, and should each be run once on demo-estate (A) and on a throwaway hooks volume (C) before the first real restore |
 | Quarterly | Scenario B on one real tenant, plus a check that all three key copies exist |
 | Yearly | Scenario C dry run on a spare VM |
 

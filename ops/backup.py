@@ -3,6 +3,10 @@
 
     ops/backup.py run <tenant>... | --all  back up each active tenant site of this bench, the console site (named `console`) and the hooks ledger (named `hooks`) [--no-upload] [--keep N]
     ops/backup.py list <tenant>            the local backups, newest first
+    ops/backup.py restore <tenant> <restore.tar> --confirm-site SITE    restore a frozen tenant from a DECRYPTED backup (runbook, Scenario A)
+    ops/backup.py restore-scratch <tenant> <restore.tar>                the backup in a throwaway site that sends nothing (Scenario B)
+    ops/backup.py scratch-get <tenant> <doctype> [--name N]             read from the scratch site; drop-scratch <tenant> removes it
+    ops/backup.py restore-hooks <ledger.tar> [--replace --confirm-host H --floor FLX-2027:N --reason R]   check or restore the ledger (Scenario C)
     ops/backup.py verify <tenant> [file]   integrity check on the server: SHA-256 and the age header
     ops/backup.py verify <tenant> [file] --decrypted -
                                            restore test of a backup decrypted OFF the server and piped in (the tar on
@@ -121,7 +125,11 @@ def log(entry: dict):
 
 # --- run ------------------------------------------------------------------------------------------------------------------
 
-def run_one(tid: str, upload: bool, keep: int) -> dict:
+DEFAULT_KEEP = 14
+STAMP = re.compile(r"-(\d{8}-\d{6})(?:-([a-z0-9-]+))?\.tar\.(?:age|enc)$")  # the stamp, and an optional label such as pre-restore
+
+
+def run_one(tid: str, upload: bool, keep: int, label: str = "") -> dict:
 	if tid == HOOKS:
 		return run_hooks(upload, keep)
 	t = tenant(tid)
@@ -136,7 +144,9 @@ def run_one(tid: str, upload: bool, keep: int) -> dict:
 		raise SystemExit(f"{tid}: bench backup failed: {(r.stderr or r.stdout)[-400:]}")
 	out_dir = BACKUPS / tid
 	out_dir.mkdir(parents=True, exist_ok=True)
-	target = out_dir / f"{site}-{stamp}.tar.age"
+	if label and not re.fullmatch(r"[a-z0-9-]{1,30}", label):
+		raise SystemExit("a label is lowercase letters, digits and dashes")
+	target = out_dir / f"{site}-{stamp}{'-' + label if label else ''}.tar.age"
 	try:
 		with open(target, "wb") as out:
 			tar = subprocess.Popen([str(REPO / "ops" / "stack.sh"), "exec", "-T", "backend", "tar", "-C", inside, "-cf", "-", "."],
@@ -157,7 +167,7 @@ def run_one(tid: str, upload: bool, keep: int) -> dict:
 	if upload:
 		result["uploaded"] = upload_one(target, prefix)
 	result["pruned"] = prune(tid, keep)
-	log({"action": "run", **result})
+	log({"action": "run", **result, **({"label": label} if label else {})})
 	return result
 
 
@@ -227,13 +237,18 @@ def backups_of(tid: str) -> list:
 	if not (BACKUPS / tid).exists():
 		return []
 	files = [*(BACKUPS / tid).glob("*.tar.age"), *(BACKUPS / tid).glob("*.tar.enc")]
-	return sorted(files, key=lambda p: p.name.rsplit("-", 2)[-2:], reverse=True)
+	return sorted(files, key=lambda p: (STAMP.search(p.name).group(1) if STAMP.search(p.name) else ""), reverse=True)
+
+
+def labelled(path: pathlib.Path) -> bool:
+	m = STAMP.search(path.name)
+	return bool(m and m.group(2))
 
 
 def prune(tid: str, keep: int) -> int:
 	"""Local copies beyond the newest `keep` (the R2 copies follow the bucket's own lifecycle rule)."""
 	n = 0
-	for old in backups_of(tid)[keep:]:
+	for old in [p for p in backups_of(tid) if not labelled(p)][keep:]:  # a labelled copy (pre-restore) is never pruned: remove it by hand
 		old.unlink()
 		old.with_suffix(old.suffix + ".sha256").unlink(missing_ok=True)
 		n += 1
@@ -363,8 +378,30 @@ def main():
 	p.add_argument("tenants", nargs="*")
 	p.add_argument("--all", action="store_true")
 	p.add_argument("--no-upload", action="store_true")
-	p.add_argument("--keep", type=int, default=14)
+	p.add_argument("--keep", type=int, default=DEFAULT_KEEP)
+	p.add_argument("--label", default="", help="a name added to the file (for example pre-restore); a labelled copy is never pruned")
 	sub.add_parser("list").add_argument("tenant")
+	p = sub.add_parser("restore")
+	p.add_argument("tenant")
+	p.add_argument("tar", help="the DECRYPTED backup tar (decrypted off the server)")
+	p.add_argument("--confirm-site", required=True, help="the tenant's site name, typed in full")
+	p.add_argument("--no-snapshot", action="store_true", help="skip the pre-restore copy of what is there now (not recommended)")
+	p = sub.add_parser("restore-scratch")
+	p.add_argument("tenant")
+	p.add_argument("tar")
+	p = sub.add_parser("scratch-get")
+	p.add_argument("tenant")
+	p.add_argument("doctype")
+	p.add_argument("--name")
+	p.add_argument("--limit", type=int, default=20)
+	sub.add_parser("drop-scratch").add_argument("tenant")
+	p = sub.add_parser("restore-hooks")
+	p.add_argument("tar", help="the DECRYPTED ledger backup tar")
+	p.add_argument("--replace", action="store_true", help="put it in place of the live ledger (without it nothing is changed)")
+	p.add_argument("--confirm-host")
+	p.add_argument("--floor", action="append", default=[], metavar="KIND-YEAR:NUMBER", help="FLX-2027:123: numbers up to this were already issued")
+	p.add_argument("--reason", default="")
+	p.add_argument("--volume", default="estavo_hooks-data", help=argparse.SUPPRESS)
 	p = sub.add_parser("verify")
 	p.add_argument("tenant")
 	p.add_argument("file", nargs="?")
@@ -377,7 +414,7 @@ def main():
 		failed = []
 		for tid in tids:
 			try:
-				r = run_one(tid, upload=not a.no_upload, keep=max(1, a.keep))
+				r = run_one(tid, upload=not a.no_upload, keep=max(1, a.keep), label=a.label if tid != HOOKS else "")
 				print(f"{tid}: {r['bytes']:,} bytes in {r['seconds']} s, uploaded: {r['uploaded']}, pruned {r['pruned']}")
 			except SystemExit as e:
 				failed.append(tid)
@@ -390,6 +427,19 @@ def main():
 			print(f"{path.name}\t{path.stat().st_size:,}")
 	elif a.cmd == "verify":
 		verify(a.tenant, a.file, sys.stdin.buffer if a.decrypted else None)
+	else:
+		import restore
+
+		if a.cmd == "restore":
+			restore.restore(a.tenant, a.tar, a.confirm_site, snapshot=not a.no_snapshot)
+		elif a.cmd == "restore-scratch":
+			restore.restore_scratch(a.tenant, a.tar)
+		elif a.cmd == "scratch-get":
+			restore.scratch_get(a.tenant, a.doctype, a.name, a.limit)
+		elif a.cmd == "drop-scratch":
+			restore.drop_scratch(a.tenant)
+		elif a.cmd == "restore-hooks":
+			restore.restore_hooks(a.tar, a.replace, a.confirm_host or "", a.floor, a.volume, a.reason)
 
 
 if __name__ == "__main__":

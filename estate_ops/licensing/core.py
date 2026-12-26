@@ -97,10 +97,6 @@ PLAN_TERMS = {
 # The platform texts (spec 9.2). Not settings: no tenant can change, translate or brand them.
 HOLD_TEXT_DESK = "ESTAVO licence expired. Contact Flexsource for ESTAVO renewal."
 HOLD_TEXT_RESIDENT = "This service is temporarily unavailable. Please contact your estate management."
-MANUAL_GATE_TEXT = (
-	"Manual verification: access codes cannot be checked right now. Confirm each visitor with the resident "
-	"before letting them in, and record every entry."
-)
 CREDIT_HOLD_TEXT = ("ESTAVO prepaid subscription credit is empty, so staff tools are paused. Residents can still pay their dues. "
                     "Top up the credit to restore them, or contact Flexsource.")
 CREDIT_AWAITING_TEXT = "ESTAVO is waiting for the onboarding prepayment to arrive. Staff tools open as soon as it is received."

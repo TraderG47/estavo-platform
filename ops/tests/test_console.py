@@ -130,3 +130,25 @@ class TestRegistry(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestHooksCredential(Base):
+	def test_the_console_gets_its_own_credential_once_and_it_is_never_shown(self):
+		out = self.run_cli("hooks-credential")
+		hooks_file = self.tmp / "secrets/hooks/sites/master.admin.flexsource.internal.token"
+		site_file = self.tmp / "secrets/sites/master.admin.flexsource.internal.hooks-token"
+		token = hooks_file.read_text()
+		self.assertEqual((len(token), stat.S_IMODE(hooks_file.stat().st_mode)), (64, 0o600))
+		self.assertEqual(site_file.read_text(), token)  # the backend's copy is the same token
+		self.assertNotIn(token, out)
+		self.assertIn(("master.admin.flexsource.internal", "estate_ops.payments.hooks_client.install_token", None), self.bench_calls())
+		self.run_cli("hooks-credential")  # again: kept, not changed
+		self.assertEqual(hooks_file.read_text(), token)
+
+	def test_rotating_makes_a_new_one(self):
+		self.run_cli("hooks-credential")
+		hooks_file = self.tmp / "secrets/hooks/sites/master.admin.flexsource.internal.token"
+		old = hooks_file.read_text()
+		out = self.run_cli("hooks-credential", "--rotate")
+		self.assertNotEqual(hooks_file.read_text(), old)
+		self.assertIn("rotated", out)

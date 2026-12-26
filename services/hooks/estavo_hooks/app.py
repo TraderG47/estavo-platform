@@ -24,6 +24,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import Map, Rule
 from werkzeug.wrappers import Request, Response
 
+from estavo_hooks import console_api
 from estavo_hooks import jobs as jobs_mod
 from estavo_hooks import renewals as renewals_mod  # noqa: F401
 from estavo_hooks import statements as statements_mod
@@ -59,6 +60,9 @@ def sign_for_site(token: str, body: bytes, ts: int | None = None, env: str = "te
 	"""The forward to a site is signed over timestamp, environment and body, so the environment cannot be changed in transit."""
 	ts = int(time.time() if ts is None else ts)
 	return str(ts), hmac.new(token.encode(), f"{ts}.{env}.".encode() + body, hashlib.sha256).hexdigest()
+
+
+CONSOLE = object()  # the principal of the Master console's credential (never a tenant)
 
 
 class Hooks:
@@ -162,28 +166,70 @@ class Hooks:
 		if not from_paystack:
 			self.ledger.add_event(ip=ip, valid=False, reason="source IP not Paystack's", environment=env)
 			return not_found()
+		self.ingest(event, data, raw, env, ip)
+		return Response("ok", status=200)
+
+	def ingest(self, event: str, data: dict, raw: bytes, env: str, ip: str):
+		"""A verified Paystack event: stored, routed by its reference, its shares and sweep recorded, and forwarded to the site. The one path
+		for a webhook and for `paystack-reconcile` re-applying a payment a restore lost, so both do exactly the same."""
+		reference = str(data.get("reference") or "")
 		tenant, reason = self.route(event, data, env)
 		event_id = self.ledger.add_event(ip=ip, valid=True, reason=reason, event=event, reference=reference,
 		                                 tenant=tenant["id"] if tenant else "", raw=raw.decode("utf-8", "replace"), environment=env)
 		if not tenant:
 			log.warning("unrouted Paystack %s event %s (%s): %s", env, event_id, event, reason)
 			self.alert_if_mismatch(reason, env, reference, data)
-			return Response("ok", status=200)  # kept and reported, never dropped (spec 4.1)
+			return  # kept and reported, never dropped (spec 4.1)
 		if self.ledger.invoice_attempt(reference):  # a renewal or maintenance invoice paid on Paystack: Flexsource's own money too
 			if event == "charge.success":
 				self.confirm_invoice_payment(tenant, env, data)
-			return Response("ok", status=200)
+			return
 		if self.ledger.topup(reference):  # Flexsource's own money: credited here, not an estate's payment, so no share and no forward
 			if event == "charge.success":
 				self.confirm_topup(tenant, env, data)
-			return Response("ok", status=200)
+			return
 		if event == "charge.success":
 			self.ledger.record_shares(tenant["id"], data, env)
 			self.confirm_sweep(tenant, env, data)
 		elif event == "charge.failed":
 			self.cancel_sweep(tenant, env, reference)
 		self.forward(event_id, tenant, raw, env)
-		return Response("ok", status=200)
+
+	# -- after a restore: payments Paystack has and this ledger does not (runbook section 6) -------------------------------------------
+	def reconcile(self, tenant_id: str, since: str, apply: bool = False, until: str = "", env: str | None = None) -> dict:
+		"""Successful Paystack payments since `since` that belong to this tenant and that no stored event records. Without `apply` it only
+		lists them; with it each goes through `ingest` as the event Paystack would have sent. Safe to repeat: once an event is stored the
+		payment is no longer missing. A payment that is Flexsource's own money (a top-up or an invoice) is listed but needs a person: the
+		request that started it lives in the ledger a restore may have lost."""
+		tenant = next((t for t in self.tenants().values() if t["id"] == tenant_id), None)
+		if not tenant:
+			raise ApiError("no such tenant", 404)
+		env = env or self.env_of(tenant)
+		client = self.client(env)
+		missing, seen, page = [], 0, 1
+		while True:
+			rows = client.transactions(since, until, page=page)
+			for txn in rows:
+				seen += 1
+				reference = str(txn.get("reference") or "")
+				owner, _why = self.route("charge.success", txn, env)
+				if not owner or owner["id"] != tenant["id"]:
+					continue
+				if self.ledger.query("select 1 from events where valid = 1 and event = 'charge.success' and reference = ? and environment = ? limit 1", (reference, env)):
+					continue
+				missing.append(txn)
+			if len(rows) < 100:
+				break
+			page += 1
+		out = {"tenant": tenant["id"], "environment": env, "since": since, "paystack_successful": seen,
+		       "missing": [{"reference": t.get("reference"), "amount": billing.to_naira(int(t.get("amount") or 0)), "paid_at": t.get("paid_at")} for t in missing],
+		       "applied": []}
+		if apply:
+			for txn in missing:
+				raw = json.dumps({"event": "charge.success", "data": txn}, separators=(",", ":")).encode()
+				self.ingest("charge.success", txn, raw, env, "reconcile")
+				out["applied"].append(txn.get("reference"))
+		return out
 
 	def self_test_arrived(self, request, ip, from_paystack, path_env, nonce, event, reference, raw) -> Response:
 		"""A signed self-test reached the public listener: record each check, and stop. Never routed, never forwarded."""
@@ -330,6 +376,12 @@ class Hooks:
 		Rule("/v1/status", endpoint="status", methods=["GET"]),
 		Rule("/v1/statement", endpoint="statement", methods=["GET"]),
 		Rule("/v1/selftest", endpoint="selftest", methods=["POST"]),
+		Rule("/v1/console/clients", endpoint="console_clients", methods=["GET"]),
+		Rule("/v1/console/platform", endpoint="console_platform", methods=["GET"]),
+		Rule("/v1/console/c/<tid>", endpoint="console_client", methods=["GET"]),
+		Rule("/v1/console/c/<tid>/statements/<period>/<doc>", endpoint="console_statement_doc", methods=["GET"]),
+		Rule("/v1/console/c/<tid>/invoices/<number>", endpoint="console_invoice_doc", methods=["GET"]),
+		Rule("/v1/console/c/<tid>/receipts/<number>", endpoint="console_receipt_doc", methods=["GET"]),
 		Rule("/health", endpoint="health", methods=["GET"]),
 	])
 
@@ -343,6 +395,8 @@ class Hooks:
 			return self.json({"ok": True, "keys": self.cfg.key_statuses()})(environ, start_response)
 		tenant = self.authenticate(request)
 		if not tenant:
+			return self.json({"error": "unauthorised"}, 401)(environ, start_response)
+		if (tenant is CONSOLE) != endpoint.startswith("console_"):  # the console reaches only console_*, a tenant never does
 			return self.json({"error": "unauthorised"}, 401)(environ, start_response)
 		try:
 			body = request.get_json(silent=True) or {}
@@ -359,6 +413,8 @@ class Hooks:
 		expected = self.cfg.site_token(site)
 		if not expected or not given or not hmac.compare_digest(expected, given):
 			return None
+		if site == self.cfg.console_site:
+			return CONSOLE
 		return self.tenant_by_site(site)
 
 	@staticmethod
@@ -847,6 +903,31 @@ class Hooks:
 		                  "no_subaccount_test": self.no_subaccount_allowed(tenant)})
 
 	# -- "Test Paystack" (spec 6, phase 3b) ------------------------------------------------------------------------
+
+	# -- the Master console's read-only views (console v1) ------------------------------------------------------------
+	def console_tenant(self, tid: str) -> dict:
+		t = next((t for t in self.tenants().values() if t["id"] == tid), None)
+		if not t:
+			raise ApiError("no such client", 404)
+		return t
+
+	def api_console_clients(self, _console, body):
+		return self.json(console_api.clients(self))
+
+	def api_console_platform(self, _console, body):
+		return self.json(console_api.platform(self))
+
+	def api_console_client(self, _console, body, tid):
+		return self.json(console_api.client(self, self.console_tenant(tid)))
+
+	def api_console_statement_doc(self, _console, body, tid, period, doc):
+		return self.api_statement_doc(self.console_tenant(tid), body, period, doc)
+
+	def api_console_invoice_doc(self, _console, body, tid, number):
+		return self.api_invoice_doc(self.console_tenant(tid), body, number)
+
+	def api_console_receipt_doc(self, _console, body, tid, number):
+		return self.api_receipt_doc(self.console_tenant(tid), body, number)
 
 	def api_selftest(self, tenant, body):
 		"""Each check in plain words, pass or fail: the key, its environment, the webhook URL, and (when asked) a signed fake
