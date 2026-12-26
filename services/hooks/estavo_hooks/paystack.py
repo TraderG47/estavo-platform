@@ -66,6 +66,14 @@ class Paystack:
 		"""POST /charge: with `bank_transfer` it opens a one-time transfer account for the payment (Pay with Transfer)."""
 		return self.call("POST", "/charge", body)
 
+	def transactions(self, since: str, until: str = "", page: int = 1, per_page: int = 100) -> list:
+		"""Successful transactions from `since` (an ISO date or time), one page. Read-only: used to find payments a restore lost."""
+		params = {"status": "success", "perPage": per_page, "page": page, "from": since}
+		if until:
+			params["to"] = until
+		data = self.call("GET", "/transaction", params=params)
+		return data if isinstance(data, list) else []
+
 	def verify(self, reference: str) -> dict:
 		return self.call("GET", "/transaction/verify/" + urllib.parse.quote(reference, safe=""))
 

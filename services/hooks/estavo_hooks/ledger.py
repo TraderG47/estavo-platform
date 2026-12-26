@@ -79,6 +79,10 @@ create table if not exists invoice_numbers (
 	client text not null, environment text not null, period text not null, at real not null, unique (client, environment, period));
 create trigger if not exists invoice_numbers_no_update before update on invoice_numbers begin select raise(abort, 'append-only'); end;
 create trigger if not exists invoice_numbers_no_delete before delete on invoice_numbers begin select raise(abort, 'append-only'); end;
+create table if not exists number_floors (
+	id integer primary key, kind text not null, year integer not null, floor integer not null, at real not null, by text not null, reason text not null);
+create trigger if not exists number_floors_no_update before update on number_floors begin select raise(abort, 'append-only'); end;
+create trigger if not exists number_floors_no_delete before delete on number_floors begin select raise(abort, 'append-only'); end;
 create table if not exists topup_requests (
 	client text not null, environment text not null, period text not null, gap integer not null, at real not null,
 	primary key (client, environment, period));
@@ -346,6 +350,32 @@ class Ledger:
 		self.add_alert(kind, tenant, environment, reference, detail)
 		return True
 
+	# -- numbers are never reused, even after a restore (runbook section 6) -----------------------------------------------------------
+	@staticmethod
+	def _next_serial(c, table: str, kind: str, year: int) -> int:
+		"""The next serial of a numbered series: one past the highest issued, or past the floor set after a restore if that is higher. A
+		restored ledger can be older than what clients were already sent; the floor keeps those numbers from being issued twice."""
+		top = c.execute(f"select coalesce(max(serial), 0) from {table} where year = ?", (year,)).fetchone()[0]
+		floor = c.execute("select coalesce(max(floor), 0) from number_floors where kind = ? and year = ?", (kind, year)).fetchone()[0]
+		return max(top, floor) + 1
+
+	def set_number_floor(self, kind: str, year: int, floor: int, by: str, reason: str) -> int:
+		"""Record that numbers up to `floor` of this series (FLX or RCT) were issued outside this ledger: the next one is above it."""
+		if kind not in ("FLX", "RCT") or not 2000 <= year <= 2200 or floor < 0 or len((reason or "").strip()) < 3:
+			raise ValueError("a floor needs the series (FLX or RCT), a year, a number and a reason")
+		return self._write("insert into number_floors (kind, year, floor, at, by, reason) values (?,?,?,?,?,?)", (kind, year, floor, time.time(), by, reason.strip()))
+
+	def number_floors(self) -> list:
+		return self.query("select kind, year, floor, at, by, reason from number_floors order by id")
+
+	def highest_numbers(self) -> dict:
+		"""The highest issued serial of each series and year, from the ledger itself (what a restore must stay above)."""
+		out = {}
+		for kind, table in (("FLX", "invoice_numbers"), ("RCT", "receipts")):
+			for r in self.query(f"select year, max(serial) as top from {table} group by year"):
+				out[f"{kind}-{r['year']}"] = int(r["top"])
+		return out
+
 	# -- receipts for licence credit: one per top-up payment (not a tax invoice), numbered RCT-<year>-<serial> ---------------------------
 	def topups_without_receipt(self, client: str, environment: str) -> list:
 		return self.query("select * from wallet_entries e where client = ? and environment = ? and kind = 'credit' and category = 'topup' "
@@ -361,7 +391,7 @@ class Ledger:
 			row = c.execute("select * from receipts where entry_id = ?", (entry_id,)).fetchone()
 			if row:
 				return dict(row), False
-			serial = c.execute("select coalesce(max(serial), 0) + 1 from receipts where year = ?", (year,)).fetchone()[0]
+			serial = self._next_serial(c, "receipts", "RCT", year)
 			number = f"RCT-{year}-{serial:06d}"
 			c.execute("insert into receipts (entry_id, number, year, serial, client, environment, issued_at, snapshot) values (?,?,?,?,?,?,?,?)",
 			          (entry_id, number, year, serial, client, environment, time.time(), json.dumps({**snapshot, "number": number})))
@@ -380,7 +410,7 @@ class Ledger:
 			row = c.execute("select * from renewal_invoices where client = ? and environment = ? and kind = ? and covers_from = ?", (client, environment, kind, covers_from)).fetchone()
 			if row:
 				return dict(row), False
-			serial = c.execute("select coalesce(max(serial), 0) + 1 from invoice_numbers where year = ?", (year,)).fetchone()[0]
+			serial = self._next_serial(c, "invoice_numbers", "FLX", year)
 			number = f"FLX-{year}-{serial:06d}"
 			c.execute("insert into invoice_numbers (year, serial, number, client, environment, period, at) values (?,?,?,?,?,?,?)",
 			          (year, serial, number, client, environment, f"{kind}:{covers_from}", time.time()))
@@ -449,7 +479,7 @@ class Ledger:
 				return dict(row), False
 			number = None
 			if invoice:
-				serial = (c.execute("select coalesce(max(serial), 0) + 1 from invoice_numbers where year = ?", (year,)).fetchone()[0])
+				serial = self._next_serial(c, "invoice_numbers", "FLX", year)
 				number = f"FLX-{year}-{serial:06d}"
 				c.execute("insert into invoice_numbers (year, serial, number, client, environment, period, at) values (?,?,?,?,?,?,?)",
 				          (year, serial, number, client, environment, period, time.time()))
