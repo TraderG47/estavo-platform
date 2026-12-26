@@ -24,12 +24,12 @@ RIGHTS = ("read", "print", "export", "report")
 ALL_RIGHTS = ("read", "write", "create", "submit", "cancel", "delete", "amend", "print", "email", "report", "export", "import", "share")
 
 # Doctypes the auditor reads. Estate doctypes whose rights live in their own DocType JSON are not listed here
-# (Gateway Transaction, Gateway Event, Levy Run, Infraction, Access Hold, LAWMA Defaulter); they carry the role there.
+# (Gateway Transaction, Gateway Event, Levy Run, Infraction, Access Hold); they carry the role there.
 AUDITOR_DOCTYPES = (
 	"GL Entry", "Journal Entry", "Sales Invoice", "Payment Entry", "Bank Transaction", "Bank Reconciliation Tool",
-	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block", "Estate Notice",
+	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block", "Estate Notice", "LAWMA Defaulter",
 )  # Sales Invoice also covers credit notes (is_return)
-IN_DOCTYPE_JSON = ("Gateway Transaction", "Gateway Event", "Levy Run", "Infraction", "Access Hold", "LAWMA Defaulter")
+IN_DOCTYPE_JSON = ("Gateway Transaction", "Gateway Event", "Levy Run", "Infraction", "Access Hold")
 REPORTS = (
 	"General Ledger", "Trial Balance", "Profit and Loss Statement", "Balance Sheet", "Accounts Receivable",
 	"Collections vs Billed", "Bank Reconciliation Statement", "Refunds Due", "Announcement reach",
