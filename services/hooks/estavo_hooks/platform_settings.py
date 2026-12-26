@@ -71,7 +71,7 @@ def _parse(key: str, value):
 				raise SettingError("usd_ngn_rate is the naira the bank charged for one US dollar, above 0 (for example 1650)")
 		elif not amount.is_finite() or not 0 <= amount <= 1000:
 			raise SettingError(f"{key} is a price in US dollars per message between 0 and 1000, for example 0.0200")
-		return str(amount.quantize(Decimal("0.0001")).normalize())
+		return format(amount.quantize(Decimal("0.0001")).normalize(), "f")
 	if kind == "number":
 		try:
 			number = float(value)
