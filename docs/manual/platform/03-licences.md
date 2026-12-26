@@ -69,18 +69,17 @@ _Status: **Live**_
 ## Grace and hold
 _Status: **Live**_
 
-**One hold, whatever the cause** (Gabriel, 26 Dec). A hold begins for one of two reasons: a **lapsed licence** (an Annual term or Own maintenance that ended unpaid, or no valid licence) or an **empty credit** (the Flow plan). It does the same thing either way: it pauses **the estate's staff tools**, and nothing a resident does.
+**One pause, whatever the cause** (Gabriel, 26 Dec). The pause begins for one of two reasons: a **lapsed licence** (an Annual term or Own maintenance that ended unpaid, or no valid licence) or an **empty credit** (the Flow plan). It does the same thing either way: it pauses **the estate's staff tools**, and **nothing a resident or a guard does**.
 
-- **Staff tools are paused.** Every staff screen answers with the hold text (for a lapsed licence: "ESTAVO licence expired. Contact Flexsource for ESTAVO renewal."; for an empty credit: the credit's own text and a link to top up). The Master is never held.
-- **Residents are not affected.** They can always sign in, see their bills, pay online and get receipts. Online payment is **never** closed by a licence, not before the term ends, not in grace and not on hold, and the resident pages stay available.
-- **The gate keeps working.** Guards can sign in, verify the codes that were already issued, log entries and use the cleared-exits check, because residents' security is not part of the pressure.
+- **Staff tools are paused.** Every staff screen answers with the pause text (for a lapsed licence: "ESTAVO licence expired. Contact Flexsource for ESTAVO renewal."; for an empty credit: the credit's own text and a link to top up). The Master is never paused.
+- **Residents are not affected.** They can always sign in, see their bills, pay online and get receipts. **Online payment is never closed** by a licence or the credit: not before the term ends, not in grace and not in the pause. The resident pages stay available.
+- **Visitor codes and the gate carry on.** Residents can still issue new visitor codes; guards sign in, verify codes and log entries, and use the cleared-exits check.
+- **Resident notices carry on:** invoices, reminders, receipts and check-in notices still go out by e-mail and WhatsApp, as the estate has them set. Scheduled jobs run as usual.
 - **Payments are still recorded** and each receipt is still sent to the resident.
 
-The schedule for a lapsed licence: 7 days before the end the estate enters the *cut-off*, which only means warnings begin (to the estate's staff, at 7 days and 1 day); then `grace_weeks` of grace (warnings only); then the hold. For an empty credit: a negative balance starts `wallet_grace_days` (default 7) and then the hold begins.
+The schedule for a lapsed licence: 7 days before the end the estate enters the *cut-off*, which only means warnings begin (to the estate's staff, at 7 days and 1 day; nothing closes); then `grace_weeks` of grace (warnings only); then the pause. For an empty credit: a negative balance starts `wallet_grace_days` (default 7) and then the pause begins.
 
-Two small differences remain, both on a **lapsed licence only**: **new access codes cannot be created** (codes already issued keep working at the gate), and **notices stop** (reminders and announcements), except the receipt to the resident. On an empty credit new codes can still be issued and notices continue.
-
-Paying, topping up or renewing lifts the hold at once.
+Paying, topping up or renewing lifts the pause at once.
 
 ## The signing key
 _Status: **Live**_

@@ -51,7 +51,7 @@ The services your estate has. A service that is not in your plan cannot be switc
 | Setting | Default | Who may change | What it does |
 |---|---|---|---|
 | Monthly billing and suspension enabled | Off | Flexsource (you can see it) | The main switch for monthly billing: while it is off, no monthly invoices are raised, no unit is suspended and no LAWMA process runs. Flexsource switches it on at go-live, once your charges and units have been checked with you. |
-| Access-code charge is | Estate income | Estate Administrator | Where the access-code charge is booked. "Estate income" puts it in your estate's income. "Payable to Flexsource" keeps it as an amount you owe Flexsource, never as your income. |
+| Access-code charge is | Estate income | Flexsource (you can see it) | Where the access-code charge is booked. "Estate income" puts it in your estate's income. "Payable to Flexsource" keeps it as an amount you owe Flexsource, never as your income. |
 | Access-code fees payable account | - | Filled in by the system | Filled in by the system when "Payable to Flexsource" is chosen. |
 | Default monthly charges | - | Estate Administrator | The monthly charges, one row for each fee and unit type. A unit's own charge settings override these for that unit only. Changes to this table wait for the Estate President's approval. |
 | Pre-due reminders: last N days of the month | 7 | Estate Administrator | Reminders go out on each of the last days of the month before bills fall due; this is how many days. |
