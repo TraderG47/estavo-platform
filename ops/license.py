@@ -368,6 +368,23 @@ def term_text(plan: dict) -> str:
 	return f"{plan['start']} to {plan['expiry']}"
 
 
+def tell_client(t: dict, plan: dict, request: dict, doc: dict, installed: bool):
+	"""The renewal confirmation to the client's Finance Office and President, sent through the client's own site (from billing@). A failure is
+	told to Flexsource once and never undoes the renewal."""
+	import tenant as tenant_cli
+
+	if not installed:
+		return
+	until = plan["terms"]["maintenance_paid_until"] if plan["plan"] == "perpetual" else plan["expiry"]
+	try:
+		tenant_cli.bench_execute(t["site_name"], "estate_ops.licensing.credit.send_renewal_confirmation",
+		                         {"kind": plan["plan"], "until": str(until), "invoice": request["number"], "receipt": request.get("receipt_number") or "",
+		                          "licence_serial": doc["payload"]["serial"]})
+	except (SystemExit, Exception) as e:  # noqa: BLE001
+		failure_once(f"confirm:{request['number']}", f"ESTAVO renew-paid: the client was not told of the renewal of {t['id']}",
+		             f"The licence of {t['id']} was renewed (invoice {request['number']}) but the confirmation e-mail failed: {str(e)[:300]}")
+
+
 def renew_paid(args):
 	"""Renew the licence of every client whose Annual renewal or Own maintenance invoice has been paid (Gabriel, 24 Dec). Only a tenant with
 	`licence_auto_renew: true` in its registry file; the licence is signed here, by this command, the one place that opens the key. Each
@@ -411,6 +428,7 @@ def renew_paid(args):
 			             "Renew it by hand (ops/license.py) or fix the cause; the next run tries again.")
 			continue
 		old = f"{current['start']} to {current['expiry']}" if current.get("plan") == "annual" else f"maintenance paid until {(current.get('terms') or {}).get('maintenance_paid_until')}"
+		tell_client(t, plan, request, doc, installed)
 		alert_ops(f"ESTAVO licence renewed: {t['display_name']}",
 		          f"Client: {t['display_name']} ({t['id']})\nPlan: {plan['plan']}\nOld term: {old}\nNew term: {term_text(plan)}\n"
 		          f"Invoice: {request['number']}\nLicence serial: {doc['payload']['serial']}\nInstalled on the site: {'yes' if installed else 'NO - apply the file by hand'}")

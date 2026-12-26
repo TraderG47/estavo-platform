@@ -22,7 +22,8 @@ def current(plan, terms, **extra):
 
 
 def request(kind, covers_from="2028-01-01", covers_to="2028-12-31"):
-	return {"number": "FLX-2027-000001", "client": "lagoon", "environment": "test", "kind": kind, "covers_from": covers_from, "covers_to": covers_to}
+	return {"number": "FLX-2027-000001", "client": "lagoon", "environment": "test", "kind": kind, "covers_from": covers_from, "covers_to": covers_to,
+	        "receipt_number": "RCT-2028-000001"}
 
 
 class TestPlanRenewal(unittest.TestCase):
@@ -50,6 +51,7 @@ class TestPlanRenewal(unittest.TestCase):
 
 class TestRenewPaid(unittest.TestCase):
 	install_kwargs = {"return_value": True}
+	confirmation_fails = False
 	TENANT = {"id": "lagoon", "display_name": "Lagoon", "site_name": "lagoon.example.com", "short_code": "LAG", "bench": "billing-main", "staging": False}
 
 	def run_command(self, tenant, waiting, dry=False, **cur):
@@ -60,6 +62,13 @@ class TestRenewPaid(unittest.TestCase):
 			def hooks_cli(*args):
 				calls.append(args)
 				return json.dumps(waiting) if args[0] == "renewals-due" else "{}"
+
+			@staticmethod
+			def bench_execute(site, method, kwargs):
+				calls.append(("bench", site, method, kwargs))
+				if self.confirmation_fails:
+					raise SystemExit("the site did not answer")
+				return ""
 
 		out = []
 		with patch.dict(sys.modules, {"tenant": Hooks}), patch.object(registry, "load", return_value={"lagoon": tenant}), \
@@ -80,12 +89,31 @@ class TestRenewPaid(unittest.TestCase):
 		calls, saved, key, out = self.run_command({**self.TENANT, "licence_auto_renew": True}, [request("renewal")])
 		saved.assert_called_once()
 		self.assertIn("FLX-2027-000001", saved.call_args.kwargs["requested_by"])
-		self.assertEqual(calls[-1][:2], ("renewal-done", "FLX-2027-000001"))
+		order = [c[0] for c in calls]
+		self.assertLess(order.index("renewal-done"), order.index("bench"))  # marked done first, then the client is told
+		self.assertIn(("renewal-done", "FLX-2027-000001"), [c[:2] for c in calls])
 		subject, body = self.alert.call_args.args
 		self.assertEqual(subject, "ESTAVO licence renewed: Lagoon")
 		for text in ("Client: Lagoon (lagoon)", "Plan: annual", "Old term: 2027-01-01 to 2027-12-31", "New term: 2028-01-01 to 2028-12-31", "Invoice: FLX-2027-000001"):
 			self.assertIn(text, body)
 		self.failed.assert_not_called()
+
+	def test_the_client_is_told_through_its_own_site_with_the_invoice_and_receipt(self):
+		calls, saved, key, out = self.run_command({**self.TENANT, "licence_auto_renew": True}, [request("renewal")])
+		told = [c for c in calls if c[0] == "bench"]
+		self.assertEqual(len(told), 1)
+		_, site, method, kwargs = told[0]
+		self.assertEqual((site, method), ("lagoon.example.com", "estate_ops.licensing.credit.send_renewal_confirmation"))
+		self.assertEqual((kwargs["kind"], kwargs["until"], kwargs["invoice"], kwargs["receipt"]), ("annual", "2028-12-31", "FLX-2027-000001", "RCT-2028-000001"))
+
+	def test_a_failed_confirmation_is_told_to_flexsource_and_never_undoes_the_renewal(self):
+		self.confirmation_fails = True
+		calls, saved, key, out = self.run_command({**self.TENANT, "licence_auto_renew": True}, [request("renewal")])
+		saved.assert_called_once()
+		self.assertIn(("renewal-done", "FLX-2027-000001"), [c[:2] for c in calls])
+		self.failed.assert_called_once()
+		self.assertIn("confirmation", self.failed.call_args.args[2])
+		self.alert.assert_called_once()  # Flexsource is still told of the renewal itself
 
 	def test_a_failure_alerts_once_and_is_tried_again_by_the_next_run(self):
 		tenant = {**self.TENANT, "licence_auto_renew": True}

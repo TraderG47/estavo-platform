@@ -23,7 +23,21 @@
 	<div id="breakdown" class="muted" hidden></div>
 	<div style="margin-top:.5rem"><button id="pay" type="button" hidden>Pay by card</button></div>
 	<div id="err" class="warn" style="padding:.5rem;margin-top:.5rem" hidden></div>
-	<p class="muted">You pay on Paystack's secure page, and the full amount you enter is added to the credit. To pay by bank transfer instead, contact Flexsource: the Master records it, and no fee applies.</p>
+	<p class="muted">You pay on Paystack's secure page, and the full amount you enter is added to the credit.</p>
+</div>
+<div class="box">
+	<strong>Bank transfer</strong>
+	{% if credit.transfer %}
+	<table style="margin:.5rem 0">
+		<tr><td>Bank</td><td>{{ credit.transfer.bank }}</td></tr>
+		<tr><td>Account name</td><td>{{ credit.transfer.account_name }}</td></tr>
+		<tr><td>Account number</td><td>{{ credit.transfer.account_number }}</td></tr>
+		<tr><td>Your reference</td><td><strong>{{ credit.transfer.reference }}</strong></td></tr>
+	</table>
+	<p class="muted">Use your reference as the narration of the transfer. No card fee applies. Flexsource records the transfer, and a receipt follows on this page once it is recorded.</p>
+	{% else %}
+	<p class="muted">To pay by bank transfer, contact Flexsource for the account details. No card fee applies, and a receipt follows once Flexsource records the transfer.</p>
+	{% endif %}
 </div>
 <div id="back" class="box" hidden></div>
 <h2 style="font-size:1.05rem">Recent entries</h2>

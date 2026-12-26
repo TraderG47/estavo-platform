@@ -65,7 +65,10 @@ def _create(kind, company, doc, amount, summary, payload=None, commit=True) -> s
 		"payload": json.dumps(payload, default=str) if payload is not None else "", "status": PENDING,
 		"requested_by": frappe.session.user, "requested_on": now_datetime(),
 	}).insert(ignore_permissions=True)
-	for user in roles.users_with((roles.PRESIDENT,)):
+	approvers = set(roles.users_with((roles.PRESIDENT,)))
+	if _sole_president(frappe.session.user):  # the President's own request has no other President: the Administrators are asked
+		approvers |= set(roles.users_with((roles.ADMIN,)))
+	for user in sorted(approvers - {frappe.session.user}):
 		frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "document_type": DOCTYPE,
 		                "document_name": req.name, "subject": f"Approval needed: {kind}, {summary[:120]}"}).insert(ignore_permissions=True)
 	# The request must survive the refusal that follows: nothing of the refused document has been written yet.
@@ -98,22 +101,61 @@ def gate_change(doc, kind: str, amount: float | None, company: str | None, summa
 	             SentForApproval, title=_("Waiting for approval"))
 
 
-def _decider(name: str):
+PRESIDENT_BASIS = "Estate President"
+ADMIN_BASIS = "Estate Administrator, for the President"
+
+
+def _sole_president(user: str) -> bool:
+	"""True when `user` holds the President role and is the estate's only enabled President."""
+	return roles.PRESIDENT in roles.roles_of(user) and set(roles.users_with((roles.PRESIDENT,))) <= {user}
+
+
+def _decider(name: str, reason: str = ""):
+	"""(request, basis). The approver is always a different person from the requester, even when one person holds both roles. An Estate President
+	approves; the one exception is a President's own request in an estate with no other President: an Estate Administrator may approve it, with a
+	reason, and that is recorded and told to Flexsource (Gabriel, 26 Dec)."""
 	user = frappe.session.user
-	if user == "Guest" or (user != "Administrator" and not ({roles.PRESIDENT, *roles.PLATFORM} & roles.roles_of())):
+	if user == "Guest":
 		frappe.throw(_("Only an Estate President approves this."), frappe.PermissionError)
 	req = frappe.get_doc(DOCTYPE, name, for_update=True)
 	if req.status != PENDING:
 		frappe.throw(_("This request is already {0}.").format(req.status.lower()))
-	if req.requested_by == frappe.session.user:
+	if req.requested_by == user:
 		frappe.throw(_("Nobody approves their own request."), frappe.PermissionError)
-	return req
+	have = roles.roles_of()
+	if user == "Administrator" or ({roles.PRESIDENT, *roles.PLATFORM} & have):
+		return req, PRESIDENT_BASIS
+	if roles.ADMIN in have and _sole_president(req.requested_by):
+		if len((reason or "").strip()) < 3:
+			frappe.throw(_("Give a reason: you are approving this for the Estate President."))
+		return req, ADMIN_BASIS
+	frappe.throw(_("Only an Estate President approves this."), frappe.PermissionError)
+
+
+def _told_to_flexsource(req, basis: str, outcome: str, reason: str):
+	"""An approval given for the President by the Administrator is written to the Master action log and e-mailed to Flexsource."""
+	if basis != ADMIN_BASIS:
+		return
+	from estate_ops import master
+
+	detail = f"{req.kind} ({req.name}): {(req.summary or '')[:200]}. Requested by {req.requested_by}; {outcome} by {frappe.session.user}. Reason: {reason[:300]}"
+	master.log_action("Approved for the President by the Administrator" if outcome == "approved" else "Rejected for the President by the Administrator",
+	                  target=req.company or "", details=detail)
+	to = frappe.conf.get("estavo_alert_email")
+	if to:
+		try:
+			from estate_ops import mailsetup
+
+			frappe.sendmail(recipients=[to], sender=mailsetup.sender("alerts"), subject=f"ESTAVO: a request of the Estate President was {outcome} by an Administrator on {frappe.local.site}",
+			                message=detail.replace("\n", "<br>"), now=True)
+		except Exception:
+			frappe.log_error(title="Approval-for-the-President alert could not be sent", message=detail)
 
 
 @frappe.whitelist(methods=["POST"])
 def approve(name: str, reason: str = "") -> str:
-	req = _decider(name)
-	req.decided_by, req.decided_on, req.decision_reason = frappe.session.user, now_datetime(), (reason or "")[:500]
+	req, basis = _decider(name, reason)
+	req.decided_by, req.decided_on, req.decision_reason, req.decided_as = frappe.session.user, now_datetime(), (reason or "")[:500], basis
 	if req.payload:  # a change: apply the stored state now, as approved
 		data = json.loads(req.payload)
 		frappe.flags.estavo_approved = True
@@ -129,6 +171,7 @@ def approve(name: str, reason: str = "") -> str:
 		req.status = APPROVED
 	req.flags.ignore_permissions = True
 	req.save()
+	_told_to_flexsource(req, basis, "approved", reason or "")
 	_tell(req)
 	return req.status
 
@@ -137,17 +180,18 @@ def approve(name: str, reason: str = "") -> str:
 def reject(name: str, reason: str) -> str:
 	if len((reason or "").strip()) < 3:
 		frappe.throw(_("Give a reason."))
-	req = _decider(name)
-	req.status, req.decided_by, req.decided_on, req.decision_reason = REJECTED, frappe.session.user, now_datetime(), reason[:500]
+	req, basis = _decider(name, reason)
+	req.status, req.decided_by, req.decided_on, req.decision_reason, req.decided_as = REJECTED, frappe.session.user, now_datetime(), reason[:500], basis
 	req.flags.ignore_permissions = True
 	req.save()
+	_told_to_flexsource(req, basis, "rejected", reason)
 	_tell(req)
 	return req.status
 
 
 def _tell(req):
 	frappe.get_doc({"doctype": "Notification Log", "for_user": req.requested_by, "type": "Alert", "document_type": DOCTYPE,
-	                "document_name": req.name, "subject": f"{req.kind}: {req.status.lower()} by the Estate President"}).insert(ignore_permissions=True)
+	                "document_name": req.name, "subject": f"{req.kind}: {req.status.lower()} by the {req.get('decided_as') or PRESIDENT_BASIS}"}).insert(ignore_permissions=True)
 
 
 # --- the sensitive actions ---------------------------------------------------------------------------------------
