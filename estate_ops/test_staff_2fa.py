@@ -86,10 +86,9 @@ class TestTheReset(IntegrationTestCase):
 
 	def test_the_real_frappe_reset_clears_the_stored_secret(self):
 		"""Not a mock: the person's secret defaults are gone after the reset (the next sign-in sets up a new one)."""
-		from frappe.defaults import get_user_default, set_user_default
-
 		frappe.db.set_single_value("System Settings", "enable_two_factor_auth", 1)
-		set_user_default(self.person + "_otpsecret", "TESTSECRETTESTSECRET", user=self.person)
+		frappe.db.set_default(self.person + "_otpsecret", "TESTSECRETTESTSECRET")  # where Frappe keeps a person's authenticator secret
 		with patch("frappe.sendmail"), patch("frappe.twofactor.enqueue"):
 			staff_2fa.reset(self.email_of(self.person), "Phone replaced; confirmed by a second officer")
-		self.assertFalse(get_user_default(self.person + "_otpsecret", self.person))
+		frappe.db.sql("select 1")  # the default is cleared in the database
+		self.assertFalse(frappe.db.get_default(self.person + "_otpsecret"))
