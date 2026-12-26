@@ -1,0 +1,20 @@
+"""The feature declarations (spec 8.3), without Frappe, so the ops host (ops/features.py) reads the same list.
+
+Each feature: a description, the release it came in, whether it is a service (an estate switch within the grant,
+8.1), and an optional `on_enable` hook (dotted path, idempotent one-off set-up run when it is granted)."""
+
+FEATURES = {
+	"access_codes": {"description": "Access codes, gate, guard keys and check-in notices", "release": "phase-5r", "service": True},
+	"garbage_collection": {"description": "The pass-through garbage collection fee", "release": "phase-5", "service": True},
+	"levies": {"description": "Levy runs", "release": "phase-5", "service": True},
+	"fines": {"description": "Infractions and fines", "release": "phase-5r", "service": True},
+	"move_out": {"description": "The move-out workflow", "release": "phase-5r", "service": True},
+	"ownership_change": {"description": "The change-of-ownership workflow", "release": "phase-5", "service": True},
+	"short_let": {"description": "Short-let units", "release": "phase-5", "service": True},
+}
+
+# Granted explicitly at provisioning, and all a tenant keeps when its document is missing or invalid.
+BASE = {
+	"estate": frozenset({"access_codes", "garbage_collection", "levies", "fines", "move_out", "ownership_change", "short_let"}),
+	"rental": frozenset({"levies"}),
+}

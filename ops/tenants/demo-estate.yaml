@@ -12,6 +12,7 @@ company:
   name: Demo Estate
 whatsapp:                 # +234 707 000 0939, a real number on staging: a recorded exception (spec 13, decided 18 Dec)
   phone_number_id: "1365884419946797"
+  phone_number: "+2347070000939"
   waba: flexsource
   waba_id: null           # Flexsource's WABA id, set with the token by Master's ops command when phase 2 needs it
   staging_real_number: true

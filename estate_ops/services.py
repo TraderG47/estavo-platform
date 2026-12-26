@@ -11,8 +11,8 @@ estate has it switched on. A switch that is off is off everywhere:
 * switching off keeps the data: nothing is deleted (access codes still active are expired, after a confirmation
   that names how many), and switching back on resumes from the next run, with no back-billing.
 
-Entitlements (8.3, phase 5) are not built yet: until then a tenant is entitled to its tenant type's base set, the
-type being written into the site config at provisioning (`estavo_tenant_type`), which no estate user can change.
+Entitlements (8.3) come from estate_ops/features.py: the Master's signed grants, else the tenant type's base set (the
+type is written into the site config at provisioning, `estavo_tenant_type`, which no estate user can change).
 """
 
 import functools
@@ -54,6 +54,55 @@ SERVICES = {
 		commands=(),
 		items=("Fine",),
 	),
+	"garbage_collection": frappe._dict(
+		label="Garbage collection fee",
+		field="lawma_enabled",  # the existing switch, renamed in the generic service (8.2)
+		default={"estate": 1, "rental": 0},
+		doctypes=("LAWMA Defaulter",),
+		reports=("LAWMA Defaulters",),
+		number_cards=(),
+		modules=("estate_ops.billing.lawma",),
+		methods=(),
+		pages=(),
+		commands=(),
+		items=("LAWMA Fee",),
+	),
+	"levies": frappe._dict(
+		label="Levies",
+		field="service_levies",
+		default={"estate": 1, "rental": 1},
+		doctypes=("Levy Run",),
+		reports=(),
+		number_cards=(),
+		modules=("estate_ops.billing.levy",),
+		methods=(),
+		pages=(),
+		commands=(),
+	),
+	"ownership_change": frappe._dict(
+		label="Change of ownership",
+		field="enable_ownership_change",  # the existing lifecycle switch
+		default={"estate": 0, "rental": 0},  # needs the landlord portal on first (lifecycle.NEEDS): off until the estate sets it up
+		doctypes=("Ownership Change Request", "Ownership Change Owner"),
+		reports=(),
+		number_cards=(),
+		modules=("estate_ops.portal.ownership",),
+		methods=(),
+		pages=(),
+		commands=(),
+	),
+	"short_let": frappe._dict(
+		label="Short-let units",
+		field="enable_short_let",  # the existing lifecycle switch
+		default={"estate": 0, "rental": 0},
+		doctypes=(),
+		reports=(),
+		number_cards=(),
+		modules=("estate_ops.portal.shortlet",),
+		methods=(),
+		pages=(),
+		commands=(),
+	),
 	"move_out": frappe._dict(
 		label="Move-out workflow",
 		field="service_move_out",
@@ -68,8 +117,6 @@ SERVICES = {
 	),
 }
 
-# What each tenant type is entitled to until signed entitlements arrive (phase 5).
-BASE = {"estate": frozenset(SERVICES), "rental": frozenset()}
 
 UNAVAILABLE = "This service is not available on this site."
 
@@ -86,7 +133,10 @@ def tenant_type() -> str:
 
 
 def entitled(code: str) -> bool:
-	return code in BASE[tenant_type()]
+	"""Granted by ESTAVO Master in the site's signed entitlements (8.3), else in its tenant type's base set."""
+	from estate_ops import features
+
+	return features.feature_enabled(code)
 
 
 def _estate(company: str | None) -> str | None:
@@ -280,8 +330,8 @@ def validate_settings(doc, method=None):
 		if not doc.meta.has_field(s.field):
 			continue
 		if int(doc.get(s.field) or 0) and not entitled(code):
-			if before is None:
-				doc.set(s.field, 0)  # a new record takes what the site may have
+			if before is None or int(before.get(s.field) or 0):
+				doc.set(s.field, 0)  # a new record, or a value left from before the grant was withdrawn: what the site may have
 			else:
 				frappe.throw(_("{0} is not part of this site's subscription.").format(s.label), ServiceOff)
 		was = int(before.get(s.field) or 0) if before else int(s.default[tenant_type()])

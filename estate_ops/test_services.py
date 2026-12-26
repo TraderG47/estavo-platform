@@ -40,11 +40,15 @@ class ServicesBase(IntegrationTestCase):
 
 
 class TestEstateDefaults(ServicesBase):
-	def test_an_estate_has_every_service_on_by_default(self):
+	def test_an_estate_is_entitled_to_every_service_and_all_but_two_are_on(self):
+		"""Gabriel, 19 Dec: short-let and change of ownership are entitled but off by default on a new estate."""
 		services.apply_defaults(COMPANY, "estate")
+		off = {"short_let", "ownership_change"}
 		for code in services.SERVICES:
 			self.assertTrue(services.entitled(code), code)
-			self.assertTrue(services.service_enabled(COMPANY, code), code)
+			self.assertEqual(services.service_enabled(COMPANY, code), code not in off, code)
+		self.switch("short_let", 1)  # the estate may turn them on: entitled, so the switch takes effect
+		self.assertTrue(services.service_enabled(COMPANY, "short_let"))
 
 	def test_a_switch_that_is_off_is_off(self):
 		self.switch("fines", 0)

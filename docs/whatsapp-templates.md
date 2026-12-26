@@ -1,4 +1,4 @@
-# WhatsApp message templates (submit in WhatsApp Manager)
+# WhatsApp message templates (legacy notes; the reviewed set is docs/whatsapp-template-set.md)
 
 Eighteen templates, all **Utility**, **English (`en`)**, footer **Powered by ESTAVO**.
 Create each in WhatsApp Manager → Message templates → Create template and copy
