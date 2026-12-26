@@ -132,7 +132,7 @@ class TestFlexsourceOnlySettings(IntegrationTestCase):
 
 	def test_billing_the_email_domain_and_the_template_set_are_flexsource_only_too(self):
 		meta = frappe.get_meta("Estate Settings")
-		for name in ("billing_enabled", "resident_email_domain", "wa_template_set"):
+		for name in ("billing_enabled", "resident_email_domain", "wa_template_set", "access_code_income_treatment", "access_code_liability_account"):
 			self.assertEqual(meta.get_field(name).permlevel, 2, name)
 
 	def test_no_field_is_in_a_section_the_reader_cannot_see(self):
