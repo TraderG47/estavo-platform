@@ -39,8 +39,6 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 ## Waiting on Gabriel's action (not decisions)
 
 - **Paystack KYC** (you're on it with Paystack): until it clears, POST /subaccount answers 403 "Sorry, We cannot add subaccount at the moment" (the test subaccount you made on the dashboard works, see Q54). Meanwhile the staging tenants take test payments without a subaccount (3b step 2). Blocks: creating subaccounts from ESTAVO, and live payments.
-- **admin-enforce** (stays OFF; you will run it yourself and check the console and both Open links; nothing in the queue needs it off): the admin channel is live (see Answered), the console landing is deployed. When you have logged in and `/console` works, tell me and run `ops/stack.sh admin-enforce on` (it checks every tenant first; `off` undoes it at once).
-- **Single sign-on**: working (operator 2FA and password set, login works). The setup-wizard landing problem is fixed (25 Dec): the console's setup is marked complete and the operator lands on `/console`. Nothing for you except confirming it.
 - **Hooks ledger test-decrypt**: test-decrypt the newest `hooks/ledger-*.tar.age` from R2 with `age -d -i ~/.estavo/backup-age.key` (the same check you did for the site backup).
 - **Monnify sign-up** (Q57, 25 Dec): you will sign up after the holidays. Monnify stays the first real NIN adapter (Dojah the alternative; final once you have signed up). The build continues against the provider interface with the test-mode provider. Not blocking anything until rentals R2 goes live.
 - **WhatsApp template set** (Q12): you review `docs/whatsapp-template-set.md` separately; nothing is submitted to Meta until you approve.
@@ -48,6 +46,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **Optional, `sudo apt install age`**: replaces the copy unpacked without root in `~/estavo-stack/tools/age`.
 
 ## Answered
+- **Admin channel and single sign-on: done** · 26 Dec · `admin-enforce` is ON (`ESTAVO_ADMIN_ENFORCE=1`; `ops/check_stack.sh` passes). Gabriel verified console login with 2FA on 8044, **Open** into demo-estate and rent-portal (after a fresh sign-in: the enforce restart ended his session), and that the Master account is refused on the public site. Claude confirmed on the live demo-estate through the public frontend that estate staff still sign in with enforce on: an Estate President and an Estate Administrator (throwaway users, deleted afterwards) both got HTTP 200 "Logged In" and a session as themselves. The old setup-wizard landing problem is fixed.
 - **Q62** · 26 Dec · The gate on a licence hold: changed. It keeps verifying already-issued codes and logging entries (residents' security is not part of the pressure); issuing new codes and the staff tools stay blocked, notices stay stopped. Spec 9.2, the code (the manual mode is removed), tests and manual A3 are updated.
 - **Q44** · 26 Dec · Verified: you paid the test checkout `DEM-Q4422BDE29A` (₦15,300, split group `SPL_vFn0JI1Lcw`); estavo-hooks credited the sweep once to demo-estate's licence credit (entry 3, `sweep`, ₦293.54: Flexsource's ₦300 share less its proportional part of Paystack's fee) and the payment shows in the platform ledger. The client's share is confirmed from the Paystack transaction's own split: Paystack's fees ₦329.50 and Flexsource's integration share ₦293.54 of the ₦15,300.00 paid, leaving ₦14,676.96 for the client's subaccount. A completed transfer still cannot be tested in Paystack's test mode. Closed.
 - **Licence and Master key backup** · 25 Dec · Done: `ops/license.py backup-keys` was run, the `.tar.age` copied to the Mac vault (`~/.estavo/key-backups/`) and test-decrypted (lists `licence/estavo-2026-1.key` and `master/master-2026-1.key`; hashes matched the live keys). The server copy and the old raw copies on the Mac are deleted. Re-run it after any key rotation (runbook section 7).
@@ -123,7 +122,7 @@ Updated 25 Dec.
 | 3b | feature/phase3b-paystack-test | **merged**, tag phase-3b-2026-12-19 |
 | 3c | feature/phase3c-pwt | **merged**, tag phase-3c-2026-12-20: Pay with Transfer on our own page |
 | 3e | feature/phase3e-safeguards | **merged**, tag phase-3e-2026-12-20 |
-| A | feature/phaseA-admin-channel | **merged and LIVE** (25 Dec): self-signed wildcard certificate; admin-enforce still off |
+| A | feature/phaseA-admin-channel | **merged and LIVE, admin-enforce ON** (26 Dec): self-signed wildcard certificate; console, SSO and estate-staff sign-in verified |
 | S | feature/phaseS-sso | **merged and working**; operator login works; console landing page at `/console` (25 Dec) |
 | 4, 5r, 6 | feature/phase6-ops | **merged** together, tag phase-6-2026-12-21; backup cron installed |
 | 7 | feature/phase7-staging | **merged**, tag phase-7-2026-12-21; demo data being loaded on the two staging sites |
