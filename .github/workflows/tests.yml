@@ -38,10 +38,12 @@ jobs:
         with:
           python-version: "3.14"
       - run: sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 >/dev/null   # the statements are drawn as PDFs (WeasyPrint, as in the image)
-      - run: pip install --quiet "cryptography" "pyyaml" "werkzeug" "requests" "weasyprint"
+      - run: pip install --quiet "cryptography" "pyyaml" "werkzeug" "requests" "weasyprint" "jsonschema"
       - name: changed JSON records carry a newer modified stamp
         run: python tools/check_json_stamps.py origin/main
       - run: sudo apt-get install -y -qq age >/dev/null   # the backup tests encrypt and decrypt with age
+      - name: the frozen NETAVO contract has its pinned SHA-256
+        run: cd docs/api && sha256sum -c netavo-open-api-v1.0.0.yaml.sha256
       - name: ops tests (registry, licence, ops commands)
         run: python -m unittest discover -s ops/tests -v
       - name: estavo-hooks tests (Paystack webhooks, ledger, forwarding)
