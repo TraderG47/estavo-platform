@@ -53,3 +53,43 @@ class TestStaff2FA(IntegrationTestCase):
 		self.apply(estavo_staff_2fa=1)
 		self.apply()
 		self.assertEqual(frappe.db.get_value("Role", "Auditor", "two_factor_auth"), before)
+
+
+class TestTheReset(IntegrationTestCase):
+	"""A lost phone: Flexsource resets one person's authenticator; the person and the Estate Presidents are told; the Master action log keeps it."""
+
+	def setUp(self):
+		self.person = make_user([roles.FINANCE])
+		self.president = make_user([roles.PRESIDENT])
+		self.addCleanup(frappe.db.rollback)
+
+	def email_of(self, user):
+		return frappe.db.get_value("User", user, "email")
+
+	def test_a_reset_clears_the_secret_logs_it_and_tells_the_presidents_without_returning_a_secret(self):
+		with patch("frappe.twofactor.reset_otp_secret") as reset_secret, patch("frappe.sendmail") as mail:
+			out = staff_2fa.reset(self.email_of(self.person), "Phone lost; called back on the number on file", by="gabriel")
+		reset_secret.assert_called_once_with(self.person)
+		self.assertEqual((out["user"], out["reset"]), (self.person, True))
+		self.assertNotIn("secret", " ".join(out).lower().replace("estate_presidents_told", ""))
+		self.assertIn(self.email_of(self.president), mail.call_args.kwargs["recipients"])
+		row = frappe.get_all("Master Action Log", filters={"action": "Staff two-factor reset", "target": self.person}, fields=["reason", "details"])
+		self.assertEqual(len(row), 1)
+		self.assertIn("called back", row[0].reason)
+		self.assertNotIn("otp", (row[0].details or "").lower())
+
+	def test_a_reason_is_required_and_an_unknown_or_disabled_person_is_refused(self):
+		for email, reason in ((self.email_of(self.person), ""), (self.email_of(self.person), "x"), ("nobody@example.com", "a proper reason here")):
+			with self.subTest(email=email, reason=reason), patch("frappe.twofactor.reset_otp_secret") as reset_secret, self.assertRaises(frappe.ValidationError):
+				staff_2fa.reset(email, reason)
+			reset_secret.assert_not_called()
+
+	def test_the_real_frappe_reset_clears_the_stored_secret(self):
+		"""Not a mock: the person's secret defaults are gone after the reset (the next sign-in sets up a new one)."""
+		from frappe.defaults import get_user_default, set_user_default
+
+		frappe.db.set_single_value("System Settings", "enable_two_factor_auth", 1)
+		set_user_default(self.person + "_otpsecret", "TESTSECRETTESTSECRET", user=self.person)
+		with patch("frappe.sendmail"), patch("frappe.utils.background_jobs.enqueue"):
+			staff_2fa.reset(self.email_of(self.person), "Phone replaced; confirmed by a second officer")
+		self.assertFalse(get_user_default(self.person + "_otpsecret", self.person))

@@ -25,6 +25,7 @@
     ops/tenant.py wallet-debit <tenant> --category adjustment --amount NAIRA --reason R               the only debit made by hand
     ops/tenant.py paystack-reconcile <tenant> --since YYYY-MM-DD [--apply]   after a restore: Paystack payments the ledger does not have
     ops/tenant.py staff-2fa <tenant> on|off                 staff two-factor (authenticator app) for the Estate President, Administrator and Finance Office; new real tenants have it on
+    ops/tenant.py staff-2fa-reset <tenant> --email E --reason R   reset one staff member's authenticator (a lost phone) after the identity checks in A11; logged, e-mails the person and the Estate Presidents, prints nothing secret
     ops/tenant.py maintenance <tenant> on|off               freeze a site (maintenance mode) for a restore, and unfreeze it
     ops/tenant.py whatsapp <tenant> [--token-file F] [--rotate-verify]   the number's credentials (never printed)
     ops/tenant.py whatsapp-assign <tenant> --phone-number-id ID --phone-number +234... --waba flexsource|estate
@@ -454,6 +455,10 @@ def main(argv=None):
 	tf = sub.add_parser("staff-2fa")
 	tf.add_argument("tenant")
 	tf.add_argument("state", choices=["on", "off"])
+	tr = sub.add_parser("staff-2fa-reset")
+	tr.add_argument("tenant")
+	tr.add_argument("--email", required=True)
+	tr.add_argument("--reason", required=True, help="who asked and how they were identified (A11)")
 	pa = sub.add_parser("payment-alerts")
 	pa.add_argument("--ack", type=int)
 	pa.add_argument("--note", default="")
@@ -550,6 +555,11 @@ def main(argv=None):
 		import restore
 
 		return restore.maintenance(t["id"], args.state)
+	if args.cmd == "staff-2fa-reset":
+		out = bench_execute(t["site_name"], "estate_ops.staff_2fa.reset", {"email": args.email, "reason": args.reason, "by": getpass.getuser()})
+		line = [x for x in out.splitlines() if x.startswith("{")]
+		print(line[-1] if line else "done")
+		return None
 	if args.cmd == "staff-2fa":
 		stack("exec", "-T", "backend", "bench", "--site", t["site_name"], "set-config", "estavo_staff_2fa", "1" if args.state == "on" else "0", "-p")
 		bench_execute(t["site_name"], "estate_ops.staff_2fa.apply", {})

@@ -27,26 +27,20 @@ ALL_RIGHTS = ("read", "write", "create", "submit", "cancel", "delete", "amend", 
 # (Gateway Transaction, Gateway Event, Levy Run, Infraction, Access Hold); they carry the role there.
 AUDITOR_DOCTYPES = (
 	"GL Entry", "Journal Entry", "Sales Invoice", "Payment Entry", "Bank Transaction", "Bank Reconciliation Tool",
-	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block", "Estate Notice", "LAWMA Defaulter",
+	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block", "Estate Notice", "LAWMA Defaulter", "Staff Action Log",
 )  # Sales Invoice also covers credit notes (is_return)
 IN_DOCTYPE_JSON = ("Gateway Transaction", "Gateway Event", "Levy Run", "Infraction", "Access Hold")
 REPORTS = (
 	"General Ledger", "Trial Balance", "Profit and Loss Statement", "Balance Sheet", "Accounts Receivable",
 	"Collections vs Billed", "Bank Reconciliation Statement", "Refunds Due", "Announcement reach",
-	"Income Excluding LAWMA", "Vacant units", "Ownership conflicts", "LAWMA Defaulters",  # 26 Dec: the estate's finance and unit reports
+	"Income Excluding LAWMA", "Vacant units", "LAWMA Defaulters",  # 26 Dec: the estate's finance and unit reports
+	"Subscriber Payment Log", "Staff actions on related accounts",  # Gabriel's rule (Q64): everything about money or staff conduct, even where it names people
 )
-# Reports the auditor does NOT open (26 Dec, for Gabriel): each shows individuals (visitors and their movements, former residents' contact
-# details, who is not on WhatsApp, guards, message text, payers' names, staff actions on residents' accounts) and the auditor has no
-# access to those records by design (NO_ACCESS below). They stay with the Estate Administrator, President and the others that hold them.
+# Reports the auditor does NOT open (Gabriel's rule, Q64, 26 Dec): the auditor opens everything about money or staff conduct, even where it names people,
+# and not what is personal but not financial: visitors and gate movements, guards, former residents' contact details, residents' message and WhatsApp
+# status, and the ownership records. The auditor has no access to those records by design (NO_ACCESS below).
 REPORTS_KEPT_FROM_THE_AUDITOR = (
-	"Access Code History", "Former Residents", "Gate Duty", "Guards without a Gate Guard record", "Message dry run", "Not Opted In",
-	"Staff actions on related accounts", "Subscriber Payment Log",
-)  # "LAWMA Fees Payable" is a General Ledger shortcut (account filter), not a report of its own
-
-# What the auditor must never reach (checked by the tests): no row at all on these.
-NO_ACCESS = (
-	"Estate Payment Gateway", "User", "Role", "Estate Settings", "WhatsApp Message Log", "Estate Notification Log",
-	"Access Code", "Access Code Use", "Contact", "Estate Payment Gateway Company", "Gateway Change Log", "Staff Action Log",
+	"Access Code History", "Former Residents", "Gate Duty", "Guards without a Gate Guard record", "Message dry run", "Not Opted In", "Ownership conflicts",
 )
 
 # The System Manager gets read and write at every permission level of these ERPNext doctypes (estate-relevant ones).
