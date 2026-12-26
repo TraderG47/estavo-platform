@@ -72,6 +72,7 @@ pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.4pt; background: 
 code { font-family: "DejaVu Sans Mono", monospace; font-size: 0.88em; background: #f4f4f5; overflow-wrap: anywhere; }
 pre code { background: none; font-size: inherit; }
 div.shot { border: 1pt dashed #9ca3af; background: #f9fafb; color: #6b7280; padding: 8mm 4mm; text-align: center; margin: 3mm 0; font-size: 9pt; }
+img { max-width: 100%; height: auto; display: block; margin: 2mm 0; }
 blockquote { border-left: 2pt solid #d1d5db; margin-left: 0; padding-left: 4mm; color: #4b5563; }
 """
 
