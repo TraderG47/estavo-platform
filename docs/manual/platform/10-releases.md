@@ -23,10 +23,13 @@ ops/stack.sh exec -T backend bench --site <console site> migrate     # the conso
 ops/stack.sh reload-map                    # the admin and public frontends re-read their maps
 ops/check_stack.sh                         # must end ALL CHECKS PASSED
 git -C ~/estavo-cron fetch -q origin && git -C ~/estavo-cron checkout -q --detach origin/main     # the cron jobs run from this checkout
+python3 tools/build_manual_pdf.py          # rebuild the manual PDFs into ~/estavo-stack/manual/ (see below)
 ```
 **`ops/migrate_all.sh` is the standard path.** It takes a backup before each site (the rollback point), keeps the site in maintenance mode while it migrates, and **stops on the first failure**: that site stays in maintenance mode and its backup is the way back. Sites already migrated stay on the new release. Fallback, if you must migrate one site by hand: `ops/stack.sh exec -T backend bench --site <site> migrate` (take `ops/backup.py run <tenant>` first, and turn maintenance mode on and off yourself with `ops/tenant.py maintenance <tenant> on|off`).
 
 Migrating may take a while on the first run after a large change. **If `check_stack.sh` reports "admin ping 502"** straight after a deploy, the admin frontend still points at the old backend: `ops/stack.sh reload-map`, then check again (the sequence above already does it). The hooks container runs the new image only after `up -d`: anything new in estavo-hooks is live from then.
+
+**Rebuilding the manual PDFs (the last step of every release).** `python3 tools/build_manual_pdf.py` builds three files from `docs/manual` into `~/estavo-stack/manual/` (not in git): `ESTAVO-Platform-Manual.pdf` (A0 to A12, "Flexsource internal"), `ESTAVO-Client-Manual.pdf` (B0 to B12) and `ESTAVO-Resident-Guide.pdf` (B11 alone, to print). It runs inside a throwaway container of the stack image with no network, so nothing is installed on the host. Each page's footer says which commit it was built from and the date. The build **fails** if the client or resident book contains an internal term (the same list the settings reference is checked against) or if a table runs off the page, and it lists every screenshot a chapter refers to that does not exist yet (those print a "screenshot to come" box). Regenerate A12 first if a command changed (`python3 tools/gen_command_reference.py`).
 
 ## Rollback
 _Status: **Live** (no automated rollback)_
