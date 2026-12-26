@@ -1,12 +1,12 @@
 # B2 · Estate Settings
 
-Applies to: main (see the file's last commit)  ·  Status: DRAFT for review (batch 2, second pass)
+Applies to: main, 26 Dec 2026  ·  Status: DRAFT for review (batch 2, second pass)
 
 Estate Settings is where your estate's rules are kept: open it from the desk, **Estate Settings**, and choose your estate. Everything here is yours to change **unless the last column says Flexsource**. Where a value is shown to you but set by Flexsource, it is for your information.
 
 **Automatic messages are switched on by Flexsource at go-live**, after your data (units, residents, contact numbers) has been checked together with you. Until then no automatic message goes out on any channel. The switches for each kind of notice stay with your Estate Administrator. The one exception is the visitor check-in notice, which follows its own switch (Access codes, below). A message you send yourself to one person is not held either.
 
-Changes to the approval limits and to the approval switch for announcements need the Estate President's approval when they lower your protection (B1); raising your protection applies at once.
+**Loosening your approval rules needs the Estate President:** raising a limit (Approvals, below) or switching off the approval of announcements is held until the President approves it, while making the rules stricter (a lower limit, approval switched on) applies at once.
 
 Every change is kept in the form's version history: who changed what, and when.
 
@@ -50,7 +50,7 @@ The services your estate has. A service that is not in your plan cannot be switc
 
 | Setting | Default | Who may change | What it does |
 |---|---|---|---|
-| Monthly billing and suspension enabled | Off | Estate Administrator | The main switch for monthly billing: while it is off, no monthly invoices are raised, no unit is suspended and no LAWMA process runs. Flexsource switches it on at go-live, once your charges and units have been checked with you. |
+| Monthly billing and suspension enabled | Off | Flexsource (you can see it) | The main switch for monthly billing: while it is off, no monthly invoices are raised, no unit is suspended and no LAWMA process runs. Flexsource switches it on at go-live, once your charges and units have been checked with you. |
 | Access-code charge is | Estate income | Estate Administrator | Where the access-code charge is booked. "Estate income" puts it in your estate's income. "Payable to Flexsource" keeps it as an amount you owe Flexsource, never as your income. |
 | Access-code fees payable account | - | Filled in by the system | Filled in by the system when "Payable to Flexsource" is chosen. |
 | Default monthly charges | - | Estate Administrator | The monthly charges, one row for each fee and unit type. A unit's own charge settings override these for that unit only. Changes to this table wait for the Estate President's approval. |
@@ -102,7 +102,7 @@ The services your estate has. A service that is not in your plan cannot be switc
 | Email sender name | - | Estate Administrator | The name your e-mails come from. Blank: the estate name. |
 | Email footer | - | Estate Administrator | The last line of every e-mail. Blank: the estate name. |
 | WhatsApp number shown to people | - | Estate Administrator | The WhatsApp number as people should dial it (for example +234 707 000 0000). The number itself is arranged by Flexsource. |
-| Resident Placeholder Email Domain | - | Estate Administrator | For a resident who gives no e-mail address, ESTAVO makes a placeholder sign-in address from their customer number and this domain, so they can still have an account. Nothing is ever sent to it. |
+| Resident Placeholder Email Domain | - | Flexsource (you can see it) | For a resident who gives no e-mail address, ESTAVO makes a placeholder sign-in address from their customer number and this domain, so they can still have an account. Nothing is ever sent to it. |
 
 ## Resident lifecycle
 
@@ -162,12 +162,12 @@ How online payments and the automatic messages are set up for your estate. Flexs
 | Payments email (fallback) | - | Flexsource (not shown to you) | The address used for a payment when the payer has no real e-mail address. |
 | Minimum for 'Pay another amount' | 1000 | Flexsource (not shown to you) | The smallest amount a payer may choose under "Pay another amount" (naira). |
 | Pay ahead: most months (1 to 12) | 12 | Flexsource (not shown to you) | The most months of charges a payer can hold in credit when paying ahead, from 1 to 12. |
-| Transfer window (minutes, 15 to 1440) | 40 | Flexsource (not shown to you) | How long a bank-transfer payment stays open, in minutes, from 15 to 480. |
+| Transfer window (minutes, 15 to 480) | 40 | Flexsource (not shown to you) | How long a bank-transfer payment stays open, in minutes, from 15 to 480. |
 | Processing fee (% the payer adds on top) | 1 | Flexsource (not shown to you) | The processing fee the payer adds on top of a payment, as a percentage, so that your estate receives the full amount. 0 turns it off. |
 | Processing fee cap (before VAT) | 1000 | Flexsource (not shown to you) | The most the base processing fee can be, in naira, before VAT. |
 | VAT on the processing fee | On | Flexsource (not shown to you) | Whether VAT is charged on the processing fee. |
 | VAT % on the fee | 7.5 | Flexsource (not shown to you) | The VAT rate on the processing fee, as a percentage. |
-| Webhook rejections that raise an alert (per hour) | 10 | Flexsource (not shown to you) | How many rejected payment notices in an hour make Flexsource raise an alert. |
+| Rejected payment notices that raise an alert (per hour) | 10 | Flexsource (not shown to you) | How many rejected payment notices in an hour make Flexsource raise an alert. |
 | Failed link attempts that raise an alert (per hour) | 10 | Flexsource (not shown to you) | How many failed sign-in or pay-link attempts from one address or user in an hour make Flexsource raise an alert. |
 | Missed-payment checks on | On | Flexsource (you can see it) | The main switch for the missed-payment checks. Off, a payment whose notice was missed is not recorded automatically. |
 | Check every (minutes) | 10 | Flexsource (you can see it) | How often the missed-payment check runs, in minutes, from 5 to 1440. |

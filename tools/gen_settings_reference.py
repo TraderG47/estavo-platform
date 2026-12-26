@@ -78,8 +78,8 @@ def build(doctype=DOCTYPE, tpl_path=TEMPLATES):
 	       "you. Until then no automatic message goes out on any channel. The switches for each kind of notice stay with your Estate Administrator. "
 	       "The one exception is the visitor check-in notice, which follows its own switch (Access codes, below). A message you send yourself to one person is "
 	       "not held either.", "",
-	       "**Coming:** changing the approval limits (Approvals, below) or switching off the approval of announcements will need the Estate President's "
-	       "approval, while raising your protection (a lower limit, approval switched on) will apply at once.", "",
+	       "**Loosening your approval rules needs the Estate President:** raising a limit (Approvals, below) or switching off the approval of announcements "
+	       "is held until the President approves it, while making the rules stricter (a lower limit, approval switched on) applies at once.", "",
 	       "Every change is kept in the form's version history: who changed what, and when.", ""]
 	for g in guide["groups"]:
 		out += [f"## {g['title']}", ""]
@@ -89,8 +89,8 @@ def build(doctype=DOCTYPE, tpl_path=TEMPLATES):
 		for name, info in g["fields"].items():
 			f = fs[name]
 			effect = " ".join(info["effect"].split())
-			text_blobs.append((name, effect + " " + (info.get("default") or "")))
-			out.append(f"| {f.get('label') or name} | {default_text(f, info.get('default'))} | {who(f)} | {effect} |")
+			text_blobs.append((name, effect + " " + (info.get("default") or "") + " " + (info.get("label") or f.get("label") or "")))
+			out.append(f"| {info.get('label') or f.get('label') or name} | {default_text(f, info.get('default'))} | {who(f)} | {effect} |")
 		out.append("")
 	tpls = templates(tpl_path)
 	out += ["## Appendix: the WhatsApp messages and their template names", "", " ".join(guide["template_appendix_note"].split()), "",

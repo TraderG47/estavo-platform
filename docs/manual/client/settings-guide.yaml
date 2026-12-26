@@ -233,6 +233,7 @@ groups:
       surcharge_vat_percent:
         effect: The VAT rate on the processing fee, as a percentage.
       webhook_rejection_alert_threshold:
+        label: Rejected payment notices that raise an alert (per hour)
         effect: How many rejected payment notices in an hour make Flexsource raise an alert.
       failed_link_alert_threshold:
         effect: How many failed sign-in or pay-link attempts from one address or user in an hour make Flexsource raise an alert.
