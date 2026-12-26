@@ -1,7 +1,5 @@
 ## OPEN — needs Gabriel
 
-**Q62** · raised 26 Dec · The gate on hold (manual A3): when a licence has lapsed past grace, the gate stops checking access codes and falls back to manual entry (the guard records each visit by hand), while residents' payments stay open; an empty credit pauses staff tools only and leaves the gate alone. Please confirm this is the behaviour you want. Blocks: nothing; the manual states it as built.
-
 **Q50** · reopened 24 Dec · Accountant to confirm: is VAT due on **receipt of a prepayment** (top-up, onboarding prepayment) or **on the charge** when it is debited? The build assumes on charge: VAT is debited with each charge and shown on the monthly Tax Invoice; a top-up gets a "Receipt for licence credit", not a tax invoice. Changing the answer would mean a tax invoice per prepayment.
 Blocks: nothing now; the first real invoice.
 
@@ -50,7 +48,8 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **Optional, `sudo apt install age`**: replaces the copy unpacked without root in `~/estavo-stack/tools/age`.
 
 ## Answered
-- **Q44** · 26 Dec · Verified: you paid the test checkout `DEM-Q4422BDE29A` (₦15,300, split group `SPL_vFn0JI1Lcw`); estavo-hooks credited the sweep once to demo-estate's licence credit (entry 3, `sweep`, ₦293.54: Flexsource's ₦300 share less its proportional part of Paystack's fee) and the payment shows in the platform ledger. A completed transfer still cannot be tested in Paystack's test mode.
+- **Q62** · 26 Dec · The gate on a licence hold: changed. It keeps verifying already-issued codes and logging entries (residents' security is not part of the pressure); issuing new codes and the staff tools stay blocked, notices stay stopped. Spec 9.2, the code (the manual mode is removed), tests and manual A3 are updated.
+- **Q44** · 26 Dec · Verified: you paid the test checkout `DEM-Q4422BDE29A` (₦15,300, split group `SPL_vFn0JI1Lcw`); estavo-hooks credited the sweep once to demo-estate's licence credit (entry 3, `sweep`, ₦293.54: Flexsource's ₦300 share less its proportional part of Paystack's fee) and the payment shows in the platform ledger. The client's share is confirmed from the Paystack transaction's own split: Paystack's fees ₦329.50 and Flexsource's integration share ₦293.54 of the ₦15,300.00 paid, leaving ₦14,676.96 for the client's subaccount. A completed transfer still cannot be tested in Paystack's test mode. Closed.
 - **Licence and Master key backup** · 25 Dec · Done: `ops/license.py backup-keys` was run, the `.tar.age` copied to the Mac vault (`~/.estavo/key-backups/`) and test-decrypted (lists `licence/estavo-2026-1.key` and `master/master-2026-1.key`; hashes matched the live keys). The server copy and the old raw copies on the Mac are deleted. Re-run it after any key rotation (runbook section 7).
 - **Q9** · 25 Dec · (a) e-mail only at rental launch; WhatsApp follows with phase 2.
 - **Admin channel live** · 25 Dec · Self-signed wildcard certificate `*.admin.flexsource.internal`, SHA-256 `C4:74…1D:17`, expires 25 Jan 2028, made on billing-main from the admin TLS key; no CA. This supersedes Q32 (the internal CA). `docs/admin-channel.md` has the fingerprint check and the renewal command; `ops/admin_cert.py check` (daily cron) e-mails alerts@ 30 days before expiry. admin-enforce is still off.
