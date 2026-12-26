@@ -90,6 +90,6 @@ class TestTheReset(IntegrationTestCase):
 
 		frappe.db.set_single_value("System Settings", "enable_two_factor_auth", 1)
 		set_user_default(self.person + "_otpsecret", "TESTSECRETTESTSECRET", user=self.person)
-		with patch("frappe.sendmail"), patch("frappe.utils.background_jobs.enqueue"):
+		with patch("frappe.sendmail"), patch("frappe.twofactor.enqueue"):
 			staff_2fa.reset(self.email_of(self.person), "Phone replaced; confirmed by a second officer")
 		self.assertFalse(get_user_default(self.person + "_otpsecret", self.person))

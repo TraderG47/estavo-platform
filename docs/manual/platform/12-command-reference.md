@@ -821,7 +821,7 @@ billing-main, so these commands cannot decrypt anything themselves. Nothing here
 
 ```
 usage: tenant.py [-h]
-                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
                  ...
 
 Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until the Master console exists.
@@ -838,8 +838,10 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py payment-alerts [--ack N --note TEXT]                       payments whose split or environment did not match
     ops/tenant.py platform-settings                         Flexsource's VAT settings and tax number: in force now, and the history
     ops/tenant.py platform-setting <key> <value> --reason R [--effective YYYY-MM-DD]   change one (vat_registered, prices_include_vat,
-        vat_rate, flexsource_tax_id, bank_name, bank_account_name, bank_account_number); applies from next month at the earliest, never to issued
+        vat_rate, flexsource_tax_id, bank_name, bank_account_name, bank_account_number, and Meta's price per message wa_rate_utility|authentication|
+        marketing|service in naira); applies from next month at the earliest, never to issued
         invoices; the tax number and the bank details from the day set (they are only shown)
+    ops/tenant.py wa-usage <tenant> YYYY-MM                  a month's WhatsApp usage and what it costs, from the status events (nothing is posted)
     ops/tenant.py statements [tenant] | platform-ledger YYYY-MM   issued statements and invoices; Flexsource's books for a month
     ops/tenant.py invoice-paid <FLX-number> --reference R    record the transfer for an Annual renewal or Own maintenance invoice
     ops/tenant.py wallet <tenant>                           the client's licence credit: balance, activation, entries (internal name: wallet)
@@ -848,6 +850,7 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py wallet-debit <tenant> --category adjustment --amount NAIRA --reason R               the only debit made by hand
     ops/tenant.py paystack-reconcile <tenant> --since YYYY-MM-DD [--apply]   after a restore: Paystack payments the ledger does not have
     ops/tenant.py staff-2fa <tenant> on|off                 staff two-factor (authenticator app) for the Estate President, Administrator and Finance Office; new real tenants have it on
+    ops/tenant.py staff-2fa-reset <tenant> --email E --reason R   reset one staff member's authenticator (a lost phone) after the identity checks in A11; logged, e-mails the person and the Estate Presidents, prints nothing secret
     ops/tenant.py maintenance <tenant> on|off               freeze a site (maintenance mode) for a restore, and unfreeze it
     ops/tenant.py whatsapp <tenant> [--token-file F] [--rotate-verify]   the number's credentials (never printed)
     ops/tenant.py whatsapp-assign <tenant> --phone-number-id ID --phone-number +234... --waba flexsource|estate
@@ -874,7 +877,7 @@ again only with --confirm, so an old estate's residents are not written to by a 
 ops/tenants/ and ops/platform.yaml afterwards.
 
 positional arguments:
-  {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+  {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
 
 options:
   -h, --help            show this help message and exit
@@ -1065,6 +1068,20 @@ options:
   -h, --help  show this help message and exit
 ```
 
+### `ops/tenant.py staff-2fa-reset`
+
+```
+usage: tenant.py staff-2fa-reset [-h] --email EMAIL --reason REASON tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help       show this help message and exit
+  --email EMAIL
+  --reason REASON  who asked and how they were identified (A11)
+```
+
 ### `ops/tenant.py payment-alerts`
 
 ```
@@ -1122,6 +1139,19 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --reference REFERENCE
+```
+
+### `ops/tenant.py wa-usage`
+
+```
+usage: tenant.py wa-usage [-h] tenant period
+
+positional arguments:
+  tenant
+  period      YYYY-MM
+
+options:
+  -h, --help  show this help message and exit
 ```
 
 ### `ops/tenant.py statements`

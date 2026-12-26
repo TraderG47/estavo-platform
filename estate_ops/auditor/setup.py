@@ -41,6 +41,12 @@ REPORTS = (
 # status, and the ownership records. The auditor has no access to those records by design (NO_ACCESS below).
 REPORTS_KEPT_FROM_THE_AUDITOR = (
 	"Access Code History", "Former Residents", "Gate Duty", "Guards without a Gate Guard record", "Message dry run", "Not Opted In", "Ownership conflicts",
+)  # "LAWMA Fees Payable" is a General Ledger shortcut (account filter), not a report of its own
+
+# What the auditor must never reach (checked by the tests): no row at all on these.
+NO_ACCESS = (
+	"Estate Payment Gateway", "User", "Role", "Estate Settings", "WhatsApp Message Log", "Estate Notification Log",
+	"Access Code", "Access Code Use", "Contact", "Estate Payment Gateway Company", "Gateway Change Log",
 )
 
 # The System Manager gets read and write at every permission level of these ERPNext doctypes (estate-relevant ones).
@@ -121,16 +127,31 @@ def ensure_auditor_permissions():
 
 
 def ensure_custom_roles():
-	"""Let the auditor open the Accounts reports (a Custom Role adds to a report's own roles; it removes nothing)."""
-	for report in REPORTS:
+	"""Let the auditor open the reports in REPORTS, and close the ones in REPORTS_KEPT_FROM_THE_AUDITOR. A Custom Role REPLACES a report's own roles,
+	so each migrate brings it up to the report's own roles (a role added to the report later reaches the Custom Role) with the auditor added, or
+	removed for a kept report."""
+	for report in (*REPORTS, *REPORTS_KEPT_FROM_THE_AUDITOR):
 		if not frappe.db.exists("Report", report):
 			continue
+		keep_out = report in REPORTS_KEPT_FROM_THE_AUDITOR
 		name = frappe.db.get_value("Custom Role", {"report": report}, "name")
-		# A Custom Role REPLACES a report's own roles, so a new one starts with them.
-		own = [{"role": r} for r in frappe.get_all("Has Role", filters={"parenttype": "Report", "parent": report}, pluck="role")]
-		doc = frappe.get_doc("Custom Role", name) if name else frappe.get_doc({"doctype": "Custom Role", "report": report, "roles": own})
-		if ROLE not in {r.role for r in doc.roles}:
+		if keep_out and not name:
+			continue
+		own = frappe.get_all("Has Role", filters={"parenttype": "Report", "parent": report}, pluck="role")
+		doc = frappe.get_doc("Custom Role", name) if name else frappe.get_doc({"doctype": "Custom Role", "report": report, "roles": [{"role": r} for r in own]})
+		have = {r.role for r in doc.roles}
+		changed = False
+		for role in own:
+			if role not in have:
+				doc.append("roles", {"role": role})
+				changed = True
+		if keep_out and ROLE in have:
+			doc.roles = [r for r in doc.roles if r.role != ROLE]
+			changed = True
+		if not keep_out and ROLE not in have:
 			doc.append("roles", {"role": ROLE})
+			changed = True
+		if changed or not name:
 			doc.flags.ignore_permissions = True
 			doc.save()
 

@@ -145,7 +145,7 @@ class TestEstateAuditor(IntegrationTestCase):
 		for role, expected in ((roles.ADMIN, True), (roles.PRESIDENT, True), (roles.FINANCE, True), (roles.AUDITOR, True), (roles.OFFICE, False), (roles.GATE, False)):
 			user = make_user(role)
 			with self.subTest(role=role), as_user(user):
-				self.assertEqual(report.is_permitted(), expected)
+				self.assertEqual(bool(report.is_permitted()), expected)
 				if expected:
 					self.assertTrue(frappe.has_permission("Staff Action Log", "read"))
 
