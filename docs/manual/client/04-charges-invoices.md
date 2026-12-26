@@ -3,7 +3,7 @@
 Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Charges and levies, schedules, invoices, part payments, waivers, discounts, write-offs, refunds
-_Status: **Live**_ (monthly billing is switched on by your Estate Administrator when you are ready: *Monthly billing and suspension enabled* in settings)
+_Status: **Live**_ (monthly billing is switched on by **Flexsource** at go-live, once your charges and units have been checked with you: *Monthly billing and suspension enabled* in B2)
 
 - **The charge schedule** (Estate Settings → *Default monthly charges*): one row per fee and unit type, for example **Monthly estate dues** and the access-code charge. A unit's own **Charge Settings** (who is billed, an amount override, "not charged", with a reason) override it for that unit only. Changes to the schedule, and a new **levy**, always wait for the Estate President's approval (B1).
 - **Monthly invoices** are created on the **1st** for each unit's payer, covering the whole calendar month (never pro-rated) and **due on the 1st of the next month**. Units with no payer on record are listed in the **Billing Run** exceptions: the Administrator clears them. If **LAWMA** is switched on for your estate, it has its own separate invoice and is passed through, never income.

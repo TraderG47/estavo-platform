@@ -10,7 +10,7 @@ ESTAVO runs the day-to-day business of your estate: who lives in which unit, wha
 ## Signing in
 _Status: **Live**_
 
-Open your estate's address in a browser and sign in with the e-mail and password you set from the invitation e-mail. If you have forgotten the password, use **Forgot password** on the sign-in page. Residents and landlords sign in to the portal; the Security Gate role signs in on the gate page (`/gate`) and cannot reach the back office. What each person sees depends on their role (B1).
+Open your estate's address in a browser and sign in with the e-mail and password you set from the invitation e-mail. Sign-in is by e-mail and password only: **two-factor authentication is not required for estate staff** (it is required for the read-only Auditor role and for Flexsource's own operators). If you have forgotten the password, use **Forgot password** on the sign-in page. Residents and landlords sign in to the portal; the Security Gate role signs in on the gate page (`/gate`) and cannot reach the back office. What each person sees depends on their role (B1).
 
 ## Roles at a glance
 _Status: **Live**_
@@ -30,4 +30,4 @@ Details are in B1.
 ## Getting help
 _Status: **Live**_
 
-For anything about how your estate is run, ask your Estate Administrator. For a problem with ESTAVO itself (the system, your subscription, a payment that does not look right), write to the support address Flexsource gave you at onboarding, and include your estate's name, what you did, what you expected, and what you saw (a screenshot helps). Flexsource looks after the platform, backups and your subscription; your estate's staff look after your residents, charges and settings.
+For anything about how your estate is run, ask your Estate Administrator. For a problem with ESTAVO itself (the system, your subscription, a payment that does not look right), write to **support@flexsourceltd.com**, and include your estate's name, what you did, what you expected, and what you saw (a screenshot helps). Flexsource looks after the platform, backups and your subscription; your estate's staff look after your residents, charges and settings.
