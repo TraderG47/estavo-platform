@@ -19,12 +19,12 @@ _Status: **Live**_ (the roles below are read from each report's own permissions)
 | LAWMA Defaulters | Unpaid LAWMA invoices on their due date (only if LAWMA is on for your estate) | Estate Administrator, Estate President, Auditor |
 | Message dry run | Who would receive a notice if you sent it now | Estate Administrator, Estate President |
 | Not Opted In | Residents who have not opted in to WhatsApp | Estate Administrator, Estate President, Estate Office |
-| Ownership conflicts | Units with conflicting ownership records | Estate Administrator, Estate President, Estate Office, Auditor |
+| Ownership conflicts | Units with conflicting ownership records | Estate Administrator, Estate President, Estate Office |
 | Refunds Due | Refunds owed to former residents and their due dates | Estate Administrator, Estate President, Finance Office, Auditor |
-| Staff actions on related accounts | What staff did on their own household's accounts | Estate Administrator, Estate President |
-| Subscriber Payment Log | One household's payment attempts with both references | Finance Office, Estate Administrator, Estate President |
+| Staff actions on related accounts | What staff did on their own household's accounts | Estate Administrator, Estate President, Finance Office, Auditor |
+| Subscriber Payment Log | One household's payment attempts with both references | Finance Office, Estate Administrator, Estate President, Auditor |
 | Vacant units | Units with no occupant | Estate Administrator, Estate President, Finance Office, Auditor |
 
 Finance statements from the accounting side (**Profit and Loss**, **Balance Sheet**, **Accounts Receivable ageing**, **Bank Reconciliation**, **Statement of Account**) are available to the Finance Office, the Estate Administrator and, to read, the Estate President and Auditor.
 
-**The Auditor** is read-only and opens the finance reports above and the unit reports (Vacant units, Ownership conflicts). The Auditor does **not** open the reports that show individuals: Access Code History (visitors and their movements), Former Residents, Gate Duty and Guards without a Gate Guard record (guards), Message dry run and Not Opted In (residents' contact and message details), Staff actions on related accounts and Subscriber Payment Log (payers' names). Those stay with the Estate Administrator and the Estate President (and the roles listed against each).
+**The Auditor** is read-only and opens everything about money or staff conduct, even where it names people: the finance reports above, Subscriber Payment Log, Staff actions on related accounts, Vacant units and LAWMA Defaulters. The Auditor does **not** open the reports that are personal but not financial: Access Code History (visitors and gate movements), Former Residents, Gate Duty and Guards without a Gate Guard record (guards), Message dry run and Not Opted In (residents' message and WhatsApp details) and Ownership conflicts. Those stay with the roles listed against each.

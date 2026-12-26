@@ -21,7 +21,7 @@ _Status: **Live**_
 6. **Arrival:** if *Arrival grace* is on, the month a resident arrives is not billed.
 7. **Former residents:** records of people who have left are kept for the period your estate has set (*Keep Former Resident records for (years)*), never deleted early. Report: **Former Residents**.
 
-**You cannot** act on your own household's account: the system refuses, and another manager must do it. What staff do on related accounts is listed in **Staff actions on related accounts** (Administrator and Finance Office).
+**You cannot** act on your own household's account: the system refuses, and another manager must do it. What staff do on related accounts is listed in **Staff actions on related accounts** (Estate Administrator, Estate President, Finance Office and the Auditor).
 
 ## Short-let units
 _Status: **Live** when *Short-let units* is switched on for your estate (B2); it is off until the estate turns it on_

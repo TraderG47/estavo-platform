@@ -7,7 +7,7 @@ _Staff: share or print this page. It contains nothing about ESTAVO's own fees or
 ## Signing in, paying, the message board, QR access
 _Status: **Live**_
 
-**Signing in.** Open your estate's address and sign in with the e-mail on your account. If you did not give an e-mail, you have no password yet: send **LOGIN** to the estate's WhatsApp number (from the number the estate has on record for you) and you get a one-time sign-in link that expires after a few minutes. Once in, you can send **RESET** to get a link to set your own password. If you cannot get a link, ask the estate office. Use **Forgot password** if you have a password and need a new one.
+**Signing in.** Open your estate's address and sign in with the e-mail on your account. If you did not give an e-mail, you have no password yet: send **RESET** to the estate's WhatsApp number (from the number the estate has on record for you) and you get a one-time link to set your own password; after that you sign in with it. You can also send **LOGIN** for a one-time sign-in link that expires after a few minutes. If you cannot get a link, ask the estate office. Use **Forgot password** if you have a password and need a new one.
 
 **Your household.** Each home has a **Primary Resident**, who runs the household and can ask for visitor codes. The estate office may also appoint one **Deputy**, who has the same household powers (bills, issues, visitor codes, adding and removing members) except removing the Primary Resident. The Primary Resident or Deputy adds household members and domestic staff (send **ADD** on WhatsApp, or ask the estate office). Anyone added is asked once on WhatsApp to confirm their number.
 

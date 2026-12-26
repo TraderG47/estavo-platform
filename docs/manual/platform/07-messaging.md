@@ -19,7 +19,7 @@ ops/mail.py test <to> [alerts|billing|noreply] [<site>]    # send one test messa
 | billing | `billing@flexsourceltd.com` | credit and billing: top-up requests, unit notices, statements, invoices | "Flexsource Billing" |
 | noreply | `noreply@flexsourceltd.com` | everything else, residents and renters included (the site's default sender) | "<Estate name> via ESTAVO" |
 
-**Reply-To:** mail to residents and renters carries Reply-To the **estate's office e-mail** (Estate Settings, *Estate office email*; B2), so a reply reaches people, not the noreply box. If an estate has no office e-mail set, replies go to the platform support address (`estavo_support_email` in the site config, else a placeholder `support@flexsourceltd.com`) and a warning is logged: **set the office e-mail for every estate at onboarding.** A message already sent under a person's name (a staff reply from the desk) keeps it.
+**Reply-To:** mail to residents and renters carries Reply-To the **estate's office e-mail** (Estate Settings, *Estate office email*; B2), so a reply reaches people, not the noreply box. If an estate has no office e-mail set, replies go to the platform support address (`estavo_support_email` in the site config, else the platform's support address, `support@flexsourceltd.com`) and a warning is logged: **set the office e-mail for every estate at onboarding.** A message already sent under a person's name (a staff reply from the desk) keeps it.
 
 **The footer and the sender name** are the estate's own settings: *Email footer* (the last line of every e-mail) and *Email sender name* (blank: the estate name) in Estate Settings (B2).
 

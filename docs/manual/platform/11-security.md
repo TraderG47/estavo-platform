@@ -72,6 +72,16 @@ _Status: **Live**_
 4. **Tell** the people the law requires (below) and write down what happened, when you found it, and what you changed.
 5. Never delete evidence: take a backup first (`ops/backup.py run --all`).
 
+## Resetting a staff member's two-factor
+_Status: **Built** (26 Dec; live once the 3w-2 branch is deployed)_
+
+The Estate President, Estate Administrator and Finance Office sign in with an authenticator app (B1). A person who loses or replaces a phone asks for a reset. **The identity rule: you reset it only after calling the person back on the number already on file** (never a number given in the request, and never by replying to the e-mail that asked). **For an Estate President, you also confirm with a second estate officer** (the Administrator or the Finance Office) before resetting. Write who asked and how you identified them in the reason.
+
+```
+ops/tenant.py staff-2fa-reset <tenant> --email <their e-mail> --reason "Phone lost; called back on the number on file"
+```
+It clears the person's authenticator secret, e-mails the person (so an unexpected reset is noticed at once) and the estate's Presidents, and writes the action and your reason to the site's **Master Action Log**. It prints nothing secret: at the next sign-in the person is shown a new QR code to scan. It refuses without a reason, for an unknown or disabled address, and for a site where two-factor is not switched on (`ops/tenant.py staff-2fa <tenant> on`).
+
 ## NDPA notes
 _Status: **Live** (process; not legal advice)_
 
