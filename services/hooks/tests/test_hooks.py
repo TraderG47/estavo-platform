@@ -325,11 +325,12 @@ class TestInternalApi(HooksBase):
 				r = self.api("post", "/v1/initialize", body={"reference": f"ALP-U1-13{n}", "amount_kobo": 1000, "email": "a@example.com"})
 				self.assertNotEqual(r.status_code, 409, r.json)
 
-	def test_no_licence_no_sessions(self):
+	def test_no_licence_does_not_refuse_a_session_either(self):
+		"""26 Dec (Gabriel): a licence never closes residents' payment, and a missing licence copy is no different."""
 		for f in (self.tmp / "licences/alpha").glob("*.json"):
 			f.unlink()
 		r = self.api("post", "/v1/initialize", body={"reference": "ALP-U1-14", "amount_kobo": 1000, "email": "a@example.com"})
-		self.assertEqual(r.status_code, 409)
+		self.assertNotEqual(r.status_code, 409, r.json)
 
 	def test_unverified_subaccount_blocks_live_payments_only(self):
 		body = {"reference": "BET-U1-2", "amount_kobo": 1000, "email": "b@example.com"}
