@@ -1,14 +1,12 @@
 """What the licence state does to requests, jobs and notices (spec 9.2).
 
-Hold (Gabriel, 26 Dec): the estate's staff tools are answered with the platform's hold page (HTML) or a 503 JSON error, and
-no new access code can be created. Residents are not affected (they sign in, see their bills, pay and get receipts, exactly as
-on an empty credit), and neither are payment webhooks (recorded, no notices), the gate (it keeps verifying issued codes and
-logging entries), ping and logout. Notices stop: e-mail is muted and new Email Queue rows are marked as not sent; WhatsApp refuses in its
-guard. The one exception is a payment receipt to the resident (receipt_on_hold). Scheduled jobs stop except billing
-and payment recording (scheduler.py)."""
+One pause, whatever the cause (Gabriel, 26 Dec): a lapsed licence (hold) and an empty credit (credit pause) do exactly the same. The
+estate's staff tools are answered with the platform's hold page (HTML) or a 503 JSON error; the ESTAVO Master is never paused. Nothing a
+resident or a guard does is affected: sign-in, bills, online payment, receipts, new visitor codes, the gate's verifying and logging,
+the estate's resident notices (invoices, reminders, check-in notices), payment webhooks, scheduled jobs, ping and logout. The only
+difference between the two is the text staff see (and the credit's own page to top up)."""
 
 import html
-from contextlib import contextmanager
 
 import frappe
 from werkzeug.exceptions import ServiceUnavailable
@@ -47,15 +45,9 @@ def _allowed(path: str) -> bool:
 	return path.startswith(prefix) and path[len(prefix):] in HOLD_ALLOWED_METHODS
 
 
-def _is_desk_user() -> bool:
-	user = frappe.session.user
-	return user != "Guest" and frappe.get_cached_value("User", user, "user_type") == "System User"
-
-
 def hold_text(path: str) -> str:
-	if _is_desk_user() or (frappe.session.user == "Guest" and path.startswith(DESK_PREFIXES)):
-		return core.HOLD_TEXT_DESK
-	return core.HOLD_TEXT_RESIDENT
+	"""Only the estate's staff are ever paused, so there is one text (the resident text of 18 Dec is gone)."""
+	return core.HOLD_TEXT_DESK
 
 
 HOLD_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -133,73 +125,22 @@ def hold_blocks(path: str) -> bool:
 	return bool(set(frappe.get_roles(user)) & set(STAFF_ROLES))
 
 
-NEW_CODES_ON_HOLD_TEXT = "New access codes are temporarily unavailable. Please contact your estate management."
-
-
-def refuse_new_codes_on_hold():
-	"""Q62: a licence hold blocks creating new access codes, for everyone but the ESTAVO Master. Codes already issued keep working at the gate."""
-	from estate_ops import master
-
-	if api.state().on_hold and not master.is_master_session():
-		frappe.throw(NEW_CODES_ON_HOLD_TEXT, title="Access codes unavailable")
-
-
 def before_request():
 	request = getattr(frappe.local, "request", None)
 	if request is None:
 		return
 	st = api.state()
-	if not st.on_hold:
-		if st.credit in ("hold", "awaiting_prepayment") and credit_blocks(request.path):
-			raise ServiceUnavailable(response=credit_hold_response(request.path))
+	if not (st.on_hold or st.credit in ("hold", "awaiting_prepayment")):
 		return
-	frappe.flags.mute_emails = True
 	from estate_ops import master
 
 	if master.is_master_session():
-		return  # ESTAVO Master is never held (spec 9.2): it records payments during hold
-	if hold_blocks(request.path):
-		raise ServiceUnavailable(response=hold_response(request.path))
-
-
-def before_job(method=None, kwargs=None, transaction_type=None):
-	if api.state().on_hold:
-		frappe.flags.mute_emails = True
-
-
-def email_queue_before_insert(doc, method=None):
-	"""Notices stop on hold: an e-mail queued now is marked as not sent, so it never goes out after a renewal
-	(a payment receipt sent inside receipt_on_hold excepted)."""
-	if api.state().on_hold and not frappe.flags.estavo_hold_receipt:
-		doc.status = "Error"
-		doc.error = "Not sent: ESTAVO licence on hold."
-
-
-class ServiceOnHold(Exception):
-	"""Raised by the WhatsApp guard on hold: nothing is sent."""
-
-
-NOTICES_STOPPED_REASON = "ESTAVO licence on hold"
-
-
-def notices_stopped() -> bool:
-	return api.state().on_hold and not frappe.flags.estavo_hold_receipt
-
-
-@contextmanager
-def receipt_on_hold():
-	"""Spec 9.2 (Gabriel, 19 Dec): a payment receipt to the resident is the one notice that goes out during hold.
-	Inside this block the notice guards let it through and its e-mail is sent at once, unmuted (the queue's own
-	flush job stays muted on hold). Every other notice stays blocked. Yields whether the site is on hold."""
-	held = api.state().on_hold
-	before = (frappe.flags.estavo_hold_receipt, frappe.flags.mute_emails)
-	frappe.flags.estavo_hold_receipt = held
-	if held:
-		frappe.flags.mute_emails = False
-	try:
-		yield held
-	finally:
-		frappe.flags.estavo_hold_receipt, frappe.flags.mute_emails = before
+		return  # ESTAVO Master is never held (spec 9.2): it records payments during a pause
+	if st.on_hold:
+		if hold_blocks(request.path):
+			raise ServiceUnavailable(response=hold_response(request.path))
+	elif credit_blocks(request.path):
+		raise ServiceUnavailable(response=credit_hold_response(request.path))
 
 
 def payments_open() -> bool:

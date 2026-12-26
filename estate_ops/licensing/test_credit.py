@@ -180,6 +180,9 @@ class TestTheStaffOnlyPause(CreditBase):
 			for path in ("/my-estate", "/login", "/p/abc", "/api/method/estate_ops.payments.portal.start"):
 				with self.subTest(hold=name, path=path):
 					self.assertIsNone(self.blocked(path, self.resident, state))
+			with self.subTest(hold=name, who="notices"):
+				self.blocked("/my-estate", self.resident, state)
+				self.assertFalse(frappe.flags.mute_emails)  # no notice is muted by either pause
 			with self.subTest(hold=name, who="staff"):
 				self.assertEqual(self.blocked("/desk", self.staff[roles.FINANCE], state).status_code, 503)
 			with self.subTest(hold=name, who="payments"):
@@ -226,12 +229,6 @@ class TestTopUpRequest(CreditBase):
 			credit.announce_topup({"topup_request": None})
 			credit.announce_topup(None)
 		mail.assert_not_called()
-
-	def test_no_email_while_notices_are_stopped_but_the_desk_notice_stays(self):
-		with patch("frappe.sendmail") as mail, patch("estate_ops.licensing.enforce.notices_stopped", return_value=True):
-			credit.announce_topup({"topup_request": self.REQ})
-		mail.assert_not_called()
-		self.assertEqual(frappe.db.count("Notification Log", {"for_user": self.finance, "type": "Alert"}), 1)
 
 
 class TestStatements(CreditBase):
@@ -432,13 +429,6 @@ class TestInvoiceReminders(CreditBase):
 		mail = self.run_job([self.inv(["d14", "d7", "d0"], paid=True)])
 		mail.assert_not_called()
 
-	def test_the_desk_notice_is_made_too_and_notices_stopped_means_no_email(self):
-		with patch.object(credit, "issued_invoices", return_value=[self.inv(["d7"])]), patch("frappe.sendmail") as mail, \
-				patch("estate_ops.licensing.enforce.notices_stopped", return_value=True):
-			credit.announce_reminders()
-		mail.assert_not_called()
-		self.assertTrue(frappe.db.count("Notification Log", {"for_user": self.finance, "subject": "Reminder: ESTAVO renewal invoice FLX-2027-000007"}))
-
 
 class TestPayingAnInvoice(CreditBase):
 	def setUp(self):
@@ -627,14 +617,6 @@ class TestRenewalConfirmation(CreditBase):
 	def test_an_own_maintenance_renewal_has_its_own_subject(self):
 		out, mail = self.send("perpetual", "2028-12-31")
 		self.assertEqual(mail.call_args.kwargs["subject"], "Maintenance renewed until 2028-12-31")
-
-	def test_the_desk_is_told_too_and_nothing_is_mailed_while_notices_are_stopped(self):
-		before = frappe.db.count("Notification Log", {"for_user": self.president})
-		with patch("estate_ops.licensing.enforce.notices_stopped", return_value=True), patch("frappe.sendmail") as mail:
-			out = credit.send_renewal_confirmation("annual", "2028-12-31", "FLX-2028-000007", "")
-		mail.assert_not_called()
-		self.assertEqual(out["emailed"], 0)
-		self.assertEqual(frappe.db.count("Notification Log", {"for_user": self.president}), before + 1)
 
 
 class TestTheBankTransferBox(CreditBase):
