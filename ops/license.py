@@ -8,8 +8,9 @@
     ops/license.py issue <tenant> --plan flow|annual|perpetual --licensed-units N [--term NAME=VALUE ...] [--grace-weeks N]
         the licence-wallet plans (spec-licence-wallet.md section 0): Flow (a prepaid subscription credit, no expiry), Annual (a
         12 or 24 month term, --term term_months=24) and Own (perpetual with yearly maintenance). The terms start from the built-in
-        defaults and the platform file's `licence_defaults`; every price is a placeholder until set. A customer tenant needs
-        `billing_approval` (approver, date, document) in its registry file first.
+        defaults and the platform file's `licence_defaults` (a staging tenant may use them). A customer tenant needs
+        `billing_approval` (approver, date, document) in its registry file first, and every price of the plan given with --term and above
+        zero: the command refuses an unset or zero price for a customer.
     ops/license.py renew <tenant> --years 1..5 [--grace-weeks N]
     ops/license.py renew-paid [--dry-run]     renew every client whose Annual renewal or Own maintenance invoice has been paid (registry: licence_auto_renew: true)
     ops/license.py show <tenant>

@@ -14,9 +14,9 @@ expiry date.
 Schedule (E = expiry, G = grace weeks):
     active      more than 30 days before E
     warning     E-30 .. E-8      (notices at 30 and 14 days)
-    cutoff      E-7 .. E         (no new payment sessions; notices at 7 and 1 days)
-    grace       E+1 .. E+7G      (warnings only; online payment still closed)
-    hold        from E+7G+1      (service on hold until a new licence)
+    cutoff      E-7 .. E         (notices at 7 and 1 days; nothing changes for anyone)
+    grace       E+1 .. E+7G      (warnings only)
+    hold        from E+7G+1      (staff tools and new access codes paused until a new licence; residents are not affected)
 A missing, forged, edited or foreign licence starts grace on the day it was first seen (G = the last valid
 licence's grace, or 1 week), then hold.
 """
@@ -96,7 +96,6 @@ PLAN_TERMS = {
 
 # The platform texts (spec 9.2). Not settings: no tenant can change, translate or brand them.
 HOLD_TEXT_DESK = "ESTAVO licence expired. Contact Flexsource for ESTAVO renewal."
-HOLD_TEXT_RESIDENT = "This service is temporarily unavailable. Please contact your estate management."
 CREDIT_HOLD_TEXT = ("ESTAVO prepaid subscription credit is empty, so staff tools are paused. Residents can still pay their dues. "
                     "Top up the credit to restore them, or contact Flexsource.")
 CREDIT_AWAITING_TEXT = "ESTAVO is waiting for the onboarding prepayment to arrive. Staff tools open as soon as it is received."
@@ -292,14 +291,16 @@ class State:
 	start: dt.date | None = None
 	expiry: dt.date | None = None
 	grace_weeks: int | None = None
-	cutoff_on: dt.date | None = None    # first day without new payment sessions
+	cutoff_on: dt.date | None = None    # 7 days before expiry: the notice stage (payments are not closed)
 	grace_until: dt.date | None = None  # last day of grace
 	hold_from: dt.date | None = None
 	days_left: int | None = None        # to expiry (negative after it)
 
 	@property
 	def payments_open(self) -> bool:
-		return self.status in ("active", "warning")
+		"""Always True (Gabriel, 26 Dec): a lapsed licence never closes residents' online payment, in the cut-off, grace or hold.
+		Kept as a property because the site, estavo-hooks and the console all read it."""
+		return True
 
 	@property
 	def on_hold(self) -> bool:

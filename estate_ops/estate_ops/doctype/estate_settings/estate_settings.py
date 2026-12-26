@@ -144,6 +144,7 @@ class EstateSettings(Document):
 			apply_access_code_account(self.company)
 		self.log_and_prepare_payments()
 		self.log_flexsource_gates()
+		self.log_income_treatment()
 
 	GATES = (("notifications_enabled", "Automatic notifications"), ("billing_enabled", "Monthly billing"))
 
@@ -157,6 +158,16 @@ class EstateSettings(Document):
 				from estate_ops import master
 
 				master.log_action(f"{label} switched " + ("on" if new else "off"), target=self.company, details=f"{field} {old} -> {new}")
+
+	def log_income_treatment(self):
+		"""Whether the Access Code Service charge is owed to Flexsource is Flexsource's to set (Gabriel, 26 Dec); every change is logged."""
+		before = self.get_doc_before_save()
+		old = (before.get("access_code_income_treatment") if before else None) or "Estate income"
+		new = self.get("access_code_income_treatment") or "Estate income"
+		if old != new:
+			from estate_ops import master
+
+			master.log_action("Access-code charge treatment changed", target=self.company, details=f"{old} -> {new}")
 
 	def log_and_prepare_payments(self):
 		from estate_ops.payments import accounting, gateway

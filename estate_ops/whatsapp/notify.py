@@ -211,11 +211,6 @@ def send(
 	if never_send():
 		_log(key, SUPPRESSED, None, reference, contact, "data import")
 		return {"whatsapp": "suppressed", "email": "suppressed"}
-	from estate_ops.licensing import enforce
-
-	if enforce.notices_stopped():  # ESTAVO licence on hold: no notices at all (spec 9.2)
-		_log(key, SUPPRESSED, None, reference, contact, enforce.NOTICES_STOPPED_REASON)
-		return {"whatsapp": "suppressed", "email": "suppressed"}
 	auto = auto or is_bulk()
 	if auto and not enabled(company):
 		if template_missing(company, key):  # whatever the switch says, a missing template is always on record, with its reason
@@ -273,8 +268,6 @@ def send(
 						mail["attachments"] = attachments()
 					except Exception:
 						frappe.log_error(title=f"Attachment for {key} failed; sending without", message=f"{reference}")
-				if frappe.flags.estavo_hold_receipt:
-					mail["now"] = True  # a receipt during hold: sent at once (the queue's flush job is muted on hold)
 				frappe.sendmail(**mail)
 				_log(key, "Sent", "Email", reference, contact, "dual copy" if dual else "fallback")
 				result["email"] = "sent"
@@ -441,10 +434,7 @@ def send_payment_receipt(payment):
 	refs = documents.payment_references(pe)
 	ref = documents.reference_text(refs)  # an online payment: "<prefix>-... (Paystack REF...)", so the payer has both ids
 	amount, date = money(paid if paid else pe.paid_amount, pe.paid_from_account_currency), formatdate(pe.posting_date, "d MMM yyyy")
-	from estate_ops.licensing import enforce
-
-	with enforce.receipt_on_hold():  # the one notice that still goes out during a licence hold (spec 9.2)
-		return _send_receipt(pe, company, contact, amount, date, ref)
+	return _send_receipt(pe, company, contact, amount, date, ref)
 
 
 def _send_receipt(pe, company, contact, amount, date, ref):

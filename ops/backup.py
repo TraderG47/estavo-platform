@@ -21,8 +21,10 @@ SHA-256. The private key never comes to the server, so the server can write back
 r2:<bucket>/<r2_prefix>/ (the tenant's own prefix from the registry). Restoring one tenant never touches another.
 
 A full restore test, from the Mac that holds the private key:
-    ssh billing-main cat ~/estavo-stack/backups/<tenant>/<file>.tar.age | age -d -i ~/.estavo/backup-age.key \\
-      | ssh billing-main "cd estavo && ops/backup.py verify <tenant> <file>.tar.age --decrypted -"
+    ssh gabriel@10.100.56.12 'cat ~/estavo-stack/backups/<tenant>/<file>.tar.age' | age -d -i ~/.estavo/backup-age.key \\
+      | ssh gabriel@10.100.56.12 'cd estavo && ops/backup.py verify <tenant> <file>.tar.age --decrypted -'
+(Quote the remote commands, as shown: unquoted, your Mac expands the ~ to its own home. If your ~/.ssh/config has a Host alias for the server,
+for example billing-main, you may use the alias instead of gabriel@10.100.56.12.)
 
 Older backups (*.tar.enc, openssl under a per-tenant key in secrets/backup/) are still listed and verified while their
 key exists.
@@ -219,6 +221,31 @@ def run_hooks(upload: bool, keep: int) -> dict:
 	return result
 
 
+def backup_alert(failed: list, not_uploaded: list, why: dict | None = None):
+	"""(subject, body) of the alert for a night's run, or None when every backup was made and uploaded. A backup that failed, and one
+	that was made but not copied off the server (uploaded: False), are both a night without a safe copy."""
+	if not failed and not not_uploaded:
+		return None
+	lines = []
+	if failed:
+		lines.append("Backups that FAILED: " + ", ".join(failed))
+		lines += [f"  {t}: {str((why or {}).get(t, ''))[:200]}" for t in failed]
+	if not_uploaded:
+		lines.append("Backups made but NOT uploaded (no copy off the server): " + ", ".join(not_uploaded))
+		lines.append("  Check ~/estavo-stack/secrets/rclone.conf and ESTAVO_R2_BUCKET in .env, and the cron log (backups/cron.log).")
+	return ("ESTAVO nightly backup needs attention", "\n".join(lines))
+
+
+def send_alert(subject: str, body: str):
+	"""An e-mail from alerts@ to Flexsource (the same path as the licence alerts). Never raises: the cron log keeps the lines too."""
+	try:
+		import importlib
+
+		importlib.import_module("license").alert_ops(subject, body)
+	except Exception as e:  # noqa: BLE001
+		print(f"(the backup alert e-mail could not be sent: {type(e).__name__})", file=sys.stderr)
+
+
 def upload_one(path: pathlib.Path, prefix: str) -> bool:
 	bucket = env().get("ESTAVO_R2_BUCKET")
 	if not (RCLONE_CONF.exists() and bucket):
@@ -411,15 +438,21 @@ def main():
 		tids = active_here() if a.all else a.tenants
 		if not tids:
 			raise SystemExit("name tenants or pass --all")
-		failed = []
+		failed, not_uploaded, why = [], [], {}
 		for tid in tids:
 			try:
 				r = run_one(tid, upload=not a.no_upload, keep=max(1, a.keep), label=a.label if tid != HOOKS else "")
 				print(f"{tid}: {r['bytes']:,} bytes in {r['seconds']} s, uploaded: {r['uploaded']}, pruned {r['pruned']}")
+				if not a.no_upload and not r["uploaded"]:
+					not_uploaded.append(tid)
 			except SystemExit as e:
 				failed.append(tid)
+				why[tid] = str(e)
 				print(e, file=sys.stderr)
 				log({"action": "run", "tenant": tid, "failed": str(e)})
+		told = backup_alert(failed, not_uploaded, why)
+		if told:
+			send_alert(*told)
 		if failed:
 			raise SystemExit(f"FAILED: {', '.join(failed)}")
 	elif a.cmd == "list":
