@@ -195,3 +195,52 @@ class TestWorkspaces(IntegrationTestCase):
 			self.assertIsInstance(data, list)
 		for r in income_excluding_lawma.execute(f)[1]:
 			self.assertNotIn("LAWMA", r["account"])
+
+
+class TestNoDeadReferences(IntegrationTestCase):
+	"""26 Dec: a number card pointing at a removed method (Squad's clearing balance) made every workspace that showed it fail to open. Nothing on
+	the desk may point at something that is not there: every number card method, every workspace card, shortcut and link, every chart."""
+
+	def tearDown(self):
+		frappe.db.rollback()
+
+	def test_every_number_card_method_resolves(self):
+		for card in frappe.get_all("Number Card", fields=["name", "method", "document_type"]):
+			if card.method:
+				frappe.get_attr(card.method)  # raises when it does not exist
+			elif card.document_type:
+				self.assertTrue(frappe.db.exists("DocType", card.document_type), card.name)
+
+	def test_every_workspace_reference_exists(self):
+		for name in frappe.get_all("Workspace", pluck="name"):
+			doc = frappe.get_doc("Workspace", name)
+			for row in doc.get("number_cards") or []:
+				self.assertTrue(frappe.db.exists("Number Card", row.number_card_name), f"{name}: card {row.number_card_name}")
+			for row in doc.get("shortcuts") or []:
+				if row.type in ("DocType", "Report", "Page") and row.link_to:
+					self.assertTrue(frappe.db.exists(row.type, row.link_to), f"{name}: shortcut {row.type} {row.link_to}")
+			for row in doc.get("links") or []:
+				if row.type == "Link" and row.link_type in ("DocType", "Report") and row.link_to:
+					self.assertTrue(frappe.db.exists(row.link_type, row.link_to), f"{name}: link {row.link_type} {row.link_to}")
+
+	def test_every_chart_points_at_something_that_exists(self):
+		for chart in frappe.get_all("Dashboard Chart", fields=["name", "chart_type", "document_type", "report_name"]):
+			if chart.chart_type == "Report" and chart.report_name:
+				self.assertTrue(frappe.db.exists("Report", chart.report_name), chart.name)
+			if chart.chart_type in ("Count", "Sum", "Average") and chart.document_type:
+				self.assertTrue(frappe.db.exists("DocType", chart.document_type), chart.name)
+
+	def test_the_patch_removes_a_dead_card_and_the_old_workspace_and_keeps_the_rest(self):
+		from estate_ops.patches import retire_squad_workspace_leftovers as patch
+
+		card = frappe.get_doc({"doctype": "Number Card", "name": "Squad Clearing balance", "label": "Squad Clearing balance", "type": "Custom", "is_standard": 0,
+		                       "method": "estate_ops.utils.workspace_cards.squad_clearing_balance", "module": "Estate Ops"}).insert(ignore_permissions=True)
+		old = frappe.get_doc({"doctype": "Workspace", "name": "Estate Accountant", "label": "Estate Accountant", "title": "Estate Accountant", "module": "Estate Ops",
+		                      "public": 1, "content": "[]", "number_cards": [{"number_card_name": card.name, "label": card.label}]}).insert(ignore_permissions=True)
+		self.assertTrue(frappe.db.exists("Workspace", old.name))
+		patch.execute()
+		self.assertFalse(frappe.db.exists("Number Card", "Squad Clearing balance"))
+		self.assertFalse(frappe.db.exists("Workspace", "Estate Accountant"))
+		self.assertTrue(frappe.db.exists("Workspace", "Finance Office"))  # the real ones are untouched
+		self.assertTrue(frappe.db.exists("Number Card", "Paystack Clearing balance"))
+		patch.execute()  # safe to run again
