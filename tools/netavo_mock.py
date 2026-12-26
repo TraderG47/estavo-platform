@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A mock NETAVO server, generated from the frozen contract docs/api/netavo-open-api-v1.0.0.yaml. TESTS ONLY.
+"""A mock NETAVO server, generated from the frozen contract docs/api/netavo-open-api-v1.0.1.yaml (v1.0.1 only clarifies v1.0.0). TESTS ONLY.
 
 It answers in process (`MockNetavo.request(...)`): there is no network code in the default path, so it cannot be pointed at, or confused with, a
 real NETAVO. `serve()` offers the same thing over HTTP on 127.0.0.1 and refuses any other address. Every reply carries `X-Netavo-Mock: true`.
@@ -25,13 +25,13 @@ from datetime import datetime, timezone
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
-SPEC = pathlib.Path(__file__).resolve().parents[1] / "docs/api/netavo-open-api-v1.0.0.yaml"
+SPEC = pathlib.Path(__file__).resolve().parents[1] / "docs/api/netavo-open-api-v1.0.1.yaml"
 PREFIX = "/api/netavo/v1"
 
 
 class Response:
 	def __init__(self, status: int, body=None, headers: dict | None = None):
-		self.status, self.body, self.headers = status, body, {"X-Netavo-Mock": "true", **(headers or {})}
+		self.status, self.body, self.headers = status, body, {"X-Netavo-Mock": "true", "Netavo-Version": "1.0.1", **(headers or {})}
 
 	def __repr__(self):
 		return f"<Response {self.status} {json.dumps(self.body)[:120]}>"
@@ -55,6 +55,8 @@ class MockNetavo:
 		self.services = {}     # service_id -> Service dict
 		self.holds = {}        # hold_id -> Hold dict
 		self.idempotent = {}   # (client_id, key) -> Response
+		self.subscriptions = {}  # subscription_id -> WebhookSubscription dict
+		self.expired = set()   # access tokens that answer 401 token_expired
 		self.events = []
 		self.kill_switch = False
 		self.dry_run_only = False
@@ -161,6 +163,8 @@ class MockNetavo:
 			return self.answer(op, forced, args)
 		if template == "/oauth/token":
 			return self.token(body)
+		if template == "/holds/bulk":
+			return self.bulk(client_id, headers, body)  # structural errors are 422; everything else is per item, so no whole-body schema check
 		if body is not None and op.get("requestBody"):
 			schema = next(iter(op["requestBody"]["content"].values()))["schema"]
 			errors = self.schema_errors(schema, body)
@@ -183,6 +187,8 @@ class MockNetavo:
 			return self.place_hold(client_id, args["service_id"], headers, body, query)
 		if template == "/holds/{hold_id}/release":
 			return self.release_hold(client_id, args["hold_id"], headers, body)
+		if template == "/webhooks" and method == "GET":
+			return Response(200, {"data": list(self.subscriptions.values())})
 		if template == "/events":
 			return Response(200, {"items": list(self.events), "next_cursor": None})
 		return self.answer(op, min(int(c) for c in op["responses"] if c.startswith("2")), args)
@@ -197,21 +203,34 @@ class MockNetavo:
 		return Response(status, self.synth(schema) if schema else None)
 
 	# -- the token and the scopes -------------------------------------------------------------------------------------------------------
+	def token_error(self, status: int, error: str, code: str, detail: str = "") -> Response:
+		"""The token endpoint's errors (RFC 6749 section 5.2, v1.0.1): `error` plus the Problem fields."""
+		return Response(status, {"error": error, "error_description": detail, "type": f"urn:netavo:problem:{code}", "title": code.replace("_", " "),
+		                         "status": status, "code": code}, {"Content-Type": "application/json"})
+
 	def token(self, form) -> Response:
 		form = form or {}
+		if form.get("grant_type") != "client_credentials":
+			return self.token_error(400, "unsupported_grant_type", "validation_failed", "only client_credentials")
 		c = self.clients.get(form.get("client_id"))
-		if form.get("grant_type") != "client_credentials" or not c or c["secret"] != form.get("client_secret"):
-			return problem(401, "token_invalid", "bad client credentials")
+		if not c or c["secret"] != form.get("client_secret"):
+			return self.token_error(401, "invalid_client", "token_invalid", "bad client credentials")
 		wanted = (form.get("scope") or " ".join(c["scopes"])).split()
 		if not set(wanted) <= set(c["scopes"]):
-			return problem(401, "scope_missing", "scope not granted")
+			return self.token_error(400, "invalid_scope", "scope_missing", "scope not granted")
 		token = uuid.uuid4().hex
 		self.tokens[token] = (form["client_id"], wanted)
 		return Response(200, {"access_token": token, "token_type": "Bearer", "expires_in": 3600, "scope": " ".join(wanted)})
 
+	def expire(self, token: str):
+		self.expired.add(token)
+
 	def authenticate(self, headers, op):
 		auth = headers.get("authorization", "")
-		entry = self.tokens.get(auth.removeprefix("Bearer ").strip()) if auth.startswith("Bearer ") else None
+		bearer = auth.removeprefix("Bearer ").strip() if auth.startswith("Bearer ") else None
+		entry = self.tokens.get(bearer) if bearer else None
+		if entry and bearer in self.expired:
+			return None, problem(401, "token_expired", "the token has expired")
 		if not entry:
 			return None, problem(401, "token_invalid", "no valid bearer token")
 		client_id, granted = entry
@@ -262,16 +281,24 @@ class MockNetavo:
 			self.holds[hold["hold_id"]] = hold
 			svc["effective_status"] = "suspended"
 			svc["suspension_reasons"].append({"source": "external_hold", "hold_id": hold["hold_id"], "client": client_id, "reason_code": hold["reason_code"]})
-			self.event("hold.placed", hold_id=hold["hold_id"], service_id=service_id, client_reference=hold["client_reference"])
+			self.event("hold.placed", hold_id=hold["hold_id"], service_id=service_id, client_reference=hold["client_reference"], state="active")
 		resp = Response(201, result)
 		self.idempotent[(client_id, key)] = resp
 		return resp
 
 	def apply(self, hold_id: str, ok: bool = True):
-		"""The network step finishing (a test calls this): `hold.applied` or `hold.failed`, as NETAVO would send."""
+		"""The network step finishing (a test calls this): `hold.applied` or `hold.failed`, as NETAVO would send. The event carries the hold's
+		`state`: `active` for placing, `released` for a release (v1.0.1). After a release that is applied, `service.restored` follows if nothing
+		else keeps the service suspended. A release that fails leaves the hold released and the service as it was; NETAVO retries and alerts its own
+		staff, and the client does nothing."""
 		hold = self.holds[hold_id]
 		hold["network_state"] = "applied" if ok else "failed"
-		self.event("hold.applied" if ok else "hold.failed", hold_id=hold_id, service_id=hold["service_id"], client_reference=hold["client_reference"])
+		self.event("hold.applied" if ok else "hold.failed", hold_id=hold_id, service_id=hold["service_id"], client_reference=hold["client_reference"], state=hold["state"])
+		if hold["state"] == "released" and ok:
+			svc = self.services[hold["service_id"]]
+			if not svc["suspension_reasons"]:
+				svc["effective_status"] = svc["status"]
+				self.event("service.restored", service_id=hold["service_id"], effective_status=svc["effective_status"])
 
 	def release_hold(self, client_id, hold_id, headers, body) -> Response:
 		key = headers.get("idempotency-key")
@@ -288,16 +315,84 @@ class MockNetavo:
 		result = {"dry_run": bool(body.get("dry_run")), "hold": dict(hold), "service": dict(svc), "network_action": "skipped_dry_run" if body.get("dry_run") else "queued",
 		          "messages": [], "customer_message": "mock notice"}
 		if not body.get("dry_run"):
-			hold.update(state="released", released_at=self.now().isoformat(), release_trigger="client")
+			# v1.0.1: the request is accepted (hold.released) and the hold goes back to network_state pending; the network change for the release
+			# follows as hold.applied or hold.failed, and service.restored only once the service is really back on (see apply())
+			hold.update(state="released", released_at=self.now().isoformat(), release_trigger="client", network_state="pending")
 			svc["suspension_reasons"] = [r for r in svc["suspension_reasons"] if r.get("hold_id") != hold_id]
-			if not svc["suspension_reasons"]:
-				svc["effective_status"] = svc["status"]
-			self.event("hold.released", hold_id=hold_id, service_id=hold["service_id"], client_reference=hold["client_reference"])
+			self.event("hold.released", hold_id=hold_id, service_id=hold["service_id"], client_reference=hold["client_reference"], state="released")
 			result["hold"] = dict(hold)
 		resp = Response(200, result)
 		if key:
 			self.idempotent[(client_id, key)] = resp
 		return resp
+
+
+def _bulk(self, client_id, headers, body) -> Response:
+	"""POST /holds/bulk (v1.0.1): a structural error refuses the whole request with 422 and nothing runs; everything else is per item (`ok`,
+	`result` or `error`) while the other items run; the cap check (423 cap_exceeded) is all-or-nothing."""
+	def refuse(detail):
+		return problem(422, "validation_failed", detail)
+
+	if not isinstance(body, dict):
+		return refuse("a JSON object is required")
+	action, items, dry = body.get("action"), body.get("items"), body.get("dry_run", False)
+	if action not in ("place", "release"):
+		return refuse("action must be place or release")
+	if not isinstance(items, list):
+		return refuse("items must be an array")
+	if len(items) > 500:
+		return refuse("at most 500 items")
+	if not isinstance(dry, bool):
+		return refuse("dry_run must be a boolean")
+	keys = [i.get("item_key") if isinstance(i, dict) else None for i in items]
+	if any(not isinstance(k, str) or not k for k in keys) or len(set(keys)) != len(keys):
+		return refuse("every item needs a unique item_key")
+	c = self.clients[client_id]
+	if self.kill_switch:
+		return problem(423, "kill_switch", "the kill switch is on")
+	if action == "place" and not dry and len(items) > c["per_day"] - c["used"]:
+		return problem(423, "cap_exceeded", "the request would pass the per-day cap; nothing ran")
+	results = []
+	for item in items:
+		key = f"bulk:{item['item_key']}"
+		if action == "place":
+			hold = item.get("hold")
+			ok_shape = isinstance(hold, dict) and not self.schema_errors(self.spec["components"]["schemas"]["HoldRequest"], hold)
+			one = self.place_hold(client_id, item.get("service_id"), {"idempotency-key": key}, {**hold, "dry_run": dry or hold.get("dry_run", False)}, {}) \
+				if ok_shape else problem(422, "validation_failed", "the hold is malformed")
+		else:
+			release = item.get("release")
+			ok_shape = isinstance(release, dict) and not self.schema_errors(self.spec["components"]["schemas"]["ReleaseRequest"], release)
+			one = self.release_hold(client_id, item.get("hold_id"), {"idempotency-key": key}, {**release, "dry_run": dry or release.get("dry_run", False)}) \
+				if ok_shape else problem(422, "validation_failed", "the release is malformed")
+		results.append({"item_key": item["item_key"], "service_id": item.get("service_id") or "", "ok": one.status < 300,
+		                **({"result": one.body} if one.status < 300 else {"error": one.body})})
+	return Response(200, {"dry_run": dry, "results": results, "cap_remaining": {"per_request": 50, "per_day": c["per_day"] - c["used"]}})
+
+
+def _client_updated(self, changes: list, **extra):
+	"""A `client.updated` event whose `data.changes` follow ClientChange (v1.0.1): lists as {field, added, removed}, single values as
+	{field, old, new}; `data_scope` items are {kind, code, name} objects. A change that does not match the schema is refused here."""
+	schema = self.spec["components"]["schemas"]["ClientChange"]
+	for change in changes:
+		errors = self.schema_errors(schema, change)
+		if errors:
+			raise ValueError(f"not a ClientChange: {errors}")
+		if change["field"] == "data_scope":
+			for item in change.get("added", []) + change.get("removed", []):
+				if not (isinstance(item, dict) and {"kind", "code", "name"} <= set(item)):
+					raise ValueError("data_scope items are {kind, code, name} objects")
+	self.event("client.updated", changes=changes, contract_version="1.0.1", **extra)
+
+
+def _add_subscription(self, subscription_id: str, status: str = "active", last_success_at=None, url: str = "https://hooks.example.invalid/netavo"):
+	sub = {"subscription_id": subscription_id, "url": url, "events": ["hold.placed"], "status": status, "created_at": self.now().isoformat(),
+	       "previous_secret_valid_until": None, "last_success_at": last_success_at}
+	self.subscriptions[subscription_id] = sub
+	return sub
+
+
+MockNetavo.bulk, MockNetavo.client_updated, MockNetavo.add_subscription = _bulk, _client_updated, _add_subscription
 
 
 def serve(mock: MockNetavo, host: str = "127.0.0.1", port: int = 0):
