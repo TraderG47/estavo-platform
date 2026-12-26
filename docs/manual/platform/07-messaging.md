@@ -1,6 +1,6 @@
 # A7 · Messaging: e-mail and WhatsApp
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Email: Google Workspace setup, the three sender roles, display names, Reply-To rules, the footer setting
 _Status: **Live**_

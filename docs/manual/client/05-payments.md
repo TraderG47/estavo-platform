@@ -1,6 +1,6 @@
 # B5 · Payments
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## How residents pay (card, Pay with Transfer), what staff see, manual receipts, receipts
 _Status: **Live** where online payments have been switched on for your estate; otherwise payments are recorded by staff_

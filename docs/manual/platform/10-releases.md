@@ -1,6 +1,6 @@
 # A10 · Releases
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Branches, CI, merge rules
 _Status: **Live**_

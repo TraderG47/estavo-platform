@@ -1,6 +1,6 @@
 # A9 · Monitoring and routine checks
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Alerts: every type, what it means, what to do
 _Status: **Live**_

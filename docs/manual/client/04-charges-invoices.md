@@ -1,6 +1,6 @@
 # B4 · Charges and invoices
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Charges and levies, schedules, invoices, part payments, waivers, discounts, write-offs, refunds
 _Status: **Live**_ (monthly billing is switched on by **Flexsource** at go-live, once your charges and units have been checked with you: *Monthly billing and suspension enabled* in B2)

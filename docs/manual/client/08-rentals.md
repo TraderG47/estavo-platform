@@ -1,6 +1,6 @@
 # B8 · Rentals
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Properties, leases, tenant registration and NIN, rent schedule, receipts, reviews, quit notices, exit certificate
 _Status: **Coming** (the rentals module is planned and not built; this page is written when it is available to you)_

@@ -1,6 +1,6 @@
 # A11 · Security
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Where every secret lives and how it is created (umask, nano, chmod 600)
 _Status: **Live**_

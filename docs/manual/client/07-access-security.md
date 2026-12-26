@@ -1,6 +1,6 @@
 # B7 · Access and security
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Gate access, QR codes, visitors, check-in notices
 _Status: **Live**_ (QR codes, guard key login: off unless switched on in B2)

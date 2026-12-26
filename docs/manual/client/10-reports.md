@@ -1,6 +1,6 @@
 # B10 · Reports
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Every report, what it shows, and who can run it
 _Status: **Live**_ (the roles below are read from each report's own permissions)

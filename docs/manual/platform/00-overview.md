@@ -1,6 +1,6 @@
 # A0 · Overview
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## What ESTAVO is
 _Status: **Live**_

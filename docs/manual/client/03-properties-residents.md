@@ -1,6 +1,6 @@
 # B3 · Properties and residents
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Buildings, units, owners, occupants
 _Status: **Live**_

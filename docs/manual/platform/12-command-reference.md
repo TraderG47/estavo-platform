@@ -50,8 +50,10 @@ SHA-256. The private key never comes to the server, so the server can write back
 r2:<bucket>/<r2_prefix>/ (the tenant's own prefix from the registry). Restoring one tenant never touches another.
 
 A full restore test, from the Mac that holds the private key:
-    ssh billing-main cat ~/estavo-stack/backups/<tenant>/<file>.tar.age | age -d -i ~/.estavo/backup-age.key \
-      | ssh billing-main "cd estavo && ops/backup.py verify <tenant> <file>.tar.age --decrypted -"
+    ssh gabriel@10.100.56.12 'cat ~/estavo-stack/backups/<tenant>/<file>.tar.age' | age -d -i ~/.estavo/backup-age.key \
+      | ssh gabriel@10.100.56.12 'cd estavo && ops/backup.py verify <tenant> <file>.tar.age --decrypted -'
+(Quote the remote commands, as shown: unquoted, your Mac expands the ~ to its own home. If your ~/.ssh/config has a Host alias for the server,
+for example billing-main, you may use the alias instead of gabriel@10.100.56.12.)
 
 Older backups (*.tar.enc, openssl under a per-tenant key in secrets/backup/) are still listed and verified while their
 key exists.
@@ -446,8 +448,9 @@ Issue, renew, show and apply ESTAVO licences (spec section 9). Run on the ops ho
     ops/license.py issue <tenant> --plan flow|annual|perpetual --licensed-units N [--term NAME=VALUE ...] [--grace-weeks N]
         the licence-wallet plans (spec-licence-wallet.md section 0): Flow (a prepaid subscription credit, no expiry), Annual (a
         12 or 24 month term, --term term_months=24) and Own (perpetual with yearly maintenance). The terms start from the built-in
-        defaults and the platform file's `licence_defaults`; every price is a placeholder until set. A customer tenant needs
-        `billing_approval` (approver, date, document) in its registry file first.
+        defaults and the platform file's `licence_defaults` (a staging tenant may use them). A customer tenant needs
+        `billing_approval` (approver, date, document) in its registry file first, and every price of the plan given with --term and above
+        zero: the command refuses an unset or zero price for a customer.
     ops/license.py renew <tenant> --years 1..5 [--grace-weeks N]
     ops/license.py renew-paid [--dry-run]     renew every client whose Annual renewal or Own maintenance invoice has been paid (registry: licence_auto_renew: true)
     ops/license.py show <tenant>
@@ -641,20 +644,20 @@ options:
 ## `ops/mail.py`
 
 ```
-Outgoing e-mail for the ESTAVO sites, from one credentials file you create (Google Workspace SMTP relay today).
+Outgoing e-mail for the ESTAVO sites, from one credentials file you create (Google Workspace's own SMTP server, smtp.gmail.com, signed in with an app password; the three addresses are "Send mail as" aliases of that one user).
 
     ops/mail.py apply                        give every active tenant site and the console its three outgoing Email Accounts
     ops/mail.py test <to> [role] [<site>]    send one test message (role: alerts | billing | noreply, default noreply; default site: the first tenant)
 
 The file is ~/estavo-stack/secrets/sites/smtp.env (mode 600), one NAME=value per line:
-    SMTP_HOST=smtp-relay.gmail.com
+    SMTP_HOST=smtp.gmail.com
     SMTP_PORT=587
     SMTP_LOGIN=<the Workspace user, e.g. name@flexsourceltd.com>
-    SMTP_KEY=<its app password>
+    SMTP_KEY=<its app password (Google Account > Security > App passwords)>
     MAIL_FROM_ALERTS=alerts@flexsourceltd.com
     MAIL_FROM_BILLING=billing@flexsourceltd.com
     MAIL_FROM_NOREPLY=noreply@flexsourceltd.com
-Port 587 is STARTTLS (the default); 465 would be SSL. To send one role through another provider later, add MAIL_<ROLE>_HOST / _PORT / _LOGIN /
+Port 587 is STARTTLS (the default); 465 would be SSL. The alias addresses must be added under that user's Gmail "Send mail as" settings, or Google rewrites the From address to the user's own. To send one role through another provider later, add MAIL_<ROLE>_HOST / _PORT / _LOGIN /
 _KEY for that role (ROLE is ALERTS, BILLING or NOREPLY) and run `ops/mail.py apply` again: no code changes. The file is read inside the
 backend container (the sites' secrets folder is mounted there); no value is ever printed or passed as an argument.
 ```
@@ -835,7 +838,8 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py payment-alerts [--ack N --note TEXT]                       payments whose split or environment did not match
     ops/tenant.py platform-settings                         Flexsource's VAT settings and tax number: in force now, and the history
     ops/tenant.py platform-setting <key> <value> --reason R [--effective YYYY-MM-DD]   change one (vat_registered, prices_include_vat,
-        vat_rate, flexsource_tax_id); applies from next month at the earliest, never to issued invoices; the tax number from the day set
+        vat_rate, flexsource_tax_id, bank_name, bank_account_name, bank_account_number); applies from next month at the earliest, never to issued
+        invoices; the tax number and the bank details from the day set (they are only shown)
     ops/tenant.py statements [tenant] | platform-ledger YYYY-MM   issued statements and invoices; Flexsource's books for a month
     ops/tenant.py invoice-paid <FLX-number> --reference R    record the transfer for an Annual renewal or Own maintenance invoice
     ops/tenant.py wallet <tenant>                           the client's licence credit: balance, activation, entries (internal name: wallet)
@@ -1335,7 +1339,8 @@ The only way to run the ESTAVO bench: always compose project `estavo`, runtime d
 ops/stack.sh sync         copy compose.yaml + nginx template into ~/estavo-stack, create missing secrets (never
 printed), regenerate the site map from the registry
 ops/stack.sh reload-map   regenerate the site maps and reload nginx in the frontend (and the admin frontend if it runs)
-ops/stack.sh admin-csr    the admin channel's TLS key (stays here, mode 600) and the certificate request to sign with Gabriel's CA
+ops/stack.sh admin-csr    the admin channel's TLS key (stays here, mode 600) and the command that makes its SELF-SIGNED certificate (there is no
+certificate authority any more: each admin machine trusts admin.crt itself, by installing it)
 ops/stack.sh admin-hosts  hosts-file lines (or the dnsmasq line) for the admin hostnames, from the registry
 ops/stack.sh admin-up     start the admin frontend (needs the certificate and ESTAVO_ADMIN_BIND, spec 4.3)
 ops/stack.sh admin-selfsign [remove]   a 2-day self-signed certificate for testing the admin frontend on loopback ONLY (never

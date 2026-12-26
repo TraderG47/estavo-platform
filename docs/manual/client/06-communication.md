@@ -1,6 +1,6 @@
 # B6 · Notices and the message board
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Message board and announcements: tracking opened, acknowledged and responses; email; WhatsApp when enabled
 _Status: **Live**_ (WhatsApp sending: **Coming** until it is switched on for your estate)

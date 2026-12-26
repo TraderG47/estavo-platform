@@ -1,6 +1,6 @@
 # A6 · Payments (Paystack)
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 One service, **estavo-hooks**, holds the Paystack secret key, receives every Paystack webhook, keeps the platform ledger and forwards each event, signed, to the estate it belongs to. A tenant site holds **no** Paystack key: it asks estavo-hooks to start, verify or refund a payment, using its own credential (`ops/tenant.py hooks-credential <tenant>`, A2). A resident's payment settles straight to the estate's own Paystack subaccount; Flexsource receives only its own share (the sweep, A5) and never the client's.
 

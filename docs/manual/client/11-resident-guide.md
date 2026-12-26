@@ -1,6 +1,6 @@
 # B11 · A short guide for residents
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 _Staff: share or print this page. It contains nothing about ESTAVO's own fees or arrangements with the estate._
 
