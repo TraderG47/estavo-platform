@@ -136,4 +136,5 @@ Updated 25 Dec.
 | 8 | (spec) | console v1 (read-only screens) is next; v2 (actions, platform settings) after; then restore commands and the Scenario B drill (a go-live blocker) |
 | 5 | feature/phase5-entitlements | coded; merge after console v1 (conflicts in hooks app.py). **Go-live blocker (25 Dec): no paying client until it is merged**, because without entitlements a client Administrator can switch on any module in their tenant type |
 | 2 | feature/phase2-whatsapp | coded; merge after console v1; Q12 (templates) is open |
+| NETAVO | docs/spec-netavo-integration.md | **designed (26 Dec), not to be built**: waits on phase 5 (entitlements) and a NETAVO sandbox; the NETAVO Open API is still a draft. Registry support for `features: [isp_netavo]` is added only when phase 5 lands. No change to the queue |
 | R | docs/plan-rentals-module.md | plan on main (Q21, Q22, Q25, Q9 answered); after 3w-2 and console v2; no real client until the restore drill passes |
