@@ -70,8 +70,7 @@ class TestHold(LicenceTestCase):
 
 	def test_webhooks_and_gate_answer_on_hold(self):
 		self.set_state(st("hold"))
-		for path in ("/api/method/estate_ops.payments.hooks_client.event", "/gate", "/gate/",
-		             "/api/method/estate_ops.licensing.gate.manual_entry", "/api/method/ping"):
+		for path in ("/api/method/estate_ops.payments.hooks_client.event", "/gate", "/gate/", "/api/method/ping"):
 			with self.subTest(path=path):
 				self.request(path)
 				enforce.before_request()  # no exception
@@ -79,7 +78,8 @@ class TestHold(LicenceTestCase):
 
 	def test_lookalike_paths_are_refused(self):
 		self.set_state(st("hold"))
-		for path in ("/api/method/estate_ops.payments.paystack.webhook_x", "/gateway", "/api/method/estate_ops.access.gate.check_in"):
+		for path in ("/api/method/estate_ops.payments.paystack.webhook_x", "/gateway", "/api/method/estate_ops.access.gate.check_in_x",
+		             "/api/method/estate_ops.access.gate._find"):
 			with self.subTest(path=path):
 				self.refused(path)
 
@@ -222,15 +222,38 @@ class TestSiteLicence(LicenceTestCase):
 		self.assertFalse(frappe.db.exists("DocType", {"name": ["like", "%Licence%"]}))
 
 
-class TestManualGate(LicenceTestCase):
-	def test_manual_entry_only_on_hold(self):
-		from estate_ops.licensing import gate
+class TestTheGateOnHold(LicenceTestCase):
+	"""26 Dec (Gabriel): on a licence hold the gate keeps verifying the codes already issued and logging entries, because residents' security
+	is not part of the pressure. Issuing new codes, the staff tools and the notices stay blocked."""
 
-		self.set_state(st("active"))
-		with self.assertRaises(frappe.ValidationError):
-			gate.manual_entry(visitor="V", unit="A1")
+	GATE_METHODS = ("gate_options", "lookup", "check_in", "exit_check", "record_departure")
+
+	def test_the_gate_keeps_working(self):
 		self.set_state(st("hold"))
-		out = gate.manual_entry(visitor="Visitor One", unit="A1", headcount=2, code_quoted="123456", confirmed_with="Resident")
-		row = frappe.get_doc("Manual Gate Entry", out["name"])
-		self.assertEqual((row.visitor, row.headcount, row.code_quoted, row.guard), ("Visitor One", 2, "123456", "Administrator"))
-		frappe.db.rollback()
+		for fn in self.GATE_METHODS:
+			with self.subTest(fn=fn):
+				self.request(f"/api/method/estate_ops.access.gate.{fn}")
+				enforce.before_request()  # no exception: the guard's verification and logging go through
+				self.assertTrue(frappe.flags.mute_emails)  # notices stay stopped
+
+	def test_the_gate_keeps_working_for_the_guards_own_session_methods(self):
+		self.set_state(st("hold"))
+		for path in ("/gate", "/api/method/estate_ops.gate.redeem_key", "/api/method/estate_ops.gate.end_shift"):
+			with self.subTest(path=path):
+				self.request(path)
+				enforce.before_request()
+
+	def test_issuing_codes_and_staff_tools_stay_blocked(self):
+		self.set_state(st("hold"))
+		for path in ("/api/method/estate_ops.access.service.issue_code_as_staff", "/api/method/estate_ops.portal.actions.create_code",
+		             "/app/access-code", "/my-estate", "/api/method/frappe.client.get_list"):
+			with self.subTest(path=path):
+				self.refused(path)
+
+	def test_the_manual_mode_is_gone(self):
+		import importlib
+
+		with self.assertRaises(ImportError):
+			importlib.import_module("estate_ops.licensing.gate")
+		self.assertFalse(hasattr(enforce, "gate_manual"))
+		self.assertFalse(hasattr(core, "MANUAL_GATE_TEXT"))
