@@ -138,6 +138,17 @@ class TestEstateAuditor(IntegrationTestCase):
 					self.assertFalse(frappe.get_doc("Report", name).is_permitted(), f"the auditor must not open {name}")
 		self.assertEqual(set(self.CLOSED), set(setup.REPORTS_KEPT_FROM_THE_AUDITOR))
 
+	def test_staff_actions_on_related_accounts_is_for_the_administrator_the_president_the_finance_office_and_the_auditor(self):
+		from estate_ops import roles
+
+		report = frappe.get_doc("Report", "Staff actions on related accounts")
+		for role, expected in ((roles.ADMIN, True), (roles.PRESIDENT, True), (roles.FINANCE, True), (roles.AUDITOR, True), (roles.OFFICE, False), (roles.GATE, False)):
+			user = make_user(role)
+			with self.subTest(role=role), as_user(user):
+				self.assertEqual(report.is_permitted(), expected)
+				if expected:
+					self.assertTrue(frappe.has_permission("Staff Action Log", "read"))
+
 	def test_the_auditor_runs_the_two_reports_that_name_people_and_still_cannot_write(self):
 		from frappe.desk.query_report import run
 

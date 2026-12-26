@@ -22,12 +22,15 @@ KEYS = {
 	# Where a client pays Flexsource by bank transfer (shown on its /subscription-credit page). Entered by Flexsource with `platform-setting`, never in
 	# code, fixtures or documents. Unset: the page says to contact Flexsource.
 	"bank_name": ("str", ""), "bank_account_name": ("str", ""), "bank_account_number": ("str", ""),
-	# Meta's price per message in naira, by pricing category, each with its own effective date (licence wallet spec 6). Unset means "no rate yet":
-	# a month with billable messages in that category is not charged until it is set (and an alert says so). Only the Master edits them
-	# (`ops/tenant.py platform-setting`), and a rate may take effect from the 1st of the current month at the earliest.
+	# Meta's price per message in US DOLLARS, by pricing category (Meta prices Nigeria in dollars), each with its own effective date, and ONE dated
+	# exchange rate `usd_ngn_rate` (naira per dollar: the rate the bank actually charged on Meta's last payment, set monthly by Flexsource; Gabriel, 26 Dec).
+	# Unset means "no rate yet": a month with billable messages in a category with no USD rate, or on a day with no exchange rate, is not charged until it
+	# is set (and an alert says so). Only the Master edits them (`ops/tenant.py platform-setting`), and one may take effect from the 1st of the current
+	# month at the earliest.
 	"wa_rate_utility": ("money", None), "wa_rate_authentication": ("money", None), "wa_rate_marketing": ("money", None), "wa_rate_service": ("money", None),
+	"usd_ngn_rate": ("money", None),
 }
-RATE_KEYS = tuple(k for k in KEYS if k.startswith("wa_rate_"))
+RATE_KEYS = tuple(k for k in KEYS if k.startswith("wa_rate_")) + ("usd_ngn_rate",)
 PRINTED_KEYS = ("flexsource_tax_id", "bank_name", "bank_account_name", "bank_account_number")  # only shown, so they apply from the day set
 # The money terms of a licence: what is quoted to the client (before VAT unless prices_include_vat).
 MONEY_TERMS = ("overage_unit_price", "unit_price", "minimum_monthly_charge", "rent_fee_minimum_per_unit", "flat_monthly_charge", "onboarding_fee")
@@ -62,9 +65,12 @@ def _parse(key: str, value):
 		try:
 			amount = Decimal(str(value).strip())
 		except Exception:
-			raise SettingError(f"{key} is a price in naira, for example 11.20") from None
-		if not amount.is_finite() or not 0 <= amount <= 100000:
-			raise SettingError(f"{key} is a price in naira between 0 and 100000")
+			raise SettingError(f"{key} is a number, for example 0.0200 (US dollars per message) or 1650 (naira per dollar)") from None
+		if key == "usd_ngn_rate":
+			if not amount.is_finite() or not 0 < amount <= 100000:
+				raise SettingError("usd_ngn_rate is the naira the bank charged for one US dollar, above 0 (for example 1650)")
+		elif not amount.is_finite() or not 0 <= amount <= 1000:
+			raise SettingError(f"{key} is a price in US dollars per message between 0 and 1000, for example 0.0200")
 		return str(amount.quantize(Decimal("0.0001")).normalize())
 	if kind == "number":
 		try:

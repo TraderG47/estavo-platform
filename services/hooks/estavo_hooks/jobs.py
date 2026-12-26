@@ -141,7 +141,7 @@ def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) 
 		if not (priced["counts"] or priced["free"]):
 			continue
 		if priced["missing"]:
-			ledger.alert_once("wa_rate_missing", client, env, p, f"The {p} WhatsApp charge is held: no rate for {', '.join(priced['missing'])} (platform-setting wa_rate_<category>).")
+			ledger.alert_once("wa_rate_missing", client, env, p, f"The {p} WhatsApp charge is held: no rate for {', '.join(priced['missing'])} (platform-setting wa_rate_<category> in US dollars, usd_ngn_rate in naira per dollar).")
 			continue
 		if priced["net"] and post_charge(ledger, client, env, "whatsapp", float(priced["net"]), p, wa_usage_mod.reason(p, priced), vat, now):
 			done["whatsapp"].append((p, float(priced["net"])))
