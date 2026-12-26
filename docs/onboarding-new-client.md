@@ -74,7 +74,7 @@ ops/tenant.py create-estate-president <id> --email <e-mail> --name "Full Name"
 ops/tenant.py create-estate-admin     <id> --email <e-mail> --name "Full Name"    # the Finance Office, the office desk
 ```
 Use real e-mail addresses (a placeholder domain such as `.invalid` is refused; for a test use `example.com` with `--reset-link`, which sends nothing). Each person gets an e-mail (from the estate's own sender name, "<Estate> via ESTAVO") to set a password; this is the welcome message.
-A second President or Administrator needs `--additional`. For staging, send nothing: add `--reset-link` (prints a one-time link, which
+**Two-factor sign-in is on from the start** for the Estate President, the Estate Administrator and the Finance Office (provisioning sets `estavo_staff_2fa`; `ops/tenant.py staff-2fa <id> on|off` shows or changes it, and it must be **on** before the estate goes live). Tell each of them, when you send the welcome e-mail: *the first time you sign in, ESTAVO shows a QR code; scan it with an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or similar), then type the 6-digit code from the app each time you sign in. Keep your phone safe: if you lose it, write to support@flexsourceltd.com and Flexsource resets your authenticator.* (The Estate Office is not asked for it; guards sign in with one-time keys.) A second President or Administrator needs `--additional`. For staging, send nothing: add `--reset-link` (prints a one-time link, which
 stays on your screen only). Everyone else is added by the estate's own President or Administrator inside the site.
 
 ## 5. The domain  [you + cmd]
@@ -129,7 +129,7 @@ address before the first notice goes out.
 - [ ] Domain answers over HTTPS; admin name answers on the admin channel
 - [ ] Subaccount recorded and verified; payments environment still **test** until you name the switch
 - [ ] Onboarding prepayment recorded; `/subscription-credit` shows the credit
-- [ ] President and Finance Office signed in; office e-mail set
+- [ ] President and Finance Office signed in **with their authenticator app** (staff two-factor on); office e-mail set
 - [ ] Units and residents imported and spot-checked
 - [ ] Nightly backup includes the site (`ops/backup.py list <id>` after 01:30) and the restore drill has passed on this platform
 - [ ] A test payment on the estate's own checkout completes and shows in the books
