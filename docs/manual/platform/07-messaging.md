@@ -31,9 +31,24 @@ _Status: **Live**_
 Send a test to a mailbox you control (`ops/mail.py test <to> noreply`), open it, and view the **original message headers**. Check three things: `Received-SPF: pass`, `dkim=pass` and `dmarc=pass` for the sending domain, and that `From:` shows the role's name and address while `Reply-To:` is the estate's office address. If any fails, fix the SPF/DKIM/DMARC records of the sending domain in Cloudflare DNS (Google Workspace's admin console shows the records to publish) and test again before any estate sends real notices. Do this once per sending domain, and again after any DNS change.
 
 ## WhatsApp per tenant: secrets, `ops/tenant.py whatsapp`, webhook, templates
-_Status: **Built, off by default**; the messaging pages and the `ops/tenant.py whatsapp` command are **Coming** until the WhatsApp phase (2) is merged and the Meta app secret is installed_
+_Status: **Built, off by default** (merged 26 Dec). Nothing is sent until the Meta app secret is installed, a number is assigned to the tenant, the templates are approved by Meta, and Flexsource switches `notifications_enabled` on at go-live_
 
-WhatsApp is written but not yet merged to `main`, and every send is off while *Automatic notifications enabled* is off (Flexsource switches it on at go-live, once the estate's data has been checked: B2). What is already decided: each tenant has its own sender number and phone-number ID in Estate Settings (set by Flexsource, visible to the client); the Meta app secret lives in `~/estavo-stack/secrets/hooks/whatsapp_app_secret` (mode 600); Meta's webhook points to `https://hooks.flexsourceltd.com/whatsapp/webhook`; and messages go out only as approved **templates**, whose names are Estate Settings fields set by Flexsource. The template set (`docs/whatsapp-templates.md`) is reviewed by Gabriel before anything is submitted to Meta. A resident receives a non-reply message only after opting in. Nothing here can be exercised until the secrets are in.
+**One number belongs to one tenant, platform-wide.** The number's `phone_number_id` and its phone number are each unique across every tenant file, whatever the WhatsApp Business Account (WABA) it sits on. A tenant with no number is **email-only**: nothing is sent by WhatsApp and every notice goes by e-mail. Numbers change hands only through three commands, which write who, when and why into the tenant files (`whatsapp_log`) and keep given-up numbers in `ops/platform.yaml` (`whatsapp_released`). Commit both afterwards.
+
+```
+ops/tenant.py whatsapp-assign <tenant> --phone-number-id ID --phone-number +234... --waba flexsource|estate [--waba-id W]
+        [--test-number | --staging-real-number --note N] --requested-by WHO --reason WHY [--confirm]
+ops/tenant.py whatsapp-release <tenant> --requested-by WHO --reason WHY
+ops/tenant.py whatsapp-transfer <from> <to> --requested-by WHO --reason WHY
+ops/tenant.py whatsapp <tenant> [--token-file F] [--rotate-verify]      # the number's credentials, never printed
+```
+- `--confirm` is needed to give a tenant a number that another tenant released, so a new estate never writes to an old estate's residents by mistake.
+- **`ops/tenant.py whatsapp <tenant>`** asks for the tenant's access token (or reads it from `--token-file`), keeps a verify token of the tenant's own, and installs both with the **Meta app secret** in the site's configuration, where estate users cannot see or change them. **Before the first run** put the Meta app secret in `~/estavo-stack/secrets/hooks/whatsapp_app_secret` (mode 600, created by hand as in A11).
+- **Webhook:** point Meta's callback to `https://hooks.flexsourceltd.com/whatsapp/webhook`. estavo-hooks reads each event, finds which tenant's number it belongs to and forwards it signed to that site only; an event for a number two tenants claim is routed to nobody (`status` in the hooks CLI lists the conflicts) until you fix it.
+- **Templates:** messages go out only as approved templates, whose names are Estate Settings fields set by Flexsource (B2, appendix). The generic `estavo_*` set is in `docs/whatsapp-template-set.md`; Gabriel reviews it before anything is submitted to Meta (Q12).
+- A resident receives a non-reply message only after opting in.
+
+**If it goes wrong:** a site that receives no WhatsApp events has no `whatsapp_phone_number_id` or the wrong one (check the registry, then `ops/provision_tenant.sh <tenant>`); a message that is not sent usually has no template name set for that message (Estate Settings shows the list).
 
 ## Hold-mode rules for notices
 _Status: **Live**_

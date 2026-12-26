@@ -340,11 +340,101 @@ options:
   -h, --help  show this help message and exit
 ```
 
+## `ops/features.py`
+
+```
+usage: features.py [-h] {list,show,grant,revoke,ensure} ...
+
+Grant and revoke features for a tenant (spec 8.3). Run on the ops host by ESTAVO Master only.
+
+    ops/features.py list                               every feature declared in the release
+    ops/features.py show <tenant>                      the registry's grants and what the site verifies
+    ops/features.py grant <tenant> <key>...            add to the tenant's grants (runs each one's on_enable)
+    ops/features.py revoke <tenant> <key>...           withdraw (the data is kept; granting again resumes)
+    ops/features.py ensure <tenant>                    provisioning: a staging tenant without entitlements gets its
+                                                       tenant type's base set; any other tenant is refused
+
+Each change signs a complete new entitlements document through ops/license.py (the only code that opens the signing
+key), installs it in the site's site_config.json and logs it in ops/tenants/<tenant>.yaml (`entitlements:`): commit
+that. A customer tenant (not `staging: true`) needs --confirm --requested-by "<who asked>", like a licence.
+
+positional arguments:
+  {list,show,grant,revoke,ensure}
+
+options:
+  -h, --help            show this help message and exit
+```
+
+### `ops/features.py list`
+
+```
+usage: features.py list [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/features.py show`
+
+```
+usage: features.py show [-h] tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/features.py grant`
+
+```
+usage: features.py grant [-h] [--confirm] [--requested-by REQUESTED_BY]
+                         tenant keys [keys ...]
+
+positional arguments:
+  tenant
+  keys
+
+options:
+  -h, --help            show this help message and exit
+  --confirm
+  --requested-by REQUESTED_BY
+```
+
+### `ops/features.py revoke`
+
+```
+usage: features.py revoke [-h] [--confirm] [--requested-by REQUESTED_BY]
+                          tenant keys [keys ...]
+
+positional arguments:
+  tenant
+  keys
+
+options:
+  -h, --help            show this help message and exit
+  --confirm
+  --requested-by REQUESTED_BY
+```
+
+### `ops/features.py ensure`
+
+```
+usage: features.py ensure [-h] tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help  show this help message and exit
+```
+
 ## `ops/license.py`
 
 ```
 usage: license.py [-h]
-                  {keygen,issue,renew,show,ensure,digest,backup-keys,renew-paid,apply}
+                  {keygen,issue,renew,show,ensure,entitlements,digest,backup-keys,renew-paid,apply}
                   ...
 
 Issue, renew, show and apply ESTAVO licences (spec section 9). Run on the ops host by ESTAVO Master only.
@@ -367,6 +457,7 @@ the requester is logged with the licence. Staging tenants are licensed without t
     ops/license.py apply <tenant> <licence.json>        (install a licence file issued earlier)
     ops/license.py ensure <tenant>     (provisioning: a staging tenant without a valid licence gets a 3-month demo;
                                         any other tenant without one is refused)
+    ops/license.py entitlements <tenant> --grants a,b,c   (sign and install entitlements; run by ops/features.py)
     ops/license.py digest              (the platform digest: one line per tenant on this bench needing attention)
 
 The private signing key lives in ~/.config/estavo/licence/<kid>.key (mode 600): outside ~/estavo-stack and every
@@ -377,7 +468,9 @@ install it in the tenant's site_config.json (`estavo_licence`) when the tenant i
 licence cache, and log the licence in ops/tenants/<tenant>.yaml (`licences:`). Commit the registry change.
 
 positional arguments:
-  {keygen,issue,renew,show,ensure,digest,backup-keys,renew-paid,apply}
+  {keygen,issue,renew,show,ensure,entitlements,digest,backup-keys,renew-paid,apply}
+    entitlements        sign and install a tenant's entitlements (used by
+                        ops/features.py)
     backup-keys         the licence and Master link keys, age-encrypted to the
                         backup key, on stdout
 
@@ -482,6 +575,26 @@ positional arguments:
 options:
   -h, --help  show this help message and exit
   --kid KID
+```
+
+### `ops/license.py entitlements`
+
+```
+usage: license.py entitlements [-h] --grants GRANTS [--kid KID]
+                               [--issuer ISSUER] [--confirm]
+                               [--requested-by REQUESTED_BY]
+                               tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help            show this help message and exit
+  --grants GRANTS       comma-separated feature keys: the complete list
+  --kid KID
+  --issuer ISSUER
+  --confirm
+  --requested-by REQUESTED_BY
 ```
 
 ### `ops/license.py digest`
@@ -705,7 +818,7 @@ billing-main, so these commands cannot decrypt anything themselves. Nothing here
 
 ```
 usage: tenant.py [-h]
-                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment}
+                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
                  ...
 
 Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until the Master console exists.
@@ -731,6 +844,11 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py wallet-debit <tenant> --category adjustment --amount NAIRA --reason R               the only debit made by hand
     ops/tenant.py paystack-reconcile <tenant> --since YYYY-MM-DD [--apply]   after a restore: Paystack payments the ledger does not have
     ops/tenant.py maintenance <tenant> on|off               freeze a site (maintenance mode) for a restore, and unfreeze it
+    ops/tenant.py whatsapp <tenant> [--token-file F] [--rotate-verify]   the number's credentials (never printed)
+    ops/tenant.py whatsapp-assign <tenant> --phone-number-id ID --phone-number +234... --waba flexsource|estate
+                  [--waba-id W] [--test-number | --staging-real-number --note N] --requested-by WHO --reason WHY [--confirm]
+    ops/tenant.py whatsapp-release <tenant> --requested-by WHO --reason WHY
+    ops/tenant.py whatsapp-transfer <from> <to> --requested-by WHO --reason WHY
     ops/tenant.py lock-prefixes                             mark prefix_locked: true on every tenant that has been paid
     ops/tenant.py paystack-key test|live                    store estavo-hooks' Paystack key (asked without echo, never printed)
     ops/tenant.py paystack-key migrate                      move phase 3's paystack_secret_key to paystack-test.env (test keys only)
@@ -739,10 +857,19 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
 The person gets an e-mail to set their password. A second President or Administrator needs --additional. Each action is
 written to the site's Master Action Log. The Paystack subaccount lives in estavo-hooks' ledger; Paystack holds a new
 subaccount's first payout until it is verified on Flexsource's dashboard, and live payments stay off until then (spec 6).
-(Phase 2 adds whatsapp, phase 6 export.)
+`whatsapp` asks for the tenant's access token (or reads it from --token-file), keeps a verify token for the tenant in
+estavo-hooks, and installs both with the Meta app secret (secrets/hooks/whatsapp_app_secret) in the site's site_config,
+where estate users cannot see or change them. The number itself comes from the registry (spec 5).
+
+A WhatsApp number belongs to one tenant platform-wide: its phone_number_id and its phone number (E.164) are each unique
+across every tenant file, on every host, whatever the WABA. Numbers change hands only through whatsapp-assign,
+whatsapp-release and whatsapp-transfer, which write who, when and why into the tenant files (whatsapp_log; a transfer
+into both) and keep released numbers in ops/platform.yaml (whatsapp_released). A released number goes to a tenant
+again only with --confirm, so an old estate's residents are not written to by a new one by mistake. Commit
+ops/tenants/ and ops/platform.yaml afterwards.
 
 positional arguments:
-  {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment}
+  {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
 
 options:
   -h, --help            show this help message and exit
@@ -1030,6 +1157,82 @@ options:
   -h, --help            show this help message and exit
   --confirm
   --requested-by REQUESTED_BY
+```
+
+### `ops/tenant.py whatsapp`
+
+```
+usage: tenant.py whatsapp [-h] [--token-file TOKEN_FILE] [--rotate-verify]
+                          tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help            show this help message and exit
+  --token-file TOKEN_FILE
+  --rotate-verify
+```
+
+### `ops/tenant.py whatsapp-assign`
+
+```
+usage: tenant.py whatsapp-assign [-h] --phone-number-id PHONE_NUMBER_ID
+                                 --phone-number PHONE_NUMBER --waba
+                                 {flexsource,estate} [--waba-id WABA_ID]
+                                 [--test-number] [--staging-real-number]
+                                 [--note NOTE] [--confirm] --requested-by
+                                 REQUESTED_BY --reason REASON
+                                 tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help            show this help message and exit
+  --phone-number-id PHONE_NUMBER_ID
+  --phone-number PHONE_NUMBER
+  --waba {flexsource,estate}
+  --waba-id WABA_ID
+  --test-number
+  --staging-real-number
+  --note NOTE
+  --confirm             assign a number that another tenant released
+  --requested-by REQUESTED_BY
+  --reason REASON
+```
+
+### `ops/tenant.py whatsapp-release`
+
+```
+usage: tenant.py whatsapp-release [-h] --requested-by REQUESTED_BY --reason
+                                  REASON
+                                  tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help            show this help message and exit
+  --requested-by REQUESTED_BY
+  --reason REASON
+```
+
+### `ops/tenant.py whatsapp-transfer`
+
+```
+usage: tenant.py whatsapp-transfer [-h] --requested-by REQUESTED_BY --reason
+                                   REASON
+                                   from to
+
+positional arguments:
+  from
+  to
+
+options:
+  -h, --help            show this help message and exit
+  --requested-by REQUESTED_BY
+  --reason REASON
 ```
 
 ## `ops/build_image.sh`
