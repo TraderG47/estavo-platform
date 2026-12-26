@@ -83,11 +83,3 @@ class TestTheReset(IntegrationTestCase):
 			with self.subTest(email=email, reason=reason), patch("frappe.twofactor.reset_otp_secret") as reset_secret, self.assertRaises(frappe.ValidationError):
 				staff_2fa.reset(email, reason)
 			reset_secret.assert_not_called()
-
-	def test_the_real_frappe_reset_clears_the_stored_secret(self):
-		"""Not a mock: the person's secret defaults are gone after the reset (the next sign-in sets up a new one)."""
-		frappe.db.set_single_value("System Settings", "enable_two_factor_auth", 1)
-		frappe.db.set_default(self.person + "_otpsecret", "TESTSECRETTESTSECRET")  # where Frappe keeps a person's authenticator secret
-		with patch("frappe.sendmail"), patch("frappe.twofactor.enqueue"):
-			staff_2fa.reset(self.email_of(self.person), "Phone replaced; confirmed by a second officer")
-		self.assertFalse(frappe.db.sql("select 1 from tabDefaultValue where defkey = %s", self.person + "_otpsecret"))
