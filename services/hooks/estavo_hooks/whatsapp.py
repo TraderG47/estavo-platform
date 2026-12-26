@@ -23,6 +23,8 @@ import requests
 import yaml
 from werkzeug.wrappers import Request, Response
 
+from estavo_hooks import wa_usage
+
 log = logging.getLogger("estavo_hooks.whatsapp")
 SITE_PATH = "/api/method/estate_ops.whatsapp.webhook.meta_webhook"
 MAX_BODY = 1024 * 1024
@@ -185,10 +187,15 @@ class WhatsApp:
 		except ValueError:
 			self.ledger.add_wa_event(ip=ip, valid=False, reason="not JSON")
 			return Response("ok", status=200)  # signed by Meta but unreadable: kept as invalid, not retried
-		targets, other = route_payload(load_wa_tenants(self.cfg), payload)
+		wa_tenants = load_wa_tenants(self.cfg)
+		targets, other = route_payload(wa_tenants, payload)
 		event_id = self.ledger.add_wa_event(ip=ip, valid=True, reason="", raw=raw.decode("utf-8", "replace"), signature=header,
 			tenants=sorted(targets), platform=[f for r, f in other if r == PLATFORM],
 			dropped=[f"{r}: {f}" for r, f in other if r != PLATFORM])
+		try:
+			wa_usage.record(self.ledger, wa_tenants, self.hooks.env_of, payload)  # priced messages are counted for the monthly charge (spec 6)
+		except Exception:  # metering never stops the listener answering Meta
+			log.exception("recording WhatsApp usage failed (event %s)", event_id)
 		for reason, field in other:
 			if reason != PLATFORM:
 				log.warning("WhatsApp change dropped (event %s): %s, field %s", event_id, reason, field)

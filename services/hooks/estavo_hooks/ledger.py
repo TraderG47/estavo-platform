@@ -121,6 +121,11 @@ create trigger if not exists self_tests_no_update before update on self_tests be
 create trigger if not exists self_tests_no_delete before delete on self_tests begin select raise(abort, 'append-only'); end;
 create trigger if not exists self_test_results_no_update before update on self_test_results begin select raise(abort, 'append-only'); end;
 create trigger if not exists self_test_results_no_delete before delete on self_test_results begin select raise(abort, 'append-only'); end;
+create table if not exists wa_usage (
+	tenant text not null, environment text not null, wamid text not null, day text not null, category text not null, billable integer not null,
+	pricing_type text, at real not null, primary key (tenant, wamid));
+create trigger if not exists wa_usage_no_update before update on wa_usage begin select raise(abort, 'append-only'); end;
+create trigger if not exists wa_usage_no_delete before delete on wa_usage begin select raise(abort, 'append-only'); end;
 create table if not exists wa_events (
 	id integer primary key, received_at real not null, ip text, valid integer not null, reason text, raw text,
 	signature text, tenants text, platform text, dropped text);
@@ -371,6 +376,20 @@ class Ledger:
 		"""The value in force on a day (YYYY-MM-DD): the newest row dated on or before it, the later entry winning a tie."""
 		rows = self.query("select value from platform_settings where key = ? and effective_from <= ? order by effective_from desc, id desc limit 1", (key, day))
 		return rows[0]["value"] if rows else None
+
+	# -- WhatsApp usage (licence wallet spec section 6): one row per message Meta priced, from the status events, once per message id ---------
+	def add_wa_usage(self, tenant: str, environment: str, wamid: str, day: str, category: str, billable: bool, pricing_type: str = "") -> bool:
+		"""Record a priced message once (Meta repeats pricing on sent, delivered and read). True when it was new."""
+		if self.query("select 1 from wa_usage where tenant = ? and wamid = ?", (tenant, wamid)):
+			return False
+		self._write("insert or ignore into wa_usage (tenant, environment, wamid, day, category, billable, pricing_type, at) values (?,?,?,?,?,?,?,?)",
+		            (tenant, environment, wamid, day, category, 1 if billable else 0, pricing_type, time.time()))
+		return True
+
+	def wa_usage_month(self, tenant: str, environment: str, period: str) -> list:
+		"""[{day, category, billable, n}] for a month YYYY-MM, oldest day first."""
+		return self.query("select day, category, billable, count(*) as n from wa_usage where tenant = ? and environment = ? and day like ? "
+		                  "group by day, category, billable order by day, category", (tenant, environment, period + "-%"))
 
 	def alert_once(self, kind: str, tenant: str, environment: str, reference: str, detail: str) -> bool:
 		"""An alert for something that persists (a held invoice), raised once however often the job looks again."""

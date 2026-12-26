@@ -111,6 +111,9 @@ def parser():
 	pt.add_argument("--effective", help="YYYY-MM-DD (default: the 1st of next month; for the first value of a key, today)")
 	pt.add_argument("--reason", default="")
 	pt.add_argument("--by", default="", help="who is making the change (the host user, passed by ops/tenant.py)")
+	wu = sub.add_parser("wa-usage")  # a tenant's WhatsApp usage for a month and what it costs (nothing is posted)
+	wu.add_argument("tenant")
+	wu.add_argument("period", help="YYYY-MM")
 	sub.add_parser("renewals-due")  # paid invoices whose licence has not been renewed yet (ops/license.py renew-paid reads this)
 	rd = sub.add_parser("renewal-done")
 	rd.add_argument("number")
@@ -206,6 +209,12 @@ def run(h, argv, by=None) -> object:
 	if a.cmd == "platform-settings":
 		from estavo_hooks import platform_settings as ps_mod
 		return ps_mod.snapshot(h.ledger, ps_mod.this_month())
+	if a.cmd == "wa-usage":
+		from estavo_hooks import wa_usage as wa_mod
+		t = tenant(a.tenant)
+		payload = licence_mod.payload(h.cfg, t) or {}
+		priced = wa_mod.price_month(h.ledger, t["id"], h.env_of(t), a.period, payload.get("terms"), payload.get("plan"))
+		return {**priced, "net": str(priced["net"]) if priced["net"] is not None else None, "reason": wa_mod.reason(a.period, priced)}
 	if a.cmd == "platform-setting":
 		import datetime as dt
 		from estavo_hooks import platform_settings as ps_mod
