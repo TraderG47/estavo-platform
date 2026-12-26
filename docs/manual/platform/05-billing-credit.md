@@ -1,6 +1,6 @@
 # A5 · Billing and licence credit
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 2)
+Applies to: main @ d1e6851, 26 Dec 2026  ·  Status: DRAFT for review (batch 2)
 
 The client's prepaid balance with Flexsource is called the **licence credit** (internal name in code and commands: *wallet*). It holds only Flexsource's own prepaid fees; a client's money settles straight to the client's own Paystack subaccount and never passes through it (Paystack's no-escrow rule). Anything a client or resident reads says "licence credit" or "prepaid subscription credit", never "wallet".
 
@@ -22,7 +22,7 @@ _Status: **Live** (test mode; no real client yet)_
 2. **The 1st, from 00:30.** The month's subscription is debited in advance (units on the 1st × `unit_price`, never below the licensed units and the monthly minimum; or the flat charge). A rental business pays by sweep and offline debits instead of a monthly charge. VAT is debited beside each charge as a `vat` entry (see the VAT section).
 3. **Month end (on the next 1st).** For the month just closed, units above what the 1st debited are billed once as `true_up` (Flow) or `overage` (Annual and Own), on the peak count the site reported. A unit added mid-month pays for that month once; nothing is prorated.
 4. **The 20th.** If the credit will not cover next month (the expected charge plus `wallet_buffer`), the client's Finance Office and President get a **top-up request** for the gap, with a pay link. One request per month.
-5. **Grace and hold.** If a debit leaves the credit below zero, grace starts (`wallet_grace_days`, default 7), then hold. A sweep or top-up that brings the balance back to zero or above ends grace or hold on its own. **Hold limits staff tools only; residents can always pay.**
+5. **Grace and the credit pause.** If a debit leaves the credit below zero, grace starts (`wallet_grace_days`, default 7); if the credit is still below zero when grace ends, **staff tools are paused**. **Nothing else changes for an empty credit:** the gate keeps verifying codes, new codes can still be issued, and residents can still sign in, pay and get receipts. A sweep or top-up that brings the balance back to zero or above lifts the pause on its own. (A *lapsed licence*, which happens to Annual and Own, is a different and wider pause; see A3.)
 
 **Look at a client:** `ops/tenant.py wallet <tenant>` prints the plan, the balance, the expected monthly charge, the target balance, `negative_since`, `required_prepayment`, whether the licence is `activated`, the unit report and the latest entries. The console shows the same on `/console/client` (A1).
 
@@ -31,10 +31,26 @@ _Status: **Live** (Flow only)_
 
 For every online payment to a Flow client, estavo-hooks works out Flexsource's share **before** the payment starts and attaches a per-payment split group, so Paystack pays the client's subaccount and Flexsource's account in one step. The share is recorded as pending and confirmed when Paystack confirms the payment; a failed or abandoned payment cancels it.
 
-- **Per-unit basis:** `share = min(sweep_cap_percent × amount, max(0, target − balance − sweep already pending))`. `sweep_cap_percent` defaults to 3 (maximum 10). The target is next month's expected charge plus `wallet_buffer` (times `wallet_target_months`, default 1, maximum 3). Once the credit reaches the target the share is zero, and it is zero for the flat basis, Annual and Own.
+- **Per-unit basis:** `share = min(sweep_cap_percent × payment, max(0, target − balance − sweeps still pending))`. `sweep_cap_percent` is a term of **each client's licence** (default 3, at most 10), so the cap is "the percentage in the agreement". The **target** is `wallet_target_months × (next month's charge, VAT included) + wallet_buffer`: next month's charge is the billable units (never below the licensed units) times the unit price, or the monthly minimum if higher; `wallet_target_months` defaults to 1 (at most 3) and `wallet_buffer` to 0. Once the credit reaches the target the share is zero, and it is always zero for the flat basis, Annual and Own.
 - **Percent-of-rent basis (rentals):** the share is `rent_fee_percent` of the rent part of the payment, not limited by the target; levies and other charges in the same payment are never swept. **Coming** with the rentals module.
 - The sweep continues during grace and hold, at the cap, so the credit recovers without anyone acting.
 - **The one invariant:** no path lets Flexsource's main account receive a client's share, other than Flexsource's own fee through the sweep, a licence top-up or an invoice payment. Offline payments recorded by staff are never swept. Refunds never touch the sweep.
+
+## A worked month
+_Status: **Live** (illustrative numbers: the unit price is a placeholder until you set the client's real one)_
+
+A Flow client on the per-unit basis: 40 billable units at ₦1,000 a unit, VAT 7.5% on top, a 3% cap, target of one month, no buffer. **The next month's charge, VAT included, is ₦43,000**, so the target is ₦43,000.
+
+| When | What happens | Credit |
+|---|---|---|
+| 31 Jan | Opening balance | ₦60,000 |
+| 1 Feb, 00:30 | Two entries: `subscription` ₦40,000 and `vat` ₦3,000 (together ₦43,000) | ₦17,000 |
+| 1 to 19 Feb | Residents pay ₦500,000 online in five payments of ₦100,000. Each share is `min(3% of ₦100,000 = ₦3,000, target − balance)`, which is ₦3,000 each time; five `sweep` credits | ₦32,000 |
+| 20 Feb | The credit (₦32,000) is below next month's charge (₦43,000): the Finance Office and the President get a **top-up request for the gap, ₦11,000**, with a pay link (one request a month) | ₦32,000 |
+| 22 Feb | The Finance Office tops up ₦15,000 by card. The card fee is added on top for the payer and the full ₦15,000 is credited; a receipt `RCT-…` is issued | ₦47,000 |
+| 1 Mar, after 00:30 | February's **statement** is issued with its **Tax Invoice** `FLX-…`. The statement lines: opening ₦60,000; subscription ₦40,000; VAT ₦3,000; sweeps +₦15,000 (five, itemised); top-up +₦15,000; closing ₦47,000. The invoice: net ₦40,000, VAT ₦3,000, gross ₦43,000. Then March's own debit follows | ₦47,000, then ₦4,000 after March's ₦43,000 |
+
+Had the credit stayed below the charge on 1 Mar, the balance would have gone negative, grace would have started, and staff tools would have paused only after the grace days, with the sweep continuing at the cap in the meantime.
 
 ## Top-ups and receipts (`RCT-`)
 _Status: **Live**_
@@ -58,12 +74,13 @@ After the 1st's debits, estavo-hooks issues, once per client, environment and cl
 ## Annual and Own invoices: pay links and reminders
 _Status: **Live**_
 
-- **Annual:** an invoice for the whole next term is issued `renewal_invoice_days` (default 30) before the term ends: `annual_price × term_months / 12` less the prepay discount (10% for 12 months, 15% for 24).
+- **Annual:** an invoice for the whole next term is issued `renewal_invoice_days` (default 30) before the term ends: `annual_price × term_months ÷ 12`, less the licence's prepay discount, which is **10% for a 12-month term and 15% for 24** (set when the licence was signed; A3). If the term lapses unpaid: cut-off 7 days before it ends, grace, then hold (A3).
 - **Own:** an invoice for a year of `annual_maintenance` is issued 30 days before `maintenance_paid_until`.
 - They share the `FLX-<year>` numbering, carry VAT from the platform settings, are held with an alert while the tax number is missing, and are e-mailed once to the Finance Office and President.
 - **Pay link:** the client can pay the invoice by card on `/subscription-credit`; that payment goes to Flexsource's main account, is recorded, and is receipted.
 - **Reminders** go out as the term end approaches: 14 days left, 7 days, the day itself, and once in grace.
-- **A bank transfer** is recorded by you: `ops/tenant.py invoice-paid <FLX-number> --reference <bank reference>`. **Renewal is not automatic:** after recording the payment you renew the licence yourself (A3: `ops/license.py renew`, or `renew-paid` for a client set up for it).
+- **How a paid renewal becomes a renewed licence (exactly):** a card payment on the invoice, or a bank transfer you record with `ops/tenant.py invoice-paid <FLX-number> --reference <bank reference>`, marks the invoice paid. `ops/license.py renew-paid` runs every hour at :05 and, **only for clients with `licence_auto_renew: true` in their registry file**, signs the renewal within the hour (Annual from the day the paid term begins; Own moves its maintenance date at once) and e-mails alerts@ to you. **For any other client you renew by hand** (`ops/license.py renew`, on your word, A3). Renewal is never a side effect of paying.
+- **What the client is told:** today the client sees the invoice as paid on its page and gets a payment receipt, but **no "your licence is renewed" e-mail exists**: only you are told. A confirmation e-mail to the Finance Office and the President, from billing@, is proposed and not built.
 
 ## VAT platform settings and the TIN (`platform-setting`, `platform-settings`)
 _Status: **Live**_

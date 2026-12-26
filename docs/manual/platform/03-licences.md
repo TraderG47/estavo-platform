@@ -33,6 +33,8 @@ _Status: **Live**_
 | perpetual | `maintenance_paid_until` | date | None |
 | perpetual | `whatsapp_allowance_per_month` | 0–1000000 | 0 |
 
+**Two things the table does not show.** (1) `prepay_discount_percent` (Annual) is **10 for a 12-month term and 15 for a 24-month term**: `ops/license.py issue` sets it when it signs the licence, unless you give `--term prepay_discount_percent=N`; the 10 in the table is only the starting value, and the signed licence carries one number. (2) `annual_prepay_discount_percent` (Flow) is declared in the licence but **no billing uses it today**; leave it at its default.
+
 Terms every plan carries (defaults): `overage_unit_price` 1000, `whatsapp_margin_percent` 20, `wallet_grace_days` 7, `topup_fee_bearer` `client`. `vat_percent` is no longer used: VAT comes from the platform settings (A5). Every price is a placeholder until you set it for the client with `--term NAME=VALUE`, and **`ops/license.py issue` refuses a real client's licence unless every price term of the plan is given explicitly with `--term`** (the built-in and platform defaults do not count) and is above zero: Flow `unit_price` (per-unit), `flat_monthly_charge` (flat) or `rent_fee_percent` plus `rent_fee_minimum_per_unit` (percent of rent; the minimum may be an explicit 0); Annual `annual_price`; Own `licence_fee` and `annual_maintenance`. Staging tenants may use the defaults. Also signed with the licence: `licensed_units` (the number agreed with the client: a minimum, never a ceiling), the start, the expiry for Annual, and `grace_weeks` (1 to 4).
 
 ## Issuing a licence
@@ -67,7 +69,16 @@ _Status: **Live**_
 ## Grace and hold
 _Status: **Live**_
 
-After a licence expires, `grace_weeks` run; then the client is **on hold**. On hold (a lapsed licence): staff tools are blocked, **issuing new access codes is blocked**, notices stop (except the payment receipt to a resident), and residents' payments stay open. **The gate keeps working:** guards can still sign in, verify the codes that were already issued and log entries, and use the cleared-exits check, because residents' security is not part of the pressure. An empty credit is different: it pauses staff tools only, and the gate, residents and the issuing of codes are not affected. Paying or renewing lifts the hold at once.
+There are two different pauses, and they do different things.
+
+**1. A lapsed licence** (an Annual term or Own maintenance that ended unpaid, or no valid licence). The schedule is: 7 days before the end the estate enters the *cut-off*: no new online payment sessions, with warnings; then `grace_weeks` of grace (warnings only; online payment stays closed); then **hold**. On hold:
+- **The gate keeps working:** guards can still sign in, verify the codes that were already issued and log entries, and use the cleared-exits check, because residents' security is not part of the pressure.
+- **New access codes cannot be issued** and **every staff tool is blocked**; the Master is never held.
+- The resident portal shows "temporarily unavailable"; notices stop; online payments are closed. A payment already in progress is still recorded, and its receipt to the resident is still sent.
+
+**2. An empty credit** (the Flow plan): a negative balance starts `wallet_grace_days` (default 7) and then **pauses staff tools only**. The gate, issuing codes, the resident portal and residents' payments are all unaffected.
+
+Paying, topping up or renewing lifts either pause at once.
 
 ## The signing key
 _Status: **Live**_
