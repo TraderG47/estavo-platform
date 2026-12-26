@@ -210,6 +210,22 @@ def audit(entry: dict):
 
 
 _lock = threading.Lock()
+LONG = frozenset({"backup_run"})  # actions that can outlast a web request: started in the background, then asked after with {"action": "job", "args": {"id": ...}}
+JOBS = {}
+
+
+def start_job(action: str, args: dict, operator: str, run) -> str:
+	job = secrets.token_hex(6)
+	JOBS[job] = {"state": "running", "action": action, "operator": operator}
+
+	def work():
+		with _lock:
+			code, text = run(command(action, args, operator))
+		JOBS[job] = {"state": "done" if code == 0 else "failed", "exit": code, "output": text[-4000:], "action": action, "operator": operator}
+		audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "ok" if code == 0 else "failed", "exit": code, "job": job})
+
+	threading.Thread(target=work, daemon=True).start()
+	return job
 
 
 def handle(key: bytes, request: dict, now: float | None = None, run=None) -> dict:
@@ -223,6 +239,11 @@ def handle(key: bytes, request: dict, now: float | None = None, run=None) -> dic
 		if abs(now - int(request.get("ts", 0))) > SKEW:
 			raise Refused("the request is stale")
 		operator = v_email(operator)
+		if action == "job":  # ask after a background action
+			job = JOBS.get(str((request.get("args") or {}).get("id", "")))
+			if not job or job["operator"] != operator:
+				raise Refused("no such job")
+			return {"ok": job["state"] != "failed", **job}
 		args = clean_args(action, request.get("args") or {})
 	except (Refused, ValueError, TypeError) as e:
 		audit({"operator": operator, "action": action, "result": "refused", "why": str(e)})
@@ -236,6 +257,8 @@ def handle(key: bytes, request: dict, now: float | None = None, run=None) -> dic
 	if not confirm_ok(key, str(request["confirm"]), action, args, operator, now):
 		audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "refused", "why": "confirmation missing, stale or for other arguments"})
 		return {"ok": False, "error": "the confirmation is missing, stale or for other arguments: ask for the preview again"}
+	if action in LONG:
+		return {"ok": True, "job": start_job(action, args, operator, run), "state": "running"}
 	with _lock:
 		code, text = run(command(action, args, operator))
 	audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "ok" if code == 0 else "failed", "exit": code})

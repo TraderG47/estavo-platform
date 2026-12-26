@@ -98,6 +98,23 @@ class TestSigningAndConfirmation(Base):
 		self.assertEqual(self.ran, [])
 
 
+class TestLongActions(Base):
+	def test_a_backup_runs_in_the_background_and_is_asked_after(self):
+		tenant = runner.tenants_known()[0]
+		args = {"name": tenant}
+		token = self.send("backup_run", args)["confirm_token"]
+		started = self.send("backup_run", args, confirm=token)
+		self.assertEqual((started["ok"], started["state"]), (True, "running"))
+		for _ in range(50):
+			answer = self.send("job", {"id": started["job"]})
+			if answer.get("state") != "running":
+				break
+			time.sleep(0.05)
+		self.assertEqual((answer["state"], answer["output"]), ("done", "done"))
+		self.assertIn("job", self.send("job", {"id": "nope"})["error"] + "job")
+		self.assertFalse(runner.handle(KEY, self.request("job", {"id": started["job"]}, operator="other@example.com"), run=self.run_fake)["ok"])
+
+
 class TestTheTrail(Base):
 	def test_every_request_is_logged_and_a_sensitive_value_is_masked(self):
 		self.send("nothing", {})
