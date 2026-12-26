@@ -476,7 +476,7 @@ def sign_entitlements(args):
 	(folder / f"{payload['serial']}.json").write_text(json.dumps(doc, indent=1) + "\n")
 	installed = False
 	if t["bench"] == BENCH:
-		bench(t["site_name"], "set-config", "--parse", "estavo_entitlements", json.dumps(doc, separators=(",", ":")))
+		bench(t["site_name"], "set-config", "--parse", "estavo_entitlements", licence_literal(doc))  # a Python literal: `bench --parse` reads null and booleans as names
 		bench(t["site_name"], "execute", "estate_ops.features.clear_cache")
 		installed = True
 	digest_ = hashlib.sha256(core.canonical(payload) + doc["sig"].encode()).hexdigest()
