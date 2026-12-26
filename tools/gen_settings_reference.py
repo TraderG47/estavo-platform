@@ -47,11 +47,20 @@ def default_text(f, guide_default=None) -> str:
 	return str(value).replace("\n", "; ")
 
 
+def _prompt_literals(path):
+	"""NUMBER_CONFIRMATION_BODY and _FOOTER from whatsapp/prompts.py (plain string literals), read without importing Frappe."""
+	out = {}
+	for node in ast.parse(path.read_text()).body:
+		if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("NUMBER_CONFIRMATION_BODY", "NUMBER_CONFIRMATION_FOOTER"):
+			out[node.targets[0].id] = ast.literal_eval(node.value)
+	return out
+
+
 def templates(path):
 	"""The WhatsApp messages from the source: [{key, name, field, body}], read without importing Frappe."""
 	tree = ast.parse(pathlib.Path(path).read_text())
 	keep = [n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") in ("PORTAL", "FOOTER", "PAY_BUTTON", "TEMPLATES") for t in n.targets)]
-	ns = {"NUMBER_CONFIRMATION_BODY": "(the confirmation question)", "NUMBER_CONFIRMATION_FOOTER": ""}
+	ns = _prompt_literals(pathlib.Path(path).with_name("prompts.py"))  # the confirmation question's real text, so its variables are counted
 	exec(compile(ast.Module(keep, []), str(path), "exec"), ns)  # nothing but literals and f-strings: no Frappe, no I/O
 	return ns["TEMPLATES"]
 

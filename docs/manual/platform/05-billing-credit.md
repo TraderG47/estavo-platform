@@ -104,7 +104,7 @@ A reason is required. A change to a key that already has a value applies from th
 ## Bank transfer details (platform settings)
 _Status: **Live**_
 
-Where a client pays you by bank transfer is shown in a **Bank transfer** box on its `/subscription-credit` page, with the client's own reference `<short_code>-LIC` (for example `DEM-LIC`) to be used as the narration. The details are three platform settings, kept like the VAT keys (dated, append-only, with who, when and why), and **you enter them yourself; they are never in code, fixtures, tests or documents**:
+Where a client pays you by bank transfer is shown in a **Bank transfer** box on its `/subscription-credit` page, with the client's own reference `<short_code>-LIC` (for example `DEM-LIC`) to be used as the narration **for a credit top-up**. **For a renewal or maintenance invoice** the client writes the invoice's `FLX-` number as the narration instead, and you record the transfer against that invoice (`ops/tenant.py invoice-paid <FLX-number> --reference <bank reference>`). The details are three platform settings, kept like the VAT keys (dated, append-only, with who, when and why), and **you enter them yourself; they are never in code, fixtures, tests or documents**:
 
 ```
 ops/tenant.py platform-setting bank_name "<bank>" --reason "<why>"
