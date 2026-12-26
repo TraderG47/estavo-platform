@@ -43,7 +43,7 @@ _Status: **Live**_
 2. Choose **Pay by card** and pay on Paystack's secure page. The full amount you entered is added to your credit.
 3. You get a receipt on the page straight away.
 
-To pay by **bank transfer** instead (no card fee), ask Flexsource for the account details, pay with the reference they give, and tell them. **Flexsource records the transfer, and a receipt follows once it is recorded.**
+To pay by **bank transfer** instead (no card fee), use the **Bank transfer** box on the same page: it shows Flexsource's bank, account name and account number, and **your own reference** (for example `DEM-LIC`): **write that reference as the narration of the transfer.** If the box says to contact Flexsource, ask them for the details. **Flexsource records the transfer, and a receipt follows on the page once it is recorded.**
 
 On the **20th** of each month, if your credit will not cover next month's charge, the Finance Office and the President get a request to add the gap, with a link to pay.
 
@@ -62,7 +62,7 @@ _Status: **Live**_
 - **Annual:** about **30 days before the term ends** a renewal invoice appears on the page and is e-mailed to the Finance Office and the President. It is the price of a whole new term less the discount in your licence (**10% for a 12-month term, 15% for 24**). You get reminders at 14 days, 7 days, on the day, and once more if the term has lapsed.
 - **Own:** about **30 days before** the year's maintenance runs out, a maintenance invoice for the next year appears the same way.
 - **To pay:** choose **Pay by card** next to the invoice, or pay by bank transfer with the reference Flexsource gives you.
-- **What happens next:** the invoice shows as **Paid** on the page and you get a receipt. Flexsource then renews your licence: **card payments are normally renewed within about an hour; bank transfers once Flexsource has recorded the transfer.** A confirmation e-mail for the renewal itself is planned.
+- **What happens next:** the invoice shows as **Paid** on the page and you get a receipt. Flexsource then renews your licence: **card payments are normally renewed within about an hour; bank transfers once Flexsource has recorded the transfer.** When the licence is renewed, the Finance Office and the President get an e-mail from billing@: "Your licence is renewed until <date>" (for Own: "Maintenance renewed until <date>"), with the invoice and receipt numbers.
 
 **If a term ends unpaid:** from 7 days before the end, residents cannot start new online payments; after the end there is a **grace period** (the weeks in your licence, with warnings); then your estate is put **on hold**. On hold, staff tools and the resident pages are unavailable and new visitor codes cannot be issued, but **the gate keeps checking the codes already issued and logging entries.** Paying and renewing lifts the hold at once.
 

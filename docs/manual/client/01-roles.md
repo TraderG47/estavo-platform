@@ -46,7 +46,7 @@ _Status: **Live**_
 1. A staff member does the action as usual. Instead of taking effect it is **sent for approval**; the request records who asked, what, the amount and a short summary. A change is not saved until approved: the new state is held on the request.
 2. The Estate President opens the request and **approves** (optionally with a note) or **rejects with a reason** (at least three characters). A rejection changes nothing.
 3. On approval a held change is applied at once. For an invoice or payment that ESTAVO would not let the staff member **finalise** ("submit") until it was approved, the staff member now finalises it again and it goes through.
-4. The requester is told the outcome. **Nobody approves their own request.** If the President made the request, another Estate President has to approve it; if your estate has only one President, ask Flexsource to approve it for you. Every request and decision is kept for good, with who decided and when.
+4. The requester is told the outcome. **Nobody approves their own request**, even if one person holds more than one role. If the President made the request, **another Estate President approves it**. If your estate has only one President, **an Estate Administrator may approve it, and must give a reason**: it is recorded as "approved for the President by the Administrator", and Flexsource is told. Every request and decision is kept for good, with who decided and when.
 
 ## Adding and removing staff
 _Status: **Live**_

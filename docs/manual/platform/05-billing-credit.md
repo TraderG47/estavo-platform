@@ -80,7 +80,7 @@ _Status: **Live**_
 - **Pay link:** the client can pay the invoice by card on `/subscription-credit`; that payment goes to Flexsource's main account, is recorded, and is receipted.
 - **Reminders** go out as the term end approaches: 14 days left, 7 days, the day itself, and once in grace.
 - **How a paid renewal becomes a renewed licence (exactly):** a card payment on the invoice, or a bank transfer you record with `ops/tenant.py invoice-paid <FLX-number> --reference <bank reference>`, marks the invoice paid. `ops/license.py renew-paid` runs every hour at :05 and, **only for clients with `licence_auto_renew: true` in their registry file**, signs the renewal within the hour (Annual from the day the paid term begins; Own moves its maintenance date at once) and e-mails alerts@ to you. **For any other client you renew by hand** (`ops/license.py renew`, on your word, A3). Renewal is never a side effect of paying.
-- **What the client is told:** today the client sees the invoice as paid on its page and gets a payment receipt, but **no "your licence is renewed" e-mail exists**: only you are told. A confirmation e-mail to the Finance Office and the President, from billing@, is proposed and not built.
+- **What the client is told:** right after `renew-paid` has renewed the licence and marked the invoice done, it runs the client's own site to e-mail the Finance Office and the President, **from billing@**: "Your licence is renewed until <date>" (Annual) or "Maintenance renewed until <date>" (Own), with the `FLX-` invoice number and the `RCT-` receipt number. A failure to send is e-mailed to you once and never undoes the renewal. A renewal you make by hand with `ops/license.py renew` sends no such e-mail.
 
 ## VAT platform settings and the TIN (`platform-setting`, `platform-settings`)
 _Status: **Live**_
@@ -100,6 +100,18 @@ ops/tenant.py platform-setting vat_rate 7.5 --reason "FIRS notice" --effective 2
 ```
 
 A reason is required. A change to a key that already has a value applies from the **1st of next month at the earliest**, never to a month already begun and never to an invoice already issued (each keeps the rate and tax number it was issued with). The tax number is the one exception: it applies from the day set, because it is only printed. Until `flexsource_tax_id` is set, no Tax Invoice is issued. Changing these from the console is **Coming** (console v2). The accountant's view on VAT for prepayments versus charges is still open (Q50).
+
+## Bank transfer details (platform settings)
+_Status: **Live**_
+
+Where a client pays you by bank transfer is shown in a **Bank transfer** box on its `/subscription-credit` page, with the client's own reference `<short_code>-LIC` (for example `DEM-LIC`) to be used as the narration. The details are three platform settings, kept like the VAT keys (dated, append-only, with who, when and why), and **you enter them yourself; they are never in code, fixtures, tests or documents**:
+
+```
+ops/tenant.py platform-setting bank_name "<bank>" --reason "<why>"
+ops/tenant.py platform-setting bank_account_name "<name on the account>" --reason "<why>"
+ops/tenant.py platform-setting bank_account_number "<10 digits>" --reason "<why>"
+```
+They apply from the day you set them (they are only shown, like the tax number). Until all three are set the box tells the client to contact Flexsource. When a transfer arrives you record it as before (`ops/tenant.py wallet-credit … --category topup --reference <bank reference>`, or `invoice-paid`), and a receipt follows.
 
 ## `platform-ledger`
 _Status: **Live**_
