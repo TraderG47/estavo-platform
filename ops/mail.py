@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Outgoing e-mail for the ESTAVO sites, from one credentials file you create (Google Workspace SMTP relay today).
+"""Outgoing e-mail for the ESTAVO sites, from one credentials file you create (Google Workspace's own SMTP server, smtp.gmail.com, signed in with an app password; the three addresses are "Send mail as" aliases of that one user).
 
     ops/mail.py apply                        give every active tenant site and the console its three outgoing Email Accounts
     ops/mail.py test <to> [role] [<site>]    send one test message (role: alerts | billing | noreply, default noreply; default site: the first tenant)
 
 The file is ~/estavo-stack/secrets/sites/smtp.env (mode 600), one NAME=value per line:
-    SMTP_HOST=smtp-relay.gmail.com
+    SMTP_HOST=smtp.gmail.com
     SMTP_PORT=587
     SMTP_LOGIN=<the Workspace user, e.g. name@flexsourceltd.com>
-    SMTP_KEY=<its app password>
+    SMTP_KEY=<its app password (Google Account > Security > App passwords)>
     MAIL_FROM_ALERTS=alerts@flexsourceltd.com
     MAIL_FROM_BILLING=billing@flexsourceltd.com
     MAIL_FROM_NOREPLY=noreply@flexsourceltd.com
-Port 587 is STARTTLS (the default); 465 would be SSL. To send one role through another provider later, add MAIL_<ROLE>_HOST / _PORT / _LOGIN /
+Port 587 is STARTTLS (the default); 465 would be SSL. The alias addresses must be added under that user's Gmail "Send mail as" settings, or Google rewrites the From address to the user's own. To send one role through another provider later, add MAIL_<ROLE>_HOST / _PORT / _LOGIN /
 _KEY for that role (ROLE is ALERTS, BILLING or NOREPLY) and run `ops/mail.py apply` again: no code changes. The file is read inside the
 backend container (the sites' secrets folder is mounted there); no value is ever printed or passed as an argument."""
 import json

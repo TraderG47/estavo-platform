@@ -138,13 +138,6 @@ class TestTheNotice(UnitsBase):
 			units.record(day="2027-04-10")
 		mail.assert_called_once()
 
-	def test_no_notice_while_notices_are_stopped_but_it_is_logged(self):
-		with patch("frappe.sendmail") as mail, patch("estate_ops.licensing.enforce.notices_stopped", return_value=True):
-			self.occupied_unit()
-			units.record()
-		mail.assert_not_called()
-		self.assertTrue(frappe.db.exists("Master Action Log", {"action": "Licensed units exceeded"}))
-
 
 class TestTwoMonthsAbove(UnitsBase):
 	def add(self, period, peak, licensed):

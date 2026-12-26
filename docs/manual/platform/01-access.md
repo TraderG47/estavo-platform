@@ -20,13 +20,13 @@ _Status: **Live**_
 ![ ](img/A-1-1.png) _Browser certificate details showing the SHA-256 fingerprint._
 
 ## `admin-up` and `admin-enforce`
-_Status: **Live** (enforce is OFF until the console landing is confirmed)_
+_Status: **Live**; **admin-enforce has been ON since 26 Dec** (verified: console and 2FA on 8044, **Open** into both staging clients, the Master account refused on the public site, estate staff still signing in on the public path)_
 
 ```
 ops/stack.sh admin-up                start the admin frontend (needs the certificate and ESTAVO_ADMIN_BIND)
 ops/stack.sh admin-enforce on|off    on: admin-only accounts and Master links work only on the admin channel
 ```
-`on` first checks that the admin frontend answers for every active tenant and refuses otherwise. `off` undoes it at once. With enforcement on, an admin account that signs in on the public path gets the same answer as an unknown user. **If it goes wrong:** `ops/stack.sh admin-enforce off`.
+`on` first checks that the admin frontend answers for every active tenant and refuses otherwise. `off` undoes it at once. With enforcement on, an admin account that signs in on the public path gets the same answer as an unknown user. **If it goes wrong:** `ops/stack.sh admin-enforce off` undoes it at once. Turning it on or off restarts the frontends and **ends open sessions**, so sign in again afterwards.
 
 ## Operator sign-in, 2FA and the console
 _Status: sign-in **Live**; the console's read-only screens (v1): **Live** (deployed 26 Dec); actions (v2): **Coming**_

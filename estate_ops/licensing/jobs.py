@@ -36,11 +36,8 @@ def warning_text(st: core.State, days: int) -> tuple:
 	when = frappe.utils.formatdate(st.expiry)
 	subject = f"ESTAVO licence expires on {when}"
 	body = [f"The ESTAVO licence for this estate expires on {when} ({days} day{'s' if days != 1 else ''})."]
-	if days <= core.CUTOFF_DAYS:
-		body.append("Online payment by residents is now closed until the licence is renewed.")
-	else:
-		body.append(f"Online payment by residents closes on {frappe.utils.formatdate(st.cutoff_on)}.")
-	body.append(f"Without renewal, the service will be put on hold on {frappe.utils.formatdate(st.hold_from)}.")
+	body.append(f"Without renewal, staff tools and new access codes will be paused on {frappe.utils.formatdate(st.hold_from)}. "
+	            "Residents are not affected.")
 	body.append("Contact Flexsource for ESTAVO renewal.")
 	return subject, body
 

@@ -48,7 +48,6 @@ def announce_topup(snap: dict):
 	from frappe.installer import update_site_config
 
 	from estate_ops import master
-	from estate_ops.licensing import enforce
 
 	req = (snap or {}).get("topup_request")
 	if not req or frappe.conf.get(NOTIFIED) == req["period"]:
@@ -64,7 +63,7 @@ def announce_topup(snap: dict):
 	for user in users:  # the notice on the desk
 		frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "subject": subject, "email_content": body}).insert(ignore_permissions=True)
 	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in users) if e and not e.endswith(".example")]
-	if emails and not enforce.notices_stopped():
+	if emails:
 		from estate_ops import mailsetup
 
 		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body)
@@ -90,7 +89,6 @@ def announce_statements():
 
 	from frappe.installer import update_site_config
 
-	from estate_ops.licensing import enforce
 	from estate_ops.payments import hooks_client
 
 	last = frappe.conf.get(STATEMENT_NOTIFIED) or ""
@@ -105,7 +103,7 @@ def announce_statements():
 		body = f"Your prepaid subscription credit statement for {s['period']} is ready" + (f", with VAT invoice {s['invoice_number']}" if s["invoice_number"] else "") + f". You can also download it at {frappe.utils.get_url(PAGE)}."
 		for user in users:
 			frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "subject": subject, "email_content": body}).insert(ignore_permissions=True)
-		if not emails or enforce.notices_stopped():
+		if not emails:
 			continue
 		attachments = []
 		try:
@@ -137,7 +135,6 @@ def announce_receipts():
 	"""Each top-up gets a "Receipt for licence credit" (not a tax invoice), e-mailed once from billing@ to the Finance Office and President."""
 	from frappe.installer import update_site_config
 
-	from estate_ops.licensing import enforce
 	from estate_ops.payments import hooks_client
 
 	last = frappe.conf.get(RECEIPT_NOTIFIED) or ""
@@ -156,7 +153,7 @@ def announce_receipts():
 		else:
 			body = (f"We have received ₦{r['amount']:,.2f} into your prepaid subscription credit on {r['paid_on']} (reference {r['reference'] or '-'}). "
 			        f"Your credit is now ₦{r['balance_after']:,.2f}. This is a receipt, not a tax invoice. You can download it at {frappe.utils.get_url(PAGE)}.")
-		if not emails or enforce.notices_stopped():
+		if not emails:
 			continue
 		try:
 			attachments = [{"fname": f"{r['number']}.pdf", "fcontent": hooks_client.call_bytes(f"/v1/receipts/{r['number']}")}]
@@ -185,7 +182,6 @@ def announce_invoices():
 	"""The renewal invoice (Annual) or the maintenance invoice (Own) is e-mailed once, as a PDF, to the Finance Office and President."""
 	from frappe.installer import update_site_config
 
-	from estate_ops.licensing import enforce
 	from estate_ops.payments import hooks_client
 
 	last = int(frappe.conf.get(INVOICE_NOTIFIED) or 0)
@@ -200,7 +196,7 @@ def announce_invoices():
 		subject = f"{i['title']} {i['number']}: your ESTAVO {what}"
 		body = (f"Your ESTAVO {what} invoice {i['number']} for ₦{i['gross']:,.2f} covers the period from {i['covers_from']}. "
 		        f"Please pay it by bank transfer to Flexsource, quoting the invoice number. You can also download it at {frappe.utils.get_url(PAGE)}.")
-		if not emails or enforce.notices_stopped():
+		if not emails:
 			continue
 		try:
 			attachments = [{"fname": f"{i['number']}.pdf", "fcontent": hooks_client.call_bytes(f"/v1/invoices/{i['number']}")}]
@@ -223,7 +219,6 @@ def announce_reminders():
 	started (Gabriel, 24 Dec): from billing@ to the Finance Office and President. Nothing is sent for an invoice that has been paid."""
 	from frappe.installer import update_site_config
 
-	from estate_ops.licensing import enforce
 
 	sent = list(frappe.conf.get(REMINDER_NOTIFIED) or [])
 	todo = [(i, st) for i in issued_invoices() if not i["paid"] for st in i.get("reminders") or [] if f"{i['number']}:{st}" not in sent]
@@ -240,7 +235,7 @@ def announce_reminders():
 		        "If you have already paid, please ignore this message.")
 		for user in users:
 			frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "subject": subject, "email_content": body}).insert(ignore_permissions=True)
-		if emails and not enforce.notices_stopped():
+		if emails:
 			from estate_ops import mailsetup
 
 			frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body)
@@ -252,7 +247,6 @@ def send_renewal_confirmation(kind: str, until: str, invoice: str = "", receipt:
 	(Annual) or "Maintenance renewed until <date>" (Own), from billing@ to the Finance Office and the President, with the invoice and receipt
 	numbers (Gabriel, 26 Dec). Notices are never sent while the site is on hold; a renewal ends the hold, but the check is kept."""
 	from estate_ops import mailsetup
-	from estate_ops.licensing import enforce
 
 	own = kind == "perpetual"
 	what = "Maintenance" if own else "Your licence"
@@ -268,7 +262,7 @@ def send_renewal_confirmation(kind: str, until: str, invoice: str = "", receipt:
 	for user in users:
 		frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "subject": subject, "email_content": body}).insert(ignore_permissions=True)
 	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in users) if e and not e.endswith(".example")]
-	sent = bool(emails) and not enforce.notices_stopped()
+	sent = bool(emails)
 	if sent:
 		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body.replace("\n", "<br>"), now=True)
 	frappe.db.commit()

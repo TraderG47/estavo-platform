@@ -22,7 +22,7 @@ def archive_occupant(unit_name: str, row_name: str):
 	and Staff) on the same date. Moving out a Deputy, Household or Staff member alone
 	affects only them."""
 	if not MOVE_OUT_ROLES & set(frappe.get_roles()):
-		frappe.throw("Move-out is an Estate Administrator action.", frappe.PermissionError)
+		frappe.throw("Move-out is for the Estate Administrator and the Estate Office.", frappe.PermissionError)
 
 	unit = frappe.get_doc("Unit", unit_name)
 	if lifecycle.is_enabled(unit.company, "enable_two_step_moveout"):

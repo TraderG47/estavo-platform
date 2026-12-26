@@ -1,5 +1,6 @@
-"""The frozen NETAVO Open API v1.0.0 (docs/api/netavo-open-api-v1.0.0.yaml) is pinned by its SHA-256, and the mock server generated from it
-(tools/netavo_mock.py) behaves as the contract says. The mock is tests only and runs in process: nothing here reaches a network."""
+"""The NETAVO Open API v1.0.0 (frozen 26 Dec) and v1.0.1 (additive clarifications, 26 Dec) are each pinned by their SHA-256, v1.0.1 removes nothing
+from v1.0.0, and the mock server generated from v1.0.1 (tools/netavo_mock.py) behaves as the contract says. The mock is tests only and runs in
+process: nothing here reaches a network. The v1.0.1 behaviours are in test_netavo_v101.py."""
 import hashlib
 import pathlib
 import sys
@@ -10,7 +11,9 @@ sys.path.insert(0, str(REPO / "tools"))
 import netavo_mock as nm  # noqa: E402
 
 PIN = "3f8014a002f499927a7ac89c439dcbb88f9d88b9e4148a7734cd3b3b95cbc513"  # the full SHA-256 of the frozen file (26 Dec 2026)
+PIN_101 = "593546b3c890310bd7a6005f593673b81bc50d22b3e444ebe0bdffe10039b949"  # v1.0.1 (26 Dec 2026)
 API = REPO / "docs/api/netavo-open-api-v1.0.0.yaml"
+API_101 = REPO / "docs/api/netavo-open-api-v1.0.1.yaml"
 ALL_SCOPES = ["services:read", "services:control", "billing:read", "billing:write", "usage:read", "webhooks:manage", "services:force", "services:read:basic"]
 
 
@@ -23,9 +26,35 @@ class TestThePin(unittest.TestCase):
 		recorded = (API.parent / (API.name + ".sha256")).read_text().split()
 		self.assertEqual((recorded[0], recorded[1]), (PIN, API.name))
 
+	def test_v1_0_1_has_its_pinned_hash_too(self):
+		self.assertEqual(hashlib.sha256(API_101.read_bytes()).hexdigest(), PIN_101, "docs/api/netavo-open-api-v1.0.1.yaml changed: a new version is a new file")
+		recorded = (API_101.parent / (API_101.name + ".sha256")).read_text().split()
+		self.assertEqual((recorded[0], recorded[1]), (PIN_101, API_101.name))
+
 	def test_it_is_the_contract_we_think_it_is(self):
 		mock = nm.MockNetavo()
-		self.assertEqual((mock.spec["openapi"], mock.spec["info"]["version"]), ("3.1.0", "1.0.0"))
+		self.assertEqual((mock.spec["openapi"], mock.spec["info"]["version"]), ("3.1.0", "1.0.1"))
+
+	def test_v1_0_1_removes_no_path_method_property_schema_or_status_of_v1_0_0(self):
+		import yaml
+
+		old, new = (yaml.safe_load(f.read_text()) for f in (API, API_101))
+		missing = [f"{m} {p}" for p, ops in old["paths"].items() for m in ops if p not in new["paths"] or m not in new["paths"][p]]
+		self.assertEqual(missing, [], "v1.0.1 must not remove an operation")
+
+		def props(spec):
+			out = set()
+			for name, schema in spec["components"]["schemas"].items():
+				for part in [schema, *(schema.get("allOf") or [])]:
+					out |= {f"{name}.{prop}" for prop in (part.get("properties") or {})}
+			return out
+
+		self.assertEqual(sorted(props(old) - props(new)), [], "v1.0.1 must not remove a property")
+		self.assertEqual(sorted(set(old["components"]["schemas"]) - set(new["components"]["schemas"])), [], "v1.0.1 must not remove a schema")
+		for path, ops in old["paths"].items():
+			for method, op in ops.items():
+				if isinstance(op, dict) and "responses" in op:
+					self.assertEqual(set(op["responses"]) - set(new["paths"][path][method]["responses"]), set(), f"{method} {path} lost a documented status")
 
 
 class MockCase(unittest.TestCase):
@@ -111,8 +140,9 @@ class TestHolds(MockCase):
 		self.assertEqual(self.call("GET", "/services/svc-1/holds").body["items"][0]["network_state"], "applied")
 		rel = self.call("POST", f"/holds/{hold['hold_id']}/release", {"reason": "dues paid", "requested_by": "someone"}, key="r1")
 		self.assertEqual((rel.status, rel.body["hold"]["state"]), (200, "released"))
+		self.mock.apply(hold["hold_id"])  # the release's network change (v1.0.1)
 		self.assertEqual(self.call("GET", "/services/svc-1").body["effective_status"], "active")
-		self.assertEqual([e["type"] for e in self.mock.events], ["hold.placed", "hold.applied", "hold.released"])
+		self.assertEqual([e["type"] for e in self.mock.events], ["hold.placed", "hold.applied", "hold.released", "hold.applied", "service.restored"])
 
 	def test_a_second_hold_is_409_unless_it_replaces_and_a_repeated_key_returns_the_first_answer(self):
 		first = self.call("POST", "/services/svc-1/holds", self.HOLD, key="k1")
