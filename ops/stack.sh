@@ -4,7 +4,8 @@
 #   ops/stack.sh sync         copy compose.yaml + nginx template into ~/estavo-stack, create missing secrets (never
 #                             printed), regenerate the site map from the registry
 #   ops/stack.sh reload-map   regenerate the site maps and reload nginx in the frontend (and the admin frontend if it runs)
-#   ops/stack.sh admin-csr    the admin channel's TLS key (stays here, mode 600) and the certificate request to sign with Gabriel's CA
+#   ops/stack.sh admin-csr    the admin channel's TLS key (stays here, mode 600) and the command that makes its SELF-SIGNED certificate (there is no
+#                             certificate authority any more: each admin machine trusts admin.crt itself, by installing it)
 #   ops/stack.sh admin-hosts  hosts-file lines (or the dnsmasq line) for the admin hostnames, from the registry
 #   ops/stack.sh admin-up     start the admin frontend (needs the certificate and ESTAVO_ADMIN_BIND, spec 4.3)
 #   ops/stack.sh admin-selfsign [remove]   a 2-day self-signed certificate for testing the admin frontend on loopback ONLY (never
@@ -82,15 +83,13 @@ admin_csr() {
 	local dir="$STACK/secrets/admin-tls"
 	mkdir -p "$dir"; chmod 700 "$dir"
 	[ -f "$dir/admin.key" ] || (umask 077; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$dir/admin.key")
-	openssl req -new -key "$dir/admin.key" -subj "/O=Flexsource/CN=*.admin.flexsource.internal" \
-		-addext "subjectAltName=DNS:*.admin.flexsource.internal" -out "$STACK/admin.csr"
 	echo "the key stays in $dir/admin.key (mode 600, never leaves this host)"
-	echo "certificate request: $STACK/admin.csr (public). Copy it to your Mac and sign it with the CA:"
+	echo "There is no certificate authority any more: the admin channel uses a SELF-SIGNED certificate (EC P-256, valid 397 days). Make it with:"
 	cat <<-'EOF'
-		printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:*.admin.flexsource.internal\n' > admin.ext
-		openssl x509 -req -in admin.csr -CA estavo-admin-ca.crt -CAkey estavo-admin-ca.key -CAcreateserial -days 397 -sha256 -extfile admin.ext -out admin.crt
+		openssl req -x509 -key admin.key -sha256 -days 397 -subj "/O=Flexsource/CN=*.admin.flexsource.internal" -addext "subjectAltName=DNS:*.admin.flexsource.internal" -out admin.crt
 	EOF
-	echo "then put admin.crt in $dir/ and run: ops/stack.sh admin-up"
+	echo "(run it inside $dir). Each admin machine must trust admin.crt (install it as a trusted certificate); renew it before it expires by running the same command and ops/stack.sh admin-up again."
+	echo "then run: ops/stack.sh admin-up"
 }
 
 admin_hosts() {

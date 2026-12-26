@@ -106,10 +106,21 @@ class TestEstateAuditor(IntegrationTestCase):
 					continue
 				with self.subTest(report=name):
 					self.assertTrue(frappe.get_doc("Report", name).is_permitted(), f"auditor cannot open {name}")
-			for other in ("Stock Ledger", "Payment Gateway Reconciliation", "Staff Actions on Related Accounts", "Subscriber Payment Log"):
+			for other in ("Stock Ledger", "Payment Gateway Reconciliation", "Staff Actions on Related Accounts", "Subscriber Payment Log", "Former Residents"):
 				if frappe.db.exists("Report", other):
 					with self.subTest(report=other):
 						self.assertFalse(frappe.get_doc("Report", other).is_permitted(), f"auditor can open {other}")
+
+	def test_the_reports_kept_from_the_auditor_stay_closed_and_each_is_listed(self):
+		"""Every report is either open to the auditor (setup.REPORTS) or on the short list of those that show individuals."""
+		with as_user(self.auditor):
+			for name in setup.REPORTS_KEPT_FROM_THE_AUDITOR:
+				if frappe.db.exists("Report", name):
+					with self.subTest(report=name):
+						self.assertFalse(frappe.get_doc("Report", name).is_permitted(), f"auditor can open {name}")
+		estate_reports = set(frappe.get_all("Report", filters={"module": "Estate Ops", "is_standard": "Yes"}, pluck="name"))
+		unaccounted = estate_reports - set(setup.REPORTS) - set(setup.REPORTS_KEPT_FROM_THE_AUDITOR)
+		self.assertFalse(unaccounted, f"decide for the auditor: {sorted(unaccounted)}")
 
 	def test_the_auditor_can_run_the_general_ledger_and_the_estate_report(self):
 		from frappe.desk.query_report import run
