@@ -166,28 +166,70 @@ class Hooks:
 		if not from_paystack:
 			self.ledger.add_event(ip=ip, valid=False, reason="source IP not Paystack's", environment=env)
 			return not_found()
+		self.ingest(event, data, raw, env, ip)
+		return Response("ok", status=200)
+
+	def ingest(self, event: str, data: dict, raw: bytes, env: str, ip: str):
+		"""A verified Paystack event: stored, routed by its reference, its shares and sweep recorded, and forwarded to the site. The one path
+		for a webhook and for `paystack-reconcile` re-applying a payment a restore lost, so both do exactly the same."""
+		reference = str(data.get("reference") or "")
 		tenant, reason = self.route(event, data, env)
 		event_id = self.ledger.add_event(ip=ip, valid=True, reason=reason, event=event, reference=reference,
 		                                 tenant=tenant["id"] if tenant else "", raw=raw.decode("utf-8", "replace"), environment=env)
 		if not tenant:
 			log.warning("unrouted Paystack %s event %s (%s): %s", env, event_id, event, reason)
 			self.alert_if_mismatch(reason, env, reference, data)
-			return Response("ok", status=200)  # kept and reported, never dropped (spec 4.1)
+			return  # kept and reported, never dropped (spec 4.1)
 		if self.ledger.invoice_attempt(reference):  # a renewal or maintenance invoice paid on Paystack: Flexsource's own money too
 			if event == "charge.success":
 				self.confirm_invoice_payment(tenant, env, data)
-			return Response("ok", status=200)
+			return
 		if self.ledger.topup(reference):  # Flexsource's own money: credited here, not an estate's payment, so no share and no forward
 			if event == "charge.success":
 				self.confirm_topup(tenant, env, data)
-			return Response("ok", status=200)
+			return
 		if event == "charge.success":
 			self.ledger.record_shares(tenant["id"], data, env)
 			self.confirm_sweep(tenant, env, data)
 		elif event == "charge.failed":
 			self.cancel_sweep(tenant, env, reference)
 		self.forward(event_id, tenant, raw, env)
-		return Response("ok", status=200)
+
+	# -- after a restore: payments Paystack has and this ledger does not (runbook section 6) -------------------------------------------
+	def reconcile(self, tenant_id: str, since: str, apply: bool = False, until: str = "", env: str | None = None) -> dict:
+		"""Successful Paystack payments since `since` that belong to this tenant and that no stored event records. Without `apply` it only
+		lists them; with it each goes through `ingest` as the event Paystack would have sent. Safe to repeat: once an event is stored the
+		payment is no longer missing. A payment that is Flexsource's own money (a top-up or an invoice) is listed but needs a person: the
+		request that started it lives in the ledger a restore may have lost."""
+		tenant = next((t for t in self.tenants().values() if t["id"] == tenant_id), None)
+		if not tenant:
+			raise ApiError("no such tenant", 404)
+		env = env or self.env_of(tenant)
+		client = self.client(env)
+		missing, seen, page = [], 0, 1
+		while True:
+			rows = client.transactions(since, until, page=page)
+			for txn in rows:
+				seen += 1
+				reference = str(txn.get("reference") or "")
+				owner, _why = self.route("charge.success", txn, env)
+				if not owner or owner["id"] != tenant["id"]:
+					continue
+				if self.ledger.query("select 1 from events where valid = 1 and event = 'charge.success' and reference = ? and environment = ? limit 1", (reference, env)):
+					continue
+				missing.append(txn)
+			if len(rows) < 100:
+				break
+			page += 1
+		out = {"tenant": tenant["id"], "environment": env, "since": since, "paystack_successful": seen,
+		       "missing": [{"reference": t.get("reference"), "amount": billing.to_naira(int(t.get("amount") or 0)), "paid_at": t.get("paid_at")} for t in missing],
+		       "applied": []}
+		if apply:
+			for txn in missing:
+				raw = json.dumps({"event": "charge.success", "data": txn}, separators=(",", ":")).encode()
+				self.ingest("charge.success", txn, raw, env, "reconcile")
+				out["applied"].append(txn.get("reference"))
+		return out
 
 	def self_test_arrived(self, request, ip, from_paystack, path_env, nonce, event, reference, raw) -> Response:
 		"""A signed self-test reached the public listener: record each check, and stop. Never routed, never forwarded."""
