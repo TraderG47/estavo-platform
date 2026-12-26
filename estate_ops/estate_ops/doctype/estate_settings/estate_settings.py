@@ -72,14 +72,14 @@ class EstateSettings(Document):
 		lifecycle.after_save(self)
 
 	def validate_announcement_settings(self):
-		"""Approval and the limits are the System Manager's alone (spec addendum §6)."""
+		"""Approval and the limits are the Estate Administrator's (spec addendum §6, 26 Dec); the Estate President's approval of a held change applies it."""
 		before = self.get_doc_before_save()
-		if not before or {"Estate Administrator", "System Manager"} & set(frappe.get_roles()):
+		if not before or frappe.flags.estavo_approved or {"Estate Administrator", "System Manager"} & set(frappe.get_roles()):
 			return
 		for field in ("announcement_requires_approval", "announcement_default_visible_days", "announcement_max_attachments",
 				"announcement_reminder_max_days", "announcement_batch_per_minute", "announcement_retention_days"):
 			if str(self.get(field) or "") != str(before.get(field) or ""):
-				frappe.throw("Only the System Manager can change the announcement settings.", frappe.PermissionError)
+				frappe.throw("Only the Estate Administrator can change the announcement settings.", frappe.PermissionError)
 
 	def validate_gate(self):
 		if self.access_code_retention_days not in (None, "", 0) and int(self.access_code_retention_days) < 90:
@@ -143,18 +143,20 @@ class EstateSettings(Document):
 		if self.has_value_changed("access_code_income_treatment"):
 			apply_access_code_account(self.company)
 		self.log_and_prepare_payments()
-		self.log_notification_gate()
+		self.log_flexsource_gates()
 
-	def log_notification_gate(self):
-		"""The go-live gate (set by Flexsource once the data is verified) is logged every time it changes: who, when, from what."""
+	GATES = (("notifications_enabled", "Automatic notifications"), ("billing_enabled", "Monthly billing"))
+
+	def log_flexsource_gates(self):
+		"""The go-live gates (set by Flexsource once the data is verified) are logged every time they change: who, when, from what."""
 		before = self.get_doc_before_save()
-		old = int(before.get("notifications_enabled") or 0) if before else 0
-		new = int(self.get("notifications_enabled") or 0)
-		if old != new:
-			from estate_ops import master
+		for field, label in self.GATES:
+			old = int(before.get(field) or 0) if before else 0
+			new = int(self.get(field) or 0)
+			if old != new:
+				from estate_ops import master
 
-			master.log_action("Automatic notifications switched " + ("on" if new else "off"), target=self.company,
-			                  details=f"notifications_enabled {old} -> {new}")
+				master.log_action(f"{label} switched " + ("on" if new else "off"), target=self.company, details=f"{field} {old} -> {new}")
 
 	def log_and_prepare_payments(self):
 		from estate_ops.payments import accounting, gateway

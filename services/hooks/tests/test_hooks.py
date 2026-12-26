@@ -2404,3 +2404,12 @@ class TestAfterARestore(HooksBase):
 	def test_an_unknown_tenant_is_refused(self):
 		with self.assertRaises(hooks_app.ApiError):
 			self.h.reconcile("nobody", "2027-01-01")
+
+
+class TestClientFacingLabels(unittest.TestCase):
+	def test_the_statement_never_says_sweep_to_the_client(self):
+		from estavo_hooks import statements as st
+
+		text = " ".join(st.LABELS.values()).lower()
+		self.assertNotIn("sweep", text)
+		self.assertEqual(st.LABELS["sweep"], "Share of residents' payments")
