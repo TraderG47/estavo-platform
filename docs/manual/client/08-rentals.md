@@ -1,15 +1,8 @@
-# B8 · Rentals (only if enabled)
+# B8 · Rentals
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
-## Properties and leases
-_Status: **Coming**_
-_(to write)_
+## Properties, leases, tenant registration and NIN, rent schedule, receipts, reviews, quit notices, exit certificate
+_Status: **Coming** (the rentals module is planned and not built; this page is written when it is available to you)_
 
-## Tenant registration and NIN
-_Status: **Coming**_
-_(to write)_
-
-## Rent schedule, receipts, reviews, quit notices, exit certificate
-_Status: **Coming**_
-_(to write)_
+Rentals will cover properties, leases, tenant registration with NIN verification, the rent schedule, rent receipts, tenant reviews, quit notices and the exit certificate. None of it is switched on for any estate today.

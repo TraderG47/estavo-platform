@@ -1,23 +1,41 @@
 # A10 · Releases
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## Branches, CI, merge rules
 _Status: **Live**_
-_(to write)_
+
+- Work happens on `feature/*` branches of the repository `TraderG47/estavo-platform` (`~/estavo`). **Never** commit to `main` directly, force-push it or rewrite its history.
+- **CI** runs from a request branch `ci/<name>` pointing at the feature head (the run takes about 20 to 25 minutes): the whole site test suite, the hooks tests, the ops tests (`python -m unittest discover -s ops/tests`) and the JSON-stamp check. **Nothing is merged with a failing test.**
+- When everything is green, merge with `git merge --no-ff` into `main`, tag it `phase-<n>-<date>` (for example `phase-settings-gates-2026-12-25`), and push `main` and the tag. Merge the **real feature head** the CI ran, not the CI request commit.
+- Decisions made while building are logged in `docs/spec-multitenancy.md` section 13; questions for you are batched in `QUESTIONS.md`.
 
 ## Deploying, migrations, the stack check
 _Status: **Live**_
-_(to write)_
+
+From `~/estavo` after the merge, in order:
+```
+ops/build_image.sh main                    # builds estavo-platform:main (takes several minutes; the host is under IO load meanwhile)
+ops/stack.sh sync                          # config and secrets files in place
+ops/stack.sh up -d                         # new containers on the new image
+ops/stack.sh exec -T backend bench --site <site> migrate     # for each site: demo-estate, rent-portal and the console (about 20 minutes in all)
+ops/stack.sh reload-map                    # the admin and public frontends re-read their maps
+ops/check_stack.sh                         # must end ALL CHECKS PASSED
+git -C ~/estavo-cron fetch -q origin && git -C ~/estavo-cron checkout -q --detach origin/main     # the cron jobs run from this checkout
+```
+Migrating may take a while on the first run after a large change. **If `check_stack.sh` reports "admin ping 502"** straight after a deploy, the admin frontend still points at the old backend: `ops/stack.sh reload-map`, then check again (the sequence above already does it). The hooks container runs the new image only after `up -d`: anything new in estavo-hooks is live from then.
 
 ## Rollback
-_Status: **Live**_
-_(to write)_
+_Status: **Live** (no automated rollback)_
+
+The previous image is still on the host as long as it was not removed (check `docker images`). To go back: retag the previous image as `estavo-platform:main` (`docker tag <old-id> estavo-platform:main`), `ops/stack.sh up -d`, `reload-map`, `check_stack.sh`. **A migration is not undone by this**: migrations only add; if a release changed data shape, restore from backup (A8) rather than guessing. Revert the code with a new commit on `main` (`git revert`), never a rewrite of history, and ship it through CI the same way.
 
 ## The staging sites
 _Status: **Live**_
-_(to write)_
+
+`demo-estate.flexsourceltd.com` and `rent-portal.flexsourceltd.com` are the two staging tenants (`staging: true`): test payments, demo data, a 3-month demo licence issued automatically. The console is `master.admin.flexsource.internal`. No real client is on this bench yet. A new client goes through the onboarding document (`docs/onboarding-new-client.md`); real customer tenants stay on test payments until you name the tenant for live.
 
 ## What Claude Code may and may not touch on billing-main
 _Status: **Live**_
-_(to write)_
+
+billing-main is shared with other production services. Claude Code works **only on the ESTAVO stack** (`~/estavo`, `~/estavo-stack`, compose project `estavo`). It must never stop, restart, modify, exec into or prune anything else (the other containers and services on the host, the walled garden or dnsmasq), and it takes no port that another service uses. It always passes `-p estavo` to docker compose and never uses `docker system|volume|network prune`. It never reads or prints secrets or the licence signing key, never prints a reset or Master link, signs a real client's licence only when you name the tenant, mode and period, and **asks you before anything destructive or irreversible**: dropping a site, removing volumes, deleting data. Housekeeping is done only for named targets you approve.

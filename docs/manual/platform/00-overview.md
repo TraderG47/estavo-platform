@@ -1,29 +1,68 @@
 # A0 · Overview
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## What ESTAVO is
 _Status: **Live**_
-_(to write)_
+
+ESTAVO is Flexsource's estate and rental management platform: one product, run as a service for many separate clients (estates, and later landlords with rentals). Each client has its **own site**, its own database and its own address; no client can see another's data. Flexsource runs everything on one server, **billing-main** (10.100.56.12), which is shared with other production services that ESTAVO never touches.
 
 ## Architecture: one bench, one site per tenant, estavo-hooks, the console site
 _Status: **Live**_
-_(to write)_
+
+- **The bench:** one Frappe/ERPNext installation (`estavo-platform` image). It runs one **site per tenant**, each with ERPNext and the ESTAVO app (`estate_ops`), plus the **console site** for operators. Tenants are declared in `ops/tenants/<id>.yaml` (the registry); everything else is generated from it.
+- **estavo-hooks:** a small separate service shared by all tenants. It holds the Paystack key, receives every Paystack webhook, keeps the financial **ledger** (payments, the licence credit, statements, invoices) and tells each site what happened. A tenant site never holds a Paystack key (A6).
+- **The console site** (`master.admin.flexsource.internal`): where operators sign in once (with 2FA) and **Open** any client's site with single sign-on. Read-only screens today; actions come with console v2 (A1).
+- **The stack:** Docker Compose project `estavo` in `~/estavo-stack` (backend, scheduler, queues, frontends, database, redis, hooks, the admin frontend). The code is `~/estavo`; the cron jobs run from `~/estavo-cron`.
+- **Money, in one sentence:** a resident's payment goes straight to the estate's Paystack subaccount; Flexsource's own fee is a small capped share added to the same payment (the sweep) that tops up the client's prepaid **licence credit**, from which the monthly subscription is taken (A5).
 
 ## Ports 8042 / 8043 / 8044
 _Status: **Live**_
-_(to write)_
+
+| Port (on 10.100.56.12) | What | Who reaches it |
+|---|---|---|
+| 8042 | The sites' public frontend (every client's own domain) | NPM, from the internet |
+| 8043 | estavo-hooks' public listener (Paystack's webhooks, `hooks.flexsourceltd.com`) | NPM, from Paystack |
+| 8044 | The **admin channel**: `<tenant>.admin.flexsource.internal` and the console, HTTPS only | Operators only, from allowed machines |
+
+estavo-hooks' internal API (used by the sites) is on the private Docker network only.
 
 ## Ingress: Cloudflare → NPM → Tailscale → billing-main
 _Status: **Live**_
-_(to write)_
+
+A client's public name (or `hooks.flexsourceltd.com`) points at **Cloudflare** (proxied DNS); Cloudflare forwards to **NPM** (Nginx Proxy Manager, on the `webcontrol` VPS), which ends HTTPS with the wildcard certificate and has one proxy host per client domain; NPM reaches billing-main over **Tailscale** through the subnet router 10.100.56.1. billing-main sees NPM as 100.67.133.46. The exact values for a new client are in section 5 of `docs/onboarding-new-client.md`, and the hooks path in `docs/npm-cloudflare-hooks.md`.
 
 ## The admin channel
 _Status: **Live**_
-_(to write)_
+
+A second, private door (port 8044) for everything that is Flexsource's rather than the client's: the console, single sign-on into a client's site, Master links, and the accounts that belong to operators. It has no public DNS record, no NPM host, and is open only to machines you allow, using the self-signed wildcard certificate for `*.admin.flexsource.internal`. With `admin-enforce` on, operator accounts and Master links work only here. A1 has the details.
 
 ## Diagram
-_(to write)_
+_Status: **Live**_
+
+```
+ resident / staff ──▶ Cloudflare ──▶ NPM (webcontrol) ──Tailscale──▶ 10.100.56.12:8042 ─▶ frontend ─▶ tenant site ─┐
+                                                                                                                    ├─▶ database
+ Paystack ──▶ Cloudflare ──▶ NPM ──Tailscale──▶ 10.100.56.12:8043 ─▶ estavo-hooks ──(signed events)──▶ tenant site ─┘      (and the ledger)
+ operator ───────────(hosts file, LAN or Tailscale)──────▶ 10.100.56.12:8044 ─▶ admin frontend ─▶ console ─Open (SSO)─▶ tenant site
+```
 
 ## Glossary
-_(to write)_
+_Status: **Live**_
+
+| Term | Meaning |
+|---|---|
+| Tenant / client | One estate or landlord with its own site |
+| Registry | `ops/tenants/<id>.yaml`: the one description of a tenant |
+| Master | Flexsource's all-powerful operator role on a site (never given to a client) |
+| Operator | A Flexsource person with a console login (role *Flexsource Operations Master*) |
+| Console | The operators' site; sign-in and **Open** |
+| Estate President / Administrator | The client's governing and operating roles (B1) |
+| Licence | The signed document that says what a client may use and until when (A3) |
+| Plan | Flow (monthly, from the credit), Annual (a prepaid term), Own (one-off fee plus yearly maintenance) |
+| Licence credit | The client's prepaid balance with Flexsource (internal name: wallet) (A5) |
+| Sweep | Flexsource's small capped share of an online payment that refills the credit |
+| Grace / hold | The warning period, then the pause, when a licence or the credit lapses (A3) |
+| Subaccount | The client's own Paystack account that its residents' payments settle to |
+| Hooks | The estavo-hooks service |
+| `FLX-` / `RCT-` | Tax Invoice numbers / receipts for licence credit |

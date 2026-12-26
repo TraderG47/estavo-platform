@@ -1,19 +1,33 @@
 # B0 · Welcome
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
 ## What ESTAVO does for the estate
 _Status: **Live**_
-_(to write)_
+
+ESTAVO runs the day-to-day business of your estate: who lives in which unit, what each household owes and has paid, visitors and gate access, notices to residents, and the records your auditors need. Residents use their own portal and WhatsApp; your staff use the back office (the "desk"); guards use a simple gate page.
 
 ## Signing in
 _Status: **Live**_
-_(to write)_
+
+Open your estate's address in a browser and sign in with the e-mail and password you set from the invitation e-mail. If you have forgotten the password, use **Forgot password** on the sign-in page. Residents and landlords sign in to the portal; the Security Gate role signs in on the gate page (`/gate`) and cannot reach the back office. What each person sees depends on their role (B1).
 
 ## Roles at a glance
 _Status: **Live**_
-_(to write)_
+
+| Role | In one line |
+|---|---|
+| Estate President | Governs and approves sensitive actions |
+| Estate Administrator | Runs the estate and manages staff and settings |
+| Estate Office | Residents, units, move-in and move-out, notices, issues |
+| Finance Office | Billing, payments, receipts, statements and the subscription credit |
+| Auditor | Read-only access to finance and operations |
+| Security Gate | Checks visitors at the gate |
+| Landlord, Resident | The portal only |
+
+Details are in B1.
 
 ## Getting help
 _Status: **Live**_
-_(to write)_
+
+For anything about how your estate is run, ask your Estate Administrator. For a problem with ESTAVO itself (the system, your subscription, a payment that does not look right), write to the support address Flexsource gave you at onboarding, and include your estate's name, what you did, what you expected, and what you saw (a screenshot helps). Flexsource looks after the platform, backups and your subscription; your estate's staff look after your residents, charges and settings.

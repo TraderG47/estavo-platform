@@ -1,19 +1,14 @@
-# B6 · Communication
+# B6 · Notices and the message board
 
-Applies to: main @ e87abf4, 25 Dec 2026  ·  Status: OUTLINE (headings and status markers only; text follows after review)
+Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
 
-## Announcements and the notice board
-_Status: **Live**_
-_(to write)_
+## Message board and announcements: tracking opened, acknowledged and responses; email; WhatsApp when enabled
+_Status: **Live**_ (WhatsApp sending: **Coming** until it is switched on for your estate)
 
-## Tracking opened, acknowledged and responses (message board)
-_Status: **Coming**_
-_(to write)_
-
-## Email
-_Status: **Live**_
-_(to write)_
-
-## WhatsApp
-_Status: **Built, off by default** (needs Flexsource to connect the number)_
-_(to write)_
+- **Two kinds of notice** (*Estate Notice*): a **Banner** (shown on the residents' board) and an **Announcement** (sent to chosen people). Fill in the title, body, priority (Normal or Important), attachments (up to your estate's limit), and the **audience**: include or exclude groups such as all occupants, household leads or landlords, or narrow by block, building, unit, tag or person.
+- **Options:** *Ask for acknowledgement* (people must tick that they have read it), *Also email*, *Send WhatsApp pointer* (a short message pointing to the notice, when WhatsApp is on), *Send at* (leave blank to send now), *Remind those who have not opened it after N days*, and *Visible until*.
+- **Approval:** if *Announcements by the Estate Office need approval* is on, a notice from the Estate Office waits for the Estate President (status **Pending approval**) before it goes.
+- **Status:** Draft → (Pending approval) → Published or Scheduled → Sending → Sent; or Cancelled. A sent notice can be **withdrawn** with a reason, which is recorded.
+- **Tracking:** the **Announcement Reach** report shows, per notice, how many people it reached, opened it, acknowledged it and responded, and keeps the counts after the notice is archived. Residents who are not opted in to WhatsApp are listed in **Not Opted In**; **Message Dry Run** shows who would receive a notice before you send it.
+- **E-mail:** replies go to your *Estate office email* (B2).
+- Sent notices are archived after the period set in B2.
