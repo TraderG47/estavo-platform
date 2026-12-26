@@ -31,3 +31,11 @@ licences:   # written by ops/license.py: every licence issued, oldest first. Nev
     serial: L-20261219-RNT-82fb35
     sha256: sha256:147bb2fbd4569bef31a5ed2a51e27294cdf517c23be4c2c6082236d7551afbc3
     start: '2026-12-19'
+entitlements:   # written by ops/features.py: every entitlements document issued, oldest first. Never edit by hand.
+  - grants: [levies]
+    issued_at: '2026-12-26T13:49:51Z'
+    issuer: gabriel
+    kid: estavo-2026-1
+    requested_by: provisioning (staging base set)
+    serial: E-20261226-RNT-70a0e9
+    sha256: sha256:c976e93896fdbc90b5750e4710f96d6bb7de0ee2262475ff3eace812380f1966
