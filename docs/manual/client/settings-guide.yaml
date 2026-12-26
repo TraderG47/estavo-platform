@@ -1,0 +1,273 @@
+# The words of B2 (Estate Settings), in the reader's language. tools/gen_settings_reference.py builds docs/manual/client/02-settings.md from this
+# file and from the Estate Settings DocType (its labels, defaults and who may change each field). Every field of the DocType must be here
+# (the generator and its test refuse a field that is missing, and refuse these words if they use an internal term).
+# `effect` is shown as written, never shortened. `default` replaces the DocType default where the plain truth differs.
+
+groups:
+  - title: Services (what is switched on)
+    intro: >
+      The services your estate has. A service that is not in your plan cannot be switched on here. Switching one off hides it; its records are kept.
+    fields:
+      service_access_codes:
+        effect: Access codes, the gate page, guard keys and sessions, visitor check-in notices, access holds and the access-code charge.
+      service_fines:
+        effect: Infractions and fines.
+      service_move_out:
+        effect: The move-out workflow, with its exit form.
+      service_levies:
+        effect: >
+          Levy runs. Off: no levy run can be started; levy invoices already raised stay.
+  - title: Access codes
+    fields:
+      max_code_requesters_per_unit:
+        effect: How many people from one unit may request visitor codes.
+      standard_code_validity_options:
+        effect: The choices of validity offered for a Standard code, one per line (for example 15 min, 1 hr, 1 day).
+      standard_code_default_validity:
+        effect: The validity a Standard code gets when the requester does not choose; use one of the choices above.
+      special_code_max_validity_days:
+        effect: The longest a Special (reusable) code may stay valid.
+      special_code_max_uses:
+        effect: The most times one Special code can be used.
+      send_code_qr_on_whatsapp:
+        effect: On, each code is sent as one picture (a QR and the code), the portal shows the QR, and the gate page offers Scan. Off, codes are text only.
+      notify_issuer_on_checkin:
+        effect: >
+          On, the resident who issued a code is told on WhatsApp when the guard lets the visitor in (the gate, the time and the guard). It follows this
+          switch only, not the automatic-notifications switch below, and it needs WhatsApp to be set up for your estate.
+  - title: Gate and guards
+    fields:
+      default_gate:
+        effect: The gate recorded when a guard's check-in does not name a valid gate and the guard has no gate of their own. It must be an active gate of your estate.
+      guard_key_login_enabled:
+        effect: On, guards sign in on the gate page with a one-time key sent to their WhatsApp instead of a password. Register every guard first.
+      guard_key_login_enabled_on:
+        effect: Filled in by the system when guard key sign-in was switched on.
+      guard_inactivity_disable_days:
+        effect: A guard who has not signed in for this many days is switched off automatically.
+      guard_expunge_after_disabled_days:
+        effect: A switched-off guard is removed after this many more days.
+      enable_gate_exit_check:
+        effect: On, guards can look up an exit form on the gate page ("Cleared exits").
+      enable_access_hold:
+        effect: On, a unit's access can be put on hold, which cancels its visitor codes until the hold is lifted.
+      stop_access_billing_on_hold:
+        effect: On, the access-code charge is not billed while a unit's access is on hold.
+  - title: Billing and reminders
+    fields:
+      billing_enabled:
+        effect: >
+          The main switch for monthly billing: while it is off, no monthly invoices are raised, no unit is suspended and no LAWMA process runs. Flexsource
+          switches it on at go-live, once your charges and units have been checked with you.
+      access_code_income_treatment:
+        effect: >
+          Where the access-code charge is booked. "Estate income" puts it in your estate's income. "Payable to Flexsource" keeps it as an amount you owe
+          Flexsource, never as your income.
+      access_code_liability_account:
+        effect: Filled in by the system when "Payable to Flexsource" is chosen.
+      default_charges:
+        effect: >
+          The monthly charges, one row for each fee and unit type. A unit's own charge settings override these for that unit only. Changes to this table
+          wait for the Estate President's approval.
+      pre_due_reminder_days:
+        effect: Reminders go out on each of the last days of the month before bills fall due; this is how many days.
+      overdue_reminder_days:
+        effect: The days of the month on which overdue reminders go out, separated by commas. One also goes out on the first day of the last week of the month.
+  - title: Suspension and reactivation
+    fields:
+      late_after_months:
+        effect: A unit that owes this many calendar months of bills is suspended (LAWMA is not counted). A suspended unit's visitor codes are cancelled.
+      reactivation_min_percent:
+        effect: The share of the outstanding balance a suspended unit must pay to get its services back (LAWMA is not counted). No late fee is charged.
+      escalate_suspended_to_owner:
+        effect: On, the building owner is told when a unit's account is suspended.
+  - title: LAWMA
+    fields:
+      lawma_enabled:
+        default: Off for a newly provisioned estate (estates set up before 26 Dec keep their setting)
+        effect: >
+          On, LAWMA invoices, reminders, defaulter lists and e-mails run, and residents can pay LAWMA only. Off, none of that happens and the monthly total
+          leaves LAWMA out. Switching it on again restores everything from the next monthly run; nothing is billed back. Flexsource switches it on for
+          your estate.
+      lawma_reminder_days:
+        effect: LAWMA reminders go out on each of the first days of the month; this is how many days.
+  - title: Announcements
+    fields:
+      announcement_requires_approval:
+        effect: On, an announcement written by the Estate Office waits for the Estate President's approval before it goes out.
+      announcement_default_visible_days:
+        effect: How long a notice stays on the message board before it comes down.
+      announcement_max_attachments:
+        effect: The most files that can be attached to one announcement.
+      announcement_reminder_max_days:
+        effect: The longest delay you may set for a reminder to people who have not yet opened a notice.
+      announcement_batch_per_minute:
+        effect: How many short "you have a notice" messages are sent each minute when an announcement goes out, which keeps sending steady.
+  - title: Branding
+    fields:
+      brand_color:
+        effect: The accent colour of your portal and documents.
+      estate_display_name:
+        effect: >
+          The name people see on the portal, in messages, e-mails and documents. Blank: your estate's registered name.
+      portal_title:
+        effect: >
+          The title shown in the browser tab of the residents' portal. Blank: the estate name.
+      login_text:
+        effect: >
+          Text shown above the sign-in form. Blank: "Sign in to" followed by the estate name.
+      estate_logo:
+        effect: Your logo, shown on the portal and on documents.
+      estate_favicon:
+        effect: The small icon shown in the browser tab.
+      meta_description:
+        effect: The short description search engines and link previews show for your portal.
+  - title: Contact
+    fields:
+      office_email:
+        effect: The address people are told to write to. Replies to e-mails sent to residents come here.
+      email_sender_name:
+        effect: >
+          The name your e-mails come from. Blank: the estate name.
+      email_footer:
+        effect: >
+          The last line of every e-mail. Blank: the estate name.
+      whatsapp_display_number:
+        effect: The WhatsApp number as people should dial it (for example +234 707 000 0000). The number itself is arranged by Flexsource.
+      resident_email_domain:
+        effect: >
+          For a resident who gives no e-mail address, ESTAVO makes a placeholder sign-in address from their customer number and this domain, so they
+          can still have an account. Nothing is ever sent to it.
+  - title: Resident lifecycle
+    intro: Move-in, move-out and the people around a unit. A reason is required whenever anything in this group is changed; it is kept with the change.
+    fields:
+      lifecycle_change_reason:
+        effect: Required when anything in this group is changed. It is cleared after saving and kept in the change history.
+      verification_expiry_hours:
+        effect: A "Are you ...?" WhatsApp question that nobody answers lapses after this many hours; the next message from that number asks it again, up to 3 times, and then the estate office is told.
+      enable_two_step_moveout:
+        effect: On, a move-out is started first (Initiate) and finished later (Complete).
+      enable_landlord_clearance:
+        effect: >
+          On, a tenant's move-out waits for the landlord to clear it in the portal (owner-occupied units, short-lets and exempt blocks are not held).
+          Needs two-step move-out and the landlord portal. Switching it off clears every request that is waiting.
+      landlord_reminder_max:
+        effect: The most reminders sent to a landlord who has not yet cleared a move-out.
+      enable_clearance_override:
+        effect: On, the Estate President can clear a waiting move-out without the landlord, with a written reason that is kept. Needs landlord clearance.
+      enable_tenant_debt_transfer:
+        effect: On, when a tenant moves out owing money the debt moves to the unit's owner in one entry. Off, the debt stays with the former tenant.
+      enable_credit_refund:
+        effect: On, credit left at move-out becomes a refund due, paid by the Finance Office within the working days below. Off, no money moves.
+      refund_due_working_days:
+        effect: The number of working days within which a refund must be paid.
+      enable_exit_form:
+        effect: On, every move-out has an exit form.
+      exit_form_email_all_staff:
+        effect: On, the exit form is e-mailed to staff. Off, only the Estate Administrator and the Estate President get it.
+      exit_form_email_roles:
+        effect: Which roles receive the exit form by e-mail.
+      enable_short_let:
+        effect: >
+          On, the Estate Administrator can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies.
+          It cannot be switched off while a unit is a short-let.
+      enable_arrival_grace:
+        effect: On, the month a resident arrives is not billed.
+      enable_landlord_portal:
+        effect: >
+          On, owners can text LOGIN and see their units, bills and payments under My properties, even if they do not live there. Landlord clearance and
+          change of ownership need it.
+      enable_ownership_change:
+        effect: >
+          On, after the Estate Administrator allows it on a unit, the owner can submit a change of ownership, which is approved on or after its effective
+          date. Needs the landlord portal.
+      ownership_change_window_days:
+        effect: How many days a change-of-ownership permission stays open once the Estate Administrator allows it.
+  - title: Approvals
+    intro: What waits for the Estate President (B1). A value of 0 means every one of that kind waits.
+    fields:
+      approval_threshold_waiver:
+        effect: Waivers, discounts and credit notes above this amount wait for the Estate President.
+      approval_threshold_write_off:
+        effect: Write-offs above this amount wait for the Estate President.
+      approval_threshold_refund:
+        effect: Refunds above this amount wait for the Estate President. Changes to levies and charges always wait.
+  - title: Retention
+    intro: How long records are kept before they are archived or removed. Financial records are never removed.
+    fields:
+      gate_record_retention_days:
+        effect: How long gate keys and gate sessions are kept. At least 365.
+      access_code_retention_days:
+        effect: How long used, expired and cancelled access codes are kept. At least 90. Older codes are archived in encrypted form, then removed, a small batch each night.
+      gate_action_log_retention_years:
+        effect: How long the log of what guards did at the gate is kept. At least 1.
+      former_resident_retention_years:
+        effect: How long records of former residents are kept.
+      announcement_retention_days:
+        effect: How long after sending an announcement is archived.
+  - title: Payments (set by Flexsource)
+    intro: >
+      How online payments and the automatic messages are set up for your estate. Flexsource looks after these. Where you can see a value, it is shown for
+      your information.
+    fields:
+      active_gateway_account:
+        effect: The payment account new online payments go through.
+      payment_mode:
+        effect: Off, there is no Pay button anywhere. Demo, only named testers see Pay. Live, every resident sees Pay.
+      demo_testers:
+        effect: The people who see the Pay button while payments are in Demo mode.
+      payments_fallback_email:
+        effect: The address used for a payment when the payer has no real e-mail address.
+      min_custom_payment:
+        effect: The smallest amount a payer may choose under "Pay another amount" (naira).
+      advance_months_cap:
+        effect: The most months of charges a payer can hold in credit when paying ahead, from 1 to 12.
+      transfer_session_minutes:
+        effect: How long a bank-transfer payment stays open, in minutes, from 15 to 480.
+      gateway_surcharge_percent:
+        effect: The processing fee the payer adds on top of a payment, as a percentage, so that your estate receives the full amount. 0 turns it off.
+      gateway_surcharge_cap:
+        effect: The most the base processing fee can be, in naira, before VAT.
+      surcharge_vat_enabled:
+        effect: Whether VAT is charged on the processing fee.
+      surcharge_vat_percent:
+        effect: The VAT rate on the processing fee, as a percentage.
+      webhook_rejection_alert_threshold:
+        effect: How many rejected payment notices in an hour make Flexsource raise an alert.
+      failed_link_alert_threshold:
+        effect: How many failed sign-in or pay-link attempts from one address or user in an hour make Flexsource raise an alert.
+      reconcile_enabled:
+        effect: The main switch for the missed-payment checks. Off, a payment whose notice was missed is not recorded automatically.
+      reconcile_interval_minutes:
+        effect: How often the missed-payment check runs, in minutes, from 5 to 1440.
+      reconcile_on_startup_and_deploy:
+        effect: Also run the missed-payment check straight after a restart or an update.
+      reconcile_before_suspension_run:
+        effect: Also run the missed-payment check just before the monthly suspension run on the 1st.
+      last_reconcile_run:
+        effect: When the last missed-payment check ran. Filled in by the system.
+      last_reconcile_result:
+        effect: What the last missed-payment check found. Filled in by the system.
+      notifications_enabled:
+        effect: >
+          The go-live gate for automatic messages. While it is off, no automatic message goes out on any channel (a message you send yourself to one person
+          is not affected, and check-in notices follow their own switch). Flexsource switches it on once your data has been checked with you. Each kind of
+          notice also has its own switch, which your Estate Administrator controls.
+      whatsapp_sender_number:
+        effect: The number Flexsource has registered to send your WhatsApp messages.
+      whatsapp_phone_number_id:
+        effect: The identifier of that number with WhatsApp.
+      owner_escalation_template:
+        effect: The approved WhatsApp message used to tell a landlord that a unit is suspended (see the list of messages at the end).
+      wa_template_set:
+        effect: Which starter set of WhatsApp messages your estate was set up with. Filled in when your estate was set up.
+
+# Shown in the appendix, never one by one in the groups above: one line for the whole family of `wa_template_*` fields.
+template_appendix_note: >
+  WhatsApp messages are sent only as approved templates. The template name in each field below is set by Flexsource and is not yours to change; a message
+  whose name is empty is not sent. The variables are the blanks filled in for each message.
+
+# Fields that are not settings to read (layout helpers) are skipped by the generator by type; fields listed here are skipped on purpose.
+skip:
+  - company
+  - wa_templates_help

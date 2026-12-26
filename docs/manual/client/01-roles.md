@@ -1,6 +1,6 @@
 # B1 · Roles and approvals
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 2)
+Applies to: main @ d1e6851, 26 Dec 2026  ·  Status: DRAFT for review (batch 2, second pass)
 
 Every person who signs in has one or more **roles**. A role decides what the person can see and do. The estate's roles are the same for every estate.
 
@@ -20,7 +20,7 @@ _Status: **Live**_
 
 A person can hold both Landlord and Resident. **Levels:** President > Administrator > Estate Office = Finance Office > Auditor = Security Gate > Landlord = Resident. **A role can give out only roles below its own level**, so an Estate Office user can never make someone an Administrator, and an Administrator cannot make another Administrator.
 
-Nothing is ever deleted on ESTAVO: permissions are switched off, never removed along with the records.
+**What is and is not deleted.** Staff users and financial records (invoices, payments, receipts, approvals, the subscription credit) are never deleted: a user is switched off, and a mistake is corrected by a new entry. Disabled guards, old gate records and old access codes are removed or archived on the schedule in your settings (B2, *Retention*). Personal data is deleted when your estate leaves ESTAVO, after the retention period in your agreement.
 
 ## What needs the President's approval, thresholds, how approving works
 _Status: **Live**_
@@ -43,14 +43,14 @@ _Status: **Live**_
 **How it works:**
 1. A staff member does the action as usual. Instead of taking effect it is **sent for approval**; the request records who asked, what, the amount and a short summary. A change is not saved until approved: the new state is held on the request.
 2. The Estate President opens the request and **approves** (optionally with a note) or **rejects with a reason** (at least three characters). A rejection changes nothing.
-3. On approval a held change is applied at once. For an invoice or payment that was refused at submit, the staff member submits it again.
-4. The requester is told the outcome. **Nobody approves their own request**, even the President. Every request and decision is kept for good (it is never deleted), with who decided and when.
+3. On approval a held change is applied at once. For an invoice or payment that ESTAVO would not let the staff member **finalise** ("submit") until it was approved, the staff member now finalises it again and it goes through.
+4. The requester is told the outcome. **Nobody approves their own request.** If the President made the request, another Estate President has to approve it; if your estate has only one President, ask Flexsource to approve it for you. Every request and decision is kept for good, with who decided and when.
 
 ## Adding and removing staff
 _Status: **Live**_
 
 - **Add:** the Estate Administrator (or the President) creates the person's user (name and e-mail), chooses their role or roles, and saves. The person gets an e-mail to set their password. Only roles below your own level are offered.
 - **Appoint an Estate Administrator:** only the Estate President does this.
-- **Change a role:** edit the user and tick or untick the role. The change applies the next time the person signs in.
+- **Change a role:** edit the user and tick or untick the role. The change applies from the person's **next page load**: they do not need to sign in again (a menu they did not have before appears when the page is refreshed).
 - **Remove:** untick *Enabled* on the user. They can no longer sign in, and everything they did stays on record under their name. Users are disabled, never deleted. Do this the day someone leaves.
 - **Security Gate guards** can also sign in with one-time keys sent to their WhatsApp where that is switched on (B2, *Guard login with one-time keys*); a guard who does not sign in for the number of days set in B2 is disabled automatically.
