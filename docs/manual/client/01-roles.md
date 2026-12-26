@@ -10,7 +10,7 @@ _Status: **Live**_
 | Role | What they can do | What they can never do |
 |---|---|---|
 | **Estate President** | Governs the estate: reads all reports, finances, documents and history; **approves or rejects** the sensitive actions below; the only role that appoints or removes an Estate Administrator; receives the estate's digests and licence notices | Day-to-day data entry |
-| **Estate Administrator** | Full estate operations: units, residents, billing, settings, access codes; creates staff and gives them roles below their own; switches on the services your estate has | Appoint another Estate Administrator |
+| **Estate Administrator** | Full estate operations: units, residents, billing, settings, access codes; creates staff and gives them roles below their own; switches on the services in your plan | Appoint another Estate Administrator |
 | **Estate Office** | Units, occupants, move-in and move-out, notices, issues, access-code administration. Can read buildings and units; changes to them are made by the Estate Administrator or President | Billing, estate settings, the financial ledger |
 | **Finance Office** | Billing, invoices, payments, receipts, statements, finance reports. Reads the household structure. Sees the licence credit and its documents (B9) | Estate settings |
 | **Auditor** | Reads finance and operations: reports, history, documents; can print and export | Create, edit, delete, submit or cancel anything |
@@ -29,6 +29,8 @@ _Status: **Live**_
 - Changes to the estate's **charge schedule** (an amount changed, a charge added or removed).
 - A new **levy** (a levy run).
 - A unit's own charge amount **raised above** the schedule.
+
+**Loosening the rules also waits.** Raising one of the limits below, or switching off the approval of announcements written by the Estate Office, is held for the Estate President (the other changes in the same save go through). Making the rules stricter (a lower limit, approval switched on) takes effect at once.
 
 **Waits only above your estate's threshold** (Estate Settings → *Estate President approvals*; the default of 0 means *everything* of that kind waits):
 
