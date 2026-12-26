@@ -22,7 +22,15 @@ KEYS = {
 	# Where a client pays Flexsource by bank transfer (shown on its /subscription-credit page). Entered by Flexsource with `platform-setting`, never in
 	# code, fixtures or documents. Unset: the page says to contact Flexsource.
 	"bank_name": ("str", ""), "bank_account_name": ("str", ""), "bank_account_number": ("str", ""),
+	# Meta's price per message in US DOLLARS, by pricing category (Meta prices Nigeria in dollars), each with its own effective date, and ONE dated
+	# exchange rate `usd_ngn_rate` (naira per dollar: the rate the bank actually charged on Meta's last payment, set monthly by Flexsource; Gabriel, 26 Dec).
+	# Unset means "no rate yet": a month with billable messages in a category with no USD rate, or on a day with no exchange rate, is not charged until it
+	# is set (and an alert says so). Only the Master edits them (`ops/tenant.py platform-setting`), and one may take effect from the 1st of the current
+	# month at the earliest.
+	"wa_rate_utility": ("money", None), "wa_rate_authentication": ("money", None), "wa_rate_marketing": ("money", None), "wa_rate_service": ("money", None),
+	"usd_ngn_rate": ("money", None),
 }
+RATE_KEYS = tuple(k for k in KEYS if k.startswith("wa_rate_")) + ("usd_ngn_rate",)
 PRINTED_KEYS = ("flexsource_tax_id", "bank_name", "bank_account_name", "bank_account_number")  # only shown, so they apply from the day set
 # The money terms of a licence: what is quoted to the client (before VAT unless prices_include_vat).
 MONEY_TERMS = ("overage_unit_price", "unit_price", "minimum_monthly_charge", "rent_fee_minimum_per_unit", "flat_monthly_charge", "onboarding_fee")
@@ -53,6 +61,17 @@ def _parse(key: str, value):
 		if str(value).strip().lower() in ("false", "no", "0", "off"):
 			return False
 		raise SettingError(f"{key} is true or false")
+	if kind == "money":
+		try:
+			amount = Decimal(str(value).strip())
+		except Exception:
+			raise SettingError(f"{key} is a number, for example 0.0200 (US dollars per message) or 1650 (naira per dollar)") from None
+		if key == "usd_ngn_rate":
+			if not amount.is_finite() or not 0 < amount <= 100000:
+				raise SettingError("usd_ngn_rate is the naira the bank charged for one US dollar, above 0 (for example 1650)")
+		elif not amount.is_finite() or not 0 <= amount <= 1000:
+			raise SettingError(f"{key} is a price in US dollars per message between 0 and 1000, for example 0.0200")
+		return format(amount.quantize(Decimal("0.0001")).normalize(), "f")
 	if kind == "number":
 		try:
 			number = float(value)
@@ -101,7 +120,7 @@ def set_setting(ledger, key: str, value, *, effective_from: dt.date, today: dt.d
 	parsed = _parse(key, value)
 	if ledger.platform_setting_rows(key):
 		first_next = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
-		earliest = today if key in PRINTED_KEYS else first_next
+		earliest = today if key in PRINTED_KEYS else today.replace(day=1) if key in RATE_KEYS else first_next
 		if effective_from < earliest:
 			raise SettingError(f"a change to {key} applies from {earliest} at the earliest (never to a month already begun)")
 	rid = ledger.add_platform_setting(key, json.dumps(parsed), effective_from.isoformat(), by, reason.strip())
@@ -111,7 +130,8 @@ def set_setting(ledger, key: str, value, *, effective_from: dt.date, today: dt.d
 def snapshot(ledger, day: dt.date) -> dict:
 	"""What is in force on a day, and the full history, for the CLI and the console."""
 	vat = vat_for(ledger, day, dt.datetime.now(dt.UTC).date())  # the tax number in force today, the rest for the billing month
-	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None, **{k: _get(ledger, k, str(day)) or None for k in KEYS if k.startswith("bank_")}}, "history": [
+	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None, **{k: _get(ledger, k, str(day)) or None for k in KEYS if k.startswith("bank_")},
+	                                                                               **{k: _get(ledger, k, str(day)) for k in RATE_KEYS}}, "history": [
 		{k: r[k] for k in ("id", "key", "value", "effective_from", "by", "reason")} for r in ledger.platform_setting_rows()]}
 
 

@@ -34,3 +34,33 @@ def apply():
 	for role in REQUIRED_ROLES:
 		if frappe.db.exists("Role", role) and frappe.db.get_value("Role", role, "two_factor_auth") != want:
 			frappe.db.set_value("Role", role, "two_factor_auth", want)
+
+
+def reset(email: str, reason: str, by: str = "operator") -> dict:
+	"""Reset one staff member's authenticator (a lost or replaced phone). Run by `ops/tenant.py staff-2fa-reset`, after Flexsource has checked who is
+	asking: it calls the person back on the number already on file, and for an Estate President also confirms with a second estate officer (A11).
+	Frappe clears the person's secret and e-mails them; the Estate Presidents are e-mailed too; the action is written to the Master action log with its
+	reason. Nothing secret is returned or printed: the next sign-in shows the person a new QR code."""
+	import json
+
+	from frappe.twofactor import reset_otp_secret
+
+	from estate_ops import master
+
+	reason = " ".join((reason or "").split())
+	if len(reason) < 5:
+		frappe.throw("A reason is required (who asked, and how they were identified).")
+	user = frappe.db.get_value("User", {"email": email, "enabled": 1}, "name")
+	if not user or frappe.db.get_value("User", user, "user_type") != "System User":
+		frappe.throw(f"No enabled staff user has the e-mail address {email}.")
+	reset_otp_secret(user)
+	master.log_action("Staff two-factor reset", target=user, reason=reason, details=json.dumps({"by": by, "roles": sorted(set(frappe.get_roles(user)) & set(REQUIRED_ROLES))}))
+	presidents = frappe.get_all("Has Role", filters={"role": roles.PRESIDENT, "parenttype": "User"}, pluck="parent")
+	emails = sorted({e for e in (frappe.db.get_value("User", p, "email") for p in presidents if p not in ("Administrator", "Guest") and frappe.db.get_value("User", p, "enabled"))
+	                 if e and not e.endswith(".example")})
+	if emails:
+		frappe.sendmail(recipients=emails, subject="A staff member's two-factor sign-in was reset",
+		                message=f"Flexsource reset the authenticator of {frappe.db.get_value('User', user, 'full_name') or user} ({email}) on {frappe.utils.nowdate()}. "
+		                        "They will be shown a new QR code at their next sign-in. If you did not expect this, write to support@flexsourceltd.com at once.",
+		                now=True)
+	return {"user": user, "reset": True, "estate_presidents_told": len(emails)}

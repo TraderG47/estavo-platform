@@ -27,26 +27,26 @@ ALL_RIGHTS = ("read", "write", "create", "submit", "cancel", "delete", "amend", 
 # (Gateway Transaction, Gateway Event, Levy Run, Infraction, Access Hold); they carry the role there.
 AUDITOR_DOCTYPES = (
 	"GL Entry", "Journal Entry", "Sales Invoice", "Payment Entry", "Bank Transaction", "Bank Reconciliation Tool",
-	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block", "Estate Notice", "LAWMA Defaulter",
+	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block", "Estate Notice", "LAWMA Defaulter", "Staff Action Log",
 )  # Sales Invoice also covers credit notes (is_return)
 IN_DOCTYPE_JSON = ("Gateway Transaction", "Gateway Event", "Levy Run", "Infraction", "Access Hold")
 REPORTS = (
 	"General Ledger", "Trial Balance", "Profit and Loss Statement", "Balance Sheet", "Accounts Receivable",
 	"Collections vs Billed", "Bank Reconciliation Statement", "Refunds Due", "Announcement reach",
-	"Income Excluding LAWMA", "Vacant units", "Ownership conflicts", "LAWMA Defaulters",  # 26 Dec: the estate's finance and unit reports
+	"Income Excluding LAWMA", "Vacant units", "LAWMA Defaulters",  # 26 Dec: the estate's finance and unit reports
+	"Subscriber Payment Log", "Staff actions on related accounts",  # Gabriel's rule (Q64): everything about money or staff conduct, even where it names people
 )
-# Reports the auditor does NOT open (26 Dec, for Gabriel): each shows individuals (visitors and their movements, former residents' contact
-# details, who is not on WhatsApp, guards, message text, payers' names, staff actions on residents' accounts) and the auditor has no
-# access to those records by design (NO_ACCESS below). They stay with the Estate Administrator, President and the others that hold them.
+# Reports the auditor does NOT open (Gabriel's rule, Q64, 26 Dec): the auditor opens everything about money or staff conduct, even where it names people,
+# and not what is personal but not financial: visitors and gate movements, guards, former residents' contact details, residents' message and WhatsApp
+# status, and the ownership records. The auditor has no access to those records by design (NO_ACCESS below).
 REPORTS_KEPT_FROM_THE_AUDITOR = (
-	"Access Code History", "Former Residents", "Gate Duty", "Guards without a Gate Guard record", "Message dry run", "Not Opted In",
-	"Staff actions on related accounts", "Subscriber Payment Log",
+	"Access Code History", "Former Residents", "Gate Duty", "Guards without a Gate Guard record", "Message dry run", "Not Opted In", "Ownership conflicts",
 )  # "LAWMA Fees Payable" is a General Ledger shortcut (account filter), not a report of its own
 
 # What the auditor must never reach (checked by the tests): no row at all on these.
 NO_ACCESS = (
 	"Estate Payment Gateway", "User", "Role", "Estate Settings", "WhatsApp Message Log", "Estate Notification Log",
-	"Access Code", "Access Code Use", "Contact", "Estate Payment Gateway Company", "Gateway Change Log", "Staff Action Log",
+	"Access Code", "Access Code Use", "Contact", "Estate Payment Gateway Company", "Gateway Change Log",
 )
 
 # The System Manager gets read and write at every permission level of these ERPNext doctypes (estate-relevant ones).
@@ -78,6 +78,7 @@ def after_migrate():
 	ensure_role()
 	protect_customer_contact_fields()  # first: the level-1 fields must exist before anyone's levels are counted
 	ensure_auditor_permissions()
+	ensure_finance_reads_staff_actions()
 	ensure_system_manager_permissions()
 	ensure_custom_roles()
 	ensure_two_factor()
@@ -126,17 +127,40 @@ def ensure_auditor_permissions():
 			frappe.delete_doc("Custom DocPerm", row.name, ignore_permissions=True, force=True)
 
 
+def ensure_finance_reads_staff_actions():
+	"""The Finance Office reads the Staff Action Log (the report "Staff actions on related accounts" is for the Administrator, the President, the
+	Finance Office and the Auditor, Gabriel 26 Dec). Granted here, not only in the DocType file, because the System Manager's custom permissions
+	replace a DocType file's rows on a migrated site."""
+	if frappe.db.exists("DocType", "Staff Action Log") and frappe.db.exists("Role", "Finance Office"):
+		_set("Staff Action Log", "Finance Office", 0, on=("read", "report"), off=[r for r in ALL_RIGHTS if r not in ("read", "report")])
+
+
 def ensure_custom_roles():
-	"""Let the auditor open the Accounts reports (a Custom Role adds to a report's own roles; it removes nothing)."""
-	for report in REPORTS:
+	"""Let the auditor open the reports in REPORTS, and close the ones in REPORTS_KEPT_FROM_THE_AUDITOR. A Custom Role REPLACES a report's own roles,
+	so each migrate brings it up to the report's own roles (a role added to the report later reaches the Custom Role) with the auditor added, or
+	removed for a kept report."""
+	for report in (*REPORTS, *REPORTS_KEPT_FROM_THE_AUDITOR):
 		if not frappe.db.exists("Report", report):
 			continue
+		keep_out = report in REPORTS_KEPT_FROM_THE_AUDITOR
 		name = frappe.db.get_value("Custom Role", {"report": report}, "name")
-		# A Custom Role REPLACES a report's own roles, so a new one starts with them.
-		own = [{"role": r} for r in frappe.get_all("Has Role", filters={"parenttype": "Report", "parent": report}, pluck="role")]
-		doc = frappe.get_doc("Custom Role", name) if name else frappe.get_doc({"doctype": "Custom Role", "report": report, "roles": own})
-		if ROLE not in {r.role for r in doc.roles}:
+		if keep_out and not name:
+			continue
+		own = frappe.get_all("Has Role", filters={"parenttype": "Report", "parent": report}, pluck="role")
+		doc = frappe.get_doc("Custom Role", name) if name else frappe.get_doc({"doctype": "Custom Role", "report": report, "roles": [{"role": r} for r in own]})
+		have = {r.role for r in doc.roles}
+		changed = False
+		for role in own:
+			if role not in have:
+				doc.append("roles", {"role": role})
+				changed = True
+		if keep_out and ROLE in have:
+			doc.roles = [r for r in doc.roles if r.role != ROLE]
+			changed = True
+		if not keep_out and ROLE not in have:
 			doc.append("roles", {"role": ROLE})
+			changed = True
+		if changed or not name:
 			doc.flags.ignore_permissions = True
 			doc.save()
 

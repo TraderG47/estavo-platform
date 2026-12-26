@@ -106,7 +106,7 @@ class TestEstateAuditor(IntegrationTestCase):
 					continue
 				with self.subTest(report=name):
 					self.assertTrue(frappe.get_doc("Report", name).is_permitted(), f"auditor cannot open {name}")
-			for other in ("Stock Ledger", "Payment Gateway Reconciliation", "Staff Actions on Related Accounts", "Subscriber Payment Log", "Former Residents"):
+			for other in ("Stock Ledger", "Payment Gateway Reconciliation", "Former Residents"):
 				if frappe.db.exists("Report", other):
 					with self.subTest(report=other):
 						self.assertFalse(frappe.get_doc("Report", other).is_permitted(), f"auditor can open {other}")
@@ -122,6 +122,43 @@ class TestEstateAuditor(IntegrationTestCase):
 		with as_user(self.auditor):
 			closed = {name for name in estate_reports - set(setup.REPORTS_KEPT_FROM_THE_AUDITOR) if not frappe.get_doc("Report", name).is_permitted()}
 		self.assertFalse(closed, f"decide for the auditor (open it, or list it as kept): {sorted(closed)}")
+
+	OPEN = ("Access Holds", "Announcement reach", "Collections and Fees", "Collections vs Billed", "Income Excluding LAWMA", "LAWMA Defaulters", "Refunds Due",
+	        "Staff actions on related accounts", "Subscriber Payment Log", "Vacant units")
+	CLOSED = ("Access Code History", "Former Residents", "Gate Duty", "Guards without a Gate Guard record", "Message dry run", "Not Opted In", "Ownership conflicts")
+
+	def test_each_estate_report_is_open_or_closed_to_the_auditor_as_gabriel_decided(self):
+		"""Q64 (26 Dec): open everything about money or staff conduct, even where it names people; closed only what is personal but not financial."""
+		with as_user(self.auditor):
+			for name in self.OPEN:
+				with self.subTest(open=name):
+					self.assertTrue(frappe.get_doc("Report", name).is_permitted(), f"the auditor must open {name}")
+			for name in self.CLOSED:
+				with self.subTest(closed=name):
+					self.assertFalse(frappe.get_doc("Report", name).is_permitted(), f"the auditor must not open {name}")
+		self.assertEqual(set(self.CLOSED), set(setup.REPORTS_KEPT_FROM_THE_AUDITOR))
+
+	def test_staff_actions_on_related_accounts_is_for_the_administrator_the_president_the_finance_office_and_the_auditor(self):
+		from estate_ops import roles
+
+		report = frappe.get_doc("Report", "Staff actions on related accounts")
+		for role, expected in ((roles.ADMIN, True), (roles.PRESIDENT, True), (roles.FINANCE, True), (roles.AUDITOR, True), (roles.OFFICE, False), (roles.GATE, False)):
+			user = make_user(role)
+			with self.subTest(role=role), as_user(user):
+				self.assertEqual(bool(report.is_permitted()), expected)
+				if expected:
+					self.assertTrue(frappe.has_permission("Staff Action Log", "read"))
+
+	def test_the_auditor_runs_the_two_reports_that_name_people_and_still_cannot_write(self):
+		from frappe.desk.query_report import run
+
+		with as_user(self.auditor):
+			for name in ("Staff actions on related accounts", "Subscriber Payment Log"):
+				with self.subTest(report=name):
+					self.assertIn("columns", run(name, filters={}))
+			self.assertTrue(frappe.has_permission("Staff Action Log", "read"))
+			self.assertFalse(frappe.has_permission("Staff Action Log", "write"))
+			self.assertFalse(frappe.has_permission("Staff Action Log", "delete"))
 
 	def test_the_auditor_can_run_the_general_ledger_and_the_estate_report(self):
 		from frappe.desk.query_report import run

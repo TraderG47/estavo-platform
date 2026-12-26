@@ -13,8 +13,10 @@
     ops/tenant.py payment-alerts [--ack N --note TEXT]                       payments whose split or environment did not match
     ops/tenant.py platform-settings                         Flexsource's VAT settings and tax number: in force now, and the history
     ops/tenant.py platform-setting <key> <value> --reason R [--effective YYYY-MM-DD]   change one (vat_registered, prices_include_vat,
-        vat_rate, flexsource_tax_id, bank_name, bank_account_name, bank_account_number); applies from next month at the earliest, never to issued
+        vat_rate, flexsource_tax_id, bank_name, bank_account_name, bank_account_number, and Meta's price per message wa_rate_utility|authentication|
+        marketing|service in naira); applies from next month at the earliest, never to issued
         invoices; the tax number and the bank details from the day set (they are only shown)
+    ops/tenant.py wa-usage <tenant> YYYY-MM                  a month's WhatsApp usage and what it costs, from the status events (nothing is posted)
     ops/tenant.py statements [tenant] | platform-ledger YYYY-MM   issued statements and invoices; Flexsource's books for a month
     ops/tenant.py invoice-paid <FLX-number> --reference R    record the transfer for an Annual renewal or Own maintenance invoice
     ops/tenant.py wallet <tenant>                           the client's licence credit: balance, activation, entries (internal name: wallet)
@@ -23,6 +25,7 @@
     ops/tenant.py wallet-debit <tenant> --category adjustment --amount NAIRA --reason R               the only debit made by hand
     ops/tenant.py paystack-reconcile <tenant> --since YYYY-MM-DD [--apply]   after a restore: Paystack payments the ledger does not have
     ops/tenant.py staff-2fa <tenant> on|off                 staff two-factor (authenticator app) for the Estate President, Administrator and Finance Office; new real tenants have it on
+    ops/tenant.py staff-2fa-reset <tenant> --email E --reason R   reset one staff member's authenticator (a lost phone) after the identity checks in A11; logged, e-mails the person and the Estate Presidents, prints nothing secret
     ops/tenant.py maintenance <tenant> on|off               freeze a site (maintenance mode) for a restore, and unfreeze it
     ops/tenant.py whatsapp <tenant> [--token-file F] [--rotate-verify]   the number's credentials (never printed)
     ops/tenant.py whatsapp-assign <tenant> --phone-number-id ID --phone-number +234... --waba flexsource|estate
@@ -452,6 +455,10 @@ def main(argv=None):
 	tf = sub.add_parser("staff-2fa")
 	tf.add_argument("tenant")
 	tf.add_argument("state", choices=["on", "off"])
+	tr = sub.add_parser("staff-2fa-reset")
+	tr.add_argument("tenant")
+	tr.add_argument("--email", required=True)
+	tr.add_argument("--reason", required=True, help="who asked and how they were identified (A11)")
 	pa = sub.add_parser("payment-alerts")
 	pa.add_argument("--ack", type=int)
 	pa.add_argument("--note", default="")
@@ -465,6 +472,9 @@ def main(argv=None):
 	ipd = sub.add_parser("invoice-paid")
 	ipd.add_argument("number")
 	ipd.add_argument("--reference", required=True)
+	wau = sub.add_parser("wa-usage")
+	wau.add_argument("tenant")
+	wau.add_argument("period", help="YYYY-MM")
 	stm = sub.add_parser("statements")
 	stm.add_argument("tenant", nargs="?")
 	plg = sub.add_parser("platform-ledger")
@@ -521,6 +531,9 @@ def main(argv=None):
 	if args.cmd == "invoice-paid":
 		print(hooks_cli("invoice-paid", args.number, "--reference", args.reference, "--by", getpass.getuser()).strip())
 		return None
+	if args.cmd == "wa-usage":
+		print(hooks_cli("wa-usage", args.tenant, args.period).strip())
+		return None
 	if args.cmd == "platform-setting":
 		print(hooks_cli("platform-setting", args.key, args.value, "--reason", args.reason, "--by", getpass.getuser(), *(["--effective", args.effective] if args.effective else [])).strip())
 		return None
@@ -542,6 +555,11 @@ def main(argv=None):
 		import restore
 
 		return restore.maintenance(t["id"], args.state)
+	if args.cmd == "staff-2fa-reset":
+		out = bench_execute(t["site_name"], "estate_ops.staff_2fa.reset", {"email": args.email, "reason": args.reason, "by": getpass.getuser()})
+		line = [x for x in out.splitlines() if x.startswith("{")]
+		print(line[-1] if line else "done")
+		return None
 	if args.cmd == "staff-2fa":
 		stack("exec", "-T", "backend", "bench", "--site", t["site_name"], "set-config", "estavo_staff_2fa", "1" if args.state == "on" else "0", "-p")
 		bench_execute(t["site_name"], "estate_ops.staff_2fa.apply", {})

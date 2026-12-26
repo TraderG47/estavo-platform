@@ -8,7 +8,7 @@ missed run is made up the next time. The jobs, in the order they matter on the 1
   - for the month just closed: the unit true-up (Flow) or the overage (Annual and Own), on the peak the site reported;
   - from the 20th: a top-up request for the gap when the credit will not cover next month.
   - for every closed month, once: its statement and VAT invoice (statements.py).
-The WhatsApp usage debit is separate (3w-2)."""
+  - for the month just closed: its WhatsApp usage, in arrears (wa_usage.py)."""
 
 import datetime as dt
 import zoneinfo
@@ -19,6 +19,7 @@ from estavo_hooks import licence as licence_mod
 from estavo_hooks import platform_settings as ps
 from estavo_hooks import renewals as renewals_mod
 from estavo_hooks import statements as statements_mod
+from estavo_hooks import wa_usage as wa_usage_mod
 from estavo_hooks import wallet as wallet_mod
 
 LAGOS = zoneinfo.ZoneInfo("Africa/Lagos")
@@ -98,7 +99,7 @@ def _posted_this_month(ledger, client, env, category, reference, now) -> bool:
 def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) -> dict:
 	"""All of one client's jobs as of `now` (Lagos time). Returns what was posted, for the log."""
 	plan, terms, client = payload.get("plan"), payload.get("terms"), tenant["id"]
-	done = {"onboarding_fee": 0, "subscription": [], "true_up": [], "overage": [], "topup_request": None, "statements": []}
+	done = {"onboarding_fee": 0, "subscription": [], "true_up": [], "overage": [], "whatsapp": [], "topup_request": None, "statements": []}
 	if not terms or plan not in ("flow", "annual", "perpetual"):
 		return done  # a licence from before plans: nothing to debit
 	current = period_of(now.date())
@@ -132,6 +133,18 @@ def run_client(ledger, tenant: dict, env: str, payload: dict, now: dt.datetime) 
 		category, amount = billing.month_end_extra(plan, terms, report["count_on_first"], report["peak"])
 		if category and post_charge(ledger, client, env, category, amount, p, f"{category.replace('_', '-')} {p}: {report['count_on_first']} units on the 1st, peak {report['peak']}", vat, now):
 			done[category].append((p, amount))
+	# WhatsApp usage of each closed month, in arrears (spec 6). A category with no rate holds the month back, with one alert, until the rate is set.
+	for p in periods(first_period, previous_period(current)):
+		if now < first_of(next_period(p)):
+			continue
+		priced = wa_usage_mod.price_month(ledger, client, env, p, terms, plan)
+		if not (priced["counts"] or priced["free"]):
+			continue
+		if priced["missing"]:
+			ledger.alert_once("wa_rate_missing", client, env, p, f"The {p} WhatsApp charge is held: no rate for {', '.join(priced['missing'])} (platform-setting wa_rate_<category> in US dollars, usd_ngn_rate in naira per dollar).")
+			continue
+		if priced["net"] and post_charge(ledger, client, env, "whatsapp", float(priced["net"]), p, wa_usage_mod.reason(p, priced), vat, now):
+			done["whatsapp"].append((p, float(priced["net"])))
 	# every closed month gets its statement (and VAT invoice) once, after that day's debits have been posted
 	first_at = ledger.first_wallet_at(client, env)
 	if first_at is not None:
