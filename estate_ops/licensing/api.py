@@ -129,8 +129,8 @@ def banner_text(st: core.State) -> str:
 	"""The desk banner, or "" when there is nothing to say."""
 	fmt = lambda d: frappe.utils.formatdate(d) if d else ""  # noqa: E731
 	if not st.valid:
-		return (f"ESTAVO licence problem: Flexsource has been alerted. Online payments are closed, and the service will "
-		        f"be put on hold on {fmt(st.hold_from)} unless it is resolved.")
+		return (f"ESTAVO licence problem: Flexsource has been alerted. The service will "
+		        f"be put on hold on {fmt(st.hold_from)} unless it is resolved. Residents are not affected.")
 	if st.credit == "hold":
 		return core.CREDIT_HOLD_TEXT
 	if st.credit == "awaiting_prepayment":
@@ -139,10 +139,10 @@ def banner_text(st: core.State) -> str:
 		return (f"ESTAVO prepaid subscription credit is empty. Staff tools will be paused after {fmt(st.credit_until)} unless it is topped up. "
 		        "Residents are not affected.")
 	if st.status == "grace":
-		return (f"ESTAVO licence expired on {fmt(st.expiry)}. The service will be put on hold on {fmt(st.hold_from)}. "
-		        f"Contact Flexsource for ESTAVO renewal.")
+		return (f"ESTAVO licence expired on {fmt(st.expiry)}. Staff tools and new access codes will be paused on {fmt(st.hold_from)}. "
+		        f"Residents are not affected. Contact Flexsource for ESTAVO renewal.")
 	if st.status == "cutoff":
-		return (f"ESTAVO licence expires on {fmt(st.expiry)}. Online payments are closed. "
+		return (f"ESTAVO licence expires on {fmt(st.expiry)}. "
 		        f"Contact Flexsource for ESTAVO renewal.")
 	if st.status == "warning":
 		return f"ESTAVO licence expires on {fmt(st.expiry)} ({st.days_left} days). Contact Flexsource for renewal."

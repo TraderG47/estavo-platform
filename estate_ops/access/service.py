@@ -159,7 +159,9 @@ def create_code(
 	caller's job (see refusal_for_*); bounds on uses/validity are enforced here
 	and again in AccessCode.validate, so staff-created desk records obey them too."""
 	from estate_ops.access import hold
+	from estate_ops.licensing import enforce
 
+	enforce.refuse_new_codes_on_hold()  # a licence hold blocks new codes; issued ones keep working (Q62)
 	held = hold.current(unit)
 	if held:  # desk-issued codes too: the gate refuses any code from a unit on hold
 		frappe.throw(_("{0} is on access hold: no codes can be created for it.").format(unit))

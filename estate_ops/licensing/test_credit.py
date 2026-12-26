@@ -166,8 +166,25 @@ class TestTheStaffOnlyPause(CreditBase):
 	def test_an_expired_licence_hold_still_comes_first(self):
 		held = core.evaluate({"mode": "term", "start": "2020-01-01", "expiry": "2020-12-31", "serial": "S", "method": "company", "grace_weeks": 1}, today=TODAY)
 		self.assertTrue(held.on_hold)
-		resp = self.blocked("/my-estate", self.resident, held)
-		self.assertEqual(resp.status_code, 503)  # the old behaviour: an expired licence stops everything
+		resp = self.blocked("/desk", self.staff[roles.PRESIDENT], held)
+		self.assertEqual(resp.status_code, 503)  # the staff see the licence text, not the credit text
+		self.assertIn(core.HOLD_TEXT_DESK, resp.get_data(as_text=True))
+
+	def test_both_holds_leave_residents_the_same(self):
+		"""26 Dec (Gabriel): a lapsed licence and an empty credit pause the staff tools and nothing a resident does."""
+		lapsed = core.evaluate({"mode": "term", "start": "2020-01-01", "expiry": "2020-12-31", "serial": "S", "method": "company", "grace_weeks": 1}, today=TODAY)
+		empty = self.state_with(EMPTY)
+		self.assertTrue(lapsed.on_hold)
+		self.assertEqual(empty.credit, "hold")
+		for name, state in (("lapsed licence", lapsed), ("empty credit", empty)):
+			for path in ("/my-estate", "/login", "/p/abc", "/api/method/estate_ops.payments.portal.start"):
+				with self.subTest(hold=name, path=path):
+					self.assertIsNone(self.blocked(path, self.resident, state))
+			with self.subTest(hold=name, who="staff"):
+				self.assertEqual(self.blocked("/desk", self.staff[roles.FINANCE], state).status_code, 503)
+			with self.subTest(hold=name, who="payments"):
+				with patch.object(api, "state", return_value=state):
+					enforce.require_payments_open()  # no exception
 
 
 class TestTopUpRequest(CreditBase):

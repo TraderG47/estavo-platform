@@ -60,13 +60,21 @@ class TestHold(LicenceTestCase):
 		resp = self.refused("/api/method/frappe.client.get_list", "Administrator")
 		self.assertEqual(json.loads(resp.get_data())["message"], core.HOLD_TEXT_DESK)
 
-	def test_residents_and_guests_see_the_resident_text(self):
+	def test_residents_and_visitors_are_not_affected_by_a_hold(self):
+		"""26 Dec (Gabriel): a lapsed licence leaves residents exactly as an empty credit does: they sign in, see their bills, pay and get receipts."""
 		self.set_state(st("hold"))
 		for path in ("/my-estate", "/login", "/p/abc", "/api/method/estate_ops.payments.portal.start"):
 			with self.subTest(path=path):
-				body = self.refused(path).get_data(as_text=True)
-				self.assertIn("temporarily unavailable", body)
-				self.assertNotIn("licence", body.lower())
+				self.request(path)
+				enforce.before_request()  # no exception
+				self.assertTrue(frappe.flags.mute_emails)  # notices stay stopped, the receipt excepted
+
+	def test_the_estates_staff_are_paused_on_a_hold(self):
+		self.set_state(st("hold"))
+		for path in ("/app/sales-invoice", "/desk", "/api/method/frappe.client.get_list"):
+			with self.subTest(path=path):
+				self.assertEqual(self.refused(path, "Administrator").status_code, 503)
+		self.assertEqual(self.refused("/app/home").status_code, 503)  # a signed-out visitor to the desk
 
 	def test_webhooks_and_gate_answer_on_hold(self):
 		self.set_state(st("hold"))
@@ -81,7 +89,7 @@ class TestHold(LicenceTestCase):
 		for path in ("/api/method/estate_ops.payments.paystack.webhook_x", "/gateway", "/api/method/estate_ops.access.gate.check_in_x",
 		             "/api/method/estate_ops.access.gate._find"):
 			with self.subTest(path=path):
-				self.refused(path)
+				self.refused(path, "Administrator")
 
 	def test_not_on_hold_nothing_is_refused(self):
 		for status in ("active", "warning", "cutoff", "grace"):
@@ -93,18 +101,15 @@ class TestHold(LicenceTestCase):
 
 class TestPaymentsAndNotices(LicenceTestCase):
 	def test_payment_cut_off(self):
-		for status, open_ in (("active", True), ("warning", True), ("cutoff", False), ("grace", False), ("hold", False)):
+		"""26 Dec (Gabriel): the licence never closes residents' online payment, in any stage."""
+		for status in ("active", "warning", "cutoff", "grace", "hold"):
 			with self.subTest(status=status):
 				self.set_state(st(status))
-				if open_:
-					enforce.require_payments_open()
-				else:
-					with self.assertRaises(frappe.ValidationError):
-						enforce.require_payments_open()
+				enforce.require_payments_open()  # no exception
 
-	def test_invalid_licence_closes_payments(self):
+	def test_invalid_licence_leaves_payments_open(self):
 		self.set_state(core.evaluate(None, today=dt.date(2027, 3, 1), invalid_since=dt.date(2027, 3, 1)))
-		self.assertFalse(enforce.payments_open())
+		self.assertTrue(enforce.payments_open())
 
 	def test_email_queued_on_hold_is_never_sent(self):
 		self.set_state(st("hold"))
@@ -155,7 +160,8 @@ class TestWarnings(LicenceTestCase):
 	def test_warning_text(self):
 		subject, body = jobs.warning_text(st("cutoff", days_left=7), 7)
 		self.assertIn("expires on", subject)
-		self.assertTrue(any("closed" in line for line in body))
+		self.assertFalse(any("closed" in line for line in body))
+		self.assertTrue(any("Residents are not affected" in line for line in body))
 		self.assertEqual(body[-1], "Contact Flexsource for ESTAVO renewal.")
 
 
@@ -252,10 +258,22 @@ class TestTheGateOnHold(LicenceTestCase):
 
 	def test_issuing_codes_and_staff_tools_stay_blocked(self):
 		self.set_state(st("hold"))
-		for path in ("/api/method/estate_ops.access.service.issue_code_as_staff", "/api/method/estate_ops.portal.actions.create_code",
-		             "/app/access-code", "/my-estate", "/api/method/frappe.client.get_list"):
+		for path in ("/api/method/estate_ops.access.service.issue_code_as_staff", "/app/access-code", "/api/method/frappe.client.get_list"):
 			with self.subTest(path=path):
-				self.refused(path)
+				self.refused(path, "Administrator")
+
+	def test_no_new_code_can_be_created_on_a_hold(self):
+		for status in ("active", "warning", "cutoff", "grace"):
+			with self.subTest(status=status):
+				self.set_state(st(status))
+				enforce.refuse_new_codes_on_hold()  # no exception
+		self.set_state(st("hold"))
+		with self.assertRaises(frappe.ValidationError):
+			enforce.refuse_new_codes_on_hold()
+		from estate_ops.access import service
+
+		with self.assertRaises(frappe.ValidationError):
+			service.create_code("any-unit", "A visitor")  # refused before anything else is looked at
 
 	def test_the_manual_mode_is_gone(self):
 		import importlib

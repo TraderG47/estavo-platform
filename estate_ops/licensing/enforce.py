@@ -1,8 +1,9 @@
 """What the licence state does to requests, jobs and notices (spec 9.2).
 
-Hold: every request is answered with the platform's hold page (HTML) or a 503 JSON error, except the few paths
-that must keep working: payment webhooks (recorded, no notices), the gate (it keeps verifying issued codes and logging
-entries), ping and logout. Notices stop: e-mail is muted and new Email Queue rows are marked as not sent; WhatsApp refuses in its
+Hold (Gabriel, 26 Dec): the estate's staff tools are answered with the platform's hold page (HTML) or a 503 JSON error, and
+no new access code can be created. Residents are not affected (they sign in, see their bills, pay and get receipts, exactly as
+on an empty credit), and neither are payment webhooks (recorded, no notices), the gate (it keeps verifying issued codes and
+logging entries), ping and logout. Notices stop: e-mail is muted and new Email Queue rows are marked as not sent; WhatsApp refuses in its
 guard. The one exception is a payment receipt to the resident (receipt_on_hold). Scheduled jobs stop except billing
 and payment recording (scheduler.py)."""
 
@@ -121,6 +122,28 @@ def credit_blocks(path: str) -> bool:
 	return bool(set(frappe.get_roles(user)) & set(STAFF_ROLES))
 
 
+def hold_blocks(path: str) -> bool:
+	"""On a licence hold only the estate's staff are paused: a resident, a landlord or a visitor to the pay pages is not, and neither is
+	the gate or a payment webhook."""
+	if _allowed(path):
+		return False
+	user = frappe.session.user
+	if user == "Guest":
+		return path.startswith(DESK_PREFIXES)
+	return bool(set(frappe.get_roles(user)) & set(STAFF_ROLES))
+
+
+NEW_CODES_ON_HOLD_TEXT = "New access codes are temporarily unavailable. Please contact your estate management."
+
+
+def refuse_new_codes_on_hold():
+	"""Q62: a licence hold blocks creating new access codes, for everyone but the ESTAVO Master. Codes already issued keep working at the gate."""
+	from estate_ops import master
+
+	if api.state().on_hold and not master.is_master_session():
+		frappe.throw(NEW_CODES_ON_HOLD_TEXT, title="Access codes unavailable")
+
+
 def before_request():
 	request = getattr(frappe.local, "request", None)
 	if request is None:
@@ -135,9 +158,8 @@ def before_request():
 
 	if master.is_master_session():
 		return  # ESTAVO Master is never held (spec 9.2): it records payments during hold
-	if _allowed(request.path):
-		return
-	raise ServiceUnavailable(response=hold_response(request.path))
+	if hold_blocks(request.path):
+		raise ServiceUnavailable(response=hold_response(request.path))
 
 
 def before_job(method=None, kwargs=None, transaction_type=None):

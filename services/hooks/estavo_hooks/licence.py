@@ -22,7 +22,7 @@ def payload(cfg, tenant: dict) -> dict | None:
 
 
 def current(cfg, tenant: dict, today: dt.date | None = None):
-	"""core.State for the tenant. No genuine licence: payments are closed (the site shows its own grace)."""
+	"""core.State for the tenant. No genuine licence: the site shows its own grace (payments are never closed by the licence)."""
 	today = today or dt.date.today()
 	best = payload(cfg, tenant)
 	if best is None:

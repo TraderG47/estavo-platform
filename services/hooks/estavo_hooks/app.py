@@ -662,8 +662,8 @@ class Hooks:
 
 	# -- dedicated accounts follow the licence (open decision 5, Gabriel 19 Dec) ---------------------------------------
 	def sync_dvas(self, tenants: dict | None = None) -> dict:
-		"""At the licence's payment cut-off every active DVA of the tenant is deactivated at Paystack; when the licence is
-		renewed (payments open again) each is assigned again to the same customer and subaccount. Paystack may give a new
+		"""A licence never closes residents' payment (Gabriel, 26 Dec), so no DVA is deactivated any more. An account that an earlier
+		version deactivated at the cut-off is assigned again to the same customer and subaccount, as the licence is not closed. Paystack may give a new
 		number on re-assignment: the old one is then recorded as replaced and the new one routes from then on (the site
 		reads the customer's current account from /v1/dva). Idempotent; every change kept in dva_states."""
 		out = {"deactivated": [], "reactivated": [], "replaced": [], "errors": []}
@@ -677,12 +677,7 @@ class Hooks:
 			for d in dvas:
 				num = d["account_number"]
 				try:
-					if not st.payments_open and d["state"] == "active":
-						if d.get("paystack_id"):
-							self.client(env).deactivate_dedicated_account(d["paystack_id"])
-						self.ledger.set_dva_state(num, tid, "deactivated", f"licence {st.status}")
-						out["deactivated"].append(num)
-					elif st.payments_open and d["state"] == "deactivated":
+					if st.payments_open and d["state"] == "deactivated":
 						sub = self.ledger.subaccount(tid, env)
 						if not sub:
 							raise ApiError("no subaccount")

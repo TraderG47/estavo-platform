@@ -93,11 +93,11 @@ class Schedule(unittest.TestCase):
 					("2027-11-30", "active", True),   # 31 days left
 					("2027-12-01", "warning", True),  # 30 days left
 					("2027-12-23", "warning", True),  # 8 days left
-					("2027-12-24", "cutoff", False),  # 7 days left: payment cut-off
-					("2027-12-31", "cutoff", False),  # expiry day: still licensed, payments closed
-					("2028-01-01", "grace", False),
-					(grace_until.isoformat(), "grace", False),
-					((grace_until + dt.timedelta(days=1)).isoformat(), "hold", False),
+					("2027-12-24", "cutoff", True),   # 7 days left: the notice stage; residents' payment stays open
+					("2027-12-31", "cutoff", True),   # expiry day: still licensed
+					("2028-01-01", "grace", True),
+					(grace_until.isoformat(), "grace", True),
+					((grace_until + dt.timedelta(days=1)).isoformat(), "hold", True),
 				]
 				for today, status, payments in steps:
 					s = self.state(today, grace_weeks=g)
@@ -122,7 +122,7 @@ class Schedule(unittest.TestCase):
 	def test_missing_or_invalid_licence_starts_grace_then_hold(self):
 		since = D("2027-03-01")
 		s = core.evaluate(None, today=since, invalid_reason="bad signature", invalid_since=since)
-		self.assertEqual((s.status, s.valid, s.payments_open, s.reason), ("grace", False, False, "bad signature"))
+		self.assertEqual((s.status, s.valid, s.payments_open, s.reason), ("grace", False, True, "bad signature"))
 		self.assertEqual(s.grace_until, D("2027-03-07"))  # 1 week by default
 		self.assertEqual(core.evaluate(None, today=D("2027-03-08"), invalid_since=since).status, "hold")
 		# the last valid licence's grace applies, and the clock is not restarted by a later day
