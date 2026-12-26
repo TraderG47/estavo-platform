@@ -1,6 +1,6 @@
 # A4 · Modules and switchable functions
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
 
 ## The module table
 _Status: derived from the code on main (`estate_ops/services.py`, Estate Settings JSON, hooks)._

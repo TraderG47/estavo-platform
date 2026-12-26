@@ -169,7 +169,7 @@ groups:
         effect: Which roles receive the exit form by e-mail.
       enable_short_let:
         effect: >
-          On, the Estate Administrator can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies.
+          On, the Estate Administrator or the Estate Office can declare a unit a short-let: guests are not onboarded or moved out, and no clearance or exit form applies.
           It cannot be switched off while a unit is a short-let.
       enable_arrival_grace:
         effect: On, the month a resident arrives is not billed.

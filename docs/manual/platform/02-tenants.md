@@ -1,6 +1,6 @@
 # A2 · Tenants
 
-Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
 
 The complete end-to-end procedure, with every command, is **`docs/onboarding-new-client.md`** (run once on a throwaway tenant on 25 Dec 2026; its section 12 lists what the run found). This chapter explains the parts and the other lifecycle actions.
 
