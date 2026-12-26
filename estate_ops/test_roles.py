@@ -171,6 +171,50 @@ class TestApprovals(RoleBase):
 		with self.assertRaises(frappe.PermissionError):
 			approvals.approve(req.name)
 
+	def settings_as(self, role, **values):
+		"""Save Estate Settings as a user of the role (permissions off for the save itself; the approval gate is what is being tested)."""
+		frappe.set_user(self.u[role])
+		doc = frappe.get_doc("Estate Settings", self.company)
+		doc.update(values)
+		doc.flags.ignore_permissions = True
+		doc.save()
+		frappe.set_user("Administrator")
+		return frappe.db.get_value("Estate Settings", self.company, list(values), as_dict=True)
+
+	def test_loosening_the_approval_rules_waits_for_the_president_and_tightening_does_not(self):
+		frappe.db.set_value("Estate Settings", self.company, {"approval_threshold_refund": 1000, "approval_threshold_waiver": 1000,
+		                                                    "announcement_requires_approval": 1})
+		# a higher limit and approval switched off loosen: held, the other change in the same save goes through
+		got = self.settings_as(roles.ADMIN, approval_threshold_refund=50000, announcement_requires_approval=0, lawma_reminder_days=5)
+		self.assertEqual((got.approval_threshold_refund, got.announcement_requires_approval, got.lawma_reminder_days), (1000, 1, 5))
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"kind": approvals.RULES, "status": approvals.PENDING})
+		self.assertEqual(req.requested_by, self.u[roles.ADMIN])
+		self.assertIn("Refunds above", req.summary)
+		# a lower limit and approval switched on tighten: applied at once, no request
+		before = frappe.db.count(approvals.DOCTYPE)
+		got = self.settings_as(roles.ADMIN, approval_threshold_waiver=100, announcement_requires_approval=1)
+		self.assertEqual((got.approval_threshold_waiver, got.announcement_requires_approval), (100, 1))
+		self.assertEqual(frappe.db.count(approvals.DOCTYPE), before)
+		# the President approves: only the held fields change
+		frappe.set_user(self.u[roles.PRESIDENT])
+		self.assertEqual(approvals.approve(req.name, "agreed"), approvals.APPLIED)
+		frappe.set_user("Administrator")
+		now = frappe.db.get_value("Estate Settings", self.company, ["approval_threshold_refund", "announcement_requires_approval", "approval_threshold_waiver"], as_dict=True)
+		self.assertEqual((now.approval_threshold_refund, now.announcement_requires_approval, now.approval_threshold_waiver), (50000, 0, 100))
+
+	def test_the_request_cannot_be_approved_by_the_person_who_made_it(self):
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_write_off", 0)
+		president = make_user([roles.PRESIDENT, roles.ADMIN], company=self.company)
+		frappe.set_user(president)
+		doc = frappe.get_doc("Estate Settings", self.company)
+		doc.approval_threshold_write_off = 9999
+		doc.flags.ignore_permissions = True
+		doc.save()
+		frappe.set_user(president)
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"kind": approvals.RULES, "status": approvals.PENDING})
+		with self.assertRaises(frappe.PermissionError):
+			approvals.approve(req.name)
+
 	def test_rejection_changes_nothing(self):
 		frappe.set_user(self.u[roles.FINANCE])
 		doc = self.fake_doc()

@@ -30,7 +30,7 @@
 <table><tr><th>Date</th><th>What</th><th class="num">Amount</th></tr>
 {% for e in credit.entries %}
 <tr><td>{{ e.date }}</td>
-<td>{{ e.category.replace("_", " ") }}{% if e.reference %} <span class="muted">{{ e.reference }}</span>{% endif %}</td>
+<td>{{ {"sweep": "Share of residents' payments", "topup": "Top-up", "onboarding_prepayment": "Onboarding prepayment", "onboarding_fee": "Onboarding fee", "subscription": "Subscription", "vat": "VAT", "true_up": "Extra units", "overage": "Extra units", "adjustment": "Adjustment", "refund": "Refund", "refund_reversal": "Refund reversed", "whatsapp": "WhatsApp messages"}.get(e.category, e.category.replace("_", " ")) }}{% if e.reference %} <span class="muted">{{ e.reference }}</span>{% endif %}</td>
 <td class="num">{{ "-" if e.kind == "debit" else "+" }}₦{{ "{:,.2f}".format(e.amount) }}</td></tr>
 {% endfor %}</table>
 <h2 style="font-size:1.05rem">Receipts for licence credit</h2>
@@ -38,7 +38,7 @@
 {% for r in credit.receipts %}
 <tr><td><a href="/api/method/estate_ops.licensing.credit.receipt?number={{ r.number }}">{{ r.number }}</a></td><td>{{ r.paid_on }}</td>
 <td class="num">₦{{ "{:,.2f}".format(r.amount) }}</td><td class="num">{% if r.balance_after is not none %}₦{{ "{:,.2f}".format(r.balance_after) }}{% else %}<span class="muted">invoice {{ r.invoice_number }}</span>{% endif %}</td></tr>
-{% endfor %}</table><p class="muted">A receipt is not a tax invoice. The sweeps from your residents' payments are itemised, with their monthly total, on the monthly statement.</p>
+{% endfor %}</table><p class="muted">A receipt is not a tax invoice. The share of your residents' payments is itemised, with their monthly total, on the monthly statement.</p>
 {% else %}<p class="muted">Each top-up you make gets a receipt here.</p>{% endif %}
 {% if credit.invoices %}<h2 style="font-size:1.05rem">Renewal and maintenance invoices</h2>
 <table><tr><th>Invoice</th><th>Covers from</th><th class="num">Amount</th><th>Status</th></tr>

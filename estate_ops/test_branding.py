@@ -130,6 +130,39 @@ class TestFlexsourceOnlySettings(IntegrationTestCase):
 		self.assertEqual(meta.get_field("announcement_requires_approval").permlevel, 0)  # the Estate Administrator's
 		self.assertNotIn("System Manager", [f.label or "" for f in meta.fields if f.fieldtype == "Section Break"][1])
 
+	def test_billing_the_email_domain_and_the_template_set_are_flexsource_only_too(self):
+		meta = frappe.get_meta("Estate Settings")
+		for name in ("billing_enabled", "resident_email_domain", "wa_template_set"):
+			self.assertEqual(meta.get_field(name).permlevel, 2, name)
+
+	def test_no_field_is_in_a_section_the_reader_cannot_see(self):
+		"""The form lays fields out in `field_order`: a field a person may read must not sit in a section whose break needs a higher level."""
+		meta = frappe.get_meta("Estate Settings")
+		section = None
+		for f in meta.fields:
+			if f.fieldtype in ("Section Break", "Tab Break"):
+				section = f
+			elif section is not None:
+				self.assertLessEqual(int(section.permlevel or 0), int(f.permlevel or 0), f"{f.fieldname} sits in {section.fieldname}")
+
+	def test_the_transfer_window_label_text_and_code_agree(self):
+		meta = frappe.get_meta("Estate Settings")
+		f = meta.get_field("transfer_session_minutes")
+		self.assertIn("15 to 480", f.label)
+		self.assertIn("15 to 480", f.description)
+
+	def test_switching_billing_is_logged_like_the_notifications_gate(self):
+		from estate_ops.utils.estate_test_fixtures import make_company
+
+		company = make_company("Billing Gate Log Estate")
+		doc = frappe.get_doc("Estate Settings", company) if frappe.db.exists("Estate Settings", company) else frappe.get_doc(
+			{"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
+		doc.reload()
+		before = frappe.db.count("Master Action Log", {"action": "Monthly billing switched on"})
+		doc.billing_enabled = 1
+		doc.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.count("Master Action Log", {"action": "Monthly billing switched on"}), before + 1)
+
 	def test_switching_the_gate_is_logged(self):
 		from estate_ops.utils.estate_test_fixtures import make_company
 
