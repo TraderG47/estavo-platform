@@ -35,3 +35,11 @@ licences:   # written by ops/license.py: every licence issued, oldest first. Nev
     serial: L-20261219-DEM-886cb8
     sha256: sha256:d477a0d04f63c9b2069ed5c97e781a020f6f480d1dff459b1ef943ad0fc8f55e
     start: '2026-12-19'
+entitlements:   # written by ops/features.py: every entitlements document issued, oldest first. Never edit by hand.
+  - grants: [access_codes, fines, garbage_collection, levies, move_out, ownership_change, short_let]
+    issued_at: '2026-12-26T13:49:37Z'
+    issuer: gabriel
+    kid: estavo-2026-1
+    requested_by: provisioning (staging base set)
+    serial: E-20261226-DEM-95a609
+    sha256: sha256:07ea6c0300a26ea1e579d46b03ade91c22cb5d49a279aa7f8a019c079463cb10

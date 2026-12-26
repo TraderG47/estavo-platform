@@ -226,7 +226,15 @@ def run(h, argv, by=None) -> object:
 			sys.exit(f"no renewal or maintenance invoice {a.number}")
 		return {"number": a.number, **out}
 	if a.cmd == "renewals-due":
-		return [{k: r[k] for k in ("number", "client", "environment", "kind", "covers_from", "covers_to")} for r in h.ledger.renewals_waiting()]
+		from estavo_hooks import renewals as renewals_mod
+
+		out = []
+		for r in h.ledger.renewals_waiting():
+			row = {k: r[k] for k in ("number", "client", "environment", "kind", "covers_from", "covers_to")}
+			inv = h.ledger.renewal_invoice_by_number(r["number"])
+			rcp = h.ledger.query("select number from receipts where entry_id = ?", (renewals_mod.INVOICE_RECEIPT_BASE + inv["id"],)) if inv else []
+			out.append({**row, "receipt_number": rcp[0]["number"] if rcp else ""})
+		return out
 	if a.cmd == "renewal-done":
 		return {"number": a.number, "recorded": h.ledger.mark_renewal_done(a.number, a.serial, by)}
 	if a.cmd == "platform-ledger":

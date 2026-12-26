@@ -9,6 +9,7 @@
   the tenant's licence payment cut-off, without a subaccount, or (on live keys) before it is verified.
 """
 
+import datetime as dt
 import hashlib
 import hmac
 import ipaddress
@@ -895,7 +896,11 @@ class Hooks:
 	def api_wallet(self, tenant, body):
 		"""The client's prepaid subscription credit: balance, what is expected, whether the licence has been activated, the last entries."""
 		found = licence_mod.payload(self.cfg, tenant) or {}
-		return self.json(wallet_mod.summary(self.ledger, tenant["id"], self.env_of(tenant), found.get("plan"), found.get("terms")))
+		out = wallet_mod.summary(self.ledger, tenant["id"], self.env_of(tenant), found.get("plan"), found.get("terms"))
+		day = self.today() if callable(self.today) else (self.today or dt.date.today())
+		bank = ps_mod.bank_details(self.ledger, day)  # Flexsource's own account: entered with `platform-setting`, None until all three are set
+		out["transfer"] = {**bank, "reference": f"{tenant['short_code']}-LIC"} if bank else None  # the narration the client must use
+		return self.json(out)
 
 	def api_status(self, tenant, body):
 		st = self.licence(tenant)
