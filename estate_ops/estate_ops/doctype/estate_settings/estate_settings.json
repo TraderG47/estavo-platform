@@ -52,6 +52,7 @@
   "notifications_enabled",
   "wa_templates_section",
   "wa_templates_help",
+  "wa_template_set",
   "wa_template_verification_prompt",
   "wa_template_household_invite",
   "wa_template_invoice_issued",
@@ -75,6 +76,7 @@
   "service_fines",
   "services_col",
   "service_move_out",
+  "service_levies",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -301,6 +303,13 @@
    "default": "1"
   },
   {
+   "fieldname": "service_levies",
+   "fieldtype": "Check",
+   "label": "Levies",
+   "default": "1",
+   "description": "Levy runs. Off: no levy run can be made or run; existing levy invoices stay."
+  },
+  {
    "fieldname": "branding_section",
    "fieldtype": "Section Break",
    "label": "Branding"
@@ -435,6 +444,15 @@
    "fieldname": "wa_templates_help",
    "fieldtype": "HTML",
    "options": "<p class='text-muted'>Approved template names from WhatsApp Manager (see docs/whatsapp-templates.md). Leave a field blank until that template is approved: that message goes by email instead. The landlord escalation template is the field under <b>Escalation to landlord</b>.</p>"
+  },
+  {
+   "fieldname": "wa_template_set",
+   "fieldtype": "Select",
+   "permlevel": 2,
+   "label": "Template set",
+   "options": "\nestate\nrental",
+   "read_only": 1,
+   "description": "The starter set this estate's template mapping was seeded from at provisioning (estate or rental). Only messages in it are filled when their template is approved."
   },
   {
    "fieldname": "wa_template_verification_prompt",
@@ -1111,7 +1129,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-25 08:43:38.154254",
+ "modified": "2026-12-26 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

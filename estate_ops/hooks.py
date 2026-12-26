@@ -355,6 +355,10 @@ permission_query_conditions = {
 	"Infraction Type": "estate_ops.services.query_fines",
 	"Move Out Request": "estate_ops.services.query_move_out",
 	"Move Out Person": "estate_ops.services.query_move_out",
+	"LAWMA Defaulter": "estate_ops.services.query_garbage_collection",
+	"Levy Run": "estate_ops.services.query_levies",
+	"Ownership Change Request": "estate_ops.services.query_ownership_change",
+	"Ownership Change Owner": "estate_ops.services.query_ownership_change",
 }
 has_permission = {
 	"Contact": "estate_ops.auditor.setup.contact_has_permission",
@@ -377,6 +381,10 @@ has_permission = {
 	"Infraction Type": "estate_ops.services.has_permission",
 	"Move Out Request": "estate_ops.services.has_permission",
 	"Move Out Person": "estate_ops.services.has_permission",
+	"LAWMA Defaulter": "estate_ops.services.has_permission",
+	"Levy Run": "estate_ops.services.has_permission",
+	"Ownership Change Request": "estate_ops.services.has_permission",
+	"Ownership Change Owner": "estate_ops.services.has_permission",
 }
 on_login = ["estate_ops.master.on_login", "estate_ops.auditor.setup.on_login", "estate_ops.access.guard_keys.on_login"]
 before_login = ["estate_ops.access.guard_keys.before_login"]

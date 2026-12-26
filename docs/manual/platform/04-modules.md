@@ -28,8 +28,8 @@ _Status: derived from the code on main (`estate_ops/services.py`, Estate Setting
 | Pay with Transfer | A one-time transfer account per payment (window `transfer_session_minutes`) | Live | with payments | Flexsource only | Paystack payments | transfer page | Kept | — |
 | missed-payment checks (`reconcile_enabled`) | Asks Paystack about payments a missed webhook did not report | Live | on, every 10 min | Flexsource only (permission level 2) | Paystack payments | reconcile job | Kept | — |
 | licence credit (Flow/Annual/Own) | Plans, monthly debit, sweep, statements, Tax Invoices, receipts, renewal invoices, pay links | Live | per signed licence | Flexsource only (licence) | hooks | /subscription-credit, jobs | n/a | — |
-| WhatsApp | Message sending, templates, commands over WhatsApp | Built, off by default (sending needs Meta secrets; phase 2 branch not merged) | off | Flexsource only: sender number, phone number ID and every template name (level 2); the go-live gate above | Meta app secret, approved templates | all WhatsApp messages and commands | Kept | Q12 templates under review |
-| entitlements | Signed per-tenant list of modules a tenant may use | Coming | tenant-type base set | Flexsource only | — | — | — | phase 5 (branch, not merged) |
+| WhatsApp | Message sending, templates, commands over WhatsApp | Built, off by default (merged 26 Dec; sending needs the Meta secrets and `notifications_enabled`) | off | Flexsource only: sender number, phone number ID and every template name (level 2); the go-live gate above | Meta app secret, approved templates | all WhatsApp messages and commands | Kept | Q12 templates under review |
+| entitlements (`ops/features.py`) | Signed per-tenant list of the features a tenant may use: `access_codes`, `garbage_collection`, `levies`, `fines`, `move_out`, `ownership_change`, `short_let`; an estate's own switch works only within it | Built (merged 26 Dec) | tenant-type base set (estate: all seven; rental: `levies`) | Flexsource only (Master, signed) | — | a feature that is not granted is off for the estate whatever its own switch says | Kept; granting again resumes | spec-multitenancy.md 8.3 |
 | rentals (key `rentals`) | Properties, leases, rent schedule, reviews, quit notices, exit certificates | Coming | off | Flexsource only (Master flag) | entitlements, payee subaccounts | — | — | spec-rentals-module.md |
 | ISP integration with NETAVO (key `isp_netavo`) | Links units to residents' internet services, shows each service's status, and places or releases the estate's own holds by rule or by hand, through the NETAVO API only (ESTAVO never switches internet on) | Coming | off | Flexsource only (Master-assigned) | entitlements (phase 5), a NETAVO sandbox; the registry will carry `features: [isp_netavo]` | — | — | spec-netavo-integration.md (design only; the NETAVO API is a draft) |
 | console v1 / v2 | Read-only screens; actions including module switches and New client | Coming | — | Operators | — | — | — | spec-multitenancy.md phase 8 |
@@ -37,13 +37,22 @@ _Status: derived from the code on main (`estate_ops/services.py`, Estate Setting
 **Decisions (Gabriel, 25 Dec):**
 1. Announcement settings are changed by the Estate Administrator (label corrected). Anything cost-bearing or tied to Flexsource's Meta account (WhatsApp sending, template names) is Flexsource-only.
 2. `notifications_enabled` is Flexsource-only, a go-live gate after the data is verified; each change is written to the Master action log. Per-notice-type toggles stay with the Estate Administrator.
-3. **Go-live blocker: entitlements (phase 5).** Without them a client Administrator can switch on any module within their tenant type (only `access_codes`, `fines` and `move_out` are in the code's `SERVICES` table; the other switches are plain Estate Settings fields). No paying client until phase 5 is merged.
-4. WhatsApp stays *Built, off by default*; the messaging page is *Coming* until phase 2 is merged and the Meta secret is in.
+3. **Entitlements (phase 5) are merged (26 Dec)**, which clears the go-live blocker once they are deployed and each tenant has its signed list: a client Administrator can switch a service on only if you have granted it. A tenant with no valid list falls back to its tenant type's base set and Flexsource is alerted once.
+4. WhatsApp (phase 2) is merged and stays *Built, off by default*: nothing is sent until the Meta secret is installed, a number is assigned to the tenant and Flexsource switches `notifications_enabled` on at go-live.
 
 ## Enabling and disabling today
 _Status: **Live**_
 
-There is no `ops` command for module switches: they are fields of **Estate Settings** on the client's site, so the procedure is the same for the client's Estate Administrator and for you.
+**What you grant** (the entitlement list) is changed with `ops/features.py`; **what the estate switches on within it** is a field of **Estate Settings** on the client's site, the same for the client's Estate Administrator and for you.
+
+```
+ops/features.py list                          # every feature declared in this release
+ops/features.py show <tenant>                 # what the registry records and what the site verifies
+ops/features.py grant <tenant> <key>...      # add to the grants (a customer tenant needs --confirm --requested-by "<who asked>")
+ops/features.py revoke <tenant> <key>...     # withdraw; the data is kept, granting again resumes
+ops/features.py ensure <tenant>              # provisioning: a staging tenant gets its type's base set
+```
+Each change signs a complete new list through `ops/license.py` (the only code that opens the signing key), installs it on the site and logs it in `ops/tenants/<tenant>.yaml` under `entitlements:`: commit that.
 
 **Client-switchable** (Estate Administrator, or you through **Open**): Estate Settings → *Services & modules* (access codes, fines, move-out) and the `enable_*` fields of *Resident lifecycle*. **Flexsource-only** (permission level 1 or 2: payment mode, LAWMA, missed-payment checks, automatic notifications, the WhatsApp number and template names): sign in as an operator, **Open** the client from `/console`, then Estate Settings.
 
