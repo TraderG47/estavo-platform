@@ -23,7 +23,9 @@ from estate_ops import roles
 
 DOCTYPE = "Approval Request"
 WAIVER, WRITE_OFF, REFUND, CHARGE = "Waiver or discount", "Write-off", "Refund", "Charge change"
+RULES = "Approval rules"  # a change that lets more through without approval (a higher limit, announcement approval switched off)
 THRESHOLD_FIELD = {WAIVER: "approval_threshold_waiver", WRITE_OFF: "approval_threshold_write_off", REFUND: "approval_threshold_refund"}
+RULE_LIMITS = tuple(THRESHOLD_FIELD.values())
 PENDING, APPROVED, REJECTED, APPLIED = "Pending", "Approved", "Rejected", "Applied"
 
 
@@ -56,7 +58,7 @@ def needs_approval(kind: str, company: str | None, amount: float | None) -> bool
 	return limit is None or flt(amount) > limit
 
 
-def _create(kind, company, doc, amount, summary, payload=None) -> str:
+def _create(kind, company, doc, amount, summary, payload=None, commit=True) -> str:
 	req = frappe.get_doc({
 		"doctype": DOCTYPE, "kind": kind, "company": company, "reference_doctype": doc.doctype,
 		"reference_name": doc.name if not doc.is_new() else "", "amount": flt(amount), "summary": summary[:500],
@@ -67,7 +69,7 @@ def _create(kind, company, doc, amount, summary, payload=None) -> str:
 		frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "document_type": DOCTYPE,
 		                "document_name": req.name, "subject": f"Approval needed: {kind}, {summary[:120]}"}).insert(ignore_permissions=True)
 	# The request must survive the refusal that follows: nothing of the refused document has been written yet.
-	if not frappe.flags.in_test:
+	if commit and not frappe.flags.in_test:
 		frappe.db.commit()
 	return req.name
 
@@ -169,11 +171,34 @@ def _charge_rows(rows, fields):
 	return sorted(json.dumps({f: r.get(f) for f in fields}, default=str, sort_keys=True) for r in rows or [])
 
 
+def loosened_rules(before, doc) -> dict:
+	"""The approval rules this save would loosen: {field: new value}. A higher limit lets more through without approval, and switching the
+	approval of Estate Office announcements off removes one. Lowering a limit or switching approval on protects more and is not listed."""
+	out = {}
+	for field in RULE_LIMITS:
+		if flt(doc.get(field)) > flt(before.get(field)):
+			out[field] = flt(doc.get(field))
+	if int(before.get("announcement_requires_approval") or 0) and not int(doc.get("announcement_requires_approval") or 0):
+		out["announcement_requires_approval"] = 0
+	return out
+
+
 def estate_settings_validate(doc, method=None):
-	"""The estate's charge schedule (amounts, new or removed charges) changes only on approval; its first set-up at
-	onboarding (no charges defined yet) does not wait."""
+	"""Estate Settings: (1) a change that LOOSENS the approval rules waits for an Estate President, while one that tightens them applies at
+	once: only the loosened fields are held (put back to what they were) and the rest of the save goes through; (2) the estate's charge
+	schedule (amounts, new or removed charges) changes only on approval, and its first set-up at onboarding does not wait."""
 	before = doc.get_doc_before_save()
-	if not before or not before.get("default_charges"):
+	if not before:
+		return
+	held = loosened_rules(before, doc)
+	if held and needs_approval(RULES, doc.name, None):
+		for field in held:
+			doc.set(field, before.get(field))
+		summary = "; ".join(f"{doc.meta.get_label(f)}: {before.get(f)} to {v}" for f, v in held.items())
+		_create(RULES, doc.name, doc, None, summary, payload={"doctype": doc.doctype, "name": doc.name, **held}, commit=False)
+		frappe.msgprint(_("Sent to the Estate President for approval ({0}). The other changes were saved; these stay as they were until it is approved.").format(summary),
+		                title=_("Waiting for approval"), indicator="orange")
+	if not before.get("default_charges"):
 		return  # initial set-up
 	fields = ("item", "charge_kind", "unit_type", "amount", "billed_party", "if_unit_vacant")
 	if _charge_rows(before.get("default_charges"), fields) != _charge_rows(doc.get("default_charges"), fields):

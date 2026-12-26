@@ -38,9 +38,23 @@ def _handle_incoming():
 		frappe.throw("Invalid signature", frappe.PermissionError)
 
 	payload = json.loads(raw_body)
+	from estate_ops.whatsapp import channel
+
+	if not channel.enabled():
+		return "OK"  # an email-only site has no number: nothing to receive
+	mine, waba = channel.own_number(), channel.own_waba()
 	for entry in payload.get("entry", []):
 		for change in entry.get("changes", []):
 			value = change.get("value", {})
+			number = str((value.get("metadata") or {}).get("phone_number_id") or "")
+			if not number:  # a WABA-level event: on the estate's own WABA, refresh template statuses
+				if (change.get("field") == "message_template_status_update" and waba and str(entry.get("id")) == waba
+						and not channel.shared_waba()):
+					frappe.enqueue("estate_ops.whatsapp.template_api.sync_statuses", queue="short", job_id="wa-template-sync", deduplicate=True)
+				continue
+			if mine and number != mine:  # estavo-hooks sends a POST to every estate it concerns: skip the others' changes
+				frappe.logger("whatsapp").info(f"skipped a change for number {number}: not this estate's")
+				continue
 			# Delivery statuses of messages we sent: record them, never treat them as inbound (no reply).
 			statuses = value.get("statuses", []) or []
 			for event in statuses:

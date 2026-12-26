@@ -37,6 +37,8 @@ NEEDS = {
 	"enable_gate_exit_check": ("enable_exit_form",),
 	"stop_access_billing_on_hold": ("enable_access_hold",),
 }
+# switch -> the service it is (8.1, 8.3)
+SERVICE_SWITCHES = {"enable_short_let": "short_let", "enable_ownership_change": "ownership_change"}
 ROLE_TABLE = "exit_form_email_roles"
 DEFAULT_EXIT_ROLES = ("Estate President", "Estate Administrator", "Finance Office", "Estate Office", "System Manager")
 # Never emailed the exit form, and refused in the role list: auditors (no phone numbers), service accounts, gate guards.
@@ -47,6 +49,11 @@ AUDITED = tuple(SWITCHES) + tuple(VALUES)
 def is_enabled(company: str | None, switch: str) -> bool:
 	if switch not in SWITCHES:
 		raise KeyError(switch)
+	if switch in SERVICE_SWITCHES:  # a switch that is a service (8.1): never on without the Master's grant
+		from estate_ops import services
+
+		if not services.entitled(SERVICE_SWITCHES[switch]):
+			return False
 	value = frappe.db.get_value("Estate Settings", company, switch) if company else None
 	return bool(int(SWITCHES[switch] if value in (None, "") else value))
 

@@ -101,8 +101,11 @@ def no_template_reason(key: str) -> str:
 
 
 def template_missing(company, key: str) -> bool:
-	"""A message that is sent with a WhatsApp template, whose template is not named in Estate Settings."""
-	return bool(SETTING_FIELDS.get(key)) and key not in RETIRED_KEYS and not template_name(company, key)
+	"""A message that is sent with a WhatsApp template, whose template is not named in Estate Settings. Never on an
+	email-only site (spec 5): there, no message has a template to miss."""
+	from estate_ops.whatsapp import channel
+
+	return channel.enabled() and bool(SETTING_FIELDS.get(key)) and key not in RETIRED_KEYS and not template_name(company, key)
 
 
 def messages_without_template(company) -> list:
@@ -225,7 +228,10 @@ def send(
 		return result
 
 	email, mobile = (frappe.db.get_value("Contact", contact, ["email_id", "mobile_no"]) or (None, None)) if contact else (None, None)
-	template = template_name(company, key)
+	from estate_ops.whatsapp import channel
+
+	wa_on = channel.enabled()  # an email-only site: no WhatsApp at all, and nothing logged as missing (spec 5)
+	template = template_name(company, key) if wa_on else None
 
 	# --- WhatsApp
 	held = False

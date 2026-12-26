@@ -2,7 +2,7 @@
 {% block estate_body %}
 {% if state != "ok" %}
 <h1>Your report</h1>
-<section class="card"><p>This link has expired, send LOGIN on WhatsApp to open your account.</p></section>
+<section class="card"><p>{% if whatsapp_on is not defined or whatsapp_on %}This link has expired, send LOGIN on WhatsApp to open your account.{% else %}This link has expired: log in to open your account.{% endif %}</p></section>
 {% else %}
 <h1>{{ issue.name }}: {{ issue.subject }}</h1>
 {% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
@@ -27,6 +27,6 @@
 		<button class="btn btn-primary" type="submit">Send</button></form>
 </section>
 {% else %}<p class="muted">This issue is closed.</p>{% endif %}
-<p class="muted">This link opens this report only and works until it expires. For the rest of your account, send LOGIN on WhatsApp.</p>
+<p class="muted">This link opens this report only and works until it expires. {% if whatsapp_on is not defined or whatsapp_on %}For the rest of your account, send LOGIN on WhatsApp.{% else %}For the rest of your account, log in.{% endif %}</p>
 {% endif %}
 {% endblock %}

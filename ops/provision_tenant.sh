@@ -78,7 +78,7 @@ t = registry.load()[sys.argv[2]]
 print(json.dumps({"site": t["site_name"], "company": t["company"]["name"], "abbr": t["short_code"],
 	"country": t["company"]["country"], "currency": t["company"]["currency"], "time_zone": t["company"]["time_zone"],
 	"tenant_type": t["tenant_type"], "short_code": t["short_code"], "tenant_id": t["id"],
-	"staging": bool(t["staging"])}))
+	"staging": bool(t["staging"]), "whatsapp": {k: t["whatsapp"].get(k) for k in ("phone_number_id", "waba_id", "waba")}}))
 PY
 )
 bexec bash -c 'cd sites && ../env/bin/python - "$@"' _ "$SITE" "$CFG" < "$REPO/ops/provision/setup_tenant.py"
@@ -94,6 +94,8 @@ fi
 say "licence"
 if [ "$STATUS" != "suspended" ]; then
 	"$REPO/ops/license.py" ensure "$TENANT"  # a staging tenant gets a demo; any other tenant needs one issued first
+	say "entitlements"
+	"$REPO/ops/features.py" ensure "$TENANT"  # a staging tenant gets its base set; any other tenant is granted explicitly
 fi
 
 if [ "$STATUS" != "suspended" ] && grep -q '"staging": true' <<<"$CFG"; then

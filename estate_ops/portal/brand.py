@@ -12,6 +12,9 @@ def website_icons(context):
 	from estate_ops import branding
 
 	brand = branding.settings()
+	from estate_ops.whatsapp import channel
+
+	context["whatsapp_on"] = channel.enabled()  # an email-only site never tells a resident to use WhatsApp (spec 5)
 	context["estavo_brand"] = brand
 	if not context.get("description"):
 		context["description"] = brand.meta_description

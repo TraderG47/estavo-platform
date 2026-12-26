@@ -2,10 +2,10 @@
 {% block estate_body %}
 {% if state != "ok" %}
 <h1>Pay</h1>
-<section class="card"><p>This link has expired, send PAY on WhatsApp for a new one.</p></section>
+<section class="card"><p>{% if whatsapp_on is not defined or whatsapp_on %}This link has expired, send PAY on WhatsApp for a new one.{% else %}This link has expired: log in to pay, or ask the estate office for a new one.{% endif %}</p></section>
 {% else %}
 <h1>Pay — {{ customer_name }}</h1>
 {% include "templates/includes/estate_pay_screen.html" %}
-<p class="muted">This link works for payments until {{ frappe.utils.format_datetime(expires, "d MMM yyyy") }} and opens this page only. To see the rest of your account, send LOGIN on WhatsApp.</p>
+<p class="muted">This link works for payments until {{ frappe.utils.format_datetime(expires, "d MMM yyyy") }} and opens this page only. {% if whatsapp_on is not defined or whatsapp_on %}To see the rest of your account, send LOGIN on WhatsApp.{% else %}To see the rest of your account, log in.{% endif %}</p>
 {% endif %}
 {% endblock %}

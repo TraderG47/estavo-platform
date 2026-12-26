@@ -9,6 +9,9 @@ GRAPH_API_VERSION = "v21.0"
 
 
 def _config():
+	from estate_ops.whatsapp import channel
+
+	channel.require()
 	access_token = frappe.conf.get("whatsapp_access_token")
 	phone_number_id = frappe.conf.get("whatsapp_phone_number_id")
 	if not access_token or not phone_number_id:
@@ -22,7 +25,9 @@ def _guard(to: str, reply: bool):
 	"""Every send passes here. Only a reply to the number's own message goes to a number that
 	has not opted in (whatsapp/optin.py). Nothing at all is sent while the ESTAVO licence is on hold."""
 	from estate_ops.licensing import enforce
+	from estate_ops.whatsapp import channel
 
+	channel.require()  # email-only site: never sent, by any path
 	if enforce.notices_stopped():
 		raise enforce.ServiceOnHold(enforce.NOTICES_STOPPED_REASON)
 	if reply:

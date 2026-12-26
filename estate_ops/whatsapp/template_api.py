@@ -227,6 +227,42 @@ TEMPLATES = [
 ]
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 
+# The starter sets (spec 5): which messages an estate's template mapping covers, by tenant type. Provisioning records
+# the set on the estate (Estate Settings `wa_template_set`); from then on that estate's mapping is its own, and a change
+# here never changes an existing estate's chosen names.
+RENTAL_KEYS = frozenset({
+	"invoice_issued", "payment_receipt", "payment_reminder", "household_invite", "landlord_escalation", "issue_update",
+	"monthly_statement", "pre_due_reminder", "overdue_notice", "credit_low", "role_change", "new_notice",
+})
+STARTER_KEYS = {"estate": frozenset(BY_KEY), "rental": RENTAL_KEYS & frozenset(BY_KEY)}
+
+
+def starter_keys(company) -> frozenset:
+	kind = frappe.db.get_value("Estate Settings", company, "wa_template_set") or "estate"
+	return STARTER_KEYS.get(kind, STARTER_KEYS["estate"])
+
+
+def seed_mapping(company: str, kind: str):
+	"""Provisioning, once: record the estate's starter set and fill its fields from templates already approved."""
+	if kind not in STARTER_KEYS:
+		frappe.throw(f"unknown template set {kind}")
+	frappe.db.set_value("Estate Settings", company, "wa_template_set", kind, update_modified=False)
+	for row in frappe.get_all(DOCTYPE, filters={"status": "APPROVED", "category": "UTILITY"}, pluck="name"):
+		fill_settings(frappe.get_doc(DOCTYPE, row), companies=[company])
+
+
+class SharedPool(frappe.ValidationError):
+	pass
+
+
+def _own_waba_only():
+	"""On Flexsource's WABA the estavo_* templates are one pool for every estate on it: they are created and
+	retired at platform level, never by one estate's site."""
+	from estate_ops.whatsapp import channel
+
+	if channel.shared_waba():
+		raise SharedPool("This estate uses the shared ESTAVO templates: they are managed by ESTAVO, not from this site.")
+
 
 # --- Graph API ---------------------------------------------------------------
 
@@ -278,6 +314,7 @@ def build_payload(definition: dict, name: str) -> dict:
 
 
 def create_remote(definition: dict, name: str) -> dict:
+	_own_waba_only()
 	token, waba = _config()
 	response = requests.post(
 		f"https://graph.facebook.com/{GRAPH_API_VERSION}/{waba}/message_templates",
@@ -297,6 +334,7 @@ class TemplateSubmitError(Exception):
 def delete_remote(name: str) -> dict:
 	"""Delete a template (all languages) from the WABA by name. Used once, to retire a template that
 	Meta reclassified; it is never called by a job."""
+	_own_waba_only()
 	token, waba = _config()
 	response = requests.delete(
 		f"https://graph.facebook.com/{GRAPH_API_VERSION}/{waba}/message_templates", params={"name": name},
@@ -374,6 +412,7 @@ def submit_row(row_name: str) -> dict:
 
 def submit_all() -> list:
 	"""Submit every template in order; one failing doesn't stop the rest."""
+	_own_waba_only()
 	ensure_rows()
 	frappe.db.commit()
 	results = []
@@ -467,15 +506,17 @@ def _after_status(name: str, remote: dict):
 		frappe.db.set_value(DOCTYPE, name, "notified_state", "")
 
 
-def fill_settings(row):
-	"""Put an approved template name into the matching Estate Settings field,
-	unless that field already names a different, non-older template."""
+def fill_settings(row, companies=None):
+	"""Put an approved template name into the matching Estate Settings field, for each estate whose starter set has
+	that message, unless that field already names a different, non-older template."""
 	definition = BY_KEY.get(row.template_key)
 	if not definition:  # a retired template: nothing to fill
 		return
 	field = definition["field"]
 	base = definition["name"]
-	for company in frappe.get_all("Estate Settings", pluck="name"):
+	for company in companies or frappe.get_all("Estate Settings", pluck="name"):
+		if row.template_key not in starter_keys(company):
+			continue
 		current = (frappe.db.get_value("Estate Settings", company, field) or "").strip()
 		if not current or current.startswith(base):
 			newer = frappe.db.get_value(DOCTYPE, current, "version") if current else None

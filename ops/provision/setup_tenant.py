@@ -66,6 +66,17 @@ try:
 		frappe.local.conf.estavo_tenant_type = cfg["tenant_type"]
 		done.append(f"tenant type {cfg['tenant_type']}")
 
+	# WhatsApp (spec 5): the number, its WABA and whose WABA it is, from the registry; no number = email-only
+	wa = cfg.get("whatsapp") or {}
+	wanted = {"estavo_whatsapp": 1 if wa.get("phone_number_id") else 0,
+		"whatsapp_phone_number_id": str(wa.get("phone_number_id") or ""),
+		"whatsapp_business_account_id": str(wa.get("waba_id") or ""), "whatsapp_waba": wa.get("waba") or ""}
+	for key, value in wanted.items():
+		if frappe.conf.get(key) != value:
+			update_site_config(key, value)
+			frappe.local.conf[key] = value
+			done.append(key)
+
 	if bool(frappe.conf.get("estavo_staging")) != bool(cfg.get("staging")):  # demo data goes only where this is set
 		update_site_config("estavo_staging", 1 if cfg.get("staging") else 0)
 		done.append(f"staging {bool(cfg.get('staging'))}")
@@ -77,6 +88,9 @@ try:
 		from estate_ops import services
 
 		services.apply_defaults(company, cfg["tenant_type"])  # once: afterwards only the estate changes them
+		from estate_ops.whatsapp import template_api
+
+		template_api.seed_mapping(company, cfg["tenant_type"])  # once: the estate's mapping is its own from here
 		done.append("Estate Settings")
 
 	# the neutral ESTAVO default showing the estate's own name: Frappe's site names and email footer follow it

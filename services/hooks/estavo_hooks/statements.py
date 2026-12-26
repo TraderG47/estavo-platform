@@ -33,7 +33,7 @@ CHARGES = ("subscription", "whatsapp", "onboarding_fee", "true_up", "overage", "
 LABELS = {
 	"subscription": "Subscription", "whatsapp": "WhatsApp usage", "onboarding_fee": "Onboarding fee", "true_up": "Unit true-up",
 	"overage": "Units above the licence", "rent_fee_offline": "Rent fees settled offline", "refund": "Refund",
-	"onboarding_prepayment": "Onboarding prepayment", "topup": "Top-ups", "sweep": "Rent and payment sweeps",
+	"onboarding_prepayment": "Onboarding prepayment", "topup": "Top-ups", "sweep": "Share of residents' payments",
 	"refund_reversal": "Refund reversals", "adjustment": "Adjustments", "vat": "VAT",
 }
 BILLER = {"name": "Flexsource Ltd", "line": "ESTAVO platform billing", "email": "billing@flexsourceltd.com"}  # the tax number is a platform setting

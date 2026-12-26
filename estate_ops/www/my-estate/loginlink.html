@@ -1,5 +1,5 @@
 {% extends "templates/estate_page.html" %}
 {% block estate_body %}
 <h1>Log in</h1>
-<section class="card"><p>This link has expired, send LOGIN on WhatsApp for a new one.</p></section>
+<section class="card"><p>{% if whatsapp_on is not defined or whatsapp_on %}This link has expired, send LOGIN on WhatsApp for a new one.{% else %}This link has expired: log in, or ask the estate office for a new one.{% endif %}</p></section>
 {% endblock %}

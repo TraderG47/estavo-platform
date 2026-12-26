@@ -69,7 +69,7 @@
 	{% if key_login %}
 	<dialog id="key-dialog">
 		<h2 style="margin-top:0">Enter your gate key</h2>
-		<p class="muted">Send GATE to the estate WhatsApp number to get one.</p>
+		<p class="muted">{% if whatsapp_on is not defined or whatsapp_on %}Send GATE to the estate WhatsApp number to get one.{% else %}Ask the estate office for one.{% endif %}</p>
 		<button type="button" id="key-scan" class="needs-camera">Scan key</button>
 		<textarea id="key-text" rows="3" placeholder="Paste the key message here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
 		<button type="button" id="key-paste" class="ok">Paste key and sign in</button>
