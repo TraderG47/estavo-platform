@@ -1,6 +1,6 @@
 # A2 · Tenants
 
-Applies to: main @ 173b822 + settings-gates, 25 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
 
 The complete end-to-end procedure, with every command, is **`docs/onboarding-new-client.md`** (run once on a throwaway tenant on 25 Dec 2026; its section 12 lists what the run found). This chapter explains the parts and the other lifecycle actions.
 
@@ -40,10 +40,12 @@ _Status: **Live**_
 
 `ops/provision_tenant.sh <id> --migrate` (safe to repeat; it never deletes). It creates the site with ERPNext and the ESTAVO app, runs the setup wizard headlessly, sets the host name and maintenance mode, licenses a staging tenant, loads demo data for staging only, registers the client on the console, regenerates the domain map and smoke-checks the site. Allow about 25 minutes the first time.
 
+**After provisioning:** run `ops/stack.sh admin-hosts` and add the new client's line to the operator's hosts file (A1), so `<id>.admin.flexsource.internal` resolves on the admin machine.
+
 ## Domains
 _Status: **Live**_
 
-Cloudflare DNS (proxied) and the NPM proxy host are yours to click (section 5 of the onboarding document gives the exact values). An extra name goes under `extra_domains:` in the registry, then `python3 ops/registry.py validate && ops/stack.sh reload-map`. The admin name `<id>.admin.flexsource.internal` needs nothing new (one resolver line covers every client); `ops/stack.sh admin-hosts` prints hosts-file lines for machines without it.
+Cloudflare DNS (proxied) and the NPM proxy host are yours to click (section 5 of the onboarding document gives the exact values). An extra name goes under `extra_domains:` in the registry, then `python3 ops/registry.py validate && ops/stack.sh reload-map`. The admin name `<id>.admin.flexsource.internal` needs a new line in the operator's **hosts file** for each client: run `ops/stack.sh admin-hosts` and add the new line (a resolver line would cover every client, but the hosts file is the setup in use).
 
 ## Staff users, data import, welcome mail
 _Status: **Live**_
@@ -60,6 +62,8 @@ _Status: **Live**_
 _Status: **Live (manual, never automatic)**_
 
 Never by a script and never without Gabriel's OK. Order: take a final backup (`ops/backup.py run <id>`) and confirm it reached R2; export what the client needs; get Gabriel's written OK naming the client; then drop the site (`bench drop-site`) and remove the registry file, the site's secret files and its OAuth client on the console. The hooks ledger is append-only: the client's ledger rows stay (they are the financial record).
+
+**Backups and personal data (NDPA):** the client's backups in R2 (prefix `<id>/`) and any exports are kept only for the **retention period agreed in the contract**. When it ends, list and then delete that prefix from R2 by hand with the R2 configuration (A8), delete any exports and local copies of the client's backups (`~/estavo-stack/backups/<id>/`), and record the date and who did it in the registry notes. Personal data (residents' names, contacts, NINs) goes with the site and its backups; what stays is the ledger's financial rows (amounts, references, dates), which hold no more personal data than a payment reference.
 
 ## New client from the console (console v2)
 _Status: **Coming**_

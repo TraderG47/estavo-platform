@@ -169,6 +169,34 @@ def plan_terms(plan: str, given: dict, licensed_units: int | None, start: dt.dat
 	return terms
 
 
+def price_terms(plan: str, terms: dict) -> list:
+	"""The terms that are the client's price, by plan (and, for Flow, by billing basis): (name, must_be_above_zero)."""
+	if plan == "annual":
+		return [("annual_price", True)]
+	if plan == "perpetual":
+		return [("licence_fee", True), ("annual_maintenance", True)]
+	basis = terms.get("billing_basis", "per_unit")
+	return {"per_unit": [("unit_price", True)], "flat": [("flat_monthly_charge", True)],
+	        "percent_of_rent": [("rent_fee_percent", True), ("rent_fee_minimum_per_unit", False)]}.get(basis, [("unit_price", True)])
+
+
+def require_priced(t: dict, plan: str, given: dict, terms: dict):
+	"""A customer's licence carries the price the client approved, never a placeholder or a zero: every price term of the plan must be
+	given explicitly with --term (the built-in and platform defaults do not count), and each must be above zero (a rent-fee minimum
+	per unit may be an explicit 0). A staging tenant may use the defaults."""
+	if t.get("staging"):
+		return
+	missing = [n for n, _positive in price_terms(plan, {**terms, **given}) if n not in given]
+	zero = [n for n, positive in price_terms(plan, {**terms, **given}) if n in given and positive and not _above_zero(given[n])]
+	if missing or zero:
+		die(f"REFUSED: {t['id']} is a customer tenant: a {plan} licence needs its price set explicitly with --term "
+		    f"{', '.join(f'{n}=<amount>' for n in missing + zero)} (placeholder or zero prices are never signed for a client).", 2)
+
+
+def _above_zero(value) -> bool:
+	return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+
+
 def require_approval(t: dict):
 	"""A customer's plan licence needs the client's approval on record (who, when, which document): spec section 2, Q40."""
 	if t.get("staging"):
@@ -220,6 +248,8 @@ def issue(args):
 		die(f"the {plan} plan runs on mode {core.PLAN_MODE[plan]}: leave --mode out", 2)
 	if plan:
 		require_approval(t)  # before the key is opened
+		given_terms = parse_terms(getattr(args, "term", None))
+		require_priced(t, plan, given_terms, plan_terms(plan, {}, None, site_today(t)))  # before the key is opened
 	kid, key = load_key(args.kid)
 	start = dt.date.fromisoformat(args.start) if args.start else site_today(t)
 	if start > site_today(t):

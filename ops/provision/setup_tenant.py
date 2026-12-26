@@ -71,7 +71,9 @@ try:
 		done.append(f"staging {bool(cfg.get('staging'))}")
 
 	if not frappe.db.exists("Estate Settings", company):
-		frappe.get_doc({"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)
+		from estate_ops.estate_ops.doctype.estate_settings.estate_settings import NEW_ESTATE_VALUES
+
+		frappe.get_doc({"doctype": "Estate Settings", "company": company, **NEW_ESTATE_VALUES}).insert(ignore_permissions=True)  # a new estate: LAWMA off
 		from estate_ops import services
 
 		services.apply_defaults(company, cfg["tenant_type"])  # once: afterwards only the estate changes them

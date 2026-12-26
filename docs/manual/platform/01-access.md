@@ -1,6 +1,6 @@
 # A1 · Access
 
-Applies to: main @ 173b822 + settings-gates, 25 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
 
 Everything an operator does to a client goes through the **admin channel**: a private frontend on `10.100.56.12:8044`, never through NPM or Cloudflare. Estate staff and residents are unaffected.
 
@@ -9,7 +9,8 @@ _Status: **Live**_
 
 **When to do this:** a new admin machine, or the certificate nears expiry. **Who:** Gabriel.
 
-1. Names: your resolver has one line, `address=/admin.flexsource.internal/10.100.56.12`. Without a resolver, run `ops/stack.sh admin-hosts` on billing-main and put the lines it prints in the machine's hosts file.
+1. Names: the actual setup is the **hosts file** on each admin machine (`/etc/hosts`). Run `ops/stack.sh admin-hosts` on billing-main and put the lines it prints in the machine's hosts file: one line per client plus the console. **Every new client adds a line**, so repeat this after provisioning (A2). A resolver line (`address=/admin.flexsource.internal/10.100.56.12`) would cover every client at once, but it is optional and not what is in use.
+   **Working away from the LAN:** the admin address is on the LAN. With `admin-enforce` on, admin work (the console, **Open**, Master links) from outside the LAN needs Tailscale into it first; the hosts-file lines then work as they do on the LAN.
 2. Certificate: one self-signed wildcard for `*.admin.flexsource.internal`, expires **25 Jan 2028**, SHA-256 fingerprint `C4:74:6A:FF:…:1D:17`. There is no CA, so the browser warns on first visit.
 3. Before accepting the warning, compare the fingerprint the browser shows (certificate details, SHA-256) with `ops/admin_cert.py check` on billing-main. Equal: accept. Different: stop, someone may be in the middle.
 4. Renewal (before the expiry; the daily check e-mails alerts@ 30 days before): follow *Renewing it* in `docs/admin-channel.md`. You run it yourself on billing-main, because the key stays there.

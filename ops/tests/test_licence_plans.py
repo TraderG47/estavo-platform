@@ -204,7 +204,9 @@ class TestIssuing(unittest.TestCase):
 		self.assertEqual(cm.exception.code, 2)
 		load_key.assert_not_called()  # refused before the key is opened
 		approved = {**TENANT, "billing_approval": {"approver": "Chair", "date": "2027-01-02", "document": "AGM minute 7"}}
-		self.assertEqual(self.run_issue(approved)["plan"], "annual")
+		with self.assertRaises(SystemExit):  # approved, but no price given: never signed with a placeholder
+			self.run_issue(approved)
+		self.assertEqual(self.run_issue(approved, term=["annual_price=1200000"])["plan"], "annual")
 
 	def test_staging_needs_no_approval(self):
 		self.assertEqual(self.run_issue({**TENANT, "staging": True})["plan"], "annual")

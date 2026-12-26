@@ -84,8 +84,8 @@ stays on your screen only). Everyone else is added by the estate's own President
    ```
    python3 ops/registry.py validate && ops/stack.sh reload-map
    ```
-4. **[cmd] The admin name** `<id>.admin.flexsource.internal` needs nothing new: the resolver line `address=/admin.flexsource.internal/10.100.56.12`
-   covers it. Where you use a hosts file instead: `ops/stack.sh admin-hosts` prints the line to add on each admin machine.
+4. **[cmd] The admin name** `<id>.admin.flexsource.internal`: after provisioning, run `ops/stack.sh admin-hosts` and **add the new line to the
+   operator's hosts file** (`/etc/hosts`) on each admin machine. A resolver line would cover every client, but the hosts file is the setup in use.
 5. Check: `curl -s https://<site_name>/api/method/ping` answers `{"message":"pong"}`; open `https://<id>.admin.flexsource.internal:8044/api/method/ping` from an admin machine.
 
 ## 6. Paystack subaccount  [you + cmd]
