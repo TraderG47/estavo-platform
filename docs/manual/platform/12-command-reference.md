@@ -24,12 +24,18 @@ options:
 ## `ops/backup.py`
 
 ```
-usage: backup.py [-h] {run,list,verify} ...
+usage: backup.py [-h]
+                 {run,list,restore,restore-scratch,scratch-get,drop-scratch,restore-hooks,verify}
+                 ...
 
 Per-site backups of the ESTAVO tenants (spec section 11). Run on the ops host.
 
     ops/backup.py run <tenant>... | --all  back up each active tenant site of this bench, the console site (named `console`) and the hooks ledger (named `hooks`) [--no-upload] [--keep N]
     ops/backup.py list <tenant>            the local backups, newest first
+    ops/backup.py restore <tenant> <restore.tar> --confirm-site SITE    restore a frozen tenant from a DECRYPTED backup (runbook, Scenario A)
+    ops/backup.py restore-scratch <tenant> <restore.tar>                the backup in a throwaway site that sends nothing (Scenario B)
+    ops/backup.py scratch-get <tenant> <doctype> [--name N]             read from the scratch site; drop-scratch <tenant> removes it
+    ops/backup.py restore-hooks <ledger.tar> [--replace --confirm-host H --floor FLX-2027:N --reason R]   check or restore the ledger (Scenario C)
     ops/backup.py verify <tenant> [file]   integrity check on the server: SHA-256 and the age header
     ops/backup.py verify <tenant> [file] --decrypted -
                                            restore test of a backup decrypted OFF the server and piped in (the tar on
@@ -51,25 +57,28 @@ Older backups (*.tar.enc, openssl under a per-tenant key in secrets/backup/) are
 key exists.
 
 positional arguments:
-  {run,list,verify}
+  {run,list,restore,restore-scratch,scratch-get,drop-scratch,restore-hooks,verify}
 
 options:
-  -h, --help         show this help message and exit
+  -h, --help            show this help message and exit
 ```
 
 ### `ops/backup.py run`
 
 ```
-usage: backup.py run [-h] [--all] [--no-upload] [--keep KEEP] [tenants ...]
+usage: backup.py run [-h] [--all] [--no-upload] [--keep KEEP] [--label LABEL]
+                     [tenants ...]
 
 positional arguments:
   tenants
 
 options:
-  -h, --help   show this help message and exit
+  -h, --help     show this help message and exit
   --all
   --no-upload
   --keep KEEP
+  --label LABEL  a name added to the file (for example pre-restore); a
+                 labelled copy is never pruned
 ```
 
 ### `ops/backup.py list`
@@ -82,6 +91,84 @@ positional arguments:
 
 options:
   -h, --help  show this help message and exit
+```
+
+### `ops/backup.py restore`
+
+```
+usage: backup.py restore [-h] --confirm-site CONFIRM_SITE [--no-snapshot]
+                         tenant tar
+
+positional arguments:
+  tenant
+  tar                   the DECRYPTED backup tar (decrypted off the server)
+
+options:
+  -h, --help            show this help message and exit
+  --confirm-site CONFIRM_SITE
+                        the tenant's site name, typed in full
+  --no-snapshot         skip the pre-restore copy of what is there now (not
+                        recommended)
+```
+
+### `ops/backup.py restore-scratch`
+
+```
+usage: backup.py restore-scratch [-h] tenant tar
+
+positional arguments:
+  tenant
+  tar
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/backup.py scratch-get`
+
+```
+usage: backup.py scratch-get [-h] [--name NAME] [--limit LIMIT] tenant doctype
+
+positional arguments:
+  tenant
+  doctype
+
+options:
+  -h, --help     show this help message and exit
+  --name NAME
+  --limit LIMIT
+```
+
+### `ops/backup.py drop-scratch`
+
+```
+usage: backup.py drop-scratch [-h] tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/backup.py restore-hooks`
+
+```
+usage: backup.py restore-hooks [-h] [--replace] [--confirm-host CONFIRM_HOST]
+                               [--floor KIND-YEAR:NUMBER] [--reason REASON]
+                               tar
+
+positional arguments:
+  tar                   the DECRYPTED ledger backup tar
+
+options:
+  -h, --help            show this help message and exit
+  --replace             put it in place of the live ledger (without it nothing
+                        is changed)
+  --confirm-host CONFIRM_HOST
+  --floor KIND-YEAR:NUMBER
+                        FLX-2027:123: numbers up to this were already issued
+  --reason REASON
 ```
 
 ### `ops/backup.py verify`
@@ -124,7 +211,7 @@ options:
 
 ```
 usage: console.py [-h]
-                  {create,register-client,operator-add,operator-2fa,operator-reset-link,operator-remove,revoke,status}
+                  {create,register-client,operator-add,operator-2fa,operator-reset-link,operator-remove,revoke,hooks-credential,status}
                   ...
 
 The Master console site and the operators' single sign-on, on the ops host (spec 4.2 and 4.4).
@@ -136,12 +223,13 @@ The Master console site and the operators' single sign-on, on the ops host (spec
     ops/console.py operator-reset-link <email>    a one-time password-reset link: prints a credential, run it in your own shell
     ops/console.py operator-remove <email> --reason R               disable the account AND end their sessions on every tenant
     ops/console.py revoke <email> --reason R      end an operator's open sessions on every tenant site
+    ops/console.py hooks-credential [--rotate]   the console's own credential for estavo-hooks' read-only views (never printed)
     ops/console.py status
 
 The console is reachable only on the admin channel (docs/admin-channel.md). Nothing here ever prints a client secret.
 
 positional arguments:
-  {create,register-client,operator-add,operator-2fa,operator-reset-link,operator-remove,revoke,status}
+  {create,register-client,operator-add,operator-2fa,operator-reset-link,operator-remove,revoke,hooks-credential,status}
 
 options:
   -h, --help            show this help message and exit
@@ -231,6 +319,16 @@ positional arguments:
 options:
   -h, --help       show this help message and exit
   --reason REASON
+```
+
+### `ops/console.py hooks-credential`
+
+```
+usage: console.py hooks-credential [-h] [--rotate]
+
+options:
+  -h, --help  show this help message and exit
+  --rotate
 ```
 
 ### `ops/console.py status`
@@ -587,11 +685,27 @@ options:
                  id>.admin.flexsource.internal)
 ```
 
+## `ops/restore.py`
+
+```
+The restore commands of docs/runbook-data-recovery.md (sections 5 and 6), used through ops/backup.py and ops/tenant.py:
+
+    ops/tenant.py maintenance <tenant> on|off                         freeze a site while it is restored
+    ops/backup.py restore <tenant> <restore.tar> --confirm-site SITE  Scenario A: replace a frozen tenant's data from a decrypted backup
+    ops/backup.py restore-scratch <tenant> <restore.tar>              Scenario B: the backup in a throwaway site, away from everything
+    ops/backup.py scratch-get <tenant> <doctype> [--name N]           read a record of the scratch site (read-only)
+    ops/backup.py drop-scratch <tenant>                               remove the scratch site (only a scratch site, by its exact name)
+    ops/backup.py restore-hooks <ledger.tar> [--replace ...]          Scenario C: check, and with --replace restore, the payments ledger
+
+The input is the DECRYPTED tar, made off the server with the private age key (the runbook, sections 3 and 4): the key is never on
+billing-main, so these commands cannot decrypt anything themselves. Nothing here prints a secret.
+```
+
 ## `ops/tenant.py`
 
 ```
 usage: tenant.py [-h]
-                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment}
+                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment}
                  ...
 
 Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until the Master console exists.
@@ -615,6 +729,8 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py wallet-credit <tenant> --category C --amount NAIRA --reason R [--reference REF]    onboarding_prepayment, topup (a bank transfer),
         refund_reversal, adjustment; logged with your user name
     ops/tenant.py wallet-debit <tenant> --category adjustment --amount NAIRA --reason R               the only debit made by hand
+    ops/tenant.py paystack-reconcile <tenant> --since YYYY-MM-DD [--apply]   after a restore: Paystack payments the ledger does not have
+    ops/tenant.py maintenance <tenant> on|off               freeze a site (maintenance mode) for a restore, and unfreeze it
     ops/tenant.py lock-prefixes                             mark prefix_locked: true on every tenant that has been paid
     ops/tenant.py paystack-key test|live                    store estavo-hooks' Paystack key (asked without echo, never printed)
     ops/tenant.py paystack-key migrate                      move phase 3's paystack_secret_key to paystack-test.env (test keys only)
@@ -626,7 +742,7 @@ subaccount's first payout until it is verified on Flexsource's dashboard, and li
 (Phase 2 adds whatsapp, phase 6 export.)
 
 positional arguments:
-  {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment}
+  {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment}
 
 options:
   -h, --help            show this help message and exit
@@ -772,6 +888,36 @@ options:
   --amount AMOUNT       naira
   --reason REASON
   --reference REFERENCE
+```
+
+### `ops/tenant.py paystack-reconcile`
+
+```
+usage: tenant.py paystack-reconcile [-h] --since SINCE [--until UNTIL]
+                                    [--apply]
+                                    tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help     show this help message and exit
+  --since SINCE
+  --until UNTIL
+  --apply        re-apply what is missing (without it, only list)
+```
+
+### `ops/tenant.py maintenance`
+
+```
+usage: tenant.py maintenance [-h] tenant {on,off}
+
+positional arguments:
+  tenant
+  {on,off}
+
+options:
+  -h, --help  show this help message and exit
 ```
 
 ### `ops/tenant.py payment-alerts`
