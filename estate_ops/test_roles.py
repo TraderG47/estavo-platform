@@ -171,6 +171,105 @@ class TestApprovals(RoleBase):
 		with self.assertRaises(frappe.PermissionError):
 			approvals.approve(req.name)
 
+	def settings_as(self, role, **values):
+		"""Save Estate Settings as a user of the role (permissions off for the save itself; the approval gate is what is being tested)."""
+		frappe.set_user(self.u[role])
+		doc = frappe.get_doc("Estate Settings", self.company)
+		doc.update(values)
+		doc.flags.ignore_permissions = True
+		doc.save()
+		frappe.set_user("Administrator")
+		return frappe.db.get_value("Estate Settings", self.company, list(values), as_dict=True)
+
+	def test_loosening_the_approval_rules_waits_for_the_president_and_tightening_does_not(self):
+		frappe.db.set_value("Estate Settings", self.company, {"approval_threshold_refund": 1000, "approval_threshold_waiver": 1000,
+		                                                    "announcement_requires_approval": 1})
+		# a higher limit and approval switched off loosen: held, the other change in the same save goes through
+		got = self.settings_as(roles.ADMIN, approval_threshold_refund=50000, announcement_requires_approval=0, lawma_reminder_days=5)
+		self.assertEqual((got.approval_threshold_refund, got.announcement_requires_approval, got.lawma_reminder_days), (1000, 1, 5))
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"kind": approvals.RULES, "status": approvals.PENDING})
+		self.assertEqual(req.requested_by, self.u[roles.ADMIN])
+		self.assertIn("Refunds above", req.summary)
+		# a lower limit and approval switched on tighten: applied at once, no request
+		before = frappe.db.count(approvals.DOCTYPE)
+		got = self.settings_as(roles.ADMIN, approval_threshold_waiver=100, announcement_requires_approval=1)
+		self.assertEqual((got.approval_threshold_waiver, got.announcement_requires_approval), (100, 1))
+		self.assertEqual(frappe.db.count(approvals.DOCTYPE), before)
+		# the President approves: only the held fields change
+		frappe.set_user(self.u[roles.PRESIDENT])
+		self.assertEqual(approvals.approve(req.name, "agreed"), approvals.APPLIED)
+		frappe.set_user("Administrator")
+		now = frappe.db.get_value("Estate Settings", self.company, ["approval_threshold_refund", "announcement_requires_approval", "approval_threshold_waiver"], as_dict=True)
+		self.assertEqual((now.approval_threshold_refund, now.announcement_requires_approval, now.approval_threshold_waiver), (50000, 0, 100))
+
+	def test_the_request_cannot_be_approved_by_the_person_who_made_it(self):
+		frappe.db.set_value("Estate Settings", self.company, "approval_threshold_write_off", 0)
+		president = make_user([roles.PRESIDENT, roles.ADMIN], company=self.company)
+		frappe.set_user(president)
+		doc = frappe.get_doc("Estate Settings", self.company)
+		doc.approval_threshold_write_off = 9999
+		doc.flags.ignore_permissions = True
+		doc.save()
+		frappe.set_user(president)
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"kind": approvals.RULES, "status": approvals.PENDING})
+		with self.assertRaises(frappe.PermissionError):
+			approvals.approve(req.name)
+
+	def only_president(self, president):
+		"""The estate has no President but this one (the test site may hold others)."""
+		real = roles.users_with
+		return patch.object(roles, "users_with", side_effect=lambda r, enabled_only=True: [president] if tuple(r) == (roles.PRESIDENT,) else real(r, enabled_only))
+
+	def presidents_request(self, president):
+		frappe.set_user(president)
+		with self.assertRaises(approvals.SentForApproval):
+			approvals.gate_submit(doc := self.fake_doc(), approvals.REFUND, 10, self.company, "refund")
+		return frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": doc.name})
+
+	def test_the_only_presidents_own_request_can_be_approved_by_an_administrator_with_a_reason(self):
+		president = make_user([roles.PRESIDENT], company=self.company)
+		with self.only_president(president):
+			req = self.presidents_request(president)
+			frappe.set_user(self.u[roles.ADMIN])
+			with self.assertRaises(frappe.ValidationError):  # a reason is required
+				approvals.approve(req.name)
+			before = frappe.db.count("Master Action Log")
+			self.assertEqual(approvals.approve(req.name, "The President asked me to"), approvals.APPROVED)
+		done = frappe.get_doc(approvals.DOCTYPE, req.name)
+		self.assertEqual((done.decided_by, done.decided_as), (self.u[roles.ADMIN], approvals.ADMIN_BASIS))
+		self.assertEqual(frappe.db.count("Master Action Log"), before + 1)
+		frappe.set_user("Administrator")
+
+	def test_with_a_second_president_the_administrator_may_not_and_the_second_president_may(self):
+		first = make_user([roles.PRESIDENT], company=self.company)
+		second = make_user([roles.PRESIDENT], company=self.company)
+		with patch.object(roles, "users_with", side_effect=lambda r, enabled_only=True: [first, second] if tuple(r) == (roles.PRESIDENT,) else []):
+			req = self.presidents_request(first)
+			frappe.set_user(self.u[roles.ADMIN])
+			with self.assertRaises(frappe.PermissionError):
+				approvals.approve(req.name, "I will do it")
+			frappe.set_user(second)
+			self.assertEqual(approvals.approve(req.name, "agreed"), approvals.APPROVED)
+		self.assertEqual(frappe.db.get_value(approvals.DOCTYPE, req.name, "decided_as"), approvals.PRESIDENT_BASIS)
+
+	def test_one_person_holding_both_roles_never_approves_their_own(self):
+		both = make_user([roles.PRESIDENT, roles.ADMIN], company=self.company)
+		with self.only_president(both):
+			req = self.presidents_request(both)
+			frappe.set_user(both)
+			with self.assertRaises(frappe.PermissionError):
+				approvals.approve(req.name, "I approve my own")
+
+	def test_an_administrators_own_request_is_not_approved_by_another_administrator(self):
+		frappe.set_user(self.u[roles.FINANCE])
+		doc = self.fake_doc()
+		with self.assertRaises(approvals.SentForApproval):
+			approvals.gate_submit(doc, approvals.REFUND, 10, self.company, "refund")
+		req = frappe.get_last_doc(approvals.DOCTYPE, filters={"reference_name": doc.name})
+		frappe.set_user(self.u[roles.ADMIN])
+		with self.assertRaises(frappe.PermissionError):  # only a President's own request has the Administrator route
+			approvals.approve(req.name, "reason given")
+
 	def test_rejection_changes_nothing(self):
 		frappe.set_user(self.u[roles.FINANCE])
 		doc = self.fake_doc()

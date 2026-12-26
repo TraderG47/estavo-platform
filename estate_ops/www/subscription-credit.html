@@ -23,14 +23,28 @@
 	<div id="breakdown" class="muted" hidden></div>
 	<div style="margin-top:.5rem"><button id="pay" type="button" hidden>Pay by card</button></div>
 	<div id="err" class="warn" style="padding:.5rem;margin-top:.5rem" hidden></div>
-	<p class="muted">You pay on Paystack's secure page, and the full amount you enter is added to the credit. To pay by bank transfer instead, contact Flexsource: the Master records it, and no fee applies.</p>
+	<p class="muted">You pay on Paystack's secure page, and the full amount you enter is added to the credit.</p>
+</div>
+<div class="box">
+	<strong>Bank transfer</strong>
+	{% if credit.transfer %}
+	<table style="margin:.5rem 0">
+		<tr><td>Bank</td><td>{{ credit.transfer.bank }}</td></tr>
+		<tr><td>Account name</td><td>{{ credit.transfer.account_name }}</td></tr>
+		<tr><td>Account number</td><td>{{ credit.transfer.account_number }}</td></tr>
+		<tr><td>Your reference</td><td><strong>{{ credit.transfer.reference }}</strong></td></tr>
+	</table>
+	<p class="muted">Use your reference as the narration of the transfer. No card fee applies. Flexsource records the transfer, and a receipt follows on this page once it is recorded.</p>
+	{% else %}
+	<p class="muted">To pay by bank transfer, contact Flexsource for the account details. No card fee applies, and a receipt follows once Flexsource records the transfer.</p>
+	{% endif %}
 </div>
 <div id="back" class="box" hidden></div>
 <h2 style="font-size:1.05rem">Recent entries</h2>
 <table><tr><th>Date</th><th>What</th><th class="num">Amount</th></tr>
 {% for e in credit.entries %}
 <tr><td>{{ e.date }}</td>
-<td>{{ e.category.replace("_", " ") }}{% if e.reference %} <span class="muted">{{ e.reference }}</span>{% endif %}</td>
+<td>{{ {"sweep": "Share of residents' payments", "topup": "Top-up", "onboarding_prepayment": "Onboarding prepayment", "onboarding_fee": "Onboarding fee", "subscription": "Subscription", "vat": "VAT", "true_up": "Extra units", "overage": "Extra units", "adjustment": "Adjustment", "refund": "Refund", "refund_reversal": "Refund reversed", "whatsapp": "WhatsApp messages"}.get(e.category, e.category.replace("_", " ")) }}{% if e.reference %} <span class="muted">{{ e.reference }}</span>{% endif %}</td>
 <td class="num">{{ "-" if e.kind == "debit" else "+" }}₦{{ "{:,.2f}".format(e.amount) }}</td></tr>
 {% endfor %}</table>
 <h2 style="font-size:1.05rem">Receipts for licence credit</h2>
@@ -38,7 +52,7 @@
 {% for r in credit.receipts %}
 <tr><td><a href="/api/method/estate_ops.licensing.credit.receipt?number={{ r.number }}">{{ r.number }}</a></td><td>{{ r.paid_on }}</td>
 <td class="num">₦{{ "{:,.2f}".format(r.amount) }}</td><td class="num">{% if r.balance_after is not none %}₦{{ "{:,.2f}".format(r.balance_after) }}{% else %}<span class="muted">invoice {{ r.invoice_number }}</span>{% endif %}</td></tr>
-{% endfor %}</table><p class="muted">A receipt is not a tax invoice. The sweeps from your residents' payments are itemised, with their monthly total, on the monthly statement.</p>
+{% endfor %}</table><p class="muted">A receipt is not a tax invoice. The share of your residents' payments is itemised, with their monthly total, on the monthly statement.</p>
 {% else %}<p class="muted">Each top-up you make gets a receipt here.</p>{% endif %}
 {% if credit.invoices %}<h2 style="font-size:1.05rem">Renewal and maintenance invoices</h2>
 <table><tr><th>Invoice</th><th>Covers from</th><th class="num">Amount</th><th>Status</th></tr>

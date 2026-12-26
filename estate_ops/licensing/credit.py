@@ -31,7 +31,7 @@ def refresh() -> dict | None:
 		frappe.log_error(title="The licence credit could not be read from estavo-hooks")
 		return None
 	snap = {k: out.get(k) for k in ("plan", "environment", "balance", "activated", "negative_since", "expected_monthly_charge", "target_balance",
-	                                "required_prepayment", "prepaid", "topup_request")}
+	                                "required_prepayment", "prepaid", "topup_request", "transfer")}
 	frappe.cache.set_value(api.CREDIT_KEY, snap, expires_in_sec=TTL)
 	api.clear_cache()
 	announce_topup(snap)
@@ -247,6 +247,34 @@ def announce_reminders():
 	update_site_config(REMINDER_NOTIFIED, sent[-200:])
 
 
+def send_renewal_confirmation(kind: str, until: str, invoice: str = "", receipt: str = "", licence_serial: str = ""):
+	"""After a paid renewal has been applied (ops/license.py renew-paid, through this client's own site): "Your licence is renewed until <date>"
+	(Annual) or "Maintenance renewed until <date>" (Own), from billing@ to the Finance Office and the President, with the invoice and receipt
+	numbers (Gabriel, 26 Dec). Notices are never sent while the site is on hold; a renewal ends the hold, but the check is kept."""
+	from estate_ops import mailsetup
+	from estate_ops.licensing import enforce
+
+	own = kind == "perpetual"
+	what = "Maintenance" if own else "Your licence"
+	subject = f"{what} renewed until {until}" if own else f"Your licence is renewed until {until}"
+	lines = [f"{subject}.", ""]
+	if invoice:
+		lines.append(f"Invoice: {invoice}")
+	if receipt:
+		lines.append(f"Receipt: {receipt}")
+	lines += ["", f"Your invoices, receipts and statements are on {frappe.utils.get_url(PAGE)}. Thank you."]
+	body = "\n".join(lines)
+	users = staff_recipients()
+	for user in users:
+		frappe.get_doc({"doctype": "Notification Log", "for_user": user, "type": "Alert", "subject": subject, "email_content": body}).insert(ignore_permissions=True)
+	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in users) if e and not e.endswith(".example")]
+	sent = bool(emails) and not enforce.notices_stopped()
+	if sent:
+		frappe.sendmail(recipients=emails, sender=mailsetup.sender("billing"), subject=subject, message=body.replace("\n", "<br>"), now=True)
+	frappe.db.commit()
+	return {"subject": subject, "notified": len(users), "emailed": len(emails) if sent else 0}
+
+
 def hourly():
 	refresh()
 	announce_statements()
@@ -282,7 +310,7 @@ def view() -> dict:
 
 	entries = [{**e, "date": frappe.utils.formatdate(dt.datetime.fromtimestamp(e["at"]).date())} for e in out.get("entries") or []]
 	return {"available": True, **{k: out.get(k) for k in ("balance", "plan", "expected_monthly_charge", "target_balance", "activated", "negative_since",
-	                                                     "topup_request", "units", "environment")}, "entries": entries,
+	                                                     "topup_request", "units", "environment", "transfer")}, "entries": entries,
 	        "statements": issued_statements(), "receipts": issued_receipts(), "invoices": issued_invoices()}
 
 

@@ -566,8 +566,8 @@ class TestTheTopUpPage(CreditBase):
 		self.assertNotIn("wallet", body.lower())
 		html = (pathlib.Path(__file__).resolve().parents[1] / "www" / "subscription-credit.html").read_text()
 		self.assertNotIn("wallet", html.lower())
-		self.assertIn("bank transfer", html)  # the checkout says bank transfer is recorded by the Master, no fee
-		self.assertIn("no fee applies", html)
+		self.assertIn("bank transfer", html.lower())  # the page offers a bank transfer box: no card fee, recorded by Flexsource
+		self.assertIn("no card fee applies", html.lower())
 
 	def test_the_request_email_carries_the_link(self):
 		from estate_ops.licensing import credit as c
@@ -579,3 +579,72 @@ class TestTheTopUpPage(CreditBase):
 			c.announce_topup({"topup_request": {"period": "2027-09", "gap": 100.0}})
 		self.assertIn("/subscription-credit", mail.call_args.kwargs["message"])
 		self.assertNotIn("wallet", mail.call_args.kwargs["message"].lower())
+
+
+class TestRenewalConfirmation(CreditBase):
+	"""26 Dec (Gabriel): after a paid renewal is applied, the Finance Office and the President are told, from billing@, with the invoice and receipt."""
+
+	def setUp(self):
+		super().setUp()
+		self.finance = make_user([roles.FINANCE])
+		self.president = make_user([roles.PRESIDENT])
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def send(self, kind, until, **kw):
+		with patch("frappe.sendmail") as mail:
+			out = credit.send_renewal_confirmation(kind, until, "FLX-2028-000007", "RCT-2028-000003", **kw)
+		return out, mail
+
+	def test_an_annual_renewal_says_the_licence_is_renewed_until_the_date(self):
+		out, mail = self.send("annual", "2028-12-31")
+		mail.assert_called_once()
+		kw = mail.call_args.kwargs
+		self.assertEqual(kw["subject"], "Your licence is renewed until 2028-12-31")
+		self.assertIn("FLX-2028-000007", kw["message"])
+		self.assertIn("RCT-2028-000003", kw["message"])
+		from estate_ops import mailsetup
+
+		self.assertEqual(kw["sender"], mailsetup.sender("billing"))
+		self.assertTrue({self.finance, self.president} <= set(kw["recipients"]) or out["emailed"] == 0)
+
+	def test_an_own_maintenance_renewal_has_its_own_subject(self):
+		out, mail = self.send("perpetual", "2028-12-31")
+		self.assertEqual(mail.call_args.kwargs["subject"], "Maintenance renewed until 2028-12-31")
+
+	def test_the_desk_is_told_too_and_nothing_is_mailed_while_notices_are_stopped(self):
+		before = frappe.db.count("Notification Log", {"for_user": self.president})
+		with patch("estate_ops.licensing.enforce.notices_stopped", return_value=True), patch("frappe.sendmail") as mail:
+			out = credit.send_renewal_confirmation("annual", "2028-12-31", "FLX-2028-000007", "")
+		mail.assert_not_called()
+		self.assertEqual(out["emailed"], 0)
+		self.assertEqual(frappe.db.count("Notification Log", {"for_user": self.president}), before + 1)
+
+
+class TestTheBankTransferBox(CreditBase):
+	"""26 Dec (Gabriel): Flexsource's bank details come from platform settings and are shown with the client's own reference; unset: contact Flexsource.
+	The values here are obviously not real."""
+	TRANSFER = {"bank": "Test Bank", "account_name": "Test Account Holder", "account_number": "0000000000", "reference": "DEM-LIC"}
+
+	def view(self, transfer):
+		from estate_ops.payments import hooks_client
+
+		out = {"balance": 100.0, "plan": "flow", "expected_monthly_charge": 0.0, "target_balance": 0.0, "activated": True, "negative_since": None,
+		       "topup_request": None, "units": None, "environment": "test", "entries": [], "transfer": transfer}
+		with patch.object(hooks_client, "call", return_value=out), patch.object(credit, "require_staff"), patch.object(credit, "issued_statements", return_value=[]), \
+				patch.object(credit, "issued_receipts", return_value=[]), patch.object(credit, "issued_invoices", return_value=[]):
+			return credit.view()
+
+	def render(self, credit_view):
+		template = frappe.get_template("www/subscription-credit.html")
+		ctx = {"credit": credit_view, "csrf_token": "x", "frappe": frappe}
+		return "".join(template.blocks["page_content"](template.new_context(ctx)))
+
+	def test_the_details_and_the_clients_own_reference_are_shown(self):
+		html = self.render(self.view(self.TRANSFER))
+		for text in ("Test Bank", "Test Account Holder", "0000000000", "DEM-LIC", "narration"):
+			self.assertIn(text, html)
+
+	def test_unset_it_says_to_contact_flexsource(self):
+		html = self.render(self.view(None))
+		self.assertIn("contact Flexsource for the account details", html)
+		self.assertNotIn("narration", html)

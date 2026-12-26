@@ -270,7 +270,8 @@
    "fieldname": "resident_email_domain",
    "fieldtype": "Data",
    "label": "Resident Placeholder Email Domain",
-   "description": "Used to build a placeholder login email (<customer-id>@<this domain>) for residents who don't give us a real email."
+   "description": "Used to build a placeholder login email (<customer-id>@<this domain>) for residents who don't give us a real email.",
+   "permlevel": 2
   },
   {
    "fieldname": "services_section",
@@ -568,7 +569,8 @@
    "fieldtype": "Check",
    "default": "0",
    "label": "Monthly billing and suspension enabled",
-   "description": "OFF until go-live (two-factor enforced and approved). While off the monthly invoice job, suspension job and LAWMA process do nothing."
+   "description": "The main switch for monthly billing: while it is off no monthly invoice is raised, no unit is suspended and no LAWMA process runs. Flexsource switches it on at go-live, once your charges and units have been checked with you. Every change is logged.",
+   "permlevel": 2
   },
   {
    "fieldname": "access_code_section",
@@ -713,7 +715,7 @@
    "fieldname": "transfer_session_minutes",
    "fieldtype": "Int",
    "default": "40",
-   "label": "Transfer window (minutes, 15 to 1440)",
+   "label": "Transfer window (minutes, 15 to 480)",
    "description": "How long a payment session stays open, in minutes (15 to 480).",
    "permlevel": 1
   },
@@ -1129,7 +1131,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-26 12:00:00.000000",
+ "modified": "2026-12-26 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

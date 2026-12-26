@@ -2404,3 +2404,63 @@ class TestAfterARestore(HooksBase):
 	def test_an_unknown_tenant_is_refused(self):
 		with self.assertRaises(hooks_app.ApiError):
 			self.h.reconcile("nobody", "2027-01-01")
+
+
+class TestClientFacingLabels(unittest.TestCase):
+	def test_the_statement_never_says_sweep_to_the_client(self):
+		from estavo_hooks import statements as st
+
+		text = " ".join(st.LABELS.values()).lower()
+		self.assertNotIn("sweep", text)
+		self.assertEqual(st.LABELS["sweep"], "Share of residents' payments")
+
+
+class TestBankTransferDetails(HooksBase):
+	"""26 Dec (Gabriel): where to pay Flexsource by transfer is a platform setting with the same audit rules as the VAT keys, shown to each
+	client with its own reference. The values in these tests are obviously not real."""
+
+	def wallet(self, site="alpha.example.com", token="alpha-token-123"):
+		r = self.api("get", "/v1/wallet", site=site, token=token)
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		return r.json
+
+	def set(self, key, value, day=TODAY):
+		from estavo_hooks import platform_settings as ps
+
+		return ps.set_setting(self.h.ledger, key, value, effective_from=day, today=TODAY, by="tester", reason="test values")
+
+	def all_three(self):
+		self.set("bank_name", "Test Bank")
+		self.set("bank_account_name", "Test Account Holder")
+		self.set("bank_account_number", "0000000000")
+
+	def test_unset_the_wallet_has_no_transfer_box(self):
+		self.assertIsNone(self.wallet()["transfer"])
+
+	def test_partly_set_is_still_unset(self):
+		self.set("bank_name", "Test Bank")
+		self.assertIsNone(self.wallet()["transfer"])
+
+	def test_set_each_client_sees_the_details_and_its_own_reference(self):
+		self.all_three()
+		a, b = self.wallet()["transfer"], self.wallet("beta.example.com", "beta-token-456")["transfer"]
+		self.assertEqual((a["bank"], a["account_name"], a["account_number"]), ("Test Bank", "Test Account Holder", "0000000000"))
+		self.assertEqual((a["reference"], b["reference"]), ("ALP-LIC", "BET-LIC"))
+
+	def test_the_values_are_checked(self):
+		from estavo_hooks import platform_settings as ps
+
+		for key, bad in (("bank_account_number", "12345"), ("bank_account_number", "12345678901"), ("bank_account_number", "abcdefghij"),
+		                 ("bank_name", "X"), ("bank_account_name", "Y" * 90)):
+			with self.subTest(key=key, bad=bad), self.assertRaises(ps.SettingError):
+				self.set(key, bad)
+
+	def test_a_change_applies_from_the_day_set_like_the_tax_number_and_is_kept_in_the_history(self):
+		from estavo_hooks import platform_settings as ps
+
+		self.set("bank_account_number", "0000000000")
+		self.set("bank_account_number", "0000000001")  # changed again the same day: allowed, because it is only printed
+		self.assertEqual(ps.bank_details(self.h.ledger, TODAY) or {}, {})  # the other two are still unset
+		rows = [r for r in ps.snapshot(self.h.ledger, TODAY)["history"] if r["key"] == "bank_account_number"]
+		self.assertEqual([r["value"] for r in rows], ['"0000000000"', '"0000000001"'])
+		self.assertEqual({r["by"] for r in rows}, {"tester"})
