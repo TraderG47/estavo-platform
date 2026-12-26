@@ -72,14 +72,11 @@ def notify_if_over(row, count: int):
 	if count <= int(row.licensed_units or 0) or row.notified_on or _ever_notified():
 		return
 	from estate_ops import master
-	from estate_ops.licensing import enforce
 
 	frappe.db.set_value(DT, row.name, "notified_on", today())
 	body = (f"You now have {count} units; your licence covers {row.licensed_units}. Billing follows {count} units from {today()}. "
 	        "No unit is ever refused; ask Flexsource to update your licence if the new number is permanent.")
 	master.log_action("Licensed units exceeded", target=str(count), reason=body, details=json.dumps({"licensed": row.licensed_units, "count": count}))
-	if enforce.notices_stopped():
-		return
 	recipients = sorted({u for role in ("Finance Office", "Estate President") for u in frappe.get_all("Has Role", filters={"role": role, "parenttype": "User"}, pluck="parent")
 	                     if u not in ("Administrator", "Guest")})
 	emails = [e for e in (frappe.db.get_value("User", u, "email") for u in recipients) if e and not e.endswith(".example")]

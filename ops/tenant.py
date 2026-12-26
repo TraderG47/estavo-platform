@@ -13,7 +13,8 @@
     ops/tenant.py payment-alerts [--ack N --note TEXT]                       payments whose split or environment did not match
     ops/tenant.py platform-settings                         Flexsource's VAT settings and tax number: in force now, and the history
     ops/tenant.py platform-setting <key> <value> --reason R [--effective YYYY-MM-DD]   change one (vat_registered, prices_include_vat,
-        vat_rate, flexsource_tax_id); applies from next month at the earliest, never to issued invoices; the tax number from the day set
+        vat_rate, flexsource_tax_id, bank_name, bank_account_name, bank_account_number); applies from next month at the earliest, never to issued
+        invoices; the tax number and the bank details from the day set (they are only shown)
     ops/tenant.py statements [tenant] | platform-ledger YYYY-MM   issued statements and invoices; Flexsource's books for a month
     ops/tenant.py invoice-paid <FLX-number> --reference R    record the transfer for an Annual renewal or Own maintenance invoice
     ops/tenant.py wallet <tenant>                           the client's licence credit: balance, activation, entries (internal name: wallet)

@@ -44,7 +44,7 @@ def _bulk_run(fn):
 
 def _require_manager():
 	if not archive.MOVE_OUT_ROLES & set(frappe.get_roles()):
-		frappe.throw(_("Move-out is an Estate Administrator action."), frappe.PermissionError)
+		frappe.throw(_("Move-out is for the Estate Administrator and the Estate Office."), frappe.PermissionError)
 
 
 def _guard(action, unit_name, customer):

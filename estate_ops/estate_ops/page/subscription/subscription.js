@@ -14,10 +14,8 @@ frappe.pages["subscription"].on_page_load = function (wrapper) {
 			["Licence", MODES[s.mode] || "—"],
 			["Start", fmt(s.start)],
 			["Expiry", s.mode === "perpetual" ? "Never" : fmt(s.expiry)],
-			["Online payment closes", s.mode === "perpetual" ? "—" : fmt(s.cutoff_on)],
 			["Grace", s.grace_weeks ? s.grace_weeks + (s.grace_weeks === 1 ? " week" : " weeks") : "—"],
-			["On hold from", s.mode === "perpetual" ? "—" : fmt(s.hold_from)],
-			["Online payment", s.payments_open ? "Open" : "Closed"],
+			["Staff tools paused from", s.mode === "perpetual" ? "—" : fmt(s.hold_from)],
 		];
 		const esc = frappe.utils.escape_html;
 		let html = s.banner ? `<div class="alert alert-warning">${esc(s.banner)}</div>` : "";

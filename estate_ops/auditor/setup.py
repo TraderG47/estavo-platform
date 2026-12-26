@@ -24,15 +24,23 @@ RIGHTS = ("read", "print", "export", "report")
 ALL_RIGHTS = ("read", "write", "create", "submit", "cancel", "delete", "amend", "print", "email", "report", "export", "import", "share")
 
 # Doctypes the auditor reads. Estate doctypes whose rights live in their own DocType JSON are not listed here
-# (Gateway Transaction, Gateway Event, Levy Run, Infraction); they carry the role there.
+# (Gateway Transaction, Gateway Event, Levy Run, Infraction, Access Hold); they carry the role there.
 AUDITOR_DOCTYPES = (
 	"GL Entry", "Journal Entry", "Sales Invoice", "Payment Entry", "Bank Transaction", "Bank Reconciliation Tool",
-	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block", "Estate Notice",
+	"Customer", "Company", "Account", "Cost Center", "Fiscal Year", "Unit", "Building", "Block", "Estate Notice", "LAWMA Defaulter",
 )  # Sales Invoice also covers credit notes (is_return)
 IN_DOCTYPE_JSON = ("Gateway Transaction", "Gateway Event", "Levy Run", "Infraction", "Access Hold")
 REPORTS = (
 	"General Ledger", "Trial Balance", "Profit and Loss Statement", "Balance Sheet", "Accounts Receivable",
 	"Collections vs Billed", "Bank Reconciliation Statement", "Refunds Due", "Announcement reach",
+	"Income Excluding LAWMA", "Vacant units", "Ownership conflicts", "LAWMA Defaulters",  # 26 Dec: the estate's finance and unit reports
+)
+# Reports the auditor does NOT open (26 Dec, for Gabriel): each shows individuals (visitors and their movements, former residents' contact
+# details, who is not on WhatsApp, guards, message text, payers' names, staff actions on residents' accounts) and the auditor has no
+# access to those records by design (NO_ACCESS below). They stay with the Estate Administrator, President and the others that hold them.
+REPORTS_KEPT_FROM_THE_AUDITOR = (
+	"Access Code History", "Former Residents", "Gate Duty", "Guards without a Gate Guard record", "Message dry run", "Not Opted In",
+	"Staff actions on related accounts", "Subscriber Payment Log",
 )  # "LAWMA Fees Payable" is a General Ledger shortcut (account filter), not a report of its own
 
 # What the auditor must never reach (checked by the tests): no row at all on these.
