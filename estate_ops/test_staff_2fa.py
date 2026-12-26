@@ -90,5 +90,4 @@ class TestTheReset(IntegrationTestCase):
 		frappe.db.set_default(self.person + "_otpsecret", "TESTSECRETTESTSECRET")  # where Frappe keeps a person's authenticator secret
 		with patch("frappe.sendmail"), patch("frappe.twofactor.enqueue"):
 			staff_2fa.reset(self.email_of(self.person), "Phone replaced; confirmed by a second officer")
-		frappe.db.sql("select 1")  # the default is cleared in the database
-		self.assertFalse(frappe.db.get_default(self.person + "_otpsecret"))
+		self.assertFalse(frappe.db.sql("select 1 from tabDefaultValue where defkey = %s", self.person + "_otpsecret"))
