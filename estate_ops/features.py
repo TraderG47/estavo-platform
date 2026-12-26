@@ -56,6 +56,10 @@ def _verified_grants() -> tuple:
 
 def granted() -> frozenset:
 	"""The features this site may use, verified once per request and cached for a few minutes."""
+	if frappe.flags.in_test:
+		# a test changes the tenant type and the grants between cases (a conf patch, a signed document): one answer kept for the process, or for
+		# five minutes in the cache, would carry the previous case's grants into the next. Production keeps its caches.
+		return _verified_grants()[0]
 	local = getattr(frappe.local, "estavo_grants", None)
 	if local is not None:
 		return local

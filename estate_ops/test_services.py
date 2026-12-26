@@ -186,6 +186,7 @@ class TestRentalDefaults(ServicesBase):
 		self.assertFalse(state["access_codes"]["entitled"])
 
 	def test_an_estate_switch_cannot_turn_on_a_service_it_is_not_entitled_to(self):
+		services.apply_defaults(COMPANY, "rental")  # as provisioning does: the rental type starts with these services off
 		settings = frappe.get_doc("Estate Settings", COMPANY)
 		settings.service_access_codes = 1
 		with self.assertRaises(services.ServiceOff):
