@@ -1,7 +1,7 @@
 # ESTAVO ↔ NETAVO integration — design
 
 **Owner:** Gabriel Adeyemo (Flexsource Solutions Limited)
-**Status:** design v5, 26 Dec 2026. Built against **NETAVO Open API v1.0.0 (FROZEN, 26 Dec 2026**, `netavo-open-api-v1.yaml`, SHA-256 prefix `3f8014a002f49992`), confirmed by ESTAVO and Kingsbay. From now on NETAVO changes are additive only, and ESTAVO ignores unknown fields and event types. **Ready to build against a mock generated from v1.0.0**, once entitlements (phase 5) are merged and the open points in section 17 are decided.
+**Status:** design v6, 26 Dec 2026. Built against **NETAVO Open API v1.0.1** (`netavo-open-api-v1.yaml`, SHA-256 prefix `593546b3c890310b`): the v1.0.0 contract frozen on 26 Dec 2026 (prefix `3f8014a002f49992`), plus additive clarifications only. Confirmed by ESTAVO and Kingsbay. From now on NETAVO changes are additive only, and ESTAVO ignores unknown fields and event types. **Ready to build against a mock generated from v1.0.1.** Entitlements (phase 5) were merged on 26 Dec. What changed for ESTAVO in v1.0.1 is listed in section 14b.
 **Answers:** the NETAVO brief of 26 Dec 2026 (`handoff-estavo-multitenant-netavo-api.md`).
 **Scope:** multi-tenant ESTAVO (estavo-platform) only. Kingsbay has its own design (`spec-addendum-netavo-integration.md`, for `estate_ops`). This design keeps the same concepts and contract requests so NETAVO gets one consistent ask.
 
@@ -46,7 +46,7 @@ It is off unless all three have happened.
 | **Paused** | ESTAVO Master (kill switch), or automatically on licence hold (section 9) | "Automatic holds paused" banner | **No new holds. Releases still go through** |
 | **Winding down** | ESTAVO Master: un-assigns, or deprovisions the tenant | Read-only list of holds being released | Release only, then disconnect |
 
-**Assignment is an entitlement.** The key is `isp_netavo`, in the signed per-tenant entitlement list (phase 5). Until phase 5 merges, it's a Master-only flag in Estate Settings at permission level 2, the same pattern as `notifications_enabled`. The registry records it as `features: [isp_netavo]`, so provisioning can set it at creation.
+**Assignment is an entitlement.** The key is `isp_netavo`, in the signed per-tenant entitlement list (phase 5, merged 26 Dec). The Master grants it with `ops/features.py grant <tenant> isp_netavo` (with `--confirm --requested-by` for a customer tenant), and later from console v2. The registry records it under `entitlements:`, so provisioning can set it at creation.
 
 ---
 
@@ -65,6 +65,8 @@ Only a Flexsource operator can change these. The Estate Administrator sees the i
 | `connection_status` | `untested`, `ok` or `failing`, plus the time and message of the last test |
 
 **Scopes ESTAVO requests:** `services:read:basic` + `services:control` (+ `webhooks:manage`) for mode `none`, following the data-minimisation principle. v0.2.1 allows the basic scope for lookup (including by ONT serial), service reads and listing holds. Collection modes add `billing:read billing:write`. `GET /client` and the secret endpoints need no extra scope.
+
+**Token request (v1.0.1):** ESTAVO asks the token endpoint only for the scopes its mode needs. If the ISP hasn't granted one of them, NETAVO answers **400 `error=invalid_scope`** (Problem code `scope_missing`). ESTAVO shows this as "the ISP has not granted <scope> to this connection" and marks the connection `failing`; it is not retried. Bad credentials are **401 `invalid_client`**: also not retried, and the operator is told to check the client ID and secret. The token response's `scope` field is compared with what was asked.
 
 **Test connection** gets a token, calls `GET /client` (section 14), and lists the data scope, the granted scopes, the caps, the allowed reason codes and the **collection mode**. It refuses to mark the connection `ok` if any of these are true:
 - the scopes don't match the mode. `none` allows `services:read:basic` (or `services:read`) `services:control`, plus `webhooks:manage` if ESTAVO registers its own webhook. `estate_exclusive` and `shared` also allow `billing:read billing:write`;
@@ -189,22 +191,24 @@ On the resident portal and in the message for each channel:
 
 | Event | What ESTAVO does |
 |---|---|
-| `hold.placed`, `hold.released`, `hold.completed` | Update the matching ISP Hold. For `hold.completed`, note `release_trigger`: `client`, `auto_expiry`, `staff` or `client_deactivated` |
-| `hold.applied` / `hold.failed` | **The network confirmation.** Only after `hold.applied` (`network_state=applied`) does ESTAVO tell the resident the service is off. `hold.failed` alerts the estate and Flexsource, and the resident is told nothing |
+| `hold.placed`, `hold.released`, `hold.completed` | Update the matching ISP Hold. For `hold.completed`, note `release_trigger`: `client`, `auto_expiry`, `staff` or `client_deactivated`. `hold.released` marks the hold **released** at once (v1.0.1); the resident is not told yet |
+| `hold.applied` / `hold.failed` | **The network confirmation, for both placing and release (v1.0.1).** A hold has one `network_state`, which goes back to `pending` on release. ESTAVO tells which transition an event is for from the hold's `state` (`active` = placing, `released` = release). **Placing:** only after `hold.applied` does ESTAVO tell the resident the service is off; `hold.failed` alerts the estate and Flexsource, and the resident is told nothing. **Release:** `hold.applied` is recorded; `hold.failed` leaves the hold released, records "release not yet applied on the network" on the unit, and lists it in the nightly reconciliation. NETAVO keeps retrying and alerts ISP staff, so ESTAVO sends nothing further |
 | `hold.replaced` | Confirm a conversion (`previous_type` is set) |
-| `service.suspended`, `service.restored` | Update the status panel and the resident notice |
+| `service.suspended`, `service.restored` | Update the status panel and the resident notice. **The "your internet is back" notice goes out only on `service.restored`** (or a status read showing `effective_status = active`), never on `hold.released`: releasing ESTAVO's hold doesn't restore the service if something else keeps it off. A release that leaves the service suspended changes the notice to the "still off because of your provider" wording (section 6) |
 | `service.cancelled`, `service.ended` | Mark the link `ended` |
 | `service.customer_changed` | Flag the link for review (section 3) |
 | `outage.started`, `outage.resolved` | Optionally post an estate announcement, if the estate turns that on |
 | `payment.received`, `invoice.paid` (collection modes) | Confirm the ISP Payment as posted, and refresh the resident's internet balance |
 | `invoice.created`, `invoice.overdue` (`estate_exclusive` only) | Notify the resident, with a link to Pay internet |
-| `client.updated` | Re-run *Test connection*. If the mode, scopes or caps now differ, alert and pause collection. If the client was **deactivated by the ISP**, the integration goes to Paused. Any holds NETAVO staff converted to staff holds are marked "no longer ESTAVO's" locally, and ESTAVO never tries to release them. **Scope changes (`data.changes`, v0.2.2):** for each `removed` estate or block code, every ESTAVO link in that area is marked `out_of_scope`. Rules and payments skip those links, Pay internet is hidden, and the estate and Flexsource are alerted. `added` codes are offered to the auto-map preview |
+| `client.updated` | Re-run *Test connection*. If the mode, scopes or caps now differ, alert and pause collection. If the client was **deactivated by the ISP**, the integration goes to Paused. Any holds NETAVO staff converted to staff holds are marked "no longer ESTAVO's" locally, and ESTAVO never tries to release them. **Scope changes (`data.changes`, v0.2.2):** for each `removed` estate or block code, every ESTAVO link in that area is marked `out_of_scope`. Rules and payments skip those links, Pay internet is hidden, and the estate and Flexsource are alerted. `added` codes are offered to the auto-map preview. **Shape (v1.0.1):** `data.changes` is a list of `{field, added, removed}` for list fields (`data_scope`, `scopes`, `allowed_reason_codes`, `allowed_billing_modes`) and `{field, old, new}` for single values (`collection_mode`, `caps`, `contract_version`, …). `data_scope` items are **`{kind, code, name}` objects**, and ESTAVO matches on **kind and code together**, because a code is unique only within its kind |
 | `hold.released` with `release_trigger = scope_removed` | The ISP took the service out of the estate's scope, either releasing the hold or converting it to a staff hold. ESTAVO closes its local hold and its reasons, marks them "ended by ISP: scope removed", and never tries to place or release a hold on that service again unless it comes back into scope |
 | `payment.duplicate_flagged` (shared mode) | Mark the ISP Payment `possible_duplicate`, with `duplicate_of`, and alert the Finance Office |
 
 ESTAVO stores `payment.received_during_hold` and `usage.*` but doesn't act on them, and ignores unknown events.
 
 **Reconciliation:** every night, and on demand, ESTAVO lists NETAVO's active holds for this client (`GET /holds?state=active`, plus `network_state=failed`) and compares them with its own. Any difference becomes an alert. ESTAVO never quietly "fixes" it.
+
+**Webhook subscription health (v1.0.1):** *Test connection* and the nightly check read `GET /webhooks`. Each subscription has `status` (`active`, `failing`, `disabled`), `last_success_at` and, during a rotation, `previous_secret_valid_until`. ESTAVO alerts Flexsource if the status isn't `active` or `last_success_at` is older than 24 hours. `disabled` means NETAVO gave up after 72 hours, so the operator runs `ops/tenant.py netavo-catchup <tenant>` once the cause is fixed.
 
 ---
 
@@ -304,7 +308,9 @@ The log is append-only, with the Frappe version history on top.
 - **Token handling:** cache the token until shortly before `expires_in`. On a 401, refresh once, then mark the connection `failing`.
 - **Rate limits:** respect `RateLimit-*` headers. On 429, wait `Retry-After`; this counts as neither a failure nor an alert.
 - **Recovery after a lost response:** before retrying a hold, ESTAVO checks `GET /holds?client_reference=`. A lost release is retried with `POST /holds/release-by-reference`. NETAVO keeps Idempotency-Keys for **30 days**, longer than ESTAVO's 24-hour retry window.
-- **Bulk:** every item gets an `item_key` derived from the ISP Hold ID, so a retried batch never repeats an item that already succeeded.
+- **Bulk:** every item gets an `item_key` derived from the ISP Hold ID, so a retried batch never repeats an item that already succeeded. **Partial results (v1.0.1):** a structural error (bad `action`, more than 500 items, a missing or duplicate `item_key`) is a 422 for the whole request, and nothing ran: that's an ESTAVO bug, so it alerts and isn't retried. Otherwise each item has its own `ok`. ESTAVO updates each ISP Hold from its own item result, leaves the failed ones in the outbox with their problem code (not retried for 4xx codes such as `hold_exists` or `out_of_scope`), and shows the batch as "partly sent". A cap refusal (423) is still all-or-nothing.
+- **Status codes (v1.0.1):** 401 `token_invalid` or `token_expired` → refresh the token once, then `failing`; 403 `scope_missing` → the ISP has removed a scope, so alert and pause; 409 `idempotency_conflict` → an ESTAVO bug (same key, different body), so alert and don't retry; 409 `secret_limit_reached` during rotation → revoke the older secret first.
+- **Version tolerance:** ESTAVO accepts any `contract_version` and `Netavo-Version` of major version 1 (1.0.0, 1.0.1 and later 1.x). A major version it wasn't built for is stored but not processed, and Flexsource is alerted.
 - **Client secret rotation:** `ops/tenant.py netavo-rotate-secret <tenant>` creates the second secret (`POST /client/secrets`), stores it with the never-print loader, tests it, then revokes the old one. NETAVO allows at most two active secrets.
 - **Problem codes** are mapped from NETAVO's published catalogue to ESTAVO messages, for example `hold_exists`, `cap_exceeded`, `kill_switch`, `collection_mode_forbids` and `reason_code_not_allowed`.
 - **Contract isolation:** every NETAVO field name lives in one adapter module (`estate_ops/isp/netavo_adapter.py`), pinned to the contract version. The rest of ESTAVO uses its own names (`isp_service_id`, `hold_type` and so on). When the draft changes, only the adapter changes.
@@ -336,6 +342,15 @@ The log is append-only, with the Frappe version history on top.
 ## 14. Contract changes (for the NETAVO project)
 
 **v0.2.0-draft accepted all 22 requests below, and v0.2.1-draft accepted all 6 notes in 14a** (`contract-change-log.md`, 26 Dec). Both lists stay here for traceability. **ESTAVO has no further changes.** **v0.2.2** (Kingsbay's last items: replay, area codes, scope removal, `data.changes`, nullable enums) was checked and **accepted by ESTAVO with no changes**; how ESTAVO uses each addition is in sections 3, 7 and 8. v1.0.0 (frozen) follows once Kingsbay confirms.
+
+### 14b. v1.0.1 (26 Dec 2026): clarifications, nothing for NETAVO to change
+
+v1.0.1 answers five questions from the Kingsbay build and adds response schemas only: nothing is removed or changed in meaning. ESTAVO needs **no contract change**. Its client code adapts in four places (sections 2, 7 and 11):
+1. **Webhook management responses** are now published (`WebhookSubscription`, `WebhookSubscriptionCreated`, `WebhookSecretRotated`). ESTAVO uses `status` and `last_success_at` for the health check.
+2. **`client.updated` → `data.changes`:** `data_scope` items are `{kind, code, name}` objects, not bare codes. Match on kind and code.
+3. **Release confirmation:** `hold.released`, then `hold.applied` / `hold.failed` for the release, then `service.restored` only if the service is really back on. The restored notice goes out only on `service.restored`.
+4. **Token errors:** a scope not granted is **400 `invalid_scope`** (not 401). Bad credentials are 401 `invalid_client`.
+5. **Bulk:** per-item errors, except structural ones (422 for the whole request) and the cap (423).
 
 ### 14a. Notes on v0.2.0 (all accepted in v0.2.1)
 1. **`services:read:basic` can't list holds.** `GET /holds` and `GET /services/{id}/holds` accept only `services:read`. ESTAVO wants the minimal scope set (`services:read:basic` + `services:control`, since it never needs IPs, ONT data or usage), but reconciliation needs `GET /holds`. Allow `services:read:basic` on both hold-listing endpoints.
@@ -420,7 +435,7 @@ In developer-days. Claude Code's real time has been far shorter; the earlier mil
 
 The collection modes can ship in a second release. Holds and status (mode `none`) are useful by themselves.
 
-**Prerequisites:** entitlements (phase 5), console v2 for the assignment UI (until then, assignment uses `ops/tenant.py`), and NETAVO sandbox availability.
+**Prerequisites:** entitlements (phase 5, **merged 26 Dec**), console v2 for the assignment UI (until then, assignment uses `ops/features.py`), and NETAVO sandbox availability. Build order (Gabriel, 26 Dec): after the Rent module and go-live; release 1 is holds and status in mode `none`.
 
 ---
 
