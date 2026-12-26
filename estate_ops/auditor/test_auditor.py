@@ -119,8 +119,9 @@ class TestEstateAuditor(IntegrationTestCase):
 					with self.subTest(report=name):
 						self.assertFalse(frappe.get_doc("Report", name).is_permitted(), f"auditor can open {name}")
 		estate_reports = set(frappe.get_all("Report", filters={"module": "Estate Ops", "is_standard": "Yes"}, pluck="name"))
-		unaccounted = estate_reports - set(setup.REPORTS) - set(setup.REPORTS_KEPT_FROM_THE_AUDITOR)
-		self.assertFalse(unaccounted, f"decide for the auditor: {sorted(unaccounted)}")
+		with as_user(self.auditor):
+			closed = {name for name in estate_reports - set(setup.REPORTS_KEPT_FROM_THE_AUDITOR) if not frappe.get_doc("Report", name).is_permitted()}
+		self.assertFalse(closed, f"decide for the auditor (open it, or list it as kept): {sorted(closed)}")
 
 	def test_the_auditor_can_run_the_general_ledger_and_the_estate_report(self):
 		from frappe.desk.query_report import run
