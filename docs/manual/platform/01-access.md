@@ -29,7 +29,7 @@ ops/stack.sh admin-enforce on|off    on: admin-only accounts and Master links wo
 `on` first checks that the admin frontend answers for every active tenant and refuses otherwise. `off` undoes it at once. With enforcement on, an admin account that signs in on the public path gets the same answer as an unknown user. **If it goes wrong:** `ops/stack.sh admin-enforce off`.
 
 ## Operator sign-in, 2FA and the console
-_Status: sign-in **Live**; the console's read-only screens (v1): **Built**, live from the next deploy; actions (v2): **Coming**_
+_Status: sign-in **Live**; the console's read-only screens (v1): **Live** (deployed 26 Dec); actions (v2): **Coming**_
 
 An operator is an account on the console site with the role *Flexsource Operations Master*; two-factor (authenticator app) is required for the role.
 

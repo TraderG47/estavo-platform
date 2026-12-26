@@ -5,9 +5,6 @@
 **Q50** · reopened 24 Dec · Accountant to confirm: is VAT due on **receipt of a prepayment** (top-up, onboarding prepayment) or **on the charge** when it is debited? The build assumes on charge: VAT is debited with each charge and shown on the monthly Tax Invoice; a top-up gets a "Receipt for licence credit", not a tax invoice. Changing the answer would mean a tax invoice per prepayment.
 Blocks: nothing now; the first real invoice.
 
-**Q44** · raised 20 Dec · Two things test mode could not prove: a completed hosted-checkout payment that uses a per-payment split group, and any completed transfer (Paystack's test mode cannot complete a transfer). **25 Dec: the test checkout is ready** (₦15,300; split group `SPL_vFn0JI1Lcw`: client ₦15,000 to the test subaccount, Flexsource ₦300; reference `DEM-Q4422BDE29A`). You pay it from the Paystack test page with a test card, then I verify the shares. The transfer's fee can only be seen in live mode.
-Blocks: nothing. Detail: licence wallet spec, section 5; Q38.
-
 **Q8** · raised 18 Dec · Paystack (asked again 23 Dec): how a refund on a **split** transaction is allocated between the main account and the subaccounts. It decides how refunds interact with the sweep, which never takes anything from a refund. Paystack has already confirmed (23 Dec) that a split group accepts several verified subaccounts with a split formula, and that dynamic splits via the API are supported.
 Blocks: refunds on split payments (3w). Detail: spec 13, open decision 3.
 ## Rentals plan (for your review)
@@ -53,6 +50,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **Optional, `sudo apt install age`**: replaces the copy unpacked without root in `~/estavo-stack/tools/age`.
 
 ## Answered
+- **Q44** · 26 Dec · Verified: you paid the test checkout `DEM-Q4422BDE29A` (₦15,300, split group `SPL_vFn0JI1Lcw`); estavo-hooks credited the sweep once to demo-estate's licence credit (entry 3, `sweep`, ₦293.54: Flexsource's ₦300 share less its proportional part of Paystack's fee) and the payment shows in the platform ledger. A completed transfer still cannot be tested in Paystack's test mode.
 - **Licence and Master key backup** · 25 Dec · Done: `ops/license.py backup-keys` was run, the `.tar.age` copied to the Mac vault (`~/.estavo/key-backups/`) and test-decrypted (lists `licence/estavo-2026-1.key` and `master/master-2026-1.key`; hashes matched the live keys). The server copy and the old raw copies on the Mac are deleted. Re-run it after any key rotation (runbook section 7).
 - **Q9** · 25 Dec · (a) e-mail only at rental launch; WhatsApp follows with phase 2.
 - **Admin channel live** · 25 Dec · Self-signed wildcard certificate `*.admin.flexsource.internal`, SHA-256 `C4:74…1D:17`, expires 25 Jan 2028, made on billing-main from the admin TLS key; no CA. This supersedes Q32 (the internal CA). `docs/admin-channel.md` has the fingerprint check and the renewal command; `ops/admin_cert.py check` (daily cron) e-mails alerts@ 30 days before expiry. admin-enforce is still off.
@@ -133,7 +131,7 @@ Updated 25 Dec.
 | Backups | feature/backup-hooks-ledger | **merged** (25 Dec): the ledger is in the nightly backup and R2 (`hooks/`); runbook `docs/runbook-data-recovery.md`; restore commands not built yet |
 | 3a | feature/phase3a-tech-fee | **retired**, superseded by 3w (never merged) |
 | 3w-1 | feature/phase3w-1-* | **merged and deployed** (24 Dec, tags phase-3w-1-2026-12-24, phase-3w-1b-2026-12-24): licence credit, sweeps, VAT, statements, receipts, renewal invoices with pay links and reminders, renew-paid cron. 3w-2 (WhatsApp and NIN metering) follows console v1/v2 |
-| 8 | feature/console-v1 | console v1 (read-only screens: clients, credit, statements, receipts, platform settings and books, Open) built 25 Dec, in CI; the rate table and health panel are Coming. v2 (actions, platform settings) after; then restore commands and the Scenario B drill (a go-live blocker) |
+| 8 | feature/console-v1 | **console v1 merged and deployed 26 Dec** (tag phase-console-v1-2026-12-26): read-only screens for clients, credit, statements, receipts, platform settings and books, with Open; the rate table and health panel are Coming. v2 (actions, platform settings) after; then restore commands and the Scenario B drill (a go-live blocker) |
 | 5 | feature/phase5-entitlements | coded; merge after console v1 (conflicts in hooks app.py). **Go-live blocker (25 Dec): no paying client until it is merged**, because without entitlements a client Administrator can switch on any module in their tenant type |
 | 2 | feature/phase2-whatsapp | coded; merge after console v1; Q12 (templates) is open |
 | NETAVO | docs/spec-netavo-integration.md | **designed (26 Dec), not to be built**: waits on phase 5 (entitlements) and a NETAVO sandbox; the NETAVO Open API is still a draft. Registry support for `features: [isp_netavo]` is added only when phase 5 lands. No change to the queue |
