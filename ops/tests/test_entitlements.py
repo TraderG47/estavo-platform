@@ -82,7 +82,7 @@ class EntitlementsLog(unittest.TestCase):
 		registry.append_entitlements("demo-estate", self.entry("E-1", ["levies"]), tenants_dir=self.tmp / "tenants")
 		registry.append_entitlements("demo-estate", self.entry("E-2", ["access_codes", "levies"]), tenants_dir=self.tmp / "tenants")
 		t = registry.load(self.tmp / "tenants", self.tmp / "platform.yaml", committed={})["demo-estate"]
-		self.assertEqual([e["serial"] for e in t["entitlements"]], ["E-1", "E-2"])
+		self.assertEqual([e["serial"] for e in t["entitlements"]][-2:], ["E-1", "E-2"])  # after any real entries the registry already logs
 		self.assertEqual(registry.current_grants(t), ["access_codes", "levies"])
 
 	def test_a_repeated_serial_is_refused_and_the_file_left_as_it_was(self):

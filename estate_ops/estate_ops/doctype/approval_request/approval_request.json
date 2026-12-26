@@ -19,6 +19,7 @@
   "decided_by",
   "decided_on",
   "decision_reason",
+  "decided_as",
   "payload"
  ],
  "fields": [
@@ -113,12 +114,19 @@
    "label": "Change to apply",
    "read_only": 1,
    "hidden": 1
+  },
+  {
+   "fieldname": "decided_as",
+   "fieldtype": "Data",
+   "label": "Decided as",
+   "read_only": 1,
+   "description": "Who the decision was given as: the Estate President, or an Estate Administrator for the President (when the President's own request had no other President to approve it)."
   }
  ],
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-26 15:00:00.000000",
+ "modified": "2026-12-26 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Approval Request",

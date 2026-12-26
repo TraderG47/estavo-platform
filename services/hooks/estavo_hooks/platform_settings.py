@@ -14,11 +14,16 @@ tax number."""
 
 import datetime as dt
 import json
+import re
 from decimal import ROUND_HALF_UP, Decimal
 
 KEYS = {
 	"vat_registered": ("bool", True), "prices_include_vat": ("bool", False), "vat_rate": ("number", 7.5), "flexsource_tax_id": ("str", ""),
+	# Where a client pays Flexsource by bank transfer (shown on its /subscription-credit page). Entered by Flexsource with `platform-setting`, never in
+	# code, fixtures or documents. Unset: the page says to contact Flexsource.
+	"bank_name": ("str", ""), "bank_account_name": ("str", ""), "bank_account_number": ("str", ""),
 }
+PRINTED_KEYS = ("flexsource_tax_id", "bank_name", "bank_account_name", "bank_account_number")  # only shown, so they apply from the day set
 # The money terms of a licence: what is quoted to the client (before VAT unless prices_include_vat).
 MONEY_TERMS = ("overage_unit_price", "unit_price", "minimum_monthly_charge", "rent_fee_minimum_per_unit", "flat_monthly_charge", "onboarding_fee")
 
@@ -56,8 +61,14 @@ def _parse(key: str, value):
 		if not 0 <= number <= 100:
 			raise SettingError(f"{key} is a percent between 0 and 100")
 		return number
-	text = str(value).strip()
-	if not 5 <= len(text) <= 40:
+	text = " ".join(str(value).split())
+	if key == "bank_account_number":
+		if not re.fullmatch(r"\d{10}", text):
+			raise SettingError("bank_account_number is the 10-digit account number")
+	elif key in ("bank_name", "bank_account_name"):
+		if not 2 <= len(text) <= 80:
+			raise SettingError(f"{key} is 2 to 80 characters")
+	elif not 5 <= len(text) <= 40:
 		raise SettingError(f"{key} is the tax number as registered (5 to 40 characters)")
 	return text
 
@@ -65,6 +76,12 @@ def _parse(key: str, value):
 def _get(ledger, key: str, day: str):
 	raw = ledger.platform_setting_at(key, day)
 	return KEYS[key][1] if raw is None else json.loads(raw)
+
+
+def bank_details(ledger, day) -> dict | None:
+	"""Where to pay Flexsource by bank transfer, as in force on `day`; None until all three are set."""
+	got = {k: _get(ledger, k, str(day)) for k in ("bank_name", "bank_account_name", "bank_account_number")}
+	return None if not all(got.values()) else {"bank": got["bank_name"], "account_name": got["bank_account_name"], "account_number": got["bank_account_number"]}
 
 
 def vat_for(ledger, day: dt.date | str, issued_on: dt.date | str | None = None) -> Vat:
@@ -84,7 +101,7 @@ def set_setting(ledger, key: str, value, *, effective_from: dt.date, today: dt.d
 	parsed = _parse(key, value)
 	if ledger.platform_setting_rows(key):
 		first_next = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
-		earliest = today if key == "flexsource_tax_id" else first_next
+		earliest = today if key in PRINTED_KEYS else first_next
 		if effective_from < earliest:
 			raise SettingError(f"a change to {key} applies from {earliest} at the earliest (never to a month already begun)")
 	rid = ledger.add_platform_setting(key, json.dumps(parsed), effective_from.isoformat(), by, reason.strip())
@@ -94,7 +111,7 @@ def set_setting(ledger, key: str, value, *, effective_from: dt.date, today: dt.d
 def snapshot(ledger, day: dt.date) -> dict:
 	"""What is in force on a day, and the full history, for the CLI and the console."""
 	vat = vat_for(ledger, day, dt.datetime.now(dt.UTC).date())  # the tax number in force today, the rest for the billing month
-	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None}, "history": [
+	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None, **{k: _get(ledger, k, str(day)) or None for k in KEYS if k.startswith("bank_")}}, "history": [
 		{k: r[k] for k in ("id", "key", "value", "effective_from", "by", "reason")} for r in ledger.platform_setting_rows()]}
 
 
