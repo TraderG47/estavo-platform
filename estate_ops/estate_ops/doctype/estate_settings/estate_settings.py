@@ -3,6 +3,10 @@ from frappe.model.document import Document
 
 from estate_ops.utils import lifecycle
 
+# What a NEW estate starts with when provisioning creates its Estate Settings (ops/provision/setup_tenant.py), where it differs from
+# the DocType default that every existing estate keeps: LAWMA is off until Flexsource switches it on for that client (26 Dec).
+NEW_ESTATE_VALUES = {"lawma_enabled": 0}
+
 DEFAULTS = {
 	"late_after_months": 3,
 	"reactivation_min_percent": 50,

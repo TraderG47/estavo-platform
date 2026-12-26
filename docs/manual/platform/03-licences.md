@@ -1,6 +1,6 @@
 # A3 · Licences
 
-Applies to: main @ 173b822 + settings-gates, 25 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main @ 1249f42, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
 
 A licence is a signed document stored in the client's `site_config.json` and logged in its registry file. Only `ops/license.py` signs one. Plans: **Flow** (prepaid licence credit, no expiry), **Annual** (a 12 or 24 month term), **Own** (perpetual with yearly maintenance). The signed values below are the plan's terms; the defaults apply unless you set a term.
 
@@ -33,7 +33,7 @@ _Status: **Live**_
 | perpetual | `maintenance_paid_until` | date | None |
 | perpetual | `whatsapp_allowance_per_month` | 0–1000000 | 0 |
 
-Terms every plan carries (defaults): `overage_unit_price` 1000, `whatsapp_margin_percent` 20, `wallet_grace_days` 7, `topup_fee_bearer` `client`. `vat_percent` is no longer used: VAT comes from the platform settings (A5). Every price is a placeholder until you set it for the client with `--term NAME=VALUE`. Also signed with the licence: `licensed_units` (the number agreed with the client: a minimum, never a ceiling), the start, the expiry for Annual, and `grace_weeks` (1 to 4).
+Terms every plan carries (defaults): `overage_unit_price` 1000, `whatsapp_margin_percent` 20, `wallet_grace_days` 7, `topup_fee_bearer` `client`. `vat_percent` is no longer used: VAT comes from the platform settings (A5). Every price is a placeholder until you set it for the client with `--term NAME=VALUE`, and **`ops/license.py issue` refuses a real client's licence unless every price term of the plan is given explicitly with `--term`** (the built-in and platform defaults do not count) and is above zero: Flow `unit_price` (per-unit), `flat_monthly_charge` (flat) or `rent_fee_percent` plus `rent_fee_minimum_per_unit` (percent of rent; the minimum may be an explicit 0); Annual `annual_price`; Own `licence_fee` and `annual_maintenance`. Staging tenants may use the defaults. Also signed with the licence: `licensed_units` (the number agreed with the client: a minimum, never a ceiling), the start, the expiry for Annual, and `grace_weeks` (1 to 4).
 
 ## Issuing a licence
 _Status: **Live**_
@@ -43,7 +43,7 @@ _Status: **Live**_
 1. In `ops/tenants/<id>.yaml` add `billing_approval:` with `approver`, `date` and `document` (the client's approval of what it will pay). Without it a plan licence is refused for a customer.
 2. Run (Flow shown; `annual` takes `--term term_months=12|24`; `perpetual` is Own):
 ```
-ops/license.py issue <id> --plan flow --licensed-units 40 --confirm --requested-by "Gabriel Adeyemo, <date>, <order form>"
+ops/license.py issue <id> --plan flow --licensed-units 40 --term unit_price=1200 --confirm --requested-by "Gabriel Adeyemo, <date>, <order form>"
 ops/license.py show <id>
 ```
 3. Commit the registry change (`licences:` records every licence issued; never edit it by hand).
@@ -67,12 +67,12 @@ _Status: **Live**_
 ## Grace and hold
 _Status: **Live**_
 
-After a licence expires, `grace_weeks` run; then the client is **on hold**. On hold: staff tools are blocked, the gate stops checking codes and falls back to manual entry, residents' payments stay open. Flow also has `wallet_grace_days` for a negative credit (A5). Paying or renewing lifts the hold.
+After a licence expires, `grace_weeks` run; then the client is **on hold**. On hold (a lapsed licence): staff tools are blocked, **the gate stops checking codes and falls back to manual entry** (the guard records each visit by hand), residents' payments stay open. **Why:** a guard must always be able to record who comes in, but the service that checks codes is what has lapsed. An empty credit is different: it pauses staff tools only, and the gate and residents are not affected. _(Gabriel to confirm this gate behaviour is the one wanted: QUESTIONS.md.)_ Flow also has `wallet_grace_days` for a negative credit (A5). Paying or renewing lifts the hold.
 
 ## The signing key
 _Status: **Live**_
 
-The private key is `~/.config/estavo/licence/<kid>.key` (mode 600) on billing-main only; its public half is in `estate_ops/licensing/keys.py`. Only `ops/license.py` opens it. **Back it up:** `ops/license.py backup-keys > estavo-keys-$(date +%F).tar.age` writes the licence and Master link keys, age-encrypted to the backup key, to a file (it refuses to print to a terminal). Keep copies on the Mac, the VirtualBox host and Apple Passwords. **If the key is lost:** licences already signed keep verifying until they expire, but none can be issued or renewed; a new key would mean a new `kid` and every client re-signed.
+The private key is `~/.config/estavo/licence/<kid>.key` (mode 600) on billing-main only; its public half is in `estate_ops/licensing/keys.py`. Only `ops/license.py` opens it. **Back it up:** `ops/license.py backup-keys > estavo-keys-$(date +%F).tar.age` writes the licence and Master link keys, age-encrypted to the backup key, to a file (it refuses to print to a terminal). Keep the `.tar.age` file on the Mac **and** on one separate machine or an encrypted USB drive. The **backup age key** that decrypts it is the item kept in Apple Passwords: never keep the file and that key in the same place. Re-run `backup-keys` after any key rotation and test-decrypt the new file before deleting the old one. **If the key is lost:** licences already signed keep verifying until they expire, but none can be issued or renewed; a new key would mean a new `kid` and every client re-signed.
 
 ## Verifying a licence
 _Status: **Live**_

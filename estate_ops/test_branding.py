@@ -145,3 +145,22 @@ class TestFlexsourceOnlySettings(IntegrationTestCase):
 		doc.notifications_enabled = 1
 		doc.save(ignore_permissions=True)
 		self.assertEqual(frappe.db.count("Master Action Log"), before + 1)  # no change, no entry
+
+
+class TestLawmaStartsOffForNewEstates(IntegrationTestCase):
+	"""26 Dec: a newly provisioned estate starts with LAWMA off (Flexsource switches it on per client); every existing estate keeps its setting."""
+
+	def test_a_new_estate_starts_with_lawma_off(self):
+		from estate_ops.estate_ops.doctype.estate_settings.estate_settings import NEW_ESTATE_VALUES, lawma_enabled
+
+		self.assertEqual(NEW_ESTATE_VALUES, {"lawma_enabled": 0})
+		company = make_company("Lawma Off Estate")
+		frappe.get_doc({"doctype": "Estate Settings", "company": company, **NEW_ESTATE_VALUES}).insert(ignore_permissions=True)
+		self.assertFalse(lawma_enabled(company))
+
+	def test_an_existing_estate_keeps_the_default_on(self):
+		from estate_ops.estate_ops.doctype.estate_settings.estate_settings import lawma_enabled
+
+		company = make_company("Lawma Existing Estate")
+		frappe.get_doc({"doctype": "Estate Settings", "company": company}).insert(ignore_permissions=True)  # as before the change
+		self.assertTrue(lawma_enabled(company))

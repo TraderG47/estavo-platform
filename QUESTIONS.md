@@ -1,5 +1,7 @@
 ## OPEN — needs Gabriel
 
+**Q62** · raised 26 Dec · The gate on hold (manual A3): when a licence has lapsed past grace, the gate stops checking access codes and falls back to manual entry (the guard records each visit by hand), while residents' payments stay open; an empty credit pauses staff tools only and leaves the gate alone. Please confirm this is the behaviour you want. Blocks: nothing; the manual states it as built.
+
 **Q50** · reopened 24 Dec · Accountant to confirm: is VAT due on **receipt of a prepayment** (top-up, onboarding prepayment) or **on the charge** when it is debited? The build assumes on charge: VAT is debited with each charge and shown on the monthly Tax Invoice; a top-up gets a "Receipt for licence credit", not a tax invoice. Changing the answer would mean a tax invoice per prepayment.
 Blocks: nothing now; the first real invoice.
 
