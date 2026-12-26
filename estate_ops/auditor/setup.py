@@ -78,6 +78,7 @@ def after_migrate():
 	ensure_role()
 	protect_customer_contact_fields()  # first: the level-1 fields must exist before anyone's levels are counted
 	ensure_auditor_permissions()
+	ensure_finance_reads_staff_actions()
 	ensure_system_manager_permissions()
 	ensure_custom_roles()
 	ensure_two_factor()
@@ -124,6 +125,14 @@ def ensure_auditor_permissions():
 	for row in frappe.get_all("Custom DocPerm", filters={"role": ROLE}, fields=["name", "parent", "permlevel"]):
 		if row.parent not in allowed or row.permlevel:
 			frappe.delete_doc("Custom DocPerm", row.name, ignore_permissions=True, force=True)
+
+
+def ensure_finance_reads_staff_actions():
+	"""The Finance Office reads the Staff Action Log (the report "Staff actions on related accounts" is for the Administrator, the President, the
+	Finance Office and the Auditor, Gabriel 26 Dec). Granted here, not only in the DocType file, because the System Manager's custom permissions
+	replace a DocType file's rows on a migrated site."""
+	if frappe.db.exists("DocType", "Staff Action Log") and frappe.db.exists("Role", "Finance Office"):
+		_set("Staff Action Log", "Finance Office", 0, on=("read", "report"), off=[r for r in ALL_RIGHTS if r not in ("read", "report")])
 
 
 def ensure_custom_roles():
