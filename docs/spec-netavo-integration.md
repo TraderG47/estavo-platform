@@ -1,7 +1,7 @@
 # ESTAVO ↔ NETAVO integration — design
 
 **Owner:** Gabriel Adeyemo (Flexsource Solutions Limited)
-**Status:** design v2, 26 Dec 2026. Aligned with the NETAVO brief as updated on 26 Dec (estate collection optional) and `netavo-open-api-v1.yaml` **v0.1.1-draft**. **Not to be built yet:** the API is a draft.
+**Status:** design v5, 26 Dec 2026. Built against **NETAVO Open API v1.0.0 (FROZEN, 26 Dec 2026**, `netavo-open-api-v1.yaml`, SHA-256 prefix `3f8014a002f49992`), confirmed by ESTAVO and Kingsbay. From now on NETAVO changes are additive only, and ESTAVO ignores unknown fields and event types. **Ready to build against a mock generated from v1.0.0**, once entitlements (phase 5) are merged and the open points in section 17 are decided.
 **Answers:** the NETAVO brief of 26 Dec 2026 (`handoff-estavo-multitenant-netavo-api.md`).
 **Scope:** multi-tenant ESTAVO (estavo-platform) only. Kingsbay has its own design (`spec-addendum-netavo-integration.md`, for `estate_ops`). This design keeps the same concepts and contract requests so NETAVO gets one consistent ask.
 
@@ -64,8 +64,10 @@ Only a Flexsource operator can change these. The Estate Administrator sees the i
 | `scope_label` | Read from NETAVO at test time (the estate or area the client is scoped to). Shown to staff so they can see it's the right estate |
 | `connection_status` | `untested`, `ok` or `failing`, plus the time and message of the last test |
 
-**Test connection** gets a token, calls the proposed `GET /client` (section 14), and lists the data scope, the granted scopes, the caps, the allowed reason codes and the **collection mode**. It refuses to mark the connection `ok` if any of these are true:
-- the scopes don't match the mode. `none` allows `services:read services:control`, plus `webhooks:manage` if ESTAVO registers its own webhook. `estate_exclusive` and `shared` also allow `billing:read billing:write`;
+**Scopes ESTAVO requests:** `services:read:basic` + `services:control` (+ `webhooks:manage`) for mode `none`, following the data-minimisation principle. v0.2.1 allows the basic scope for lookup (including by ONT serial), service reads and listing holds. Collection modes add `billing:read billing:write`. `GET /client` and the secret endpoints need no extra scope.
+
+**Test connection** gets a token, calls `GET /client` (section 14), and lists the data scope, the granted scopes, the caps, the allowed reason codes and the **collection mode**. It refuses to mark the connection `ok` if any of these are true:
+- the scopes don't match the mode. `none` allows `services:read:basic` (or `services:read`) `services:control`, plus `webhooks:manage` if ESTAVO registers its own webhook. `estate_exclusive` and `shared` also allow `billing:read billing:write`;
 - `services:force` is granted;
 - the scope is empty;
 - NETAVO's `collection_mode` differs from the tenant's `isp_collection_mode`;
@@ -88,6 +90,7 @@ Only a Flexsource operator can change these. The Estate Administrator sees the i
 | `matched_by` | `pppoe_username`, `ont_serial` or `manual` |
 | `identifier_value` | What staff entered or imported |
 | `verified_at`, `last_status` | From the last lookup or webhook |
+| `isp_area_code`, `isp_estate_code` | Copied from NETAVO's `Service.area_code` / `estate_code` (v0.2.2). These are stable codes, never display names |
 | `state` | `active`, `ended` |
 
 ### Usernames: never hard-coded
@@ -108,10 +111,11 @@ The PPPoE username belongs to the **ISP's user account**. Each ISP chooses its o
 - **IP addresses are never used to link.** They change. They may be used for a one-off lookup ("who is on this IP right now"), shown, never stored.
 - **Several services per unit** are allowed.
 - **If NETAVO renames a username,** ESTAVO updates its copy from the next lookup or event. The link is keyed on `service_id`, so nothing breaks.
+- **Block ↔ area code (optional check):** each ESTAVO Block can record the ISP's `area_code` for it, taken from `GET /client` `data_scope`. When it's set, the auto-map preview flags any match whose `area_code` differs from the unit's Block. That catches a wrong flat or block before anything is linked. ESTAVO always matches on codes, never on names, and never uses the old free-text `area` filter.
 
 ### Move-out and change of hands
 - **Resident moves out** (estate move-out completed): the link stays on the unit. A `vacated` hold is **proposed** (section 4), not automatic, by default.
-- **New resident moves in:** staff confirm whether the service is still the same. If NETAVO reports a different customer for that service (`service.customer_changed`, proposed in section 14), the link is flagged for review, and any ESTAVO hold on it is held back from rules until a person confirms.
+- **New resident moves in:** staff confirm whether the service is still the same. If NETAVO reports a different customer for that service (`service.customer_changed`, in v0.2.0), the link is flagged for review, and any ESTAVO hold on it is held back from rules until a person confirms.
 - **Unit sold or ownership changes:** the same review flag.
 - ESTAVO never moves a service between customers. That happens at the ISP.
 
@@ -139,6 +143,14 @@ The PPPoE username belongs to the **ISP's user account**. Each ISP chooses its o
 
 **Releases always beat holds:** dues cleared, a manual release, or wind-down. They skip approval, caps and quiet hours.
 
+### One ESTAVO hold per service, with several reasons (v0.2.0)
+NETAVO allows **one active hold per client per service**. A second one gets 409 `hold_exists`, unless it's sent with `replace: true`, which converts the existing hold in place. So ESTAVO keeps **one NETAVO hold per service** and tracks the **reasons** behind it locally. For example, a unit might be both "dues unpaid" and "access hold".
+- **First reason:** place the hold.
+- **Another reason arrives:** keep the hold. If the stronger reason needs a different type or mode, convert it with `replace: true`. The order of strength is `terminate` > `suspend` > `pause`, and `full_suspend` > `walled_garden` > `reduced_speed`.
+- **One reason clears while others remain:** don't release. If the remaining reasons need something weaker, convert the hold with `replace: true` (for example from `suspend` to `pause`), and change its `reason_code` to the strongest remaining reason.
+- **The last reason clears:** release the hold.
+- Banked days and the start time survive conversions, because NETAVO keeps the same `hold_id`. The resident notice always shows the current main reason.
+
 ---
 
 ## 5. Manual controls (unit page)
@@ -154,9 +166,11 @@ The PPPoE username belongs to the **ISP's user account**. Each ISP chooses its o
 
 On the resident portal and in the message for each channel:
 - **ESTAVO hold active:** "Your internet service has been paused by the Estate Office because of <reason in plain words>. To restore it: <action>." For dues, the action is **"Pay estate dues: ₦X"**, the same Pay button used everywhere in ESTAVO. After payment: "Payment received. Your internet will be restored shortly." The status updates when NETAVO confirms, and the message changes only after confirmation.
-- **Also suspended by the ISP** (unpaid ISP invoice): "Your internet provider also needs payment. Please pay your provider directly." It gives a link to the ISP's portal, never account numbers (NETAVO rule 6).
+- **Also suspended by the ISP** (unpaid ISP invoice). The wording depends on the collection mode, using `GET /services/{id}/payable` and its `reason_not_accepted`:
+  - **`none` or `shared`:** "Your internet provider also needs payment. Please pay your provider directly." It gives a link to the ISP's portal, never account numbers (NETAVO rule 6). In `shared` mode, ESTAVO's own *Pay internet* is offered as well.
+  - **`estate_exclusive`:** NETAVO hides its own payment routes, so ESTAVO points the resident to **its own *Pay internet***, never to the ISP. If an estate hold is also active, Pay internet stays hidden until that hold is released. The resident is told to clear the estate matter first. (Corrected on NETAVO's advice, v0.2.1.)
 - **It fits the "non-payers can log in only to pay" rule:** a resident on a dues hold can sign in, see the notice, and pay. Nothing else is needed.
-- **The estate's contact:** the estate office phone and email from Estate Settings. The same text is sent to NETAVO as the walled-garden contact (proposal 5 in section 14).
+- **The estate's contact:** the estate office phone and email from Estate Settings. The same text is sent to NETAVO as the walled-garden contact (`resident_contact`, per client and per hold). ESTAVO also shows staff NETAVO's `customer_message` from the dry run before they confirm a hold, so both systems say exactly the same thing.
 
 ---
 
@@ -166,26 +180,31 @@ On the resident portal and in the message for each channel:
 
 **In estavo-hooks:**
 1. Find the connection by `<connection-id>`. An unknown ID gets a 404.
-2. Verify `X-Netavo-Signature` with HMAC-SHA256 over `t.body`, using the connection's secret. Reject if `t` is more than 5 minutes off, or the signature doesn't match. A rejection raises an alert after 5 in an hour.
+2. Verify `X-Netavo-Signature` with HMAC-SHA256 over `t.body`, using the connection's secret. Reject if `t` is more than 5 minutes off, or the signature doesn't match. A rejection raises an alert after 5 in an hour. **During a secret rotation** (`/webhooks/{id}/rotate-secret`, with an overlap of 1–168 hours), NETAVO signs with both secrets (`v1` for the new one, `v1old` for the old). hooks accepts either while it holds both, then drops the old secret when the overlap ends.
 3. Deduplicate on `event_id`: hooks keeps the IDs seen for 30 days.
 4. Forward to the tenant site with the existing hooks-to-site credential. Retry with backoff. Undeliverable events go to `unrouted`, exactly like Paystack.
+5. **Catching up after an outage (v0.2.2):** NETAVO retries failed deliveries for 72 hours and keeps every event for 30 days. hooks stores the time of the last event received per connection. If hooks was down for longer than NETAVO's retries, `ops/tenant.py netavo-catchup <tenant>` requests `POST /webhooks/{id}/replay` from that time, or pulls `GET /events`. Replayed deliveries keep their `event_id` and carry `Netavo-Replay`. hooks' 30-day deduplication matches NETAVO's 30-day retention, so a replay never acts twice. The nightly reconciliation (below) also catches anything missed.
 
 **On the site** (**ISP Event** inbox, unique on `event_id`):
 
 | Event | What ESTAVO does |
 |---|---|
-| `hold.placed`, `hold.released`, `hold.completed` | Confirm the matching ISP Hold. **Only now does ESTAVO show "held" or "released".** |
+| `hold.placed`, `hold.released`, `hold.completed` | Update the matching ISP Hold. For `hold.completed`, note `release_trigger`: `client`, `auto_expiry`, `staff` or `client_deactivated` |
+| `hold.applied` / `hold.failed` | **The network confirmation.** Only after `hold.applied` (`network_state=applied`) does ESTAVO tell the resident the service is off. `hold.failed` alerts the estate and Flexsource, and the resident is told nothing |
+| `hold.replaced` | Confirm a conversion (`previous_type` is set) |
 | `service.suspended`, `service.restored` | Update the status panel and the resident notice |
 | `service.cancelled`, `service.ended` | Mark the link `ended` |
-| `service.customer_changed` (proposed) | Flag the link for review (section 3) |
+| `service.customer_changed` | Flag the link for review (section 3) |
 | `outage.started`, `outage.resolved` | Optionally post an estate announcement, if the estate turns that on |
 | `payment.received`, `invoice.paid` (collection modes) | Confirm the ISP Payment as posted, and refresh the resident's internet balance |
 | `invoice.created`, `invoice.overdue` (`estate_exclusive` only) | Notify the resident, with a link to Pay internet |
-| `client.updated` (proposed) | Re-run *Test connection*. If the mode or scopes now differ, alert and pause collection |
+| `client.updated` | Re-run *Test connection*. If the mode, scopes or caps now differ, alert and pause collection. If the client was **deactivated by the ISP**, the integration goes to Paused. Any holds NETAVO staff converted to staff holds are marked "no longer ESTAVO's" locally, and ESTAVO never tries to release them. **Scope changes (`data.changes`, v0.2.2):** for each `removed` estate or block code, every ESTAVO link in that area is marked `out_of_scope`. Rules and payments skip those links, Pay internet is hidden, and the estate and Flexsource are alerted. `added` codes are offered to the auto-map preview |
+| `hold.released` with `release_trigger = scope_removed` | The ISP took the service out of the estate's scope, either releasing the hold or converting it to a staff hold. ESTAVO closes its local hold and its reasons, marks them "ended by ISP: scope removed", and never tries to place or release a hold on that service again unless it comes back into scope |
+| `payment.duplicate_flagged` (shared mode) | Mark the ISP Payment `possible_duplicate`, with `duplicate_of`, and alert the Finance Office |
 
 ESTAVO stores `payment.received_during_hold` and `usage.*` but doesn't act on them, and ignores unknown events.
 
-**Reconciliation:** every night, and on demand, ESTAVO lists NETAVO's active holds for this client (proposed `GET /holds?state=active`) and compares them with its own. Any difference becomes an alert. ESTAVO never quietly "fixes" it.
+**Reconciliation:** every night, and on demand, ESTAVO lists NETAVO's active holds for this client (`GET /holds?state=active`, plus `network_state=failed`) and compares them with its own. Any difference becomes an alert. ESTAVO never quietly "fixes" it.
 
 ---
 
@@ -203,6 +222,8 @@ Each tenant has `isp_collection_mode`, which **must match** the `collection_mode
 
 Changing the mode is refused while internet payments are pending or unposted.
 
+**When a service leaves scope** (v0.2.2: `POST /payments` then returns `404 out_of_scope`): ESTAVO hides Pay internet straight away. A payment taken just before the change is already in the **ISP's** Paystack subaccount (section 8.1), so nothing sits with the estate. It's marked **Rejected: out of scope** and handed to the ISP to apply or refund, the same path as a 409 or 403.
+
 ### 8.1 Money flow: the ISP's money never sits with the estate or with Flexsource
 
 **The rule:** internet money is the ISP's, and Paystack forbids holding third-party funds (confirmed by Paystack on 23 Dec). So **a collection mode can only be switched on if the ISP has its own verified Paystack subaccount.** Each internet payment is split **directly to the ISP's subaccount** in a per-payment split group, the multi-payee mechanism from Q22. The estate never receives it and then passes it on. Unlike Kingsbay's design, there's no "Internet Fees Payable" liability account to settle later.
@@ -214,9 +235,9 @@ Changing the mode is refused while internet payments are pending or unposted.
 
 ### 8.2 The flow (`estate_exclusive` and `shared`)
 1. **Pay internet** appears only for a linked, verified service with **no active hold**, because NETAVO closes payment routes during a hold.
-2. **The amount** is fetched live from NETAVO when the session opens: the proposed `GET /services/{id}/payable`, or `GET /customers/{id}/balance` until that exists. The choices are "pay outstanding" or "pay another amount" (with a minimum). The amount is fixed for that session.
+2. **The amount** is fetched live from NETAVO when the session opens: `GET /services/{id}/payable`. If `payment_accepted_now` is false, Pay internet is hidden and the resident sees the `reason_not_accepted` in plain words. The choices are "pay outstanding" or "pay another amount" (with a minimum). The amount is fixed for that session.
 3. **Shared mode** re-reads NETAVO's outstanding amount just before checkout and again when the payment confirms. If it dropped before checkout, the resident is warned. If it dropped after payment, the posting is marked `possible_duplicate`, and NETAVO keeps the money as credit.
-4. **When Paystack confirms**, an **ISP Payment** record is created, and `POST /payments` is sent with `method=estate_collection`, `client_reference` set to the ISP Payment's name, the Paystack reference in `note`, and `service_id`. It goes through the outbox with the same Idempotency-Key on every retry.
+4. **When Paystack confirms**, an **ISP Payment** record is created, and `POST /payments` is sent with `method=estate_collection`, `client_reference` set to the ISP Payment's name, the Paystack reference in `external_payment_ref`, and `service_id`. A repeated `client_reference` returns the existing payment (200), so it can never be double-posted. It goes through the outbox with the same Idempotency-Key on every retry.
 5. **If NETAVO refuses:** 409 (a hold was placed mid-payment) or 403 (the mode changed in NETAVO) leaves the payment **Rejected**. The money is already in the ISP's subaccount, so it's never lost: the ISP applies it by hand or refunds it, both parties are alerted, and a 403 also flags that the two systems' modes disagree.
 6. **Receipt:** ESTAVO sends "received ₦X for the internet service at {unit} on behalf of {ISP}". NETAVO records the payment against the resident's ISP account.
 
@@ -281,6 +302,11 @@ The log is append-only, with the Frappe version history on top.
 - **Never assume.** A hold counts only when NETAVO confirms it, through the webhook or a status read. Until then, the resident notice and the status panel say "pending".
 - **4xx responses aren't retried.** 422 means fix the input; 409 means show the conflict; 423 means a NETAVO cap or kill switch, so wait and alert. **5xx responses and timeouts are retried.**
 - **Token handling:** cache the token until shortly before `expires_in`. On a 401, refresh once, then mark the connection `failing`.
+- **Rate limits:** respect `RateLimit-*` headers. On 429, wait `Retry-After`; this counts as neither a failure nor an alert.
+- **Recovery after a lost response:** before retrying a hold, ESTAVO checks `GET /holds?client_reference=`. A lost release is retried with `POST /holds/release-by-reference`. NETAVO keeps Idempotency-Keys for **30 days**, longer than ESTAVO's 24-hour retry window.
+- **Bulk:** every item gets an `item_key` derived from the ISP Hold ID, so a retried batch never repeats an item that already succeeded.
+- **Client secret rotation:** `ops/tenant.py netavo-rotate-secret <tenant>` creates the second secret (`POST /client/secrets`), stores it with the never-print loader, tests it, then revokes the old one. NETAVO allows at most two active secrets.
+- **Problem codes** are mapped from NETAVO's published catalogue to ESTAVO messages, for example `hold_exists`, `cap_exceeded`, `kill_switch`, `collection_mode_forbids` and `reason_code_not_allowed`.
 - **Contract isolation:** every NETAVO field name lives in one adapter module (`estate_ops/isp/netavo_adapter.py`), pinned to the contract version. The rest of ESTAVO uses its own names (`isp_service_id`, `hold_type` and so on). When the draft changes, only the adapter changes.
 
 ---
@@ -299,15 +325,27 @@ The log is append-only, with the Frappe version history on top.
 |---|---|
 | Should an ESTAVO licence expiry ever place internet holds? | **No, never.** On licence hold, automatic placing pauses and releases continue. When the licence ends, every ESTAVO hold is released (section 9). |
 | Default `collection_mode` for new estates? | **`none`.** An estate moves to `shared` or `estate_exclusive` only by agreement with its ISP, and only once the ISP has a verified Paystack subaccount (the money is split straight to the ISP; section 8.1). Both modes are designed. |
-| Which reason codes does ESTAVO need? | It uses `estate_dues_unpaid`, `vacated`, `security`, `legal`, `maintenance`, `owner_request`, `other`. **Proposed new:** `estate_access_hold` (mirrors ESTAVO's access hold), `estate_fine_unpaid` (fines kept separate from dues, for clearer resident messages), and `community_request` (a residents' association, not the estate management, asked for the hold; also requested by the Kingsbay design). `customer_request` is for residents asking the ISP, so ESTAVO doesn't use it. **Not proposed:** a rent-arrears code. Cutting a renter's internet over rent is legally risky, so it stays out unless a lawyer approves it. |
+| Which reason codes does ESTAVO need? | (All accepted in v0.2.0.) It uses `estate_dues_unpaid`, `vacated`, `security`, `legal`, `maintenance`, `owner_request`, `other`. **Proposed new:** `estate_access_hold` (mirrors ESTAVO's access hold), `estate_fine_unpaid` (fines kept separate from dues, for clearer resident messages), and `community_request` (a residents' association, not the estate management, asked for the hold; also requested by the Kingsbay design). `customer_request` is for residents asking the ISP, so ESTAVO doesn't use it. **Not proposed:** a rent-arrears code. Cutting a renter's internet over rent is legally risky, so it stays out unless a lawyer approves it. |
 | IPv6 lookup now? | **No.** Links use the PPPoE username or ONT serial, stored as `service_id`. An IPv4 one-off lookup is useful; IPv6 can come later. |
 | `services:force`? | **No.** ESTAVO refuses a connection that grants it. |
-| Which webhooks? | Always: `hold.placed`, `hold.released`, `hold.completed`, `service.suspended`, `service.restored`, `service.cancelled`, `service.ended`, `outage.started`, `outage.resolved`. Collection modes add `payment.received` and `invoice.paid`; `estate_exclusive` adds `invoice.created` and `invoice.overdue`. Proposed new: `service.customer_changed`, `client.updated`, `hold.applied`, `hold.failed`. |
+| Which webhooks? | Always: `hold.placed`, `hold.released`, `hold.completed`, `service.suspended`, `service.restored`, `service.cancelled`, `service.ended`, `outage.started`, `outage.resolved`. Collection modes add `payment.received` and `invoice.paid`; `estate_exclusive` adds `invoice.created` and `invoice.overdue`. Added in v0.2.0 and used: `hold.applied`, `hold.failed`, `hold.replaced`, `service.customer_changed`, `client.updated`, `payment.duplicate_flagged`. |
 | Missing or awkward fields? | See section 14. |
 
 ---
 
-## 14. Proposed changes to the NETAVO contract (for the NETAVO project)
+## 14. Contract changes (for the NETAVO project)
+
+**v0.2.0-draft accepted all 22 requests below, and v0.2.1-draft accepted all 6 notes in 14a** (`contract-change-log.md`, 26 Dec). Both lists stay here for traceability. **ESTAVO has no further changes.** **v0.2.2** (Kingsbay's last items: replay, area codes, scope removal, `data.changes`, nullable enums) was checked and **accepted by ESTAVO with no changes**; how ESTAVO uses each addition is in sections 3, 7 and 8. v1.0.0 (frozen) follows once Kingsbay confirms.
+
+### 14a. Notes on v0.2.0 (all accepted in v0.2.1)
+1. **`services:read:basic` can't list holds.** `GET /holds` and `GET /services/{id}/holds` accept only `services:read`. ESTAVO wants the minimal scope set (`services:read:basic` + `services:control`, since it never needs IPs, ONT data or usage), but reconciliation needs `GET /holds`. Allow `services:read:basic` on both hold-listing endpoints.
+2. **Lookup by `ont_serial` under the basic scope:** confirm it still works when ONT fields are left out of the response, because ESTAVO links by ONT serial.
+3. **Scopes for `/client` and `/client/secrets`:** state the scope each one needs, or that any valid token may call them.
+4. **The webhook payload has no version:** add `contract_version` to `Event`, or a `Netavo-Version` header on deliveries, so a receiver can tell which schema an event uses. *Both were added.* hooks records the version of each event and alerts if it's a major version it doesn't know.
+5. **Freeze:** v0.2.x absorbs the Kingsbay items, and then **v1.0.0 (frozen)** is published. After that, changes are additive only, and breaking changes go to `/v2`. ESTAVO builds against a mock from v1.0.0.
+6. **Kingsbay's list:** still awaited by NETAVO from the Kingsbay session. Its items 1–17 overlap ESTAVO's items 15–22 below.
+
+### The 22 requests (all accepted in v0.2.0)
 
 1. **`GET /client`** (the same as the Kingsbay design's item 17): client name, granted scopes, data scope (estate or area, as **stable codes**), **`collection_mode`**, caps (per request, per day, remaining), allowed reason codes, allowed `billing_mode` values, termination settlement setting, contract version. Plus a **`client.updated`** event when the ISP changes any of these. Used by *Test connection*.
 2. **`GET /holds`** across the client's scope, filtered by `state`, `client_reference` and `service_id`. Needed for nightly reconciliation, and to recover when a response is lost.
