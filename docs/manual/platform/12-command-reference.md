@@ -821,7 +821,7 @@ billing-main, so these commands cannot decrypt anything themselves. Nothing here
 
 ```
 usage: tenant.py [-h]
-                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
                  ...
 
 Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until the Master console exists.
@@ -847,6 +847,7 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
         refund_reversal, adjustment; logged with your user name
     ops/tenant.py wallet-debit <tenant> --category adjustment --amount NAIRA --reason R               the only debit made by hand
     ops/tenant.py paystack-reconcile <tenant> --since YYYY-MM-DD [--apply]   after a restore: Paystack payments the ledger does not have
+    ops/tenant.py staff-2fa <tenant> on|off                 staff two-factor (authenticator app) for the Estate President, Administrator and Finance Office; new real tenants have it on
     ops/tenant.py maintenance <tenant> on|off               freeze a site (maintenance mode) for a restore, and unfreeze it
     ops/tenant.py whatsapp <tenant> [--token-file F] [--rotate-verify]   the number's credentials (never printed)
     ops/tenant.py whatsapp-assign <tenant> --phone-number-id ID --phone-number +234... --waba flexsource|estate
@@ -873,7 +874,7 @@ again only with --confirm, so an old estate's residents are not written to by a 
 ops/tenants/ and ops/platform.yaml afterwards.
 
 positional arguments:
-  {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+  {create-estate-president,create-estate-admin,reset-link,hooks-credential,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
 
 options:
   -h, --help            show this help message and exit
@@ -1042,6 +1043,19 @@ options:
 
 ```
 usage: tenant.py maintenance [-h] tenant {on,off}
+
+positional arguments:
+  tenant
+  {on,off}
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/tenant.py staff-2fa`
+
+```
+usage: tenant.py staff-2fa [-h] tenant {on,off}
 
 positional arguments:
   tenant
