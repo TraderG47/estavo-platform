@@ -1,8 +1,8 @@
 """What the licence state does to requests, jobs and notices (spec 9.2).
 
 Hold: every request is answered with the platform's hold page (HTML) or a 503 JSON error, except the few paths
-that must keep working: payment webhooks (recorded, no notices), the gate in manual-verification mode, ping and
-logout. Notices stop: e-mail is muted and new Email Queue rows are marked as not sent; WhatsApp refuses in its
+that must keep working: payment webhooks (recorded, no notices), the gate (it keeps verifying issued codes and logging
+entries), ping and logout. Notices stop: e-mail is muted and new Email Queue rows are marked as not sent; WhatsApp refuses in its
 guard. The one exception is a payment receipt to the resident (receipt_on_hold). Scheduled jobs stop except billing
 and payment recording (scheduler.py)."""
 
@@ -24,9 +24,13 @@ HOLD_ALLOWED_METHODS = frozenset({
 	"estate_ops.payments.hooks_client.event",  # Paystack's events, forwarded and signed by estavo-hooks
 	# Meta's webhook keeps answering so Meta does not disable it; every reply is refused by the WhatsApp guard
 	"estate_ops.whatsapp.webhook.meta_webhook",
-	# the gate in manual verification
+	# the gate keeps verifying the codes already issued and logging entries (Gabriel, 26 Dec): residents' security is not part of the
+	# pressure. Issuing new codes (WhatsApp, the portal) and every staff tool stay blocked, and notices stay stopped.
 	"estate_ops.access.gate.gate_options",
-	"estate_ops.licensing.gate.manual_entry",
+	"estate_ops.access.gate.lookup",
+	"estate_ops.access.gate.check_in",
+	"estate_ops.access.gate.exit_check",
+	"estate_ops.access.gate.record_departure",
 	"estate_ops.gate.redeem_key",
 	"estate_ops.gate.end_shift",
 })
@@ -185,6 +189,3 @@ def require_payments_open():
 	if not payments_open():
 		frappe.throw(core.PAYMENTS_CLOSED_TEXT, title="Online payment unavailable")
 
-
-def gate_manual() -> bool:
-	return api.state().on_hold

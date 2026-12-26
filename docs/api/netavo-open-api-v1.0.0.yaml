@@ -1,0 +1,1632 @@
+openapi: 3.1.0
+info:
+  title: NETAVO Open API
+  version: 1.0.0
+  summary: Northbound API for external systems (first client - ESTAVO) to look up, hold/release and bill ISP services.
+  description: |
+    FROZEN CONTRACT v1.0.0 (26 Dec 2026), confirmed by ESTAVO (multi-tenant) and Kingsbay (`estate_ops`). Not implemented
+    yet: clients build against a mock generated from this file. Changes from here on are additive only; breaking
+    changes go to `/v2`.
+    Source of truth for behaviour: NETAVO spec `isp-billing-spec.md` §29 (Open API) and §29.4a-c (holds).
+
+    Key rules for clients:
+    * External control is by **holds**, never by forcing a service on. Releasing your hold restores the
+      service only if nothing else keeps it suspended (unpaid invoice, another client's hold, staff action).
+    * Every hold and release **must** carry a reason (reason_code + reason + requested_by).
+    * While any external hold is active, NETAVO offers the customer **no payment route** to reactivate the
+      held service, and **freezes billing**: no invoices, no credit consumed; unused paid days are banked
+      and returned on release (paid_until extended) or on termination (credit / refund / settle to client).
+    * All write calls require an `Idempotency-Key` header. Every write supports `dry_run`.
+    * Each client only sees services inside its data scope (e.g. one estate). Out-of-scope = 404.
+    * Payments: NETAVO uses dynamic virtual accounts only. Clients never receive account numbers to give
+      residents for a held service.
+    * Identifiers are data, not constants: username format and realm are configured per ISP instance; example
+      values in this document (e.g. `blok3flt4@willcrown.ent`) are illustrative only. Clients must not hard-code
+      them and should map their units to services by configurable rules or by lookup.
+    * Estate collection is optional per client (`collection_mode`, set by the ISP): `none` (no billing:write;
+      residents pay NETAVO directly), `estate_exclusive` (estate collects and records payments; NETAVO hides its
+      own payment routes for those customers), or `shared` (both open; duplicates flagged). Enforcement for ISP
+      non-payment stays in NETAVO in every mode.
+
+    v0.2.0 adds the changes agreed from the ESTAVO and Kingsbay design reviews (see api/contract-change-log.md).
+
+    Conventions:
+    * **Versioning:** every response carries `Netavo-Version`. Breaking changes only in a new major path (`/v2`);
+      a deprecated version keeps working for at least 12 months after notice, announced via `client.updated`
+      and the `Deprecation` / `Sunset` response headers.
+    * **Rate limits:** responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; over the limit
+      returns 429 with `Retry-After`.
+    * **Idempotency:** `Idempotency-Key` values are retained for 30 days; a repeat within that time returns the
+      original result. Payments are also idempotent on `client_reference` (repeat returns the existing payment, 200).
+    * **Time:** all timestamps are RFC 3339 with an explicit offset; NETAVO stores and returns UTC.
+    * **Pause vs suspend vs terminate:**
+      - `pause`: temporary, non-punitive (e.g. maintenance, owner request). Network: walled garden by default.
+        Billing frozen. Resident notice: "paused at the request of <client>".
+      - `suspend`: enforcement (e.g. estate dues unpaid). Network: walled garden by default. Billing frozen.
+        Resident notice: "suspended by <client>" with the reason message and the client's resident_contact.
+      - `terminate`: permanent end of service; banked value settled per the client's termination setting.
+      - A client may hold at most one active hold per service. Placing another returns 409 `hold_exists`
+        unless `replace: true`, which converts the existing hold in place (same hold_id, start time and banked days;
+        type/mode/reason updated; event hold.replaced).
+    * **Network confirmation:** a placed hold reports `network_state` pending → applied or failed, with events
+      `hold.applied` / `hold.failed`. Clients must not tell residents the service is off until `applied`.
+    * **Problem codes:** see the `Problem.code` enum for the full catalogue.
+
+    * **Scopes for client endpoints:** `GET /client`, `POST /client/secrets` and `DELETE /client/secrets/{id}` accept any
+      valid token issued to that client (no extra scope).
+    * **Basic read scope:** `services:read:basic` may call lookup (including by `ont_serial`; the identifier is accepted even
+      though ONT fields are omitted from the response), list/get services, and list holds (`GET /holds`,
+      `GET /services/{id}/holds`).
+    * **Webhook versioning:** every delivery carries a `Netavo-Version` header and `contract_version` in the event body.
+    * **Frozen (v1.0.0):** published after ESTAVO and Kingsbay confirmed v0.2.2 with no further changes. From now on only
+      additive, backward-compatible changes are allowed (new optional fields, new endpoints, new event types, new enum
+      values announced via `client.updated`). Clients must ignore unknown fields and event types. Breaking changes go to
+      `/v2` with the deprecation policy above. History: `api/contract-change-log.md`.
+    * **Event retention and replay (v0.2.2):** failed deliveries are retried with backoff (1, 5, 15 and 60 minutes, then
+      hourly) for **72 hours**. Every event is kept for **30 days**. Within that window a client can
+      (a) replay to a subscription with `POST /webhooks/{id}/replay`, or (b) pull events with `GET /events`. A replayed
+      delivery keeps its original `event_id`, `occurred_at` and body, and adds the header `Netavo-Replay: <replay_id>`. It is
+      freshly signed (new `t`), so clients deduplicate on `event_id` as usual. Replays and pulls only return events for
+      services that are in the client's scope **at the time of the request**.
+    * **Area codes (v0.2.2):** every Service carries `area_code` (the block or area it belongs to) and `estate_code`. These are
+      stable codes, never reused, and unchanged when the display name (`area`) is renamed. They are the same codes used in
+      `ClientInfo.data_scope` for kinds `block`, `area` and `estate`, so clients match on code, never on name.
+    * **Block-level scope (v0.2.2):** the ISP can scope a client to individual blocks (`data_scope` items of `kind: block`).
+      Adding or removing a scope item fires `client.updated`; its `data.changes` lists the codes `added` and `removed`.
+      **Removing a block from scope while the client has active holds there is refused by default.** ISP staff must first
+      either (a) wait for the client to release its holds, or (b) choose **release and remove** or **convert and remove**. In
+      both (b) cases each affected hold ends with `release_trigger = scope_removed`, `client.updated` is sent first, then
+      one `hold.released` per hold. With *release*, the service is restored if nothing else keeps it off. With *convert*,
+      ISP staff take the hold over, so the service stays held. After removal, calls on those services return
+      `404 out_of_scope`. This includes `POST /payments`: a payment the client collected but has not posted stays with the
+      client, to refund or settle outside the API. Payments posted before the removal remain in `/settlements`.
+  contact:
+    name: Flexsource Solutions Limited
+servers:
+  - url: https://{isp_domain}/api/netavo/v1
+    description: One NETAVO instance per ISP. The sandbox is the ISP's staging instance.
+    variables:
+      isp_domain:
+        default: billing.example-isp.ng
+security:
+  - oauth2: []
+tags:
+  - name: auth
+  - name: services
+  - name: holds
+  - name: billing
+  - name: usage
+  - name: webhooks
+paths:
+  /oauth/token:
+    post:
+      tags: [auth]
+      summary: Get an access token (OAuth2 client credentials)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id, client_secret]
+              properties:
+                grant_type: {type: string, enum: [client_credentials]}
+                client_id: {type: string}
+                client_secret: {type: string}
+                scope: {type: string, description: Space-separated subset of the client's granted scopes}
+      responses:
+        '200':
+          description: Token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: {type: string}
+                  token_type: {type: string, enum: [Bearer]}
+                  expires_in: {type: integer, example: 3600}
+                  scope: {type: string}
+        '401': {$ref: '#/components/responses/Problem'}
+  /client:
+    get:
+      tags:
+        - auth
+      summary: This client's configuration (scopes, data scope, collection mode, caps, allowed codes)
+      description: |
+        Used by "Test connection". Changes fire client.updated.
+        Any valid token issued to this client; no additional scope required.
+      responses:
+        '200':
+          description: Client info
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientInfo'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      security:
+        - oauth2: []
+  /client/secrets:
+    post:
+      tags:
+        - auth
+      summary: Create a second client secret for rotation (max 2 active); returned once
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: New secret
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret_id:
+                    type: string
+                  client_secret:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
+        '409':
+          $ref: '#/components/responses/Problem'
+      security:
+        - oauth2: []
+      description: |2
+
+        Any valid token issued to this client; no additional scope required.
+  /client/secrets/{secret_id}:
+    delete:
+      tags:
+        - auth
+      summary: Revoke a client secret (the last remaining secret cannot be revoked)
+      parameters:
+        - name: secret_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Revoked
+        '409':
+          $ref: '#/components/responses/Problem'
+
+      security:
+        - oauth2: []
+      description: |2
+
+        Any valid token issued to this client; no additional scope required.
+  /services/lookup:
+    get:
+      tags: [services]
+      summary: Find the service that currently holds an identifier
+      description: |
+        Exactly one identifier parameter must be given. IP lookups return whoever holds the address now.
+        With services:read:basic, ipv4, ipv6_prefix, ont data and usage fields are omitted.
+        Lookup by ont_serial works under services:read:basic; ONT fields are simply omitted from the response.
+      security:
+        - oauth2:
+            - services:read
+        - oauth2:
+            - services:read:basic
+      parameters:
+        - {name: username, in: query, schema: {type: string}, example: blok3flt4@willcrown.ent, description: 'Illustrative;
+            format and realm are per ISP instance'}
+        - {name: ipv4, in: query, schema: {type: string, format: ipv4}}
+        - {name: ipv6, in: query, schema: {type: string, format: ipv6}, description: Matched to the subscriber's 
+            assigned address or delegated prefix}
+        - {name: ont_serial, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Service found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Service'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+
+  /services:
+    get:
+      tags: [services]
+      summary: List services in the client's scope
+      security:
+        - oauth2:
+            - services:read
+        - oauth2:
+            - services:read:basic
+      parameters:
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/ServiceStatus'}}
+        - name: area_code
+          in: query
+          schema:
+            type: string
+          description: Stable block/area code (as in ClientInfo.data_scope)
+        - name: estate_code
+          in: query
+          schema:
+            type: string
+        - {name: held, in: query, schema: {type: boolean}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Page of services
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Service'}}
+                  next_cursor: {type: [string, 'null']}
+      description: |2
+
+        With services:read:basic, ipv4, ipv6_prefix, ont data and usage fields are omitted.
+
+  /services/{service_id}:
+    get:
+      tags: [services]
+      summary: Get one service
+      security:
+        - oauth2:
+            - services:read
+        - oauth2:
+            - services:read:basic
+      parameters: [$ref: '#/components/parameters/ServiceId']
+      responses:
+        '200':
+          description: Service
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Service'}
+        '404': {$ref: '#/components/responses/Problem'}
+      description: |2
+
+        With services:read:basic, ipv4, ipv6_prefix, ont data and usage fields are omitted.
+  /services/{service_id}/external-ref:
+    put:
+      tags:
+        - services
+      summary: Set this client's own reference on a service (client-scoped)
+      security:
+        - oauth2:
+            - services:control
+      parameters:
+        - $ref: '#/components/parameters/ServiceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - external_ref
+              properties:
+                external_ref:
+                  type:
+                    - string
+                    - 'null'
+                  maxLength: 128
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Service'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /services/{service_id}/payable:
+    get:
+      tags:
+        - billing
+      summary: Amount to clear, amount to restore, and whether payment is accepted right now
+      security:
+        - oauth2:
+            - billing:read
+      parameters:
+        - $ref: '#/components/parameters/ServiceId'
+      responses:
+        '200':
+          description: Payable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payable'
+        '404':
+          $ref: '#/components/responses/Problem'
+
+  /services/{service_id}/holds:
+    get:
+      tags: [holds]
+      summary: List holds on a service (active and past)
+      security:
+        - oauth2:
+            - services:read
+        - oauth2:
+            - services:read:basic
+      parameters: [$ref: '#/components/parameters/ServiceId']
+      responses:
+        '200':
+          description: Holds
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Hold'}}
+    post:
+      tags: [holds]
+      summary: Place a hold (pause, suspend or terminate)
+      description: |
+        Suspends the service through NETAVO's normal enforcement and safety controls.
+        Freezes billing and banks unused paid days (unless the client is explicitly allowed `continue_billing`).
+        Closes all reactivation payment routes for the service while active.
+        `terminate` is permanent: the service ends and banked value is returned per the client's termination setting.
+        Returns 409 hold_exists if this client already has an active hold on the service, unless replace=true.
+        The response's network_state starts as pending; wait for hold.applied before telling the resident.
+      security: [oauth2: [services:control]]
+      parameters:
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HoldRequest'}
+      responses:
+        '201':
+          description: Hold placed (or would be placed, if dry_run)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HoldResult'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422':
+          description: Missing or invalid reason fields, or invalid type/mode
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '423':
+          description: Refused by a NETAVO safety control (kill switch, suspension cap, dry-run-only mode)
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /holds:
+    get:
+      tags:
+        - holds
+      summary: List this client's holds across its scope (for reconciliation and recovery)
+      security:
+        - oauth2:
+            - services:read
+        - oauth2:
+            - services:read:basic
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum:
+              - active
+              - released
+              - completed
+        - name: client_reference
+          in: query
+          schema:
+            type: string
+        - name: service_id
+          in: query
+          schema:
+            type: string
+        - name: network_state
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - applied
+              - failed
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Holds
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Hold'
+                  next_cursor:
+                    type:
+                      - string
+                      - 'null'
+
+  /holds/{hold_id}/release:
+    post:
+      tags: [holds]
+      summary: Release this client's hold
+      description: Restores the service only if no other reason keeps it suspended. On release, paid_until is extended 
+        by the banked days.
+      security: [oauth2: [services:control]]
+      parameters:
+        - {name: hold_id, in: path, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReleaseRequest'}
+      responses:
+        '200':
+          description: Hold released (or would be, if dry_run)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HoldResult'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /holds/release-by-reference:
+    post:
+      tags:
+        - holds
+      summary: Release this client's active hold identified by its own client_reference
+      security:
+        - oauth2:
+            - services:control
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ReleaseRequest'
+                - type: object
+                  required:
+                    - client_reference
+                  properties:
+                    client_reference:
+                      type: string
+      responses:
+        '200':
+          description: Released
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoldResult'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+
+  /holds/bulk:
+    post:
+      tags: [holds]
+      summary: Place or release holds on many services in one request
+      description: |
+        Subject to NETAVO's caps; if the cap would be exceeded the whole request is refused (423 cap_exceeded). Use dry_run first:
+        the dry-run result includes cap_remaining.
+        Idempotency: the request-level Idempotency-Key covers the whole batch; each item also has an item_key, unique per item,
+        so a retried batch with a new request key never repeats an item that already succeeded.
+      security: [oauth2: [services:control]]
+      parameters: [$ref: '#/components/parameters/IdempotencyKey']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, items]
+              properties:
+                action: {type: string, enum: [place, release]}
+                dry_run: {type: boolean, default: false}
+                items:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    properties:
+                      item_key:
+                        type: string
+                        maxLength: 128
+                      service_id: {type: string}
+                      hold_id: {type: string, description: For release}
+                      hold: {$ref: '#/components/schemas/HoldRequest'}
+                      release: {$ref: '#/components/schemas/ReleaseRequest'}
+                    required:
+                      - item_key
+      responses:
+        '200':
+          description: Per-item results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        item_key:
+                          type: string
+                        service_id: {type: string}
+                        ok: {type: boolean}
+                        result: {$ref: '#/components/schemas/HoldResult'}
+                        error: {$ref: '#/components/schemas/Problem'}
+                  cap_remaining:
+                    type: object
+                    properties:
+                      per_request:
+                        type: integer
+                      per_day:
+                        type: integer
+        '423': {$ref: '#/components/responses/Problem'}
+
+  /customers/{customer_id}/balance:
+    get:
+      tags: [billing]
+      summary: Customer balance and paid-until dates per service
+      security: [oauth2: [billing:read]]
+      parameters: [$ref: '#/components/parameters/CustomerId']
+      responses:
+        '200':
+          description: Balance
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Balance'}
+
+  /customers/{customer_id}/invoices:
+    get:
+      tags: [billing]
+      summary: Invoices for a customer
+      security: [oauth2: [billing:read]]
+      parameters:
+        - {$ref: '#/components/parameters/CustomerId'}
+        - {name: status, in: query, schema: {type: string, enum: [unpaid, partly_paid, paid, overdue, cancelled]}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Invoice'}}
+                  next_cursor: {type: [string, 'null']}
+
+  /invoices/{invoice_id}/pdf:
+    get:
+      tags: [billing]
+      summary: Invoice PDF
+      security: [oauth2: [billing:read]]
+      parameters: [{name: invoice_id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf: {}
+
+  /customers/{customer_id}/payments:
+    get:
+      tags: [billing]
+      summary: Payments for a customer
+      security: [oauth2: [billing:read]]
+      parameters:
+        - {$ref: '#/components/parameters/CustomerId'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Payments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Payment'}}
+                  next_cursor: {type: [string, 'null']}
+
+  /payments:
+    post:
+      tags: [billing]
+      summary: Record a payment collected by the client (e.g. estate collects internet fees)
+      description: |
+        Allocated oldest invoice first. Restores service only if it clears the balance AND no hold is active.
+        Refused (409) for a service with an active hold unless the ISP allows debt payment while held.
+        Refused (403) if the client's collection_mode is `none`.
+        A repeated client_reference returns the existing payment with 200 (not a new payment).
+        In shared mode a suspected duplicate is recorded with duplicate_flag=true and fires payment.duplicate_flagged.
+      security: [oauth2: [billing:write]]
+      parameters: [$ref: '#/components/parameters/IdempotencyKey']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer_id, amount, currency, paid_on, method, client_reference]
+              properties:
+                customer_id: {type: string}
+                service_id: {type: string, description: Optional; payment applied to this service's invoices first}
+                amount: {type: string, description: 'Decimal as string, for example "25000.00"'}
+                currency: {type: string, example: NGN}
+                paid_on: {type: string, format: date}
+                method: {type: string, enum: [bank_transfer, card, cash, estate_collection, other]}
+                external_payment_ref:
+                  type: string
+                  description: Gateway reference (e.g. Paystack)
+                client_reference: {type: string}
+                note: {type: string}
+                dry_run: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Existing payment returned (repeated client_reference)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '201':
+          description: Payment recorded
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+    get:
+      tags:
+        - billing
+      summary: Find payments recorded by this client (e.g. by client_reference)
+      security:
+        - oauth2:
+            - billing:read
+      parameters:
+        - name: client_reference
+          in: query
+          schema:
+            type: string
+        - name: external_payment_ref
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Payments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payment'
+                  next_cursor:
+                    type:
+                      - string
+                      - 'null'
+
+  /customers/{customer_id}/adjustments:
+    post:
+      tags: [billing]
+      summary: Add a one-off charge or credit from the ISP's allowed item list
+      security: [oauth2: [billing:write]]
+      parameters:
+        - {$ref: '#/components/parameters/CustomerId'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, item_code, amount, reason, client_reference]
+              properties:
+                kind: {type: string, enum: [charge, credit]}
+                item_code: {type: string}
+                amount: {type: string}
+                service_id: {type: string}
+                reason: {type: string}
+                client_reference: {type: string}
+                dry_run: {type: boolean, default: false}
+      responses:
+        '201': {description: Adjustment created}
+        '422': {$ref: '#/components/responses/Problem'}
+
+  /services/{service_id}/plan-change-requests:
+    post:
+      tags: [billing]
+      summary: Request a plan change (follows the ISP's plan migration rules)
+      security: [oauth2: [billing:write]]
+      parameters:
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_plan, requested_by, client_reference]
+              properties:
+                target_plan: {type: string}
+                effective: {type: string, enum: [now, next_period], default: next_period}
+                requested_by: {type: string}
+                client_reference: {type: string}
+                dry_run: {type: boolean, default: false}
+      responses:
+        '202': {description: Request accepted (may need payment or staff approval)}
+        '422': {$ref: '#/components/responses/Problem'}
+
+  /settlements:
+    get:
+      tags: [billing]
+      summary: Payments recorded by this client and termination settlements, for reconciliation
+      security: [oauth2: [billing:read]]
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Settlement report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  from:
+                    type: string
+                    format: date
+                  to:
+                    type: string
+                    format: date
+                  lines:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SettlementLine'
+                  totals:
+                    type: object
+                    properties:
+                      payments:
+                        type: string
+                      termination_settlements:
+                        type: string
+                      refunds:
+                        type: string
+
+  /services/{service_id}/usage:
+    get:
+      tags: [usage]
+      summary: Download/upload volume over time
+      security: [oauth2: [usage:read]]
+      parameters:
+        - {$ref: '#/components/parameters/ServiceId'}
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+        - {name: granularity, in: query, schema: {type: string, enum: [hour, day, month], default: day}}
+      responses:
+        '200':
+          description: Usage series (bytes, subscriber point of view)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service_id: {type: string}
+                  granularity: {type: string}
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        start: {type: string, format: date-time}
+                        download_bytes: {type: integer}
+                        upload_bytes: {type: integer}
+                  totals:
+                    type: object
+                    properties:
+                      download_bytes: {type: integer}
+                      upload_bytes: {type: integer}
+
+  /webhooks:
+    get:
+      tags: [webhooks]
+      summary: List webhook subscriptions
+      security: [oauth2: [webhooks:manage]]
+      responses:
+        '200': {description: Subscriptions}
+    post:
+      tags: [webhooks]
+      summary: Subscribe an HTTPS endpoint to events
+      security: [oauth2: [webhooks:manage]]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, events]
+              properties:
+                url: {type: string, format: uri}
+                events: {type: array, items: {$ref: '#/components/schemas/EventType'}}
+      responses:
+        '201':
+          description: Created; response includes the signing secret once
+  /webhooks/{subscription_id}:
+    delete:
+      tags: [webhooks]
+      summary: Remove a subscription
+      security: [oauth2: [webhooks:manage]]
+      parameters: [{name: subscription_id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '204': {description: Deleted}
+  /webhooks/{subscription_id}/rotate-secret:
+    post:
+      tags:
+        - webhooks
+      summary: Rotate the signing secret; old and new both valid for the overlap window
+      security:
+        - oauth2:
+            - webhooks:manage
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: overlap_hours
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 168
+            default: 24
+      responses:
+        '200':
+          description: New secret (returned once); during overlap deliveries are signed with both (v1 for new, v1old for
+            old)
+
+  /webhooks/{subscription_id}/replay:
+    post:
+      tags:
+        - webhooks
+      summary: Replay stored events to this subscription
+      description: |
+        Re-delivers stored events (kept 30 days) to this subscription, filtered by time window, event types or
+        explicit event ids. Replayed deliveries carry `Netavo-Replay: <replay_id>` and keep the original `event_id`.
+        At most 5 replay requests per client per day; one replay runs at a time per subscription.
+      security:
+        - oauth2:
+            - webhooks:manage
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                since:
+                  type: string
+                  format: date-time
+                  description: Not earlier than 30 days ago
+                until:
+                  type: string
+                  format: date-time
+                types:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/EventType'
+                event_ids:
+                  type: array
+                  maxItems: 1000
+                  items:
+                    type: string
+              description: Either since (with optional until) or event_ids is required
+      responses:
+        '202':
+          description: Replay accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  replay_id:
+                    type: string
+                  event_count:
+                    type: integer
+                  status:
+                    type: string
+                    enum:
+                      - queued
+                      - running
+        '422':
+          description: Window older than 30 days or invalid filter (code replay_window_exceeded / validation_failed)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Replay limit reached (code rate_limited)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /events:
+    get:
+      tags:
+        - webhooks
+      summary: Pull stored events (last 30 days)
+      description: |
+        Same events and bodies as webhook deliveries, oldest first, for services currently in scope. For
+        reconciliation or catching up after an outage; not a substitute for webhooks.
+      security:
+        - oauth2:
+            - webhooks:manage
+      parameters:
+        - name: since
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: type
+          in: query
+          schema:
+            $ref: '#/components/schemas/EventType'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Event'
+                  next_cursor:
+                    type:
+                      - string
+                      - 'null'
+        '422':
+          description: since older than 30 days (code replay_window_exceeded)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+webhooks:
+  netavoEvent:
+    post:
+      summary: Event delivered to a subscribed endpoint
+      description: |
+        Header `X-Netavo-Signature: t=<unix>,v1=<hex hmac-sha256 of "t.body">`. Reject if t is older than 5 minutes.
+        Delivered at least once; deduplicate on `event_id`. Retried with backoff for 72 hours; events are kept 30 days and can be replayed
+        (`POST /webhooks/{id}/replay`) or pulled (`GET /events`). Replayed deliveries add `Netavo-Replay: <replay_id>`.
+        Every delivery also carries a `Netavo-Version` header.
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Event'}
+      responses:
+        '200': {description: Acknowledged}
+      parameters:
+        - name: Netavo-Version
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Netavo-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+
+        - name: Netavo-Replay
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Present only on replayed deliveries
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /api/netavo/v1/oauth/token
+          scopes:
+            services:read: Look up and read services
+            services:control: Place and release holds
+            services:force: Time-limited force-active despite non-payment (off by default)
+            billing:read: Balances, invoices, payments, settlements
+            billing:write: Record payments, adjustments, plan change requests
+            usage:read: Usage series
+            webhooks:manage: Manage webhook subscriptions
+            services:read:basic: Look up and read services without IP addresses, ONT serials or usage (data 
+              minimisation)
+  parameters:
+    ServiceId: {name: service_id, in: path, required: true, schema: {type: string}}
+    CustomerId: {name: customer_id, in: path, required: true, schema: {type: string}}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, maxLength: 128}
+      description: Unique per logical request; repeats return the original result.
+    Cursor: {name: cursor, in: query, schema: {type: string}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+  responses:
+    Problem:
+      description: Error (RFC 9457 problem details)
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimit-Limit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimit-Remaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimit-Reset'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    ServiceStatus:
+      type: string
+      enum: [pending, active, grace, suspended, cancelled, ended]
+    ReasonCode:
+      type: string
+      description: Codes an individual client may use are limited by the ISP (see GET /client allowed_reason_codes). 
+        customer_request is for residents asking the ISP directly; estate clients do not use it. No rent-arrears code.
+      enum:
+        - estate_dues_unpaid
+        - estate_fine_unpaid
+        - estate_access_hold
+        - vacated
+        - owner_request
+        - community_request
+        - security
+        - maintenance
+        - legal
+        - customer_request
+        - other
+    HoldType:
+      type: string
+      enum: [pause, suspend, terminate]
+      description: pause = temporary/non-punitive; suspend = enforcement; terminate = permanent. Network effect, billing
+        and resident notice defined in the API description.
+    HoldMode:
+      type: string
+      enum: [full_suspend, walled_garden, reduced_speed]
+      default: walled_garden
+    Service:
+      type: object
+      properties:
+        service_id: {type: string}
+        customer_id: {type: string}
+        customer_name: {type: string}
+        service_type: {type: string, example: internet}
+        plan: {type: string}
+        status: {$ref: '#/components/schemas/ServiceStatus'}
+        effective_status: {$ref: '#/components/schemas/ServiceStatus'}
+        suspension_reasons:
+          type: array
+          description: Every reason the service is currently suspended
+          items:
+            type: object
+            properties:
+              source: {type: string, enum: [billing, external_hold, staff]}
+              hold_id: {type: [string, 'null']}
+              client: {type: [string, 'null']}
+              reason_code: {type: [string, 'null']}
+        paid_until: {type: [string, 'null'], format: date}
+        billing_frozen: {type: boolean}
+        pppoe_username: {type: string}
+        ipv4: {type: [string, 'null']}
+        ipv6_prefix: {type: [string, 'null'], example: 2001:db8:1200::/56}
+        address: {type: string}
+        area:
+          type: string
+          description: Display name of the block/area (may be renamed; do not match on it)
+        area_code:
+          type:
+            - string
+            - 'null'
+          description: Stable block/area code; equals a ClientInfo.data_scope code of kind block or area
+        estate_code:
+          type:
+            - string
+            - 'null'
+          description: Stable estate code; equals a data_scope code of kind estate
+        online: {type: [boolean, 'null']}
+        last_seen: {type: [string, 'null'], format: date-time}
+        external_ref:
+          type:
+            - string
+            - 'null'
+          description: The calling client's own reference for this service (client-scoped; other clients never see it).
+    HoldRequest:
+      type: object
+      required: [type, reason_code, reason, requested_by, client_reference]
+      properties:
+        type: {$ref: '#/components/schemas/HoldType'}
+        mode: {$ref: '#/components/schemas/HoldMode'}
+        reason_code: {$ref: '#/components/schemas/ReasonCode'}
+        reason: {type: string, minLength: 3, maxLength: 500}
+        requested_by: {type: string, description: User in the client system who requested it}
+        client_reference: {type: string}
+        ends_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Optional automatic release. RFC 3339 with offset; stored as UTC. Expiry ends the hold with state 
+            completed, release_trigger auto_expiry, and fires hold.completed.
+        billing_mode:
+          type: string
+          enum: [freeze, continue_billing]
+          default: freeze
+          description: continue_billing only if the ISP allows it for this client and reason code
+        dry_run: {type: boolean, default: false}
+        resident_contact:
+          type:
+            - string
+            - 'null'
+          maxLength: 200
+          description: Shown on NETAVO's walled-garden notice (e.g. estate office phone/email). Defaults to the client's
+            resident_contact.
+        resident_message_key:
+          type:
+            - string
+            - 'null'
+          description: Optional key of an ISP-approved resident message; defaults to the message for reason_code.
+        replace:
+          type: boolean
+          default: false
+          description: Convert this client's existing active hold on the service instead of failing with 409 
+            hold_exists.
+    ReleaseRequest:
+      type: object
+      required: [reason, requested_by]
+      properties:
+        reason: {type: string, minLength: 3, maxLength: 500}
+        requested_by: {type: string}
+        dry_run: {type: boolean, default: false}
+    Hold:
+      type: object
+      properties:
+        hold_id: {type: string}
+        service_id: {type: string}
+        client: {type: string}
+        type: {$ref: '#/components/schemas/HoldType'}
+        mode: {$ref: '#/components/schemas/HoldMode'}
+        reason_code: {$ref: '#/components/schemas/ReasonCode'}
+        reason: {type: string}
+        requested_by: {type: string}
+        client_reference: {type: string}
+        state:
+          type: string
+          enum:
+            - active
+            - released
+            - completed
+        started_at: {type: string, format: date-time}
+        ends_at: {type: [string, 'null'], format: date-time}
+        released_at: {type: [string, 'null'], format: date-time}
+        billing_mode: {type: string, enum: [freeze, continue_billing]}
+        banked_days: {type: number, description: Unused paid days banked at hold start}
+        banked_value: {type: string, description: 'Decimal amount, informational'}
+        termination_settlement:
+          type: [object, 'null']
+          properties:
+            method: {type: string, enum: [customer_credit, customer_refund, settle_to_client]}
+            amount: {type: string}
+        release_trigger:
+          anyOf:
+            - type: string
+              enum:
+                - client
+                - auto_expiry
+                - staff
+                - client_deactivated
+                - scope_removed
+            - type: 'null'
+          description: "null while the hold is active. scope_removed: the service left the client's data scope (see Block-level
+            scope)"
+        network_state:
+          type: string
+          enum:
+            - pending
+            - applied
+            - failed
+        resident_contact:
+          type:
+            - string
+            - 'null'
+        resident_message_key:
+          type:
+            - string
+            - 'null'
+        previous_type:
+          type:
+            - string
+            - 'null'
+          description: Set when the hold was converted with replace=true
+    HoldResult:
+      type: object
+      properties:
+        dry_run: {type: boolean}
+        hold: {$ref: '#/components/schemas/Hold'}
+        service: {$ref: '#/components/schemas/Service'}
+        network_action: {type: string, enum: [queued, applied, not_needed, skipped_dry_run]}
+        messages: {type: array, items: {type: string}}
+        customer_message:
+          type: string
+          description: Exact notice NETAVO will show the resident on the walled garden and portal (also returned on 
+            dry_run).
+        cap_remaining:
+          type:
+            - object
+            - 'null'
+          properties:
+            per_request:
+              type: integer
+            per_day:
+              type: integer
+    Balance:
+      type: object
+      properties:
+        customer_id: {type: string}
+        currency: {type: string}
+        outstanding: {type: string}
+        credit: {type: string}
+        held_credit: {type: string, description: 'Money received during a hold, kept as credit'}
+        services:
+          type: array
+          items:
+            type: object
+            properties:
+              service_id: {type: string}
+              paid_until: {type: [string, 'null'], format: date}
+              billing_frozen: {type: boolean}
+              next_invoice_date: {type: [string, 'null'], format: date}
+    Invoice:
+      type: object
+      properties:
+        invoice_id: {type: string}
+        date: {type: string, format: date}
+        due_date: {type: string, format: date}
+        status: {type: string}
+        total: {type: string}
+        outstanding: {type: string}
+        currency: {type: string}
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              description: {type: string}
+              service_id: {type: [string, 'null']}
+              period_from: {type: [string, 'null'], format: date}
+              period_to: {type: [string, 'null'], format: date}
+              amount: {type: string}
+    Payment:
+      type: object
+      properties:
+        payment_id: {type: string}
+        customer_id: {type: string}
+        amount: {type: string}
+        currency: {type: string}
+        paid_on: {type: string, format: date}
+        method: {type: string}
+        source: {type: string, enum: [gateway, staff, api_client]}
+        client_reference: {type: [string, 'null']}
+        allocations:
+          type: array
+          items:
+            type: object
+            properties:
+              invoice_id: {type: string}
+              amount: {type: string}
+        unallocated: {type: string}
+        external_payment_ref:
+          type:
+            - string
+            - 'null'
+          description: The client's gateway reference (e.g. Paystack reference) for three-way reconciliation
+        posted_on:
+          type: string
+          format: date
+        duplicate_flag:
+          type: boolean
+          description: 'shared mode: NETAVO believes this payment duplicates another for the same period'
+        duplicate_of:
+          type:
+            - string
+            - 'null'
+    EventType:
+      type: string
+      enum:
+        - service.created
+        - service.activated
+        - service.suspended
+        - service.restored
+        - service.cancelled
+        - service.ended
+        - hold.placed
+        - hold.released
+        - hold.completed
+        - invoice.created
+        - invoice.paid
+        - invoice.overdue
+        - payment.received
+        - payment.received_during_hold
+        - plan.changed
+        - usage.threshold_crossed
+        - outage.started
+        - outage.resolved
+        - hold.applied
+        - hold.failed
+        - hold.replaced
+        - service.customer_changed
+        - client.updated
+        - payment.duplicate_flagged
+    Event:
+      type: object
+      properties:
+        event_id: {type: string}
+        contract_version:
+          type: string
+          example: 1.0.0
+          description: Contract version of this event schema (also sent as the Netavo-Version header on the delivery)
+        type: {$ref: '#/components/schemas/EventType'}
+        occurred_at: {type: string, format: date-time}
+        instance: {type: string, description: ISP instance domain}
+        data: {type: object, description: 'Snapshot of the object concerned (Service, Hold, Invoice or Payment). For client.updated:
+            the ClientInfo plus `changes` [{field, added, removed}]'}
+        client_reference:
+          type:
+            - string
+            - 'null'
+        hold_id:
+          type:
+            - string
+            - 'null'
+        previous_status:
+          type:
+            - string
+            - 'null'
+    Problem:
+      type: object
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        code:
+          type: string
+          enum:
+            - reason_required
+            - invalid_reason_code
+            - reason_code_not_allowed
+            - invalid_type
+            - invalid_mode
+            - billing_mode_not_allowed
+            - hold_exists
+            - hold_not_found
+            - hold_not_owned
+            - service_not_found
+            - out_of_scope
+            - identifier_required
+            - identifier_ambiguous
+            - cap_exceeded
+            - kill_switch
+            - dry_run_only
+            - safety_check_failed
+            - payment_not_accepted
+            - collection_mode_forbids
+            - duplicate_payment
+            - amount_invalid
+            - scope_missing
+            - token_invalid
+            - token_expired
+            - secret_limit_reached
+            - idempotency_conflict
+            - replay_window_exceeded
+            - rate_limited
+            - validation_failed
+            - internal_error
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: {type: string}
+              message: {type: string}
+    ClientInfo:
+      type: object
+      properties:
+        client_id:
+          type: string
+        name:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        data_scope:
+          type: array
+          description: Stable codes in scope. For kinds estate, area and block the code equals Service.estate_code / 
+            area_code. Codes are never reused.
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+                enum:
+                  - estate
+                  - area
+                  - block
+                  - customer_flag
+                  - explicit_list
+              code:
+                type: string
+              name:
+                type: string
+        collection_mode:
+          type: string
+          enum:
+            - none
+            - estate_exclusive
+            - shared
+        caps:
+          type: object
+          properties:
+            per_request:
+              type: integer
+            per_day:
+              type: integer
+            remaining_today:
+              type: integer
+        allowed_reason_codes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReasonCode'
+        allowed_billing_modes:
+          type: array
+          items:
+            type: string
+            enum:
+              - freeze
+              - continue_billing
+        termination_settlement:
+          type: string
+          enum:
+            - customer_credit
+            - customer_refund
+            - settle_to_client
+        resident_contact:
+          type:
+            - string
+            - 'null'
+        contract_version:
+          type: string
+          example: 1.0.0
+        active_secrets:
+          type: integer
+          description: 0-2 client secrets active (rotation overlap)
+    Payable:
+      type: object
+      properties:
+        service_id:
+          type: string
+        currency:
+          type: string
+        amount_to_clear:
+          type: string
+          description: Everything outstanding on the service
+        amount_to_restore:
+          type: string
+          description: Minimum that would restore service if no hold existed
+        payment_accepted_now:
+          type: boolean
+          description: false while any external hold is active, or when collection_mode does not allow this client to 
+            take payment
+        reason_not_accepted:
+          anyOf:
+            - type: string
+              enum:
+                - external_hold
+                - collection_mode
+                - service_ended
+            - type: 'null'
+          description: null when payment_accepted_now is true
+    SettlementLine:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - payment
+            - termination_settlement
+            - refund
+        payment_id:
+          type:
+            - string
+            - 'null'
+        client_reference:
+          type:
+            - string
+            - 'null'
+        external_payment_ref:
+          type:
+            - string
+            - 'null'
+        customer_id:
+          type: string
+        service_id:
+          type:
+            - string
+            - 'null'
+        posted_on:
+          type: string
+          format: date
+        amount:
+          type: string
+        currency:
+          type: string
+        method:
+          type: string
+        duplicate_flag:
+          type: boolean
+  headers:
+    Netavo-Version:
+      schema:
+        type: string
+      description: API version that served the request
+    RateLimit-Limit:
+      schema:
+        type: integer
+    RateLimit-Remaining:
+      schema:
+        type: integer
+    RateLimit-Reset:
+      schema:
+        type: integer
+      description: Seconds until the window resets
+    Retry-After:
+      schema:
+        type: integer

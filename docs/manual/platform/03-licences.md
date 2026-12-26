@@ -67,7 +67,7 @@ _Status: **Live**_
 ## Grace and hold
 _Status: **Live**_
 
-After a licence expires, `grace_weeks` run; then the client is **on hold**. On hold (a lapsed licence): staff tools are blocked, **the gate stops checking codes and falls back to manual entry** (the guard records each visit by hand), residents' payments stay open. **Why:** a guard must always be able to record who comes in, but the service that checks codes is what has lapsed. An empty credit is different: it pauses staff tools only, and the gate and residents are not affected. _(Gabriel to confirm this gate behaviour is the one wanted: QUESTIONS.md.)_ Flow also has `wallet_grace_days` for a negative credit (A5). Paying or renewing lifts the hold.
+After a licence expires, `grace_weeks` run; then the client is **on hold**. On hold (a lapsed licence): staff tools are blocked, **issuing new access codes is blocked**, notices stop (except the payment receipt to a resident), and residents' payments stay open. **The gate keeps working:** guards can still sign in, verify the codes that were already issued and log entries, and use the cleared-exits check, because residents' security is not part of the pressure. An empty credit is different: it pauses staff tools only, and the gate, residents and the issuing of codes are not affected. Paying or renewing lifts the hold at once.
 
 ## The signing key
 _Status: **Live**_

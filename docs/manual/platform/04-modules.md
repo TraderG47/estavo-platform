@@ -31,6 +31,7 @@ _Status: derived from the code on main (`estate_ops/services.py`, Estate Setting
 | WhatsApp | Message sending, templates, commands over WhatsApp | Built, off by default (sending needs Meta secrets; phase 2 branch not merged) | off | Flexsource only: sender number, phone number ID and every template name (level 2); the go-live gate above | Meta app secret, approved templates | all WhatsApp messages and commands | Kept | Q12 templates under review |
 | entitlements | Signed per-tenant list of modules a tenant may use | Coming | tenant-type base set | Flexsource only | — | — | — | phase 5 (branch, not merged) |
 | rentals (key `rentals`) | Properties, leases, rent schedule, reviews, quit notices, exit certificates | Coming | off | Flexsource only (Master flag) | entitlements, payee subaccounts | — | — | spec-rentals-module.md |
+| ISP integration with NETAVO (key `isp_netavo`) | Links units to residents' internet services, shows each service's status, and places or releases the estate's own holds by rule or by hand, through the NETAVO API only (ESTAVO never switches internet on) | Coming | off | Flexsource only (Master-assigned) | entitlements (phase 5), a NETAVO sandbox; the registry will carry `features: [isp_netavo]` | — | — | spec-netavo-integration.md (design only; the NETAVO API is a draft) |
 | console v1 / v2 | Read-only screens; actions including module switches and New client | Coming | — | Operators | — | — | — | spec-multitenancy.md phase 8 |
 
 **Decisions (Gabriel, 25 Dec):**

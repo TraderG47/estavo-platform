@@ -20,6 +20,8 @@
     ops/tenant.py wallet-credit <tenant> --category C --amount NAIRA --reason R [--reference REF]    onboarding_prepayment, topup (a bank transfer),
         refund_reversal, adjustment; logged with your user name
     ops/tenant.py wallet-debit <tenant> --category adjustment --amount NAIRA --reason R               the only debit made by hand
+    ops/tenant.py paystack-reconcile <tenant> --since YYYY-MM-DD [--apply]   after a restore: Paystack payments the ledger does not have
+    ops/tenant.py maintenance <tenant> on|off               freeze a site (maintenance mode) for a restore, and unfreeze it
     ops/tenant.py lock-prefixes                             mark prefix_locked: true on every tenant that has been paid
     ops/tenant.py paystack-key test|live                    store estavo-hooks' Paystack key (asked without echo, never printed)
     ops/tenant.py paystack-key migrate                      move phase 3's paystack_secret_key to paystack-test.env (test keys only)
@@ -258,6 +260,14 @@ def main(argv=None):
 		w.add_argument("--amount", required=True, help="naira")
 		w.add_argument("--reason", required=True)
 		w.add_argument("--reference", default="")
+	rc = sub.add_parser("paystack-reconcile")
+	rc.add_argument("tenant")
+	rc.add_argument("--since", required=True)
+	rc.add_argument("--until", default="")
+	rc.add_argument("--apply", action="store_true", help="re-apply what is missing (without it, only list)")
+	mt = sub.add_parser("maintenance")
+	mt.add_argument("tenant")
+	mt.add_argument("state", choices=["on", "off"])
 	pa = sub.add_parser("payment-alerts")
 	pa.add_argument("--ack", type=int)
 	pa.add_argument("--note", default="")
@@ -300,6 +310,10 @@ def main(argv=None):
 	if args.cmd == "platform-setting":
 		print(hooks_cli("platform-setting", args.key, args.value, "--reason", args.reason, "--by", getpass.getuser(), *(["--effective", args.effective] if args.effective else [])).strip())
 		return None
+	if args.cmd == "paystack-reconcile":
+		print(hooks_cli("paystack-reconcile", args.tenant, "--since", args.since, *(["--until", args.until] if args.until else []),
+		                *(["--apply"] if args.apply else [])).strip())
+		return None
 	if args.cmd == "payment-alerts":
 		extra = ["--ack", str(args.ack), "--note", args.note] if args.ack is not None else []
 		print(hooks_cli("alerts", *extra).strip())
@@ -310,6 +324,10 @@ def main(argv=None):
 	if args.tenant not in tenants:
 		die(f"unknown tenant {args.tenant!r}")
 	t = tenants[args.tenant]
+	if args.cmd == "maintenance":
+		import restore
+
+		return restore.maintenance(t["id"], args.state)
 	if args.cmd == "hooks-credential":
 		return hooks_credential(t, args.rotate)
 	if args.cmd == "reset-link":

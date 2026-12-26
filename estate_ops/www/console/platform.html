@@ -1,0 +1,37 @@
+{% extends "templates/web.html" %}
+{% block title %}Platform - ESTAVO Console{% endblock %}
+{% block page_content %}
+<div style="max-width:1000px;margin:2rem auto">
+  <h2>Platform</h2>
+  {% include "www/console/_nav.html" %}
+  {% if error %}<p class="text-danger">{{ (error) | e }}</p>{% else %}
+  <h4>VAT and tax number (in force today)</h4>
+  <table class="table table-sm">
+    <tr><td>VAT registered</td><td>{{ ("yes" if p.settings.in_force.registered else "no") | e }}</td></tr>
+    <tr><td>Prices include VAT</td><td>{{ ("yes" if p.settings.in_force.inclusive else "no (quoted before VAT)") | e }}</td></tr>
+    <tr><td>VAT rate</td><td>{{ (p.settings.in_force.rate) | e }}%</td></tr>
+    <tr><td>Tax number</td><td>{{ (p.settings.in_force.flexsource_tax_id or "not set: no Tax Invoice is issued until it is") | e }}</td></tr>
+  </table>
+  <p class="text-muted">Changes are made on the server today (<code>ops/tenant.py platform-setting</code>); the console will take over in console v2.</p>
+  {% if p.settings.history %}
+  <table class="table table-sm"><thead><tr><th>Setting</th><th>Value</th><th>From</th><th>By</th><th>Reason</th></tr></thead><tbody>
+    {% for r in p.settings.history %}<tr><td>{{ (r.key) | e }}</td><td>{{ (r.value) | e }}</td><td>{{ (r.effective_from) | e }}</td><td>{{ (r.by) | e }}</td><td>{{ (r.reason) | e }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+
+  <h4>Platform books, {{ (p.books.period) | e }}</h4>
+  <table class="table table-sm">
+    <tr><td>Credit received from clients</td><td>{{ (money(p.books.credit_received_liability)) | e }}</td></tr>
+    <tr><td>Income recognised</td><td>{{ (money(p.books.income_recognised)) | e }}</td></tr>
+    <tr><td>VAT payable</td><td>{{ (money(p.books.vat_payable)) | e }}</td></tr>
+    <tr><td>Invoices issued</td><td>{{ (p.books.invoices) | e }}</td></tr>
+  </table>
+
+  <h4>Open alerts</h4>
+  {% for a in p.alerts %}<p>#{{ (a.id) | e }} <b>{{ (a.kind) | e }}</b> {{ (a.tenant) | e }} {{ (a.environment) | e }} - {{ (a.detail) | e }}</p>{% else %}<p class="text-muted">None.</p>{% endfor %}
+
+  <h4>Rate table, backups and health</h4>
+  <p class="text-muted">Coming: the WhatsApp rate table arrives with the messaging billing (3w-2); the backup and health panel arrives with the host health file (console v2).</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -13,6 +13,11 @@
         by hand: credits onboarding_prepayment, topup (a bank transfer recorded with its reference), refund_reversal, adjustment;
         debits adjustment only (every other debit is made by a job)
     python -m estavo_hooks.cli run-jobs [--at YYYY-MM-DDTHH:MM]   the monthly licence credit jobs now (they also run by themselves)
+    python -m estavo_hooks.cli paystack-reconcile <tenant> --since YYYY-MM-DD[THH:MM] [--until …] [--apply]
+        successful Paystack payments of the tenant that no stored event records (after a restore); lists them, and with --apply re-applies each
+        as the event Paystack would have sent (safe to repeat); never changes anything without --apply
+    python -m estavo_hooks.cli number-floor <FLX|RCT> <year> <number> --reason R   numbers up to this were issued outside this ledger: never reuse them
+    python -m estavo_hooks.cli numbers                         the highest issued FLX and RCT numbers and every floor
     python -m estavo_hooks.cli status | unrouted | retry-forwards | statement [<tenant>]
 """
 
@@ -63,6 +68,18 @@ def parser():
 		d = sub.add_parser(name)
 		d.add_argument("tenant")
 		d.add_argument("--reason", default="")
+	rc = sub.add_parser("paystack-reconcile")
+	rc.add_argument("tenant")
+	rc.add_argument("--since", required=True)
+	rc.add_argument("--until", default="")
+	rc.add_argument("--apply", action="store_true")
+	nf = sub.add_parser("number-floor")
+	nf.add_argument("kind", choices=["FLX", "RCT"])
+	nf.add_argument("year", type=int)
+	nf.add_argument("number", type=int)
+	nf.add_argument("--reason", required=True)
+	nf.add_argument("--by", default="")
+	sub.add_parser("numbers")
 	rj = sub.add_parser("run-jobs")
 	rj.add_argument("--at", help="a Lagos time to run as, for a catch-up or a check (default now)")
 	w = sub.add_parser("wallet")
@@ -167,6 +184,17 @@ def run(h, argv, by=None) -> object:
 			sys.exit(f"{t['id']} has no {env} subaccount")
 		h.ledger.change_subaccount(t["id"], env, by, need_reason(a.reason), status=status)
 		return {"tenant": t["id"], "environment": env, "split_status": status}
+	if a.cmd == "paystack-reconcile":
+		t = tenant(a.tenant)
+		return h.reconcile(t["id"], a.since, apply=a.apply, until=a.until)
+	if a.cmd == "number-floor":
+		try:
+			h.ledger.set_number_floor(a.kind, a.year, a.number, a.by or by, a.reason)
+		except ValueError as e:
+			sys.exit(str(e))
+		return {"floor": f"{a.kind}-{a.year}", "number": a.number, "highest_issued": h.ledger.highest_numbers().get(f"{a.kind}-{a.year}", 0)}
+	if a.cmd == "numbers":
+		return {"highest": h.ledger.highest_numbers(), "floors": h.ledger.number_floors()}
 	if a.cmd == "run-jobs":
 		import datetime as dt
 		at = dt.datetime.fromisoformat(a.at).replace(tzinfo=jobs_mod.LAGOS) if a.at else None
