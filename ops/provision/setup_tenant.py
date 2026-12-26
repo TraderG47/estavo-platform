@@ -77,6 +77,12 @@ try:
 			frappe.local.conf[key] = value
 			done.append(key)
 
+	if not cfg.get("staging") and frappe.conf.get("estavo_staff_2fa") is None:  # a real estate requires staff two-factor from the start (Q63)
+		update_site_config("estavo_staff_2fa", 1)
+		frappe.local.conf["estavo_staff_2fa"] = 1
+		from estate_ops import staff_2fa
+
+		staff_2fa.apply()
 	if bool(frappe.conf.get("estavo_staging")) != bool(cfg.get("staging")):  # demo data goes only where this is set
 		update_site_config("estavo_staging", 1 if cfg.get("staging") else 0)
 		done.append(f"staging {bool(cfg.get('staging'))}")
