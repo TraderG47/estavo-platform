@@ -31,6 +31,7 @@ from estavo_hooks import licence as licence_mod
 from estavo_hooks import wallet as wallet_mod
 from estavo_hooks.app import build
 from estavo_hooks.paystack import PaystackError
+from estavo_hooks.whatsapp import number_conflicts
 
 
 def norm(name: str) -> str:
@@ -267,7 +268,8 @@ def run(h, argv, by=None) -> object:
 			        "split_status": ("disabled" if sub.get("status") == "disabled" else "active") if sub else "not_configured",
 			        "licence": h.licence(t).status, "site_credential": bool(h.cfg.site_token(t["site_name"]))}
 		return {"keys": h.cfg.key_statuses(), "dva": h.cfg.dva_enabled, "alerts": len(h.ledger.open_alerts()),
-		        "tenants": {tid: row(tid, t) for tid, t in tenants.items()}}
+		        "tenants": {tid: row(tid, t) for tid, t in tenants.items()},
+		        "whatsapp_conflicts": number_conflicts(h.cfg)}  # a number two tenants claim: routed to nobody until fixed
 	if a.cmd == "unrouted":
 		return h.ledger.unrouted()
 	if a.cmd == "retry-forwards":

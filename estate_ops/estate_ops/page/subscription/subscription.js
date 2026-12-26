@@ -24,7 +24,13 @@ frappe.pages["subscription"].on_page_load = function (wrapper) {
 		html += '<table class="table table-bordered"><tbody>' +
 			rows.map(([k, v]) => `<tr><th style="width:40%">${esc(__(k))}</th><td>${esc(String(v))}</td></tr>`).join("") +
 			"</tbody></table>";
-		html += `<p class="text-muted">${esc(__("Services"))}: ${s.features && s.features.length ? s.features.map(esc).join(", ") : esc(__("as set up for this estate"))}.</p>`;
+		const granted = s.features || [];
+		html += `<h5>${esc(__("Granted features and services"))}</h5>`;
+		html += granted.length
+			? '<table class="table table-bordered"><tbody>' + granted.map((f) => `<tr><td style="width:60%">${esc(__(f.label))}</td><td>${
+				f.service ? esc(f.on ? __("Granted, switched on") : __("Granted, switched off in Estate Settings")) : esc(__("Granted"))}</td></tr>`).join("") + "</tbody></table>"
+			: `<p class="text-muted">${esc(__("None beyond the basic estate accounts."))}</p>`;
+		html += `<p class="text-muted">${esc(__("Features are granted by ESTAVO. Granted services can be switched on or off in Estate Settings."))}</p>`;
 		html += `<p class="text-muted">${esc(__("The licence is managed by Flexsource. Contact Flexsource for ESTAVO renewal."))}</p>`;
 		$body.html(html);
 	});

@@ -203,7 +203,7 @@ A backup that has never been restored is only a hope.
 | When | Drill |
 |---|---|
 | Done 24 Dec 2026 | Decrypt test from R2 on the Mac. **Passed:** sha256 matched, archive listed DB, files, private files, site_config |
-| **[CC]** before go-live | Full Scenario B on demo-estate: restore to scratch, open it, drop it. **Waiting:** needs `restore-scratch` / `drop-scratch` (not built yet; proposal reported 24 Dec) |
+| **Done 26 Dec 2026** | **Scenario B on demo-estate: passed.** A fresh backup of demo-estate (made the way `ops/backup.py` makes it, without the encryption step because the private key is not on the server; staging data only) was restored with `restore-scratch` into `demo-estate-scratch.estavo.invalid`. Counts matched the live site exactly (Company 1, User 7, Customer 37, Unit 21, Sales Invoice 41, Payment Entry 3, GL Entry 97); the scratch site had its scheduler paused, e-mail muted, no hooks token and no encryption key; `scratch-get` read a record from it; `drop-scratch` removed it, and the plaintext tar was shredded. **It took about an hour** (the restore itself loading 853 tables), on a disk shared with a test run and CI: allow that, and do not start a restore you need quickly on a busy host. **Not yet drilled live:** the decrypt leg on the Mac for this tar (the 24 Dec R2 test covered that path), Scenario A (`restore` in place) and Scenario C (`restore-hooks --replace`); these are tested in unit tests with a fake stack and a throwaway volume, and should each be run once on demo-estate (A) and on a throwaway hooks volume (C) before the first real restore |
 | Quarterly | Scenario B on one real tenant, plus a check that all three key copies exist |
 | Yearly | Scenario C dry run on a spare VM |
 

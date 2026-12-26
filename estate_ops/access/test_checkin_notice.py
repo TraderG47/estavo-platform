@@ -481,7 +481,7 @@ class TestDeliveryStatuses(NoticeBase):
 	def test_webhook_status_events_update_the_notice_and_never_reach_the_chat(self):
 		mid, use = self._sent_notice()
 		before = frappe.db.count("WhatsApp Message Log")
-		payload = {"entry": [{"changes": [{"value": {"statuses": [{"id": mid, "status": "delivered"}, {"id": mid, "status": "delivered"}, {"id": mid, "status": "read"}]}}]}]}
+		payload = {"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": str(frappe.conf.get("whatsapp_phone_number_id") or "1001")}, "statuses": [{"id": mid, "status": "delivered"}, {"id": mid, "status": "delivered"}, {"id": mid, "status": "read"}]}}]}]}
 		enq = self._post(payload)
 		self.assertEqual(self._status(use), "Read")
 		enq.assert_not_called()  # no reply to anyone
@@ -489,13 +489,13 @@ class TestDeliveryStatuses(NoticeBase):
 
 	def test_webhook_checks_the_signature_for_status_events_too(self):
 		mid, use = self._sent_notice()
-		payload = {"entry": [{"changes": [{"value": {"statuses": [{"id": mid, "status": "read"}]}}]}]}
+		payload = {"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": str(frappe.conf.get("whatsapp_phone_number_id") or "1001")}, "statuses": [{"id": mid, "status": "read"}]}}]}]}
 		self.assertIsNone(self._post(payload, valid=False))
 		self.assertEqual(self._status(use), "Sent")
 
 	def test_messages_in_the_same_payload_still_work(self):
 		mid, use = self._sent_notice()
-		payload = {"entry": [{"changes": [{"value": {"statuses": [{"id": mid, "status": "delivered"}], "messages": []}}]}]}
+		payload = {"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": str(frappe.conf.get("whatsapp_phone_number_id") or "1001")}, "statuses": [{"id": mid, "status": "delivered"}], "messages": []}}]}]}
 		self._post(payload)
 		self.assertEqual(self._status(use), "Delivered")
 

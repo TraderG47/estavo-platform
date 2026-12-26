@@ -50,7 +50,8 @@ class DeliveryBase(tn.NotifyBase):
 	def post(self, statuses):
 		from estate_ops.whatsapp import webhook
 
-		raw = json.dumps({"entry": [{"changes": [{"value": {"statuses": statuses}}]}]}).encode()
+		number = str(frappe.conf.get("whatsapp_phone_number_id") or "1001")  # Meta names the number on every change; a change without one is a WABA-level event
+		raw = json.dumps({"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": number}, "statuses": statuses}}]}]}).encode()
 		request = SimpleNamespace(method="POST", get_data=lambda cache=True: raw, headers={"X-Hub-Signature-256": "sha256=x"})
 		with patch.object(frappe.local, "request", request, create=True), patch.object(webhook, "verify_webhook_signature", return_value=True), patch("frappe.enqueue") as enqueue:
 			webhook.meta_webhook()

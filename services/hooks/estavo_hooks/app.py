@@ -3,6 +3,7 @@
 * public_app: only POST /paystack/webhook, from Paystack's webhook IPs, with a valid x-paystack-signature. Anything else
   gets the same bare 404. A verified event is stored raw, routed to its tenant by reference prefix (or by DVA account
   number), its shares recorded, and forwarded to the tenant's site signed with that site's credential.
+* public_app also serves GET/POST /whatsapp/webhook, Meta's callback for every tenant's number (estavo_hooks.whatsapp).
 * internal_app: the API for the tenant sites, on the estavo Docker network only (no published port). Each site
   authenticates with its own token; a reference outside the caller's prefix is refused; new sessions are refused past
   the tenant's licence payment cut-off, without a subaccount, or (on live keys) before it is verified.
@@ -35,6 +36,7 @@ from estate_ops.licensing import billing
 from estavo_hooks.config import ENVIRONMENTS, Config, key_kind, load_tenants
 from estavo_hooks.ledger import Ledger, dumps
 from estavo_hooks.paystack import Paystack, PaystackError, signature_ok
+from estavo_hooks.whatsapp import WhatsApp
 
 log = logging.getLogger("estavo_hooks")
 PREFIX = re.compile(r"^([A-Z]{3,4})-")
@@ -78,6 +80,7 @@ class Hooks:
 		self.http = http or requests.Session()
 		self.today = today  # tests pin the date
 		self._tenants, self._loaded = {}, 0.0
+		self.whatsapp = WhatsApp(self)
 
 	# -- tenants --------------------------------------------------------------------------------------------------
 	def tenants(self) -> dict:
@@ -126,6 +129,8 @@ class Hooks:
 	# == public listener ==========================================================================================
 	def public_app(self, environ, start_response):
 		request = Request(environ)
+		if request.path == "/whatsapp/webhook" and request.method in ("GET", "POST"):
+			return self.whatsapp.handle(request)(environ, start_response)
 		if request.path not in WEBHOOK_PATHS or request.method != "POST":
 			return not_found()(environ, start_response)
 		return self.paystack_webhook(request, WEBHOOK_PATHS[request.path])(environ, start_response)
@@ -1020,6 +1025,10 @@ def build():
 					hooks.retry_forwards()
 				except Exception:
 					log.exception("retrying forwards failed")
+				try:
+					hooks.whatsapp.retry_forwards()
+				except Exception:
+					log.exception("retrying WhatsApp forwards failed")
 				try:
 					hooks.cancel_stale_sweeps()
 				except Exception:
