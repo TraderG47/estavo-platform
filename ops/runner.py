@@ -326,7 +326,9 @@ class Handler(socketserver.StreamRequestHandler):
 		try:
 			if len(raw) > MAX_REQUEST:
 				raise ValueError("too large")
-			answer = handle(self.server.key, json.loads(raw))
+			request = json.loads(raw)
+			# "is anything answering": the watchdog asks every minute and the console's check asks too; neither is a request, so neither is logged
+			answer = {"ok": True, "pong": True} if request == {"ping": 1} else handle(self.server.key, request)
 		except (ValueError, TypeError):
 			answer = {"ok": False, "error": "not a valid request"}
 		self.wfile.write(json.dumps(answer).encode() + b"\n")

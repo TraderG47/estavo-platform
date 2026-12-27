@@ -27,6 +27,29 @@ def _key() -> bytes:
 	return path.read_text().strip().encode()
 
 
+def reach() -> dict:
+	"""Can THIS container read the runner's key and talk to its socket? (Only the console's own container can; check_stack asks.)"""
+	key = pathlib.Path(frappe.conf.get("estavo_runner_key_file") or KEY_FILE).exists()
+	up = False
+	s = socket.socket(socket.AF_UNIX)
+	s.settimeout(3)
+	try:
+		s.connect(frappe.conf.get("estavo_runner_socket") or SOCKET)
+		s.sendall(b'{"ping":1}\n')
+		up = b"pong" in s.recv(200)
+	except OSError:
+		pass
+	finally:
+		s.close()
+	return {"key": key, "socket": up}
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+def reachable():
+	"""For check_stack, through the admin channel exactly as an operator's browser arrives: does the console's container see the runner? Says nothing else."""
+	return reach()
+
+
 def _sign(key: bytes, request: dict) -> str:
 	body = {k: v for k, v in request.items() if k != "sig"}
 	return hmac.new(key, json.dumps(body, sort_keys=True, separators=(",", ":")).encode(), "sha256").hexdigest()
