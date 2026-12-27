@@ -79,6 +79,18 @@ SERVICES = {
 		pages=(),
 		commands=(),
 	),
+	"rentals": frappe._dict(
+		label="Rent module",
+		field="service_rentals",
+		default={"estate": 0, "rental": 1},  # on for a rental business; an estate that lets units turns it on (entitled first)
+		doctypes=(),  # the owners are a child table of Building: they follow the building
+		reports=(),
+		number_cards=(),
+		modules=("estate_ops.rentals.owners", "estate_ops.rentals.occupancy"),
+		methods=(),
+		pages=(),
+		commands=(),
+	),
 	"ownership_change": frappe._dict(
 		label="Change of ownership",
 		field="enable_ownership_change",  # the existing lifecycle switch

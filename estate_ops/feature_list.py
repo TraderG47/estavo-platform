@@ -11,10 +11,11 @@ FEATURES = {
 	"move_out": {"description": "The move-out workflow", "release": "phase-5r", "service": True},
 	"ownership_change": {"description": "The change-of-ownership workflow", "release": "phase-5", "service": True},
 	"short_let": {"description": "Short-let units", "release": "phase-5", "service": True},
+	"rentals": {"description": "The Rent module: owners, leases, rent schedules and statements", "release": "rent-R1", "service": True},
 }
 
 # Granted explicitly at provisioning, and all a tenant keeps when its document is missing or invalid.
 BASE = {
 	"estate": frozenset({"access_codes", "garbage_collection", "levies", "fines", "move_out", "ownership_change", "short_let"}),
-	"rental": frozenset({"levies"}),
+	"rental": frozenset({"levies", "rentals"}),
 }

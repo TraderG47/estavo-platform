@@ -26,6 +26,10 @@ class Unit(Document):
 		self.apply_short_let()
 		self.apply_vacant_charge()
 		self.apply_occupancy_derived_fields()
+		from estate_ops.rentals import occupancy, owners
+
+		if owners.enabled(self.company):  # the Rent module's letting fields and derived status
+			occupancy.validate(self)
 		self.validate_naming()
 		self.validate_plot()
 		self.refuse_role_changes_by_import()
