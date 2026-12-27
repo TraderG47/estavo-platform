@@ -85,6 +85,11 @@ class Paystack:
 			body["merchant_note"] = note[:200]
 		return self.call("POST", "/refund", body)
 
+	def banks(self) -> list:
+		"""GET /bank: Nigeria's banks (name and code) for the payee box."""
+		out = self.call("GET", "/bank", params={"country": "nigeria", "perPage": 200, "use_cursor": "false"})
+		return out if isinstance(out, list) else []
+
 	def resolve_account(self, account_number: str, bank_code: str) -> dict:
 		"""GET /bank/resolve: the account name the bank holds for this number (before a subaccount is created)."""
 		return self.call("GET", "/bank/resolve", params={"account_number": account_number, "bank_code": bank_code})

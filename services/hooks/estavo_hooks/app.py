@@ -379,6 +379,10 @@ class Hooks:
 		Rule("/v1/verify/<reference>", endpoint="verify", methods=["GET"]),
 		Rule("/v1/refund", endpoint="refund", methods=["POST"]),
 		Rule("/v1/dva", endpoint="dva", methods=["POST"]),
+		Rule("/v1/banks", endpoint="banks", methods=["GET"]),
+		Rule("/v1/payee/lookup", endpoint="payee_lookup", methods=["POST"]),
+		Rule("/v1/payee", endpoint="payee_save", methods=["POST"]),
+		Rule("/v1/payee/<path:building>", endpoint="payee", methods=["GET"]),
 		Rule("/v1/status", endpoint="status", methods=["GET"]),
 		Rule("/v1/statement", endpoint="statement", methods=["GET"]),
 		Rule("/v1/selftest", endpoint="selftest", methods=["POST"]),
@@ -637,6 +641,86 @@ class Hooks:
 		data = self.client(env).refund(ref, amount, str(body.get("note") or ""))
 		self.ledger.add_refund(tenant["id"], ref, amount, str(data.get("status") or ""), str(body.get("by") or ""), environment=env)
 		return self.json({"status": data.get("status"), "id": data.get("id")})
+
+	# -- the payee of a rental building (rentals R1b): the site asks, estavo-hooks holds the Paystack key and the record -------------------
+	BANKS_TTL = 12 * 3600
+
+	@staticmethod
+	def _holder(name) -> str:
+		return " ".join(re.sub(r"[^\w\s]", " ", str(name or "")).upper().split())
+
+	@staticmethod
+	def _masked(number) -> str:
+		n = str(number or "")
+		return "******" + n[-4:] if len(n) >= 4 else "****"
+
+	def _payee_view(self, row) -> dict | None:
+		if not row:
+			return None
+		return {"bank_code": row["bank_code"], "account_name": row["account_name"], "account": self._masked(row["account_number"]), "status": row["status"],
+		        "verified": bool(row["verified"]), "since": row["at"], "by": row["by"]}
+
+	def api_banks(self, tenant, body):
+		env = self.env_of(tenant)
+		cached = getattr(self, "_banks", {}).get(env)
+		if not cached or time.time() - cached[0] > self.BANKS_TTL:
+			rows = self.client(env).banks()
+			self._banks = {**getattr(self, "_banks", {}), env: (time.time(), [{"name": b.get("name"), "code": str(b.get("code"))} for b in rows if b.get("code") and b.get("name")])}
+			cached = self._banks[env]
+		return self.json({"banks": cached[1]})
+
+	def _bank_account(self, body) -> tuple:
+		bank, number = str(body.get("bank_code") or "").strip(), str(body.get("account_number") or "").strip()
+		if not re.fullmatch(r"\d{3,6}", bank) or not re.fullmatch(r"\d{10}", number):
+			raise ApiError("a bank from the list and a 10-digit account number are needed", 400)
+		return bank, number
+
+	def api_payee_lookup(self, tenant, body):
+		"""Who holds this account, according to the bank. Creates nothing."""
+		bank, number = self._bank_account(body)
+		try:
+			holder = str(self.client(self.env_of(tenant)).resolve_account(number, bank).get("account_name") or "")
+		except PaystackError as e:
+			raise ApiError(f"the bank account could not be verified ({e})", 422) from None
+		if not holder:
+			raise ApiError("the bank gave no account name for that number", 422)
+		return self.json({"account_name": holder, "account": self._masked(number)})
+
+	def api_payee_save(self, tenant, body):
+		"""Make (or change) a building's payee. The staff member has seen the bank's account name and typed it back to confirm; a change needs a reason
+		and makes a NEW subaccount, so payments already started keep the one they began with and only later payments use the new account."""
+		building = " ".join(str(body.get("building") or "").split())
+		if not 1 <= len(building) <= 140:
+			raise ApiError("which building?", 400)
+		bank, number = self._bank_account(body)
+		reason, by = " ".join(str(body.get("reason") or "").split())[:200], str(body.get("by") or "")[:140]
+		env = self.env_of(tenant)
+		paystack = self.client(env)
+		try:
+			holder = str(paystack.resolve_account(number, bank).get("account_name") or "")
+		except PaystackError as e:
+			raise ApiError(f"the bank account could not be verified ({e})", 422) from None
+		if not holder:
+			raise ApiError("the bank gave no account name for that number", 422)
+		if self._holder(body.get("confirmed_name")) != self._holder(holder):
+			raise ApiError(f"the name you confirmed is not the one the bank holds for that account ({holder})", 409)
+		cur = self.ledger.building_payee(tenant["id"], building, env)
+		if cur and cur["bank_code"] == bank and cur["account_number"] == number and cur["status"] == "active":
+			raise ApiError("that account is already this building's payee", 409)
+		if cur and len(reason) < 3:
+			raise ApiError("a change of payee needs a reason", 400)
+		data = paystack.create_subaccount(" ".join(str(body.get("business_name") or building).split())[:100], bank, number, percentage_charge=0,
+		                                   description=f"ESTAVO {tenant['id']} building", metadata=json.dumps({"tenant": tenant["id"], "building": building}))
+		self.ledger.add_building_payee(tenant["id"], building, env, data["subaccount_code"], bool(data.get("is_verified")), bank, number, holder,
+		                               reason or f"set; the bank confirmed the account name: {holder}", by)
+		return self.json({"payee": self._payee_view(self.ledger.building_payee(tenant["id"], building, env)), "environment": env, "changed": bool(cur)})
+
+	def api_payee(self, tenant, body, building):
+		env = self.env_of(tenant)
+		hist = self.ledger.building_payee_history(tenant["id"], building, env)
+		return self.json({"payee": self._payee_view(self.ledger.building_payee(tenant["id"], building, env)), "environment": env,
+		                  "history": [{"at": h["at"], "by": h["by"], "bank_code": h["bank_code"], "account_name": h["account_name"],
+		                               "account": self._masked(h["account_number"]), "reason": h["reason"]} for h in hist]})
 
 	def api_dva(self, tenant, body):
 		if not self.cfg.dva_enabled:
