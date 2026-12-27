@@ -28,14 +28,15 @@ class TestNoCodeOnATenantSite(IntegrationTestCase):
 		for doctype in CODE_DOCTYPES:
 			if not frappe.db.exists("DocType", doctype):
 				continue
-			granted = set()
-			for table in ("DocPerm", "Custom DocPerm"):
-				granted |= set(frappe.get_all(table, filters={"parent": doctype}, or_filters={"create": 1, "write": 1, "delete": 1, "import": 1}, pluck="role"))
+			# Frappe uses a doctype's Custom DocPerm rows INSTEAD of its own DocPerm rows once any exist
+			table = "Custom DocPerm" if frappe.db.exists("Custom DocPerm", {"parent": doctype}) else "DocPerm"
+			granted = set(frappe.get_all(table, filters={"parent": doctype}, or_filters={"create": 1, "write": 1, "delete": 1, "import": 1}, pluck="role"))
 			with self.subTest(doctype=doctype):
 				self.assertFalse(granted - MAY_WRITE_CODE, f"{doctype}: roles that can create or change it: {sorted(granted - MAY_WRITE_CODE)}")
 
 	def test_no_client_role_can_use_the_system_console(self):
-		perms = set(frappe.get_all("DocPerm", filters={"parent": "System Console"}, pluck="role")) | set(frappe.get_all("Custom DocPerm", filters={"parent": "System Console"}, pluck="role"))
+		table = "Custom DocPerm" if frappe.db.exists("Custom DocPerm", {"parent": "System Console"}) else "DocPerm"
+		perms = set(frappe.get_all(table, filters={"parent": "System Console"}, pluck="role"))
 		self.assertFalse(perms & set(roles.ESTATE_ROLES))
 		self.assertFalse(perms - {"Administrator", "System Manager"})
 

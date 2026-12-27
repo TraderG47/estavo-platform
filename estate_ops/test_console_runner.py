@@ -104,8 +104,8 @@ class TestConsoleRunner(IntegrationTestCase):
 		frappe.cache.delete_value(f"estavo_console_code_fails:{self.operator}")
 		frappe.cache.delete_value(f"estavo_console_code_used:{self.operator}")
 		self.assertTrue(console_runner.check_code(totp.now()))
-		self.assertFalse(console_runner.check_code(totp.now()))  # the same code again
-		for _ in range(console_runner.CODE_TRIES):
+		self.assertFalse(console_runner.check_code(totp.now()))  # the same code again (this counts as one wrong try)
+		for _ in range(console_runner.CODE_TRIES - 1):
 			console_runner.check_code("000000")
 		with self.assertRaises(frappe.ValidationError):
 			console_runner.check_code(totp.now())  # locked, even for the right code
