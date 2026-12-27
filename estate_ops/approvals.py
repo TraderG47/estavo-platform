@@ -23,6 +23,7 @@ from estate_ops import roles
 
 DOCTYPE = "Approval Request"
 WAIVER, WRITE_OFF, REFUND, CHARGE = "Waiver or discount", "Write-off", "Refund", "Charge change"
+RENT_PAYEE = "Rent payee"  # where a building's rent is paid: applied (the subaccount made) only on approval, by estate_ops.rentals.payee
 RULES = "Approval rules"  # a change that lets more through without approval (a higher limit, announcement approval switched off)
 THRESHOLD_FIELD = {WAIVER: "approval_threshold_waiver", WRITE_OFF: "approval_threshold_write_off", REFUND: "approval_threshold_refund"}
 RULE_LIMITS = tuple(THRESHOLD_FIELD.values())
@@ -156,7 +157,12 @@ def _told_to_flexsource(req, basis: str, outcome: str, reason: str):
 def approve(name: str, reason: str = "") -> str:
 	req, basis = _decider(name, reason)
 	req.decided_by, req.decided_on, req.decision_reason, req.decided_as = frappe.session.user, now_datetime(), (reason or "")[:500], basis
-	if req.payload:  # a change: apply the stored state now, as approved
+	if req.kind == RENT_PAYEE:  # a payment instruction, not a document change: the subaccount is made now, or this fails and the request stays pending
+		from estate_ops.rentals import payee
+
+		payee.apply_approved(req)
+		req.status = APPLIED
+	elif req.payload:  # a change: apply the stored state now, as approved
 		data = json.loads(req.payload)
 		frappe.flags.estavo_approved = True
 		try:
@@ -182,6 +188,10 @@ def reject(name: str, reason: str) -> str:
 		frappe.throw(_("Give a reason."))
 	req, basis = _decider(name, reason)
 	req.status, req.decided_by, req.decided_on, req.decision_reason, req.decided_as = REJECTED, frappe.session.user, now_datetime(), reason[:500], basis
+	if req.kind == RENT_PAYEE:
+		from estate_ops.rentals import payee
+
+		payee.discard(req)
 	req.flags.ignore_permissions = True
 	req.save()
 	_told_to_flexsource(req, basis, "rejected", reason)

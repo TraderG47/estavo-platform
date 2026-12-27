@@ -11,6 +11,7 @@
   "status",
   "company",
   "summary",
+  "warning",
   "amount",
   "reference_doctype",
   "reference_name",
@@ -27,7 +28,7 @@
    "fieldname": "kind",
    "fieldtype": "Select",
    "label": "Kind",
-   "options": "Waiver or discount\nWrite-off\nRefund\nCharge change\nApproval rules",
+   "options": "Waiver or discount\nWrite-off\nRefund\nCharge change\nApproval rules\nRent payee",
    "read_only": 1,
    "in_list_view": 1,
    "in_standard_filter": 1
@@ -121,12 +122,20 @@
    "label": "Decided as",
    "read_only": 1,
    "description": "Who the decision was given as: the Estate President, or an Estate Administrator for the President (when the President's own request had no other President to approve it)."
+  },
+  {
+   "fieldname": "warning",
+   "fieldtype": "Small Text",
+   "label": "Warning",
+   "read_only": 1,
+   "depends_on": "eval:doc.warning",
+   "description": "Read this before you approve."
   }
  ],
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-26 17:00:00.000000",
+ "modified": "2026-12-27 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Approval Request",
