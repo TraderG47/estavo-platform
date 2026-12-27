@@ -127,12 +127,15 @@ def set_setting(ledger, key: str, value, *, effective_from: dt.date, today: dt.d
 	return {"id": rid, "key": key, "value": parsed, "effective_from": effective_from.isoformat()}
 
 
-def snapshot(ledger, day: dt.date) -> dict:
-	"""What is in force on a day, and the full history, for the CLI and the console."""
-	vat = vat_for(ledger, day, dt.datetime.now(dt.UTC).date())  # the tax number in force today, the rest for the billing month
-	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None, **{k: _get(ledger, k, str(day)) or None for k in KEYS if k.startswith("bank_")},
-	                                                                               **{k: _get(ledger, k, str(day)) for k in RATE_KEYS}}, "history": [
-		{k: r[k] for k in ("id", "key", "value", "effective_from", "by", "reason")} for r in ledger.platform_setting_rows()]}
+def snapshot(ledger, month: dt.date, today: dt.date | None = None) -> dict:
+	"""What is in force, and the full history, for the CLI and the console. The VAT keys are shown for the billing month `month` (they change only from the 1st
+	of a month); the tax number, the bank details and the WhatsApp rates apply from the day they were set, so they are shown as of `today`."""
+	today = today or dt.datetime.now(dt.UTC).date()
+	vat = vat_for(ledger, month, today)
+	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None,
+	                     **{k: _get(ledger, k, str(today)) or None for k in KEYS if k.startswith("bank_")},
+	                     **{k: _get(ledger, k, str(today)) for k in RATE_KEYS}},
+	        "history": [{k: r[k] for k in ("id", "key", "value", "effective_from", "by", "reason")} for r in ledger.platform_setting_rows()]}
 
 
 def this_month(now: dt.datetime | None = None) -> dt.date:

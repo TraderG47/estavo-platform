@@ -158,7 +158,8 @@ def whatsapp_credentials(t, token_file: str | None, rotate_verify: bool):
 
 
 def hooks_cli(*args) -> str:
-	return stack("exec", "-T", "hooks", "/home/frappe/frappe-bench/env/bin/python", "-c",
+	# who ran it: the host user (inside the container the user is only "frappe"), recorded as `by` on every change that keeps one
+	return stack("exec", "-T", "-e", f"ESTAVO_OPERATOR={getpass.getuser()}", "hooks", "/home/frappe/frappe-bench/env/bin/python", "-c",
 	             "import sys; sys.path.insert(0, '/home/frappe/frappe-bench/apps/estate_ops/services/hooks'); "
 	             "from estavo_hooks.cli import main; main(sys.argv[1:])", *args)
 

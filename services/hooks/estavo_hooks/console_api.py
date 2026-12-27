@@ -67,4 +67,4 @@ def platform(h, today: dt.date | None = None, period: str | None = None) -> dict
 	today = today or dt.date.today()
 	period = period or today.strftime("%Y-%m")
 	books = {k: (round(v / 100, 2) if k not in ("period", "invoices") else v) for k, v in statements_mod.platform_report(h.ledger, period).items()}
-	return {"settings": ps_mod.snapshot(h.ledger, today), "books": books, "alerts": [dict(a) for a in h.ledger.open_alerts()]}
+	return {"settings": ps_mod.snapshot(h.ledger, today.replace(day=1), today), "books": books, "alerts": [dict(a) for a in h.ledger.open_alerts()]}

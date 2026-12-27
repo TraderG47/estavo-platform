@@ -24,6 +24,7 @@
 import argparse
 import getpass
 import json
+import os
 import sys
 
 from estavo_hooks import jobs as jobs_mod
@@ -132,7 +133,7 @@ def parser():
 def run(h, argv, by=None) -> object:
 	"""The command's answer as data (main prints it as JSON). `h` is the Hooks object."""
 	a = parser().parse_args(argv)
-	by = by or getpass.getuser()
+	by = by or os.environ.get("ESTAVO_OPERATOR") or getpass.getuser()  # the host user ops/tenant.py passes in; getuser() inside the container is only "frappe"
 	tenants = {t["id"]: t for t in h.tenants().values()}
 
 	def tenant(tid):
@@ -207,8 +208,10 @@ def run(h, argv, by=None) -> object:
 		t = tenant(a.tenant) if a.tenant else None
 		return [{k: r[k] for k in ("client", "environment", "period", "invoice_number")} for r in h.ledger.statements(t["id"] if t else None, h.env_of(t) if t else None)]
 	if a.cmd == "platform-settings":
+		import datetime as dt
+
 		from estavo_hooks import platform_settings as ps_mod
-		return ps_mod.snapshot(h.ledger, ps_mod.this_month())
+		return ps_mod.snapshot(h.ledger, ps_mod.this_month(), dt.datetime.now(jobs_mod.LAGOS).date())
 	if a.cmd == "wa-usage":
 		from estavo_hooks import wa_usage as wa_mod
 		t = tenant(a.tenant)
