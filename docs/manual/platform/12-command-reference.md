@@ -820,13 +820,13 @@ billing-main, so these commands cannot decrypt anything themselves. Nothing here
 ## `ops/runner.py`
 
 ```
-usage: runner.py [-h] {serve,status,init-key,call} ...
+usage: runner.py [-h] {serve,status,init-key,check-token,call} ...
 
 The ops runner: what the console's actions go through (spec 4.2, console v2).
 A small service on the ops host, run as the ops user.
 
 positional arguments:
-  {serve,status,init-key,call}
+  {serve,status,init-key,check-token,call}
 
 options:
   -h, --help            show this help message and exit
@@ -854,6 +854,15 @@ options:
 
 ```
 usage: runner.py init-key [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/runner.py check-token`
+
+```
+usage: runner.py check-token [-h]
 
 options:
   -h, --help  show this help message and exit

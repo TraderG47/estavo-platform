@@ -133,8 +133,24 @@ class TestConsoleRunner(IntegrationTestCase):
 			self.assertEqual(console_runner.reach(), {"key": True, "socket": False})
 		with patch.dict(frappe.local.conf, {"estavo_runner_key_file": str(tmp / "missing"), "estavo_runner_socket": str(tmp / "none.sock")}):
 			self.assertEqual(console_runner.reach(), {"key": False, "socket": False})
+
+	def test_the_reachability_endpoint_answers_only_a_holder_of_the_key_and_everyone_else_gets_a_404(self):
+		import pathlib
+		import tempfile
+
+		from estate_ops import runner_check
+
+		tmp = pathlib.Path(tempfile.mkdtemp())
+		(tmp / "k").write_text("k" * 64 + "\n")
 		frappe.set_user("Guest")
-		self.assertEqual(set(console_runner.reachable()), {"key", "socket"})  # a guest may ask (check_stack does); the answer holds no value
+		with patch.dict(frappe.local.conf, {"estavo_runner_key_file": str(tmp / "k"), "estavo_runner_socket": str(tmp / "none.sock")}):
+			for header in (None, "", "nonsense", runner_check.token(b"x" * 64)):
+				with self.subTest(header=header), patch.object(frappe, "get_request_header", return_value=header), self.assertRaises(frappe.DoesNotExistError):
+					console_runner.reachable()
+			with patch.object(frappe, "get_request_header", return_value=runner_check.token(b"k" * 64)):
+				self.assertEqual(console_runner.reachable(), {"key": True, "socket": False})
+		with patch.dict(frappe.local.conf, {"estavo_runner_key_file": str(tmp / "missing")}), patch.object(frappe, "get_request_header", return_value="x"), self.assertRaises(frappe.DoesNotExistError):
+			console_runner.reachable()  # no key on this host yet: still a 404
 
 	def test_the_page_is_for_operators_only(self):
 		from estate_ops.www.console import actions

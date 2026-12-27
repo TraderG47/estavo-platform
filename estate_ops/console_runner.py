@@ -46,7 +46,13 @@ def reach() -> dict:
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 def reachable():
-	"""For check_stack, through the admin channel exactly as an operator's browser arrives: does the console's container see the runner? Says nothing else."""
+	"""For check_stack, through the admin channel exactly as an operator's browser arrives: does the console's container see the runner? Only a caller who
+	holds the runner's key can ask (header X-Estavo-Check, see runner_check.py); everybody else gets the same 404 as for a path that does not exist."""
+	from estate_ops import runner_check
+
+	path = pathlib.Path(frappe.conf.get("estavo_runner_key_file") or KEY_FILE)
+	if not path.exists() or not runner_check.valid(path.read_text().strip().encode(), frappe.get_request_header("X-Estavo-Check") or ""):
+		raise frappe.DoesNotExistError
 	return reach()
 
 
