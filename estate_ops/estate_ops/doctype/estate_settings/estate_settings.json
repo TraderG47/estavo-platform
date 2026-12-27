@@ -77,6 +77,7 @@
   "services_col",
   "service_move_out",
   "service_levies",
+  "service_rentals",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -1130,10 +1131,17 @@
    "label": "Refunds above",
    "default": "0",
    "description": "0: every refund waits. Changes to levies and charges always wait."
+  },
+  {
+   "fieldname": "service_rentals",
+   "fieldtype": "Check",
+   "label": "Rent module",
+   "default": "0",
+   "description": "Rent agreements, rent schedules, owner statements and the rest of the Rent module. Only shown where the subscription includes it."
   }
  ],
  "links": [],
- "modified": "2026-12-26 20:00:00.000000",
+ "modified": "2026-12-27 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

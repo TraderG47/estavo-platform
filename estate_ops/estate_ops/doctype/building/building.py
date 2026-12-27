@@ -12,6 +12,9 @@ class Building(Document):
 		self.validate_naming()
 		ownership.check_building(self)
 		self.ensure_owner_contact()
+		from estate_ops.rentals import owners
+
+		owners.validate(self)
 
 	def on_update(self):
 		"""A change of the building's owner is a change for each unit it covers: history and owner-occupier."""

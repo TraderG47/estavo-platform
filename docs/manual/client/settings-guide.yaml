@@ -17,6 +17,10 @@ groups:
       service_levies:
         effect: >
           Levy runs. Off: no levy run can be started; levy invoices already raised stay.
+      service_rentals:
+        effect: >
+          The Rent module: buildings with dated owners and shares, units that can be let, and the rent agreements, schedules and statements that follow.
+          Off: it is hidden and nothing is raised for it; everything already recorded is kept. Only shown where your subscription includes it.
   - title: Access codes
     fields:
       max_code_requesters_per_unit:

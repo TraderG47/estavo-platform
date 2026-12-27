@@ -34,7 +34,20 @@
   "vacant_charge_note",
   "vacant_charge_log",
   "ownership_history_section",
-  "ownership_history"
+  "ownership_history",
+  "rental_section",
+  "lettable",
+  "rental_unit_type",
+  "bedrooms",
+  "rental_description",
+  "asking_rent",
+  "asking_frequency",
+  "rental_col",
+  "unavailable",
+  "unavailable_reason",
+  "unavailable_from",
+  "unavailable_to",
+  "vacant_since"
  ],
  "fields": [
   {
@@ -239,10 +252,83 @@
    "cannot_add_rows": 1,
    "cannot_delete_rows": 1,
    "description": "Written by the system when the owner changes. It cannot be edited here."
+  },
+  {
+   "fieldname": "rental_section",
+   "fieldtype": "Section Break",
+   "label": "Letting (Rent module)",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "lettable",
+   "fieldtype": "Check",
+   "label": "Lettable"
+  },
+  {
+   "fieldname": "rental_unit_type",
+   "fieldtype": "Data",
+   "label": "Letting type",
+   "description": "For example flat, room, shop, office."
+  },
+  {
+   "fieldname": "bedrooms",
+   "fieldtype": "Int",
+   "label": "Bedrooms"
+  },
+  {
+   "fieldname": "rental_description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "asking_rent",
+   "fieldtype": "Currency",
+   "label": "Asking rent (₦)"
+  },
+  {
+   "fieldname": "asking_frequency",
+   "fieldtype": "Select",
+   "label": "Asking frequency",
+   "options": "\nmonthly\nquarterly\nhalf-yearly\nyearly"
+  },
+  {
+   "fieldname": "rental_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "unavailable",
+   "fieldtype": "Check",
+   "label": "Unavailable",
+   "description": "Under maintenance, in owner use or not lettable: a reason and dates are required."
+  },
+  {
+   "fieldname": "unavailable_reason",
+   "fieldtype": "Data",
+   "label": "Reason",
+   "depends_on": "unavailable"
+  },
+  {
+   "fieldname": "unavailable_from",
+   "fieldtype": "Date",
+   "label": "From",
+   "depends_on": "unavailable"
+  },
+  {
+   "fieldname": "unavailable_to",
+   "fieldtype": "Date",
+   "label": "To",
+   "depends_on": "unavailable"
+  },
+  {
+   "fieldname": "vacant_since",
+   "fieldtype": "Date",
+   "label": "Vacant since",
+   "read_only": 1,
+   "description": "When the unit last became vacant (set by the system)."
   }
  ],
  "links": [],
- "modified": "2026-12-19 02:00:00.000000",
+ "modified": "2026-12-27 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Unit",

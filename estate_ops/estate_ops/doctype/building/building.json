@@ -19,7 +19,9 @@
   "owner_last_name",
   "owner_whatsapp",
   "building_type",
-  "occupant_services_only"
+  "occupant_services_only",
+  "owners_section",
+  "owners"
  ],
  "fields": [
   {
@@ -106,10 +108,23 @@
    "fieldname": "occupant_services_only",
    "fieldtype": "Check",
    "label": "Occupant services only"
+  },
+  {
+   "fieldname": "owners_section",
+   "fieldtype": "Section Break",
+   "label": "Owners (Rent module)",
+   "collapsible": 1,
+   "description": "For a building let by the Rent module: each owner with a share, a role and the dates. At least one owner; the shares of those active on any date add up to 100%; exactly one primary owner. Ownership changes are new dated rows."
+  },
+  {
+   "fieldname": "owners",
+   "fieldtype": "Table",
+   "label": "Owners",
+   "options": "Building Owner"
   }
  ],
  "links": [],
- "modified": "2026-12-19 03:00:00.000000",
+ "modified": "2026-12-27 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Building",

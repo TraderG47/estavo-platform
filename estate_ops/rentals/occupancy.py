@@ -1,0 +1,48 @@
+"""A unit's occupancy status for the Rent module (rent spec section 3). It is derived, never typed in:
+
+    Unavailable   under maintenance, in owner use or not lettable: the unit says so, with a reason and dates, and today is inside them
+    Vacant        nothing else applies
+    (Occupied, Reserved, Notice served, Holding over follow from the lease records, which arrive with R2: `lease_status_on` is the one place they plug in)
+
+`vacant_since` is set by the system when the unit last became vacant."""
+import frappe
+from frappe import _
+from frappe.utils import getdate, today
+
+UNAVAILABLE, VACANT, OCCUPIED, RESERVED, NOTICE, HOLDING = "Unavailable", "Vacant", "Occupied", "Reserved", "Notice served", "Holding over"
+
+
+def lease_status_on(unit, day) -> str | None:
+	"""Occupied, Reserved, Notice served or Holding over from the unit's leases. None until the lease records exist (R2)."""
+	return None
+
+
+def status_of(unit, day=None) -> str:
+	day = getdate(day or today())
+	if unit.get("unavailable") and _inside(unit, day):
+		return UNAVAILABLE
+	return lease_status_on(unit, day) or VACANT
+
+
+def _inside(unit, day) -> bool:
+	start = getdate(unit.unavailable_from) if unit.get("unavailable_from") else None
+	end = getdate(unit.unavailable_to) if unit.get("unavailable_to") else None
+	return (start is None or start <= day) and (end is None or day <= end)
+
+
+def validate(unit):
+	"""An unavailable unit carries a reason and a start date; its end date, if any, is not before the start. Maintains `vacant_since`."""
+	if unit.get("unavailable"):
+		if not (unit.unavailable_reason or "").strip() or not unit.unavailable_from:
+			frappe.throw(_("A unit marked unavailable needs a reason and a start date."))
+		if unit.unavailable_to and getdate(unit.unavailable_to) < getdate(unit.unavailable_from):
+			frappe.throw(_("The unavailable period ends before it starts."))
+	if unit.get("asking_rent") and float(unit.asking_rent) < 0:
+		frappe.throw(_("The asking rent cannot be negative."))
+	if unit.get("asking_rent") and not unit.get("asking_frequency"):
+		frappe.throw(_("Choose how often the asking rent is paid."))
+	if status_of(unit) == VACANT:
+		if not unit.get("vacant_since"):
+			unit.vacant_since = today()
+	elif unit.get("vacant_since"):
+		unit.vacant_since = None
