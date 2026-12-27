@@ -384,6 +384,11 @@ class Ledger:
 		rows = self.query("select value from platform_settings where key = ? and effective_from <= ? order by effective_from desc, id desc limit 1", (key, day))
 		return rows[0]["value"] if rows else None
 
+	def platform_setting_row_at(self, key: str, day: str) -> dict | None:
+		"""The row in force on a day (its value and the day it applies from)."""
+		rows = self.query("select * from platform_settings where key = ? and effective_from <= ? order by effective_from desc, id desc limit 1", (key, day))
+		return rows[0] if rows else None
+
 	# -- WhatsApp usage (licence wallet spec section 6): one row per message Meta priced, from the status events, once per message id ---------
 	def add_wa_usage(self, tenant: str, environment: str, wamid: str, day: str, category: str, billable: bool, pricing_type: str = "") -> bool:
 		"""Record a priced message once (Meta repeats pricing on sent, delivered and read). True when it was new."""

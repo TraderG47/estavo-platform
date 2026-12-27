@@ -126,11 +126,11 @@ def optional(check):
 # -- the allow-list ----------------------------------------------------------------------------------------------------------------------------
 # name -> (description, risk, {argument: validator}, required arguments, argv builder(args, operator) -> [script, ...]). Nothing else can be run.
 ACTIONS = {
-	"platform_settings": ("Show Flexsource's platform settings in force and their history", "read", {}, (), lambda a, op: ["tenant.py", "platform-settings"]),
+	"platform_settings": ("Show Flexsource's platform settings in force and their history", "read", {}, (), lambda a, op: ["tenant.py", "platform-settings", "--plain"]),
 	"platform_setting": (
 		"Change one platform setting (VAT, bank details, WhatsApp rates, the dollar exchange rate): dated, append-only, with who and why", "changes the ledger's settings",
 		{"key": v_choice(*SETTING_KEYS), "value": v_text(1, 120), "reason": v_text(3, 200), "effective": optional(v_date)}, ("key", "value", "reason"),
-		lambda a, op: ["tenant.py", "platform-setting", a["key"], a["value"], "--reason", f"{a['reason']} (console: {op})", *(["--effective", a["effective"]] if a.get("effective") else [])]),
+		lambda a, op: ["tenant.py", "platform-setting", a["key"], a["value"], "--reason", a["reason"], "--by", op, *(["--effective", a["effective"]] if a.get("effective") else [])]),
 	"backup_run": (
 		"Back up a tenant, the console or the hooks ledger now", "writes an encrypted backup",
 		{"name": lambda v: v_tenant(("console", "hooks"))(v)}, ("name",), lambda a, op: ["backup.py", "run", a["name"]]),

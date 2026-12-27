@@ -788,6 +788,46 @@ class TestWhatIsInForceIsShownAsOfTheDaySet(HooksBase):
 		self.assertEqual((january["rate"], january["registered"], january["inclusive"]), (7.5, False, False))  # what was in force for January
 		self.assertEqual((february["rate"], february["registered"], february["inclusive"]), (10, True, True))
 
+	def test_a_change_that_changes_nothing_is_refused(self):
+		from estavo_hooks import platform_settings as ps
+		today = dt.date(2027, 1, 10)
+		first = dt.date(2027, 2, 1)
+		for key, same in (("vat_registered", "false"), ("prices_include_vat", "false"), ("vat_rate", "7.5")):  # the three the test setup has put in force
+			with self.subTest(key=key), self.assertRaisesRegex(ps.SettingError, "nothing to change"):
+				self.set(key, same, today=today, effective=first)
+		self.set("bank_name", "GTBANK")
+		with self.assertRaisesRegex(ps.SettingError, "already GTBANK"):
+			self.set("bank_name", "GTBANK", effective=dt.date(2027, 1, 20))
+		self.set("bank_name", "ZENITH", effective=dt.date(2027, 1, 20))  # a real change is taken
+		with self.assertRaisesRegex(ps.SettingError, "nothing to change"):
+			self.set("bank_name", "ZENITH", effective=dt.date(2027, 3, 1))
+		self.set("bank_name", "GTBANK", effective=dt.date(2027, 3, 1))  # changing back later is a change
+
+	def test_a_change_is_compared_with_what_will_be_in_force_on_its_day_not_today(self):
+		from estavo_hooks import platform_settings as ps
+		today = dt.date(2027, 1, 10)
+		self.set("vat_rate", "10", today=today, effective=dt.date(2027, 2, 1))  # takes over in February
+		with self.assertRaisesRegex(ps.SettingError, "nothing to change"):
+			self.set("vat_rate", "10", today=today, effective=dt.date(2027, 3, 1))  # already what February onwards says
+		self.set("vat_rate", "7.5", today=today, effective=dt.date(2027, 3, 1))  # back to today's value, in March: a change
+
+	def test_the_view_lists_every_setting_with_its_day_and_without_json_quotes(self):
+		from estavo_hooks import platform_settings as ps
+		self.set("bank_name", "GTBANK")
+		self.set("usd_ngn_rate", "1500")
+		snap = ps.snapshot(self.h.ledger, TODAY.replace(day=1), TODAY)
+		rows = {r["key"]: r for r in snap["rows"]}
+		self.assertEqual(set(rows), set(ps.KEYS))  # the bank settings, the rates and the dollar rate are all listed
+		self.assertEqual((rows["bank_name"]["value"], rows["bank_name"]["since"]), ("GTBANK", self.DAY_SET))
+		self.assertEqual(rows["usd_ngn_rate"]["value"], "1500")
+		self.assertEqual(rows["wa_rate_utility"]["value"], "not set")
+		self.assertEqual(rows["vat_registered"]["value"], "no")
+		history = {h["key"]: h["value"] for h in snap["history"]}
+		self.assertEqual(history["bank_name"], "GTBANK")  # not "\"GTBANK\""
+		text = ps.plain_text(snap, TODAY)
+		self.assertIn("GTBANK", text)
+		self.assertNotIn('"GTBANK"', text)
+
 	def test_every_setting_entry_records_the_person_who_ran_it(self):
 		import os
 		from unittest import mock

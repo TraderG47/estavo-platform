@@ -5,14 +5,11 @@
   <h2>Platform</h2>
   {% include "www/console/_nav.html" %}
   {% if error %}<p class="text-danger">{{ (error) | e }}</p>{% else %}
-  <h4>VAT and tax number (in force today)</h4>
+  <h4>In force today</h4>
   <table class="table table-sm">
-    <tr><td>VAT registered</td><td>{{ ("yes" if p.settings.in_force.registered else "no") | e }}</td></tr>
-    <tr><td>Prices include VAT</td><td>{{ ("yes" if p.settings.in_force.inclusive else "no (quoted before VAT)") | e }}</td></tr>
-    <tr><td>VAT rate</td><td>{{ (p.settings.in_force.rate) | e }}%</td></tr>
-    <tr><td>Tax number</td><td>{{ (p.settings.in_force.flexsource_tax_id or "not set: no Tax Invoice is issued until it is") | e }}</td></tr>
+    {% for r in p.settings.rows %}<tr><td>{{ (r.label) | e }}</td><td>{{ (r.value) | e }}{% if not r.set and r.key == "flexsource_tax_id" %}: no Tax Invoice is issued until it is set{% endif %}</td><td class="text-muted">{% if r.since %}from {{ (r.since) | e }}{% endif %}</td></tr>{% endfor %}
   </table>
-  <p class="text-muted">Changes are made on the server today (<code>ops/tenant.py platform-setting</code>); the console will take over in console v2.</p>
+  <p class="text-muted">Change them here (Actions, "Change a platform setting") or with <code>ops/tenant.py platform-setting</code>. The VAT settings apply from the 1st of a month; the tax number, the bank details and the WhatsApp rates apply from the day you set.</p>
   {% if p.settings.history %}
   <table class="table table-sm"><thead><tr><th>Setting</th><th>Value</th><th>From</th><th>By</th><th>Reason</th></tr></thead><tbody>
     {% for r in p.settings.history %}<tr><td>{{ (r.key) | e }}</td><td>{{ (r.value) | e }}</td><td>{{ (r.effective_from) | e }}</td><td>{{ (r.by) | e }}</td><td>{{ (r.reason) | e }}</td></tr>{% endfor %}
