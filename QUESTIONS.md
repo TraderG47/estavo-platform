@@ -50,13 +50,11 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **Cloudflare R2 lifecycle rule** (A8): the rule you will set: tenant prefixes and `console/` 90 days, `hooks/` at least 7 years. Not set yet; the manual says so.
 - **support@flexsourceltd.com** (B0, B12): you confirm the mailbox exists.
 
-- **Start the ops runner (console v2, 27 Dec)**: the key is made by `ops/runner.py init-key` (it writes `~/estavo-stack/secrets/sites/runner.key`, never printed; I was not allowed to create it, so you run it). Then, from `~/estavo-cron`:
-  ```
-  python3 ops/runner.py init-key
-  (nohup python3 ops/runner.py serve >> ~/estavo-stack/run/runner.log 2>&1 &)
-  python3 ops/runner.py status
-  ```
-  and add one line to your crontab so it comes back after a reboot or a crash: `* * * * * cd ~/estavo-cron && python3 ops/runner.py status >/dev/null 2>&1 || (nohup python3 ops/runner.py serve >> ~/estavo-stack/run/runner.log 2>&1 &)`. Then open **Console > Actions**; the first thing to try is "Show the platform settings". To check it is running: `python3 ops/runner.py status` (prints "running" or says it is not), `tail ~/estavo-stack/run/runner.log`, and `ls -l ~/estavo-stack/run/runner.sock` (mode 600). Details: A1 (Console actions and the ops runner). **Before you start it, see the three points raised 27 Dec (server scripts, who can read the key, two-factor reset): I will report first.**
+- **Start the ops runner (console v2, 27 Dec; the console now has its own container, `backend-console`, deployed 27 Dec, main 44bf4fc)**: the key is made by you; I never create it and never read it. Run these **on billing-main, in your own shell, from `~/estavo-cron`**:
+  1. `rm ~/estavo-stack/secrets/sites/runner.key`. **An older key already exists there** (made before the console had its own container). That folder is mounted in the shared backend where every client's site runs, so treat that key as exposed; the runner no longer reads that path, and `check_stack.sh` fails until it is gone. It never had a runner using it.
+  2. `python3 ops/runner.py init-key` (writes `~/estavo-stack/secrets/runner/runner.key`, mode 600, prints nothing secret; that folder is mounted only in `backend-console`).
+  3. Tell me it is done. **I then start the runner and add the watchdog line to your crontab** (I show the crontab before and after; I add one line and touch nothing else). Check afterwards with `python3 ops/runner.py status` and `tail ~/estavo-stack/run/runner.log`.
+  Then open **Console > Actions** and try "Show the platform settings". The staff two-factor reset there also asks for your own current 6-digit code. Details: A1.
 
 ## Answered
 - **Q64 and Q65** · 26-27 Dec · Q64: the Auditor opens the finance reports, Income Excluding LAWMA, Vacant units, LAWMA Defaulters, Subscriber Payment Log and Staff actions on related accounts; it stays closed on Access Code History, Former Residents, Gate Duty, Guards without a Gate Guard record, Message dry run, Not Opted In and Ownership conflicts (a test per report). Q65: WhatsApp rates are in US dollars with one dated `usd_ngn_rate` (your bank's rate on Meta's last payment); a missing rate holds the month with one alert; the statement line names the rates. Both built in 3w-2, merged and deployed.
