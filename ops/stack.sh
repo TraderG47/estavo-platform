@@ -30,7 +30,8 @@ new_secret() {  # file: 40 random characters, created once, mode 600, never show
 }
 
 sync() {
-	mkdir -p "$STACK/nginx" "$STACK/generated/tenants" "$STACK/secrets/sites" "$STACK/secrets/hooks/sites" "$STACK/licences"
+	mkdir -p "$STACK/nginx" "$STACK/generated/tenants" "$STACK/secrets/sites" "$STACK/secrets/hooks/sites" "$STACK/licences" "$STACK/run"
+	chmod 700 "$STACK/run"   # the ops runner's socket lives here (console v2); only the ops user, and the container's user of the same id, can reach it
 	chmod 750 "$STACK"; chmod 700 "$STACK/secrets"; chmod 750 "$STACK/secrets/sites"; chmod 700 "$STACK/secrets/hooks" "$STACK/secrets/hooks/sites"
 	# the registry for estavo-hooks (no secrets in it)
 	rm -f "$STACK/generated/tenants/"*.yaml

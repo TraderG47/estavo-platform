@@ -48,6 +48,15 @@ An operator is an account on the console site with the role *Flexsource Operatio
 
 ![ ](img/A-1-2.png) _The /console landing with a client row and its Open button._
 
+## Console actions and the ops runner
+_Status: **Built** (slice 1, 27 Dec; goes live when the runner is started). More actions follow: licence issue and renew, payment settings, WhatsApp numbers, modules, New client_
+
+**Console > Actions** (`/console/actions`, operators only) does a few things you otherwise do with `ops/` commands: show or change a **platform setting** (VAT, bank details, the WhatsApp dollar rates, `usd_ngn_rate`), **back up now**, see a client's **WhatsApp usage** for a month, **acknowledge a payment alert**, and **reset a staff member's two-factor** (only after the identity checks in A11). Every action is asked twice: you fill in the form, the console **shows exactly what it will do**, and only **Confirm and run** (good for five minutes, for those arguments, for you) runs it. A backup runs in the background and the page follows it.
+
+**How it is built, so you can trust it.** The console holds no keys and no Docker socket. It asks the **ops runner**, a small process on the host that runs as the ops user and listens on a private Unix socket (`~/estavo-stack/run/runner.sock`, mode 600, mounted into the backend container). The runner takes **only a list of named actions** with typed arguments, never a shell or free text beyond the fields each action names, and runs the matching `ops/` command, which opens its own keys as always. Each request is **signed** with a shared key (`~/estavo-stack/secrets/sites/runner.key`, mode 600, never printed) and is valid for 60 seconds. Every request, refused, previewed or run, is appended to `~/estavo-stack/master-actions.jsonl` (who, what, the arguments with sensitive values masked, the result), and a confirmed action also goes to the console site's Master Action Log.
+
+**Start it once** (and after a reboot): `ops/runner.py init-key` (first time only), then `ops/runner.py serve` in the background; the cron watchdog starts it if it is not answering. `ops/runner.py status` says whether it answers; `ops/runner.py call <action> --args '{...}' --operator <your e-mail>` does the same from the shell (the preview first). If the page says the runner is not answering, start it; the `ops/` commands still work as before.
+
 ## SSO: "Open" into a client
 _Status: **Live**_
 

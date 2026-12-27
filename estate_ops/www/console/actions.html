@@ -1,0 +1,63 @@
+{% extends "templates/web.html" %}
+{% block title %}ESTAVO Console: actions{% endblock %}
+{% block page_content %}
+<div style="max-width:900px;margin:2rem auto">
+  <h2>Actions</h2>
+  <p class="text-muted">Signed in as {{ (full_name) | e }}. Each action shows what it will do first; nothing runs until you confirm. Every one is logged with your name.</p>
+  {% include "www/console/_nav.html" %}
+  <div class="form-group"><label for="action">Action</label>
+    <select id="action" class="form-control">{% for name, f in forms.items() %}<option value="{{ (name) | e }}">{{ (f.title) | e }}</option>{% endfor %}</select></div>
+  <div id="fields"></div>
+  <button id="preview" class="btn btn-primary">Show what it will do</button>
+  <div id="result" style="margin-top:1.5rem"></div>
+</div>
+<script>
+const FORMS = {{ forms | tojson }};
+const CSRF = {{ csrf_token | tojson }};
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let pending = null;
+function draw() {
+  const f = FORMS[$("action").value];
+  $("fields").innerHTML = f.fields.map((x) => {
+    const id = "f_" + x.name, help = x.help ? `<small class="text-muted">${esc(x.help)}</small>` : "";
+    const input = x.kind === "select" ? `<select id="${id}" class="form-control">${x.options.map((o) => `<option>${esc(o)}</option>`).join("")}</select>`
+      : `<input id="${id}" class="form-control" type="${x.kind === "date" ? "date" : x.kind === "number" ? "number" : "text"}" autocomplete="off">`;
+    return `<div class="form-group"><label for="${id}">${esc(x.label)}</label>${input}${help}</div>`;
+  }).join("");
+  $("result").innerHTML = ""; pending = null;
+}
+function values() {
+  const out = {};
+  FORMS[$("action").value].fields.forEach((x) => { const v = $("f_" + x.name).value; if (v !== "") out[x.name] = v; });
+  return out;
+}
+async function post(method, body) {
+  const r = await fetch("/api/method/estate_ops.console_runner." + method, {method: "POST", headers: {"Content-Type": "application/json", "X-Frappe-CSRF-Token": CSRF}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error((j._server_messages && JSON.parse(JSON.parse(j._server_messages)[0]).message) || j.exc_type || r.status);
+  return j.message;
+}
+$("action").addEventListener("change", draw);
+$("preview").addEventListener("click", async () => {
+  try {
+    const action = $("action").value, args = values(), p = await post("preview", {action, args});
+    if (!p.ok) { $("result").innerHTML = `<p class="text-danger">${esc(p.error)}</p>`; return; }
+    pending = {action, args, token: p.confirm_token};
+    const rows = Object.entries(p.preview.args).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+    $("result").innerHTML = `<h4>${esc(p.preview.description)}</h4><p>Effect: <b>${esc(p.preview.risk)}</b></p><table class="table table-sm">${rows}</table>`
+      + `<button id="confirm" class="btn btn-danger">${p.preview.reads_only ? "Run" : "Confirm and run"}</button> <span class="text-muted">The confirmation is good for five minutes.</span>`;
+    $("confirm").addEventListener("click", run);
+  } catch (e) { $("result").innerHTML = `<p class="text-danger">${esc(e.message)}</p>`; }
+});
+async function run() {
+  $("result").innerHTML = "<p>Running…</p>";
+  try {
+    let a = await post("confirm", {action: pending.action, token: pending.token, args: pending.args});
+    while (a.job && a.state === "running") { await new Promise((r) => setTimeout(r, 4000)); a = await post("job", {job_id: a.job}); }
+    $("result").innerHTML = `<p>${a.ok ? "Done." : "<b class='text-danger'>Failed.</b>"}</p><pre style="white-space:pre-wrap">${esc(a.output || a.error || "")}</pre>`;
+  } catch (e) { $("result").innerHTML = `<p class="text-danger">${esc(e.message)}</p>`; }
+}
+draw();
+</script>
+{% endblock %}

@@ -81,6 +81,7 @@ services:
       - logs:/home/frappe/frappe-bench/logs
       - ${ESTAVO_STACK}/secrets/sites:/run/estavo-secrets:ro   # per-site admin passwords for provisioning (never printed)
       - ${ESTAVO_STACK}/secrets/admin-channel:/run/estavo-channel/secret:ro   # the admin channel's secret: Frappe trusts the channel header only with it (spec 4.3)
+      - ${ESTAVO_STACK}/run:/run/estavo-runner   # the ops runner's Unix socket (console v2): the console site asks it for named, confirmed actions
 
   frontend:
     <<: *image
