@@ -110,7 +110,7 @@ def preview(action: str, args=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def confirm(action: str, token: str, args=None, code: str = ""):
+def confirm(action: str, token: str, args=None, code=""):
 	"""Run the action the preview showed (the token ties it to those arguments, to you, to this session and to the last five minutes). An action that
 	resets a person's sign-in also needs your own current two-factor code, so a stolen session alone cannot run it."""
 	require_operator()

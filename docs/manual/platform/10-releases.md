@@ -31,7 +31,7 @@ Migrating may take a while on the first run after a large change. **If `check_st
 
 **Rebuilding the manual PDFs (the last step of every release).** `python3 tools/build_manual_pdf.py` builds three files from `docs/manual` into `~/estavo-stack/manual/` (not in git): `ESTAVO-Platform-Manual.pdf` (A0 to A12, "Flexsource internal"), `ESTAVO-Client-Manual.pdf` (B0 to B12) and `ESTAVO-Resident-Guide.pdf` (B11 alone, to print). It runs inside a throwaway container of the stack image with no network, so nothing is installed on the host. Each page's footer says which commit it was built from and the date. The build **fails** if the client or resident book contains an internal term (the same list the settings reference is checked against) or if a table runs off the page, and it lists every screenshot a chapter refers to that does not exist yet (those print a "screenshot to come" box). Regenerate A12 first if a command changed (`python3 tools/gen_command_reference.py`).
 
-**The ops runner after a release.** `ops/runner.py status`: it should answer. A release that changes `ops/runner.py` needs it restarted (stop the old one by its process id, then start it again as in A1); the cron watchdog starts it if it is down. `ops/stack.sh up -d` mounts its socket folder into the backend.
+**The ops runner after a release.** `ops/runner.py status`: it should answer. A release that changes `ops/runner.py` needs it restarted (stop the old one by its process id, then start it again as in A1); the cron watchdog starts it if it is down. `ops/stack.sh up -d` mounts its socket folder and key into `backend-console`, the console's own container, and into nothing else. `check_stack.sh` verifies that the shared backend sees neither.
 
 ## Which checkout to read
 

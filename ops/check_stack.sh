@@ -104,5 +104,20 @@ if [ -n "${ESTAVO_ADMIN_BIND:-}" ] && curl -sk -m 5 -o /dev/null "https://$ESTAV
 	done
 fi
 
+# the console's own container (console v2): it answers on the admin channel, and the shared backend, where every tenant site runs, cannot see the
+# ops runner's key or socket (they are mounted in backend-console only)
+if [ -n "${ESTAVO_ADMIN_BIND:-}" ] && curl -sk -m 5 -o /dev/null "https://$ESTAVO_ADMIN_BIND:${ESTAVO_ADMIN_PORT:-8044}/" 2>/dev/null; then
+	echo "== the console's own container"
+	code=$(areq master /api/method/ping)
+	[ "$code" = 200 ] && grep -q pong "$W/body" && ok "master.admin.flexsource.internal answers" || bad "console ping -> $code"
+	code=$(req master.admin.flexsource.internal /api/method/ping)
+	[ "$code" = 404 ] && ok "the console's name is a 404 on the public frontend" || bad "console name on the public frontend -> $code"
+	"$REPO/ops/stack.sh" ps --status running --services 2>/dev/null | grep -qx backend-console && ok "backend-console is running" || bad "backend-console is not running"
+	"$REPO/ops/stack.sh" exec -T backend sh -c 'test ! -e /run/estavo-runner && test ! -e /run/estavo-runner-key && test ! -e /run/estavo-secrets/runner.key' 2>/dev/null \
+		&& ok "the shared backend sees neither the runner's key nor its socket" || bad "the shared backend can see the runner's key or socket"
+	"$REPO/ops/stack.sh" exec -T backend-console sh -c 'test -d /run/estavo-runner && test -d /run/estavo-runner-key && test ! -e /run/estavo-secrets' 2>/dev/null \
+		&& ok "backend-console has the runner's folders and no per-site admin passwords" || bad "backend-console's mounts are not as designed"
+fi
+
 echo
 [ "$fails" = 0 ] && echo "ALL CHECKS PASSED (${#SITES[@]} sites)" || { echo "$fails CHECK(S) FAILED"; exit 1; }

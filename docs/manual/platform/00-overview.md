@@ -12,9 +12,9 @@ _Status: **Live**_
 
 - **The bench:** one Frappe/ERPNext installation (`estavo-platform` image). It runs one **site per tenant**, each with ERPNext and the ESTAVO app (`estate_ops`), plus the **console site** for operators. Tenants are declared in `ops/tenants/<id>.yaml` (the registry); everything else is generated from it.
 - **estavo-hooks:** a small separate service shared by all tenants. It holds the Paystack key, receives every Paystack webhook, keeps the financial **ledger** (payments, the licence credit, statements, invoices) and tells each site what happened. A tenant site never holds a Paystack key (A6).
-- **The console site** (`master.admin.flexsource.internal`): where operators sign in once (with 2FA) and **Open** any client's site with single sign-on. Read-only screens today; actions come with console v2 (A1).
+- **The console site** (`master.admin.flexsource.internal`): where operators sign in once (with 2FA) and **Open** any client's site with single sign-on, and, with console v2, run a short list of confirmed actions (A1). It has **its own container** (`backend-console`): the key and the private socket that let it ask the ops runner are mounted in that container only, so no client site, which all run in the shared `backend`, can reach them. The admin frontend sends only the console's own address there.
 - **Entitlements:** what each client may use is a signed list in its site configuration (`estavo_entitlements`), set with `ops/features.py` (A4). Without a valid list a client gets only the base set for its kind (an estate: access codes, garbage collection, levies, fines, move-out, change of ownership and short-let; a rental business: levies) and Flexsource is alerted once. The estate may then switch what it is entitled to on or off in its own settings.
-- **The stack:** Docker Compose project `estavo` in `~/estavo-stack` (backend, scheduler, queues, frontends, database, redis, hooks, the admin frontend). The code is `~/estavo`; the cron jobs run from `~/estavo-cron`.
+- **The stack:** Docker Compose project `estavo` in `~/estavo-stack` (backend, the console's own backend, scheduler, queues, frontends, database, redis, hooks, the admin frontend). The code is `~/estavo`; the cron jobs run from `~/estavo-cron`.
 - **Money, in one sentence:** a resident's payment goes straight to the estate's Paystack subaccount; Flexsource's own share (the sweep) is a small capped part **taken from that same payment**, never added to it, and tops up the client's prepaid **licence credit**, from which the monthly subscription is taken (A5).
 
 ## Ports 8042 / 8043 / 8044
@@ -45,7 +45,8 @@ _Status: **Live**_
  resident / staff ──▶ Cloudflare ──▶ NPM (webcontrol) ──Tailscale──▶ 10.100.56.12:8042 ─▶ frontend ─▶ tenant site ─┐
                                                                                                                     ├─▶ database
  Paystack ──▶ Cloudflare ──▶ NPM ──Tailscale──▶ 10.100.56.12:8043 ─▶ estavo-hooks ──(signed events)──▶ tenant site ─┘      (and the ledger)
- operator ───────────(hosts file, LAN or Tailscale)──────▶ 10.100.56.12:8044 ─▶ admin frontend ─▶ console ─Open (SSO)─▶ tenant site
+ operator ───────────(hosts file, LAN or Tailscale)──────▶ 10.100.56.12:8044 ─▶ admin frontend ─▶ console (own container) ─Open (SSO)─▶ tenant site
+                                                                                        └─▶ ops runner on the host (key and socket only in the console's container)
 ```
 
 ## Glossary

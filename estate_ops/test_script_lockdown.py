@@ -7,7 +7,7 @@ from estate_ops import roles
 from estate_ops.utils.role_users import make_user
 
 CODE_DOCTYPES = ("Server Script", "System Console", "Client Script", "Custom HTML Block")
-MAY_WRITE_CODE = {"Administrator", "System Manager", "Script Manager"}  # platform roles, never given on an estate (roles.NEVER_ASSIGNED_ON_ESTATE and the platform-only rule)
+MAY_WRITE_CODE = {"Administrator", "System Manager", "Script Manager", "Workspace Manager"}  # platform roles, never given on an estate (roles.NEVER_ASSIGNED_ON_ESTATE and the platform-only rule)
 
 
 class TestNoCodeOnATenantSite(IntegrationTestCase):
@@ -34,9 +34,16 @@ class TestNoCodeOnATenantSite(IntegrationTestCase):
 		self.assertFalse(set(roles.ESTATE_ROLES) & (MAY_WRITE_CODE | {roles.MASTER}))
 		for role in roles.ESTATE_ROLES:
 			actor = make_user(role)
-			for platform in ("System Manager", "Script Manager", roles.MASTER):
+			for platform in ("System Manager", "Script Manager", "Workspace Manager", roles.MASTER):
 				with self.subTest(actor_role=role, assign=platform):
 					self.assertFalse(roles.may_assign(platform, actor))
+
+	def test_a_staff_user_cannot_put_a_script_on_a_workspace(self):
+		for role in roles.DESK_ROLES:
+			user = make_user(role)
+			for ptype in ("create", "write", "delete"):
+				with self.subTest(role=role, ptype=ptype):
+					self.assertFalse(frappe.has_permission("Custom HTML Block", ptype, user=user))
 
 	def test_a_client_role_user_has_no_permission_on_the_code_doctypes(self):
 		for role in roles.ESTATE_ROLES:
