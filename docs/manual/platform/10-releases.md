@@ -33,6 +33,10 @@ Migrating may take a while on the first run after a large change. **If `check_st
 
 **The ops runner after a release.** `ops/runner.py status`: it should answer. A release that changes `ops/runner.py` needs it restarted (stop the old one by its process id, then start it again as in A1); the cron watchdog starts it if it is down. `ops/stack.sh up -d` mounts its socket folder into the backend.
 
+## Which checkout to read
+
+`QUESTIONS.md`, `SESSION-SUMMARY.md` and the docs are current in **`~/estavo-main`**, which is always on `main` and is what releases are deployed from. `~/estavo` is an old working checkout (a stale feature branch): do not read the status from it. Every merge to main is followed by a deploy from `~/estavo-main`, so what you read there is what is live.
+
 ## Rollback
 _Status: **Live** (no automated rollback)_
 
