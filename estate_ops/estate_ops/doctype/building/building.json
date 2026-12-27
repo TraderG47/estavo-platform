@@ -21,7 +21,14 @@
   "building_type",
   "occupant_services_only",
   "owners_section",
-  "owners"
+  "owners",
+  "payee_section",
+  "payee_account_name",
+  "payee_account",
+  "payee_column",
+  "payee_status",
+  "payee_environment",
+  "payee_bank_code"
  ],
  "fields": [
   {
@@ -121,10 +128,58 @@
    "fieldtype": "Table",
    "label": "Owners",
    "options": "Building Owner"
+  },
+  {
+   "fieldname": "payee_section",
+   "label": "Rent payee (where rent collected for this building is paid)",
+   "fieldtype": "Section Break",
+   "collapsible": 1,
+   "depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "payee_account_name",
+   "label": "Account name (as the bank holds it)",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "payee_account",
+   "label": "Account",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Only the last four digits are shown."
+  },
+  {
+   "fieldname": "payee_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payee_status",
+   "label": "Payee status",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "payee_environment",
+   "label": "Paystack environment",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "payee_bank_code",
+   "label": "Bank code",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1
   }
  ],
  "links": [],
- "modified": "2026-12-27 01:00:00.000000",
+ "modified": "2026-12-27 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Building",

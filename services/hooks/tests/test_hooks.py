@@ -82,8 +82,12 @@ class FakePaystack:
 			if getattr(self, "resolve_fails", None):
 				return FakeResponse(422, {"status": False, "message": "Could not resolve account name. Check parameters or try again."})
 			return FakeResponse(200, {"status": True, "data": {"account_number": "0123456789", "account_name": "ALPHA ESTATE RESIDENTS ASSOCIATION"}})
+		if method == "GET" and path == "/bank":
+			self.bank_calls = getattr(self, "bank_calls", 0) + 1
+			return FakeResponse(200, {"status": True, "data": [{"name": "Access Bank", "code": "044"}, {"name": "Guaranty Trust Bank", "code": "058"}, {"name": "no code"}]})
 		if method == "POST" and path == "/subaccount":
-			return FakeResponse(200, {"status": True, "data": {"subaccount_code": "ACCT_new1", "is_verified": False}})
+			self.subs = getattr(self, "subs", 0) + 1
+			return FakeResponse(200, {"status": True, "data": {"subaccount_code": f"ACCT_bld{self.subs}", "is_verified": False}})
 		if method == "POST" and path == "/dedicated_account":
 			number = getattr(self, "next_dva_number", "9930000001")
 			return FakeResponse(200, {"status": True, "data": {"id": 99, "account_number": number, "bank": {"name": "Wema Bank"}}})
@@ -654,6 +658,88 @@ class TestNoSubaccountWhileKycPending(HooksBase):
 		ledger = hooks_app.Ledger(path)
 		self.assertEqual(ledger.share("OLD-1")["note"], None)
 		self.assertEqual(ledger.share("OLD-1")["estate_share"], 99)
+
+
+class TestBuildingPayee(HooksBase):
+	"""Rentals R1b: one Paystack subaccount per building per environment, set through the bank's own account name, changes logged with a reason."""
+	HOLDER = "ALPHA ESTATE RESIDENTS ASSOCIATION"
+
+	def save(self, building="Block A", number="0123456789", name=None, **extra):
+		return self.api("post", "/v1/payee", body={"building": building, "bank_code": "044", "account_number": number, "confirmed_name": name or self.HOLDER, **extra})
+
+	def test_the_bank_list_comes_from_paystack_once_and_has_no_nameless_entries(self):
+		r = self.api("get", "/v1/banks")
+		self.assertEqual(r.json["banks"], [{"name": "Access Bank", "code": "044"}, {"name": "Guaranty Trust Bank", "code": "058"}])
+		self.api("get", "/v1/banks")
+		self.assertEqual(self.fake.bank_calls, 1)
+
+	def test_a_lookup_returns_the_banks_name_and_creates_nothing(self):
+		r = self.api("post", "/v1/payee/lookup", body={"bank_code": "044", "account_number": "0123456789"})
+		self.assertEqual((r.status_code, r.json["account_name"], r.json["account"]), (200, self.HOLDER, "******6789"))
+		self.assertFalse([c for c in self.fake.calls if c[1] == "/subaccount"])
+
+	def test_a_bad_bank_or_number_is_refused_before_the_bank_is_asked(self):
+		for body in ({"bank_code": "x", "account_number": "0123456789"}, {"bank_code": "044", "account_number": "12345"}, {}):
+			with self.subTest(body=body):
+				self.assertEqual(self.api("post", "/v1/payee/lookup", body=body).status_code, 400)
+		self.assertFalse([c for c in self.fake.calls if c[1] == "/bank/resolve"])
+
+	def test_an_account_the_bank_cannot_resolve_is_refused(self):
+		self.fake.resolve_fails = True
+		self.assertEqual(self.save().status_code, 422)
+
+	def test_the_payee_is_made_only_when_the_confirmed_name_is_the_banks_name(self):
+		wrong = self.save(name="SOMEONE ELSE LTD")
+		self.assertEqual(wrong.status_code, 409)
+		self.assertIn(self.HOLDER, wrong.json["error"])
+		self.assertFalse([c for c in self.fake.calls if c[1] == "/subaccount"])
+		ok = self.save(name="alpha estate  residents association.", by="admin@example.com")  # case, spaces and punctuation do not matter
+		self.assertEqual(ok.status_code, 200, ok.get_data(as_text=True))
+		self.assertEqual((ok.json["payee"]["account_name"], ok.json["payee"]["account"], ok.json["changed"]), (self.HOLDER, "******6789", False))
+		self.assertNotIn("0123456789", ok.get_data(as_text=True))  # the full number never goes back to a site
+		self.assertEqual(self.fake.calls[-1][2]["percentage_charge"], 0)
+
+	def test_one_current_payee_per_building_and_each_building_has_its_own(self):
+		self.save("Block A")
+		other = self.save("Block B")
+		a, b = (self.h.ledger.building_payee("alpha", x, "test") for x in ("Block A", "Block B"))
+		self.assertNotEqual(a["code"], b["code"])
+		self.assertEqual(self.h.ledger.building_payee("beta", "Block A", "test"), None)  # another client's building of the same name
+
+	def test_the_same_account_again_is_refused_and_a_change_needs_a_reason(self):
+		self.save()
+		self.assertEqual(self.save().status_code, 409)
+		self.assertEqual(self.save(number="0999999999").status_code, 400)  # no reason
+		r = self.save(number="0999999999", reason="the association changed banks", by="admin@example.com")
+		self.assertEqual((r.status_code, r.json["changed"]), (200, True))
+		now = self.h.ledger.building_payee("alpha", "Block A", "test")
+		self.assertEqual(now["account_number"], "0999999999")
+
+	def test_a_change_makes_a_new_subaccount_and_keeps_the_whole_history(self):
+		self.save()
+		old = self.h.ledger.building_payee("alpha", "Block A", "test")["code"]
+		self.save(number="0999999999", reason="new bank")
+		hist = self.api("get", "/v1/payee/Block A").json
+		self.assertEqual(len(hist["history"]), 2)
+		self.assertNotEqual(self.h.ledger.building_payee("alpha", "Block A", "test")["code"], old)  # payments already started keep their own code
+		self.assertEqual(hist["history"][1]["reason"], "new bank")
+		self.assertNotIn("0123456789", json.dumps(hist))
+
+	def test_the_record_is_append_only(self):
+		self.save()
+		import sqlite3
+		for sql in ("update building_payees set status='disabled'", "delete from building_payees"):
+			with self.subTest(sql=sql), self.assertRaises(sqlite3.DatabaseError):
+				self.h.ledger._write(sql, ())
+
+	def test_test_and_live_payees_are_kept_apart(self):
+		self.save()
+		self.assertIsNone(self.h.ledger.building_payee("alpha", "Block A", "live"))
+
+	def test_no_site_reaches_another_clients_payee_and_the_console_never_reaches_this(self):
+		self.save()
+		self.assertEqual(self.api("get", "/v1/payee/Block A", site="beta.example.com", token="beta-token-456").json["payee"], None)
+		self.assertEqual(self.api("get", "/v1/payee/Block A", token="wrong").status_code, 401)
 
 
 class TestTestAndLiveApart(HooksBase):

@@ -137,6 +137,13 @@ create trigger if not exists wa_events_no_delete before delete on wa_events begi
 create trigger if not exists wa_forwards_no_delete before delete on wa_forwards begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_update before update on shares begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_delete before delete on shares begin select raise(abort, 'append-only'); end;
+create table if not exists building_payees (
+	id integer primary key, tenant text not null, building text not null, environment text not null, code text not null,
+	verified integer not null, status text not null default 'active', bank_code text not null, account_number text not null,
+	account_name text not null, reason text not null default '', by text not null default '', at real not null);
+create index if not exists building_payees_by_building on building_payees (tenant, building, environment, id);
+create trigger if not exists building_payees_no_update before update on building_payees begin select raise(abort, 'append-only'); end;
+create trigger if not exists building_payees_no_delete before delete on building_payees begin select raise(abort, 'append-only'); end;
 create trigger if not exists subaccounts_no_update before update on subaccounts begin select raise(abort, 'append-only'); end;
 create trigger if not exists subaccounts_no_delete before delete on subaccounts begin select raise(abort, 'append-only'); end;
 create trigger if not exists dvas_no_update before update on dvas begin select raise(abort, 'append-only'); end;
@@ -631,6 +638,20 @@ class Ledger:
 		"""The tenant's current subaccount in that Paystack environment (test and live ones are separate objects)."""
 		rows = self.query("select * from subaccounts where tenant = ? and environment = ? order by id desc limit 1", (tenant, environment))
 		return rows[0] if rows else None
+
+	# -- a rental building's payee (rentals R1b): one Paystack subaccount per building per environment; append-only, the latest row is current ------
+	def add_building_payee(self, tenant: str, building: str, environment: str, code: str, verified: bool, bank_code: str, account_number: str,
+	                       account_name: str, reason: str = "", by: str = "", status: str = "active"):
+		self._write("insert into building_payees (tenant, building, environment, code, verified, status, bank_code, account_number, account_name, reason, by, at) "
+		            "values (?,?,?,?,?,?,?,?,?,?,?,?)", (tenant, building, environment, code, int(verified), status, bank_code, account_number, account_name, reason, by, time.time()))
+
+	def building_payee(self, tenant: str, building: str, environment: str) -> dict | None:
+		rows = self.query("select * from building_payees where tenant = ? and building = ? and environment = ? order by id desc limit 1", (tenant, building, environment))
+		return rows[0] if rows else None
+
+	def building_payee_history(self, tenant: str, building: str, environment: str) -> list:
+		return self.query("select id, at, by, code, verified, status, bank_code, account_name, account_number, reason from building_payees "
+		                  "where tenant = ? and building = ? and environment = ? order by id", (tenant, building, environment))
 
 	def add_dva(self, account_number: str, tenant: str, customer_code: str, customer: str, bank: str, paystack_id="", preferred_bank="",
 	            environment="test"):
