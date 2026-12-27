@@ -17,7 +17,7 @@ FORMS = {
 		{"name": "tenant", "label": "Client id", "kind": "text"}, {"name": "period", "label": "Month", "kind": "text", "help": "YYYY-MM"}]},
 	"alert_ack": {"title": "Acknowledge a payment alert", "fields": [
 		{"name": "number", "label": "Alert number", "kind": "number"}, {"name": "note", "label": "What you did", "kind": "text"}]},
-	"staff_2fa_reset": {"title": "Reset a staff member's two-factor", "fields": [
+	"staff_2fa_reset": {"title": "Reset a staff member's two-factor", "needs_code": True, "fields": [
 		{"name": "tenant", "label": "Client id", "kind": "text"}, {"name": "email", "label": "Their e-mail", "kind": "text"},
 		{"name": "reason", "label": "Who asked and how you identified them", "kind": "text",
 		 "help": "only after calling the person back on the number on file; for an Estate President, also a second estate officer (A11)"}]},

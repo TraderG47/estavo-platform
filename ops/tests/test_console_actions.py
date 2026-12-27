@@ -21,6 +21,9 @@ class TestFormsMatchTheRunner(unittest.TestCase):
 				self.assertEqual(sorted(names), sorted(validators))
 				self.assertTrue(set(required) <= set(names))
 
+	def test_the_actions_that_need_the_operators_own_code_are_the_same(self):
+		self.assertEqual({n for n, f in console_actions.FORMS.items() if f.get("needs_code")}, set(runner.NEEDS_CODE))
+
 	def test_the_setting_keys_are_the_same(self):
 		self.assertEqual(tuple(console_actions.SETTING_KEYS), runner.SETTING_KEYS)
 

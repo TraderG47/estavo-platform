@@ -46,6 +46,7 @@ $("preview").addEventListener("click", async () => {
     pending = {action, args, token: p.confirm_token};
     const rows = Object.entries(p.preview.args).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
     $("result").innerHTML = `<h4>${esc(p.preview.description)}</h4><p>Effect: <b>${esc(p.preview.risk)}</b></p><table class="table table-sm">${rows}</table>`
+      + (p.preview.needs_code ? `<div class="form-group"><label for="code">Your own current 6-digit code (authenticator app)</label><input id="code" class="form-control" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="max-width:10em"></div>` : "")
       + `<button id="confirm" class="btn btn-danger">${p.preview.reads_only ? "Run" : "Confirm and run"}</button> <span class="text-muted">The confirmation is good for five minutes.</span>`;
     $("confirm").addEventListener("click", run);
   } catch (e) { $("result").innerHTML = `<p class="text-danger">${esc(e.message)}</p>`; }
@@ -53,7 +54,7 @@ $("preview").addEventListener("click", async () => {
 async function run() {
   $("result").innerHTML = "<p>Running…</p>";
   try {
-    let a = await post("confirm", {action: pending.action, token: pending.token, args: pending.args});
+    let a = await post("confirm", {action: pending.action, token: pending.token, args: pending.args, code: $("code") ? $("code").value : ""});
     while (a.job && a.state === "running") { await new Promise((r) => setTimeout(r, 4000)); a = await post("job", {job_id: a.job}); }
     $("result").innerHTML = `<p>${a.ok ? "Done." : "<b class='text-danger'>Failed.</b>"}</p><pre style="white-space:pre-wrap">${esc(a.output || a.error || "")}</pre>`;
   } catch (e) { $("result").innerHTML = `<p class="text-danger">${esc(e.message)}</p>`; }

@@ -600,6 +600,11 @@ def admin_site_map(tenants: dict, bench: str, domain: str = ADMIN_DOMAIN, consol
 	if console_site:  # the Master console and the operators' single sign-on (spec 4.2, 4.4): only here, never on the public frontend
 		lines.append(f"\tmaster.{domain}\t{console_site};\t# the console")
 	lines.append("}")
+	# Which backend serves the site: the console has its own container (the only one with the ops runner's key and socket), everything else the shared one.
+	lines += ["map $estavo_site $estavo_backend {", "\tdefault backend-server;"]
+	if console_site:
+		lines.append(f"\t{console_site}\tconsole-server;\t# the console's own container")
+	lines.append("}")
 	return "\n".join(lines) + "\n"
 
 
