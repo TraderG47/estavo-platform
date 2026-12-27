@@ -10,6 +10,12 @@ upstream backend-server {
 	server ${BACKEND} fail_timeout=0;
 }
 
+# The console site has its own backend (the only container holding the ops runner's key and socket); every other site goes to the shared backend.
+# $estavo_backend comes from the generated admin-site-map.conf.
+upstream console-server {
+	server backend-console:8000 fail_timeout=0;
+}
+
 upstream socketio-server {
 	server ${SOCKETIO} fail_timeout=0;
 }
@@ -84,7 +90,7 @@ server {
 		proxy_read_timeout ${PROXY_READ_TIMEOUT};
 		proxy_redirect off;
 
-		proxy_pass  http://backend-server;
+		proxy_pass  http://$estavo_backend;
 	}
 
 	sendfile on;

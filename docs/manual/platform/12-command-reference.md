@@ -863,7 +863,7 @@ options:
 
 ```
 usage: runner.py call [-h] [--args ARGS] --operator OPERATOR
-                      [--confirm CONFIRM]
+                      [--confirm CONFIRM] [--session SESSION] [--code-checked]
                       action
 
 positional arguments:
@@ -874,6 +874,10 @@ options:
   --args ARGS
   --operator OPERATOR
   --confirm CONFIRM
+  --session SESSION    hex session digest (the shell uses a fixed one: preview
+                       and confirm must use the same)
+  --code-checked       say the operator's code was checked (the shell holds
+                       the key anyway; the console really checks)
 ```
 
 ## `ops/tenant.py`

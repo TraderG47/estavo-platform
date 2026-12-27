@@ -20,6 +20,8 @@ class TestConsoleRunner(IntegrationTestCase):
 		if not frappe.db.exists("Role", OPERATOR_ROLE):
 			frappe.get_doc({"doctype": "Role", "role_name": OPERATOR_ROLE}).insert(ignore_permissions=True)
 		self.operator = make_user(OPERATOR_ROLE)
+		for key in ("fails", "used"):  # the cache outlives a test run: start every test with no wrong tries and no used code
+			frappe.cache.delete_value(f"estavo_console_code_{key}:{self.operator}")
 
 	def as_operator(self):
 		frappe.set_user(self.operator)
@@ -61,9 +63,65 @@ class TestConsoleRunner(IntegrationTestCase):
 		import hashlib
 		import hmac
 
-		request = {"action": "platform_settings", "args": {}, "operator": "o@example.com", "ts": 1, "confirm": ""}
+		request = {"action": "platform_settings", "args": {}, "operator": "o@example.com", "ts": 1, "confirm": "", "site": "s", "session": "ab" * 16}
 		expected = hmac.new(b"k" * 64, json.dumps(request, sort_keys=True, separators=(",", ":")).encode(), hashlib.sha256).hexdigest()
 		self.assertEqual(console_runner._sign(b"k" * 64, request), expected)
+
+	def test_the_request_names_this_site_and_carries_a_digest_of_the_session_not_the_session(self):
+		self.as_operator()
+		with patch.object(console_runner, "_ask", return_value={"ok": True, "confirm_token": "1.x", "preview": {}}) as ask:
+			console_runner.preview("platform_settings")
+		req = ask.call_args.args[0]
+		self.assertEqual(req["site"], frappe.local.site)
+		self.assertRegex(req["session"], r"^[0-9a-f]{32}$")
+		self.assertNotEqual(req["session"], frappe.session.sid)
+
+	def _give_totp(self):
+		import pyotp
+		from frappe.twofactor import set_default
+		from frappe.utils.password import encrypt
+
+		secret = pyotp.random_base32()
+		set_default(self.operator + "_otpsecret", encrypt(secret))
+		return pyotp.TOTP(secret)
+
+	ARGS = {"tenant": "demo-estate", "email": "a@b.example", "reason": "called back on the number on file"}
+
+	def test_a_two_factor_reset_needs_the_operators_own_current_code(self):
+		totp = self._give_totp()
+		self.as_operator()
+		with patch.object(console_runner, "_ask", return_value={"ok": True, "exit": 0, "output": ""}) as ask:
+			for code in ("", "000000", "abcdef", None):
+				with self.subTest(code=code), self.assertRaises(frappe.ValidationError):
+					console_runner.confirm("staff_2fa_reset", "1.x", self.ARGS, code)
+			ask.assert_not_called()
+			console_runner.confirm("staff_2fa_reset", "1.x", self.ARGS, totp.now())
+		self.assertTrue(ask.call_args.args[0]["code_checked"])
+
+	def test_a_code_cannot_be_used_twice_and_five_wrong_tries_lock_it(self):
+		totp = self._give_totp()
+		self.as_operator()
+		frappe.cache.delete_value(f"estavo_console_code_fails:{self.operator}")
+		frappe.cache.delete_value(f"estavo_console_code_used:{self.operator}")
+		self.assertTrue(console_runner.check_code(totp.now()))
+		self.assertFalse(console_runner.check_code(totp.now()))  # the same code again (this counts as one wrong try)
+		for _ in range(console_runner.CODE_TRIES - 1):
+			console_runner.check_code("000000")
+		with self.assertRaises(frappe.ValidationError):
+			console_runner.check_code(totp.now())  # locked, even for the right code
+		frappe.cache.delete_value(f"estavo_console_code_fails:{self.operator}")
+
+	def test_an_operator_with_no_authenticator_cannot_confirm_a_reset(self):
+		self.as_operator()
+		with patch.object(console_runner, "_ask") as ask, self.assertRaises(frappe.ValidationError):
+			console_runner.confirm("staff_2fa_reset", "1.x", self.ARGS, "123456")
+		ask.assert_not_called()
+
+	def test_other_actions_do_not_ask_for_a_code(self):
+		self.as_operator()
+		with patch.object(console_runner, "_ask", return_value={"ok": True}) as ask:
+			console_runner.confirm("backup_run", "1.x", {"name": "demo-estate"})
+		self.assertFalse(ask.call_args.args[0]["code_checked"])
 
 	def test_the_page_is_for_operators_only(self):
 		from estate_ops.www.console import actions

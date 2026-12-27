@@ -3,12 +3,14 @@
 
     ops/runner.py serve                    listen on ~/estavo-stack/run/runner.sock (mode 600) until stopped (cron starts it: see A10)
     ops/runner.py status                   is a runner answering on the socket
-    ops/runner.py init-key                 make the shared signing key ~/estavo-stack/secrets/sites/runner.key (mode 600; never printed)
-    ops/runner.py call ACTION --args JSON --operator EMAIL [--confirm TOKEN]    what the console does, from the shell (to test)
+    ops/runner.py init-key                 make the signing key ~/estavo-stack/secrets/runner/runner.key (mode 600; never printed)
+    ops/runner.py call ACTION --args JSON --operator EMAIL [--confirm TOKEN] [--code-checked]    what the console does, from the shell (to test)
 
 It takes only an allow-list of NAMED actions with typed arguments (no shell, no free text beyond the fields each action names) and runs the matching
 `ops/` command, which opens its own key as always (the licence key only through ops/license.py). Every request is signed (HMAC-SHA256 with the shared
-key, within 60 seconds), so only the console site, which holds that key, can ask. An action is asked twice: the first call returns a PREVIEW (the exact
+key, within 60 seconds), and the key is mounted only in the console's own container, so only the console site can ask. A request must also name the console
+site and carry the operator and a digest of their session; the confirmation is tied to that session. An action that resets a person's sign-in (NEEDS_CODE)
+is confirmed only when the console says it has checked the operator's own current two-factor code. An action is asked twice: the first call returns a PREVIEW (the exact
 command it would run, and a confirmation token); only a second call with that token, within 5 minutes and for the same arguments, runs it. One action
 runs at a time. Every request, refused or run, is appended to ~/estavo-stack/master-actions.jsonl (who, what, the arguments with sensitive values
 masked, the result). The runner never returns or logs a secret: an action whose command prints one is not on the list.
@@ -34,7 +36,7 @@ import time
 REPO = pathlib.Path(__file__).resolve().parents[1]
 STACK = pathlib.Path(os.environ.get("ESTAVO_STACK", pathlib.Path.home() / "estavo-stack"))
 SOCKET = STACK / "run/runner.sock"
-KEY_FILE = STACK / "secrets/sites/runner.key"
+KEY_FILE = STACK / "secrets/runner/runner.key"   # its own folder: mounted into the console container ONLY (never the shared tenant backend)
 LOG = STACK / "master-actions.jsonl"
 MAX_REQUEST = 64 * 1024
 SKEW = 60          # seconds a signed request stays valid
@@ -191,16 +193,31 @@ def sign(key: bytes, request: dict) -> str:
 	return hmac.new(key, canonical(body), hashlib.sha256).hexdigest()
 
 
-def confirm_token(key: bytes, action: str, args: dict, operator: str, issued: int) -> str:
-	return f"{issued}.{hmac.new(key, canonical({'a': action, 'g': args, 'o': operator, 't': issued}), hashlib.sha256).hexdigest()}"
+def confirm_token(key: bytes, action: str, args: dict, operator: str, issued: int, session: str = "") -> str:
+	return f"{issued}.{hmac.new(key, canonical({'a': action, 'g': args, 'o': operator, 's': session, 't': issued}), hashlib.sha256).hexdigest()}"
 
 
-def confirm_ok(key: bytes, token: str, action: str, args: dict, operator: str, now: float) -> bool:
+def confirm_ok(key: bytes, token: str, action: str, args: dict, operator: str, now: float, session: str = "") -> bool:
 	try:
 		issued = int(token.split(".", 1)[0])
 	except (ValueError, AttributeError):
 		return False
-	return 0 <= now - issued <= CONFIRM_TTL and hmac.compare_digest(token, confirm_token(key, action, args, operator, issued))
+	return 0 <= now - issued <= CONFIRM_TTL and hmac.compare_digest(token, confirm_token(key, action, args, operator, issued, session))
+
+
+NEEDS_CODE = frozenset({"staff_2fa_reset"})  # confirmed only after the console has checked the operator's own current 6-digit code
+
+
+def console_site() -> str:
+	import registry
+
+	return str((registry.load_platform().get("console") or {}).get("site_name") or "")
+
+
+def v_session(v) -> str:
+	if not re.fullmatch(r"[0-9a-f]{16,64}", str(v or "")):
+		raise Refused("the request must carry the operator's session")
+	return str(v)
 
 
 def audit(entry: dict):
@@ -214,15 +231,15 @@ LONG = frozenset({"backup_run"})  # actions that can outlast a web request: star
 JOBS = {}
 
 
-def start_job(action: str, args: dict, operator: str, run) -> str:
+def start_job(action: str, args: dict, operator: str, run, session: str = "") -> str:
 	job = secrets.token_hex(6)
-	JOBS[job] = {"state": "running", "action": action, "operator": operator}
+	JOBS[job] = {"state": "running", "action": action, "operator": operator, "session": session}
 
 	def work():
 		with _lock:
 			code, text = run(command(action, args, operator))
-		JOBS[job] = {"state": "done" if code == 0 else "failed", "exit": code, "output": text[-4000:], "action": action, "operator": operator}
-		audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "ok" if code == 0 else "failed", "exit": code, "job": job})
+		JOBS[job] = {"state": "done" if code == 0 else "failed", "exit": code, "output": text[-4000:], "action": action, "operator": operator, "session": session}
+		audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "ok" if code == 0 else "failed", "exit": code, "job": job, "session": session[:8]})
 
 	threading.Thread(target=work, daemon=True).start()
 	return job
@@ -233,35 +250,45 @@ def handle(key: bytes, request: dict, now: float | None = None, run=None) -> dic
 	now = time.time() if now is None else now
 	run = run or run_command
 	action, operator = str(request.get("action", "")), str(request.get("operator", ""))
+	session = ""
 	try:
 		if not hmac.compare_digest(str(request.get("sig", "")), sign(key, request)):
 			raise Refused("bad signature")
 		if abs(now - int(request.get("ts", 0))) > SKEW:
 			raise Refused("the request is stale")
+		site = console_site()
+		if not site or request.get("site") != site:
+			raise Refused("the request does not name the console site")
 		operator = v_email(operator)
+		session = v_session(request.get("session"))
 		if action == "job":  # ask after a background action
 			job = JOBS.get(str((request.get("args") or {}).get("id", "")))
-			if not job or job["operator"] != operator:
+			if not job or job["operator"] != operator or job.get("session") != session:
 				raise Refused("no such job")
 			return {"ok": job["state"] != "failed", **job}
 		args = clean_args(action, request.get("args") or {})
 	except (Refused, ValueError, TypeError) as e:
-		audit({"operator": operator, "action": action, "result": "refused", "why": str(e)})
+		audit({"operator": operator, "action": action, "result": "refused", "why": str(e), "session": session[:8]})
 		return {"ok": False, "error": str(e)}
 	description, risk, *_ = ACTIONS[action]
 	if not request.get("confirm"):
 		issued = int(now)
 		audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "previewed"})
 		return {"ok": True, "preview": {"action": action, "description": description, "risk": risk, "args": displayed(action, args),
-		                               "reads_only": risk == "read"}, "confirm_token": confirm_token(key, action, args, operator, issued)}
-	if not confirm_ok(key, str(request["confirm"]), action, args, operator, now):
-		audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "refused", "why": "confirmation missing, stale or for other arguments"})
+		                               "reads_only": risk == "read", "needs_code": action in NEEDS_CODE},
+		        "confirm_token": confirm_token(key, action, args, operator, issued, session)}
+	if not confirm_ok(key, str(request["confirm"]), action, args, operator, now, session):
+		audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "refused", "session": session[:8],
+		       "why": "confirmation missing, stale, for other arguments or from another session"})
 		return {"ok": False, "error": "the confirmation is missing, stale or for other arguments: ask for the preview again"}
+	if action in NEEDS_CODE and request.get("code_checked") is not True:
+		audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "refused", "session": session[:8], "why": "the operator's own code was not checked"})
+		return {"ok": False, "error": "this action needs your own current two-factor code"}
 	if action in LONG:
-		return {"ok": True, "job": start_job(action, args, operator, run), "state": "running"}
+		return {"ok": True, "job": start_job(action, args, operator, run, session), "state": "running"}
 	with _lock:
 		code, text = run(command(action, args, operator))
-	audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "ok" if code == 0 else "failed", "exit": code})
+	audit({"operator": operator, "action": action, "args": displayed(action, args), "result": "ok" if code == 0 else "failed", "exit": code, "session": session[:8]})
 	return {"ok": code == 0, "exit": code, "output": text[-4000:]}
 
 
@@ -286,6 +313,7 @@ def init_key():
 	if KEY_FILE.exists():
 		raise SystemExit(f"{KEY_FILE} already exists (delete it by hand to rotate, then restart the runner)")
 	KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
+	KEY_FILE.parent.chmod(0o700)
 	fd = os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 	with os.fdopen(fd, "w") as f:
 		f.write(secrets.token_hex(32) + "\n")
@@ -349,9 +377,10 @@ def ask(path, request: dict, timeout=3600):
 		s.close()
 
 
-def call(action: str, args: dict, operator: str, confirm: str = "", key: bytes | None = None, path=SOCKET):
+def call(action: str, args: dict, operator: str, confirm: str = "", key: bytes | None = None, path=SOCKET, session: str = "", code_checked: bool = False):
 	key = key or load_key()
-	request = {"action": action, "args": args, "operator": operator, "ts": int(time.time()), "confirm": confirm}
+	request = {"action": action, "args": args, "operator": operator, "ts": int(time.time()), "confirm": confirm, "site": console_site(),
+	           "session": session or "c1" * 8, "code_checked": code_checked}
 	request["sig"] = sign(key, request)
 	return ask(path, request)
 
@@ -367,6 +396,8 @@ def main():
 	c.add_argument("--args", default="{}")
 	c.add_argument("--operator", required=True)
 	c.add_argument("--confirm", default="")
+	c.add_argument("--session", default="", help="hex session digest (the shell uses a fixed one: preview and confirm must use the same)")
+	c.add_argument("--code-checked", action="store_true", help="say the operator's code was checked (the shell holds the key anyway; the console really checks)")
 	a = ap.parse_args()
 	if a.cmd == "init-key":
 		return init_key()
@@ -376,7 +407,7 @@ def main():
 		up = SOCKET.exists() and ask(SOCKET, {"ping": 1}, timeout=2) is not None
 		print("runner: answering" if up else "runner: not running")
 		return 0 if up else 1
-	out = call(a.action, json.loads(a.args), a.operator, a.confirm)
+	out = call(a.action, json.loads(a.args), a.operator, a.confirm, session=a.session, code_checked=a.code_checked)
 	print(json.dumps(out, indent=1) if out is not None else "the runner did not answer")
 	return 0 if out and out.get("ok") else 1
 

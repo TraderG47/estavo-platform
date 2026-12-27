@@ -1,10 +1,12 @@
-"""The console's way to the ops runner (console v2, spec 4.2): operators only, on the console site only. The console holds no keys of its own beyond the
-shared signing key for the runner, and no Docker socket: it asks the runner on the host (a Unix socket mounted read-write into this container), which
-takes only a list of named actions. Every action is asked twice: preview, then confirm with the token the preview returned."""
-import hashlib  # noqa: F401  (the signature is made with hmac below)
+"""The console's way to the ops runner (console v2, spec 4.2): operators only, on the console site only. The signing key and the runner's socket are mounted
+ONLY in the console's own container (backend-console), never in the shared tenant backend, so no tenant site can reach either. The console holds no Docker
+socket: it asks the runner on the host, which takes only a list of named actions, and only a request that names this site and carries the operator and
+their session. Every action is asked twice: preview, then confirm with the token the preview returned."""
+import hashlib
 import hmac
 import json
 import pathlib
+import re
 import socket
 import time
 
@@ -14,7 +16,8 @@ from estate_ops.console_actions import FORMS
 from estate_ops.console_views import require_operator
 
 SOCKET = "/run/estavo-runner/runner.sock"
-KEY_FILE = "/run/estavo-secrets/runner.key"
+KEY_FILE = "/run/estavo-runner-key/runner.key"
+CODE_TRIES = 5     # wrong two-factor codes in 15 minutes before the operator is locked out of the actions that ask for one
 
 
 def _key() -> bytes:
@@ -57,10 +60,40 @@ def _operator() -> str:
 	return email
 
 
-def _request(action: str, args: dict, confirm: str = "") -> dict:
+def _session() -> str:
+	"""A digest of the operator's session (never the session id itself): the runner ties a confirmation to it."""
+	return hashlib.sha256(f"estavo-console:{frappe.session.sid}".encode()).hexdigest()[:32]
+
+
+def _request(action: str, args: dict, confirm: str = "", code_checked: bool = False) -> dict:
 	if action not in FORMS and action != "job":
 		frappe.throw("No such action.")
-	return {"action": action, "args": args or {}, "operator": _operator(), "ts": int(time.time()), "confirm": confirm or ""}
+	return {"action": action, "args": args or {}, "operator": _operator(), "ts": int(time.time()), "confirm": confirm or "",
+	        "site": frappe.local.site, "session": _session(), "code_checked": bool(code_checked)}
+
+
+def check_code(code) -> bool:
+	"""The operator's OWN current 6-digit code from their authenticator app (the one they sign in with). Five wrong tries in 15 minutes lock it; a code
+	that has been used once is refused, so a code read over a shoulder or from a log cannot be replayed."""
+	import pyotp
+	from frappe.twofactor import get_default
+	from frappe.utils.password import decrypt
+
+	user = frappe.session.user
+	code = "".join(str(code or "").split())
+	fails_key, used_key = f"estavo_console_code_fails:{user}", f"estavo_console_code_used:{user}"
+	if int(frappe.cache.get_value(fails_key) or 0) >= CODE_TRIES:
+		frappe.throw("Too many wrong codes. Wait 15 minutes.")
+	secret = get_default(user + "_otpsecret")
+	ok = False
+	if secret and re.fullmatch(r"\d{6}", code):
+		ok = pyotp.TOTP(decrypt(secret, key=f"{user}.otpsecret")).verify(code, valid_window=1) and frappe.cache.get_value(used_key) != code
+	if not ok:
+		frappe.cache.set_value(fails_key, int(frappe.cache.get_value(fails_key) or 0) + 1, expires_in_sec=900)
+		return False
+	frappe.cache.delete_value(fails_key)
+	frappe.cache.set_value(used_key, code, expires_in_sec=120)
+	return True
 
 
 @frappe.whitelist(methods=["GET"])
@@ -77,10 +110,16 @@ def preview(action: str, args=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def confirm(action: str, token: str, args=None):
-	"""Run the action the preview showed (the token ties it to those arguments, to you, and to the last five minutes)."""
+def confirm(action: str, token: str, args=None, code=""):
+	"""Run the action the preview showed (the token ties it to those arguments, to you, to this session and to the last five minutes). An action that
+	resets a person's sign-in also needs your own current two-factor code, so a stolen session alone cannot run it."""
 	require_operator()
-	answer = _ask(_request(action, _as_dict(args), token), timeout=120)
+	checked = False
+	if FORMS.get(action, {}).get("needs_code"):
+		if not check_code(code):
+			frappe.throw("Enter your own current 6-digit code from your authenticator app.")
+		checked = True
+	answer = _ask(_request(action, _as_dict(args), token, checked), timeout=120)
 	try:
 		from estate_ops import master
 

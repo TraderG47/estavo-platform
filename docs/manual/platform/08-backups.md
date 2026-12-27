@@ -8,7 +8,7 @@ _Status: **Live**_
 At **01:30** every night cron runs `ops/backup.py run --all` from `~/estavo-cron` (a fixed checkout of `main`, so a half-finished branch never affects it; update it after each deploy: `git -C ~/estavo-cron fetch -q origin && git -C ~/estavo-cron checkout -q --detach origin/main`). It backs up, one after another:
 
 - every **active tenant site** of this bench: `bench backup --with-files --compress` (database, public and private files, `site_config.json`);
-- the **console site** (named `console`);
+- the **console site** (named `console`; it is served by its own container, `backend-console`, but it is backed up and restored exactly like a tenant, through the shared backend, because both share the sites volume and the database; after restoring it, restart `backend-console` with `ops/stack.sh restart backend-console`);
 - the **hooks ledger** (named `hooks`): the payments and licence-credit ledger, copied with SQLite's online backup, integrity-checked, then encrypted. **This is the most valuable file on the server: it is the financial record.**
 
 Each backup is streamed out of the container as one tar and **encrypted with age to Flexsource's public key** (`ops/platform.yaml`, `backup.age_recipients`). It is kept as `~/estavo-stack/backups/<name>/<site>-<stamp>.tar.age` with its SHA-256 beside it, and the last **14** local copies are kept (`--keep N` changes it). **The private key is never on the server**, so the server can write backups but cannot read them. Output goes to `~/estavo-stack/backups/cron.log` and one line per run to `backup-log.jsonl`.

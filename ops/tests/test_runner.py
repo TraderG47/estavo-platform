@@ -14,6 +14,8 @@ import runner  # noqa: E402
 
 KEY = b"k" * 64
 OP = "gabriel@example.com"
+SITE = "console.admin.example"
+SESSION = "ab12" * 8
 
 
 class Base(unittest.TestCase):
@@ -22,18 +24,25 @@ class Base(unittest.TestCase):
 		p = patch.object(runner, "LOG", self.tmp / "master-actions.jsonl")
 		p.start()
 		self.addCleanup(p.stop)
+		p2 = patch.object(runner, "console_site", lambda: SITE)
+		p2.start()
+		self.addCleanup(p2.stop)
 		self.ran = []
 
 	def run_fake(self, argv):
 		self.ran.append(argv)
 		return 0, "done"
 
-	def request(self, action, args, confirm="", ts=None, key=KEY, operator=OP):
-		req = {"action": action, "args": args, "operator": operator, "ts": int(ts if ts is not None else time.time()), "confirm": confirm}
+	def request(self, action, args, confirm="", ts=None, key=KEY, operator=OP, site=SITE, session=SESSION, **extra):
+		req = {"action": action, "args": args, "operator": operator, "ts": int(ts if ts is not None else time.time()), "confirm": confirm, **extra}
+		if site is not None:
+			req["site"] = site
+		if session is not None:
+			req["session"] = session
 		req["sig"] = runner.sign(key, req)
 		return req
 
-	def send(self, action, args, **kw):
+	def send(self, action, args, **kw):  # noqa
 		return runner.handle(KEY, self.request(action, args, **kw), run=self.run_fake)
 
 	def log(self):
@@ -93,9 +102,68 @@ class TestSigningAndConfirmation(Base):
 		token = self.send("platform_setting", self.SETTING)["confirm_token"]
 		self.assertFalse(self.send("platform_setting", {**self.SETTING, "value": "9999"}, confirm=token)["ok"])
 		self.assertFalse(self.send("platform_setting", self.SETTING, confirm="1.deadbeef")["ok"])
-		old = runner.confirm_token(KEY, "platform_setting", runner.clean_args("platform_setting", self.SETTING), OP, int(time.time()) - 4000)
+		old = runner.confirm_token(KEY, "platform_setting", runner.clean_args("platform_setting", self.SETTING), OP, int(time.time()) - 4000, SESSION)
 		self.assertFalse(self.send("platform_setting", self.SETTING, confirm=old)["ok"])
 		self.assertEqual(self.ran, [])
+
+
+class TestOnlyTheConsoleAsksAndTheOperatorIsNamed(Base):
+	def test_a_request_that_does_not_name_the_console_site_is_refused(self):
+		for site in (None, "", "demo-estate.flexsourceltd.com", "other.admin.example"):
+			with self.subTest(site=site):
+				self.assertIn("console site", self.send("platform_settings", {}, site=site)["error"])
+		self.assertEqual(self.ran, [])
+
+	def test_a_request_without_the_operators_session_is_refused(self):
+		for session in (None, "", "short", "not-hex-not-hex-not-hex-xxxxxxxx"):
+			with self.subTest(session=session):
+				self.assertIn("session", self.send("platform_settings", {}, session=session)["error"])
+		self.assertEqual(self.ran, [])
+
+	def test_a_confirmation_is_good_only_in_the_session_that_asked_for_the_preview(self):
+		token = self.send("platform_setting", self.SETTING)["confirm_token"]
+		self.assertFalse(self.send("platform_setting", self.SETTING, confirm=token, session="cd34" * 8)["ok"])
+		self.assertEqual(self.ran, [])
+		self.assertTrue(self.send("platform_setting", self.SETTING, confirm=token)["ok"])
+
+	def test_a_job_is_asked_after_only_from_the_session_that_started_it(self):
+		tenant = runner.tenants_known()[0]
+		token = self.send("backup_run", {"name": tenant})["confirm_token"]
+		job = self.send("backup_run", {"name": tenant}, confirm=token)["job"]
+		self.assertFalse(self.send("job", {"id": job}, session="cd34" * 8)["ok"])
+
+	def test_the_trail_never_holds_the_whole_session(self):
+		self.send("platform_settings", {})
+		self.send("platform_settings", {}, site="elsewhere")
+		self.assertNotIn(SESSION, runner.LOG.read_text())
+
+
+class TestResettingASignInNeedsTheOperatorsOwnCode(Base):
+	ARGS = {"tenant": "alpha", "email": "a@b.example", "reason": "called back on the number on file"}
+
+	def setUp(self):
+		super().setUp()
+		p = patch.object(runner, "tenants_known", lambda: ["alpha"])
+		p.start()
+		self.addCleanup(p.stop)
+
+	def test_the_preview_says_a_code_is_needed_and_the_confirmation_is_refused_without_the_checked_code(self):
+		first = self.send("staff_2fa_reset", self.ARGS)
+		self.assertTrue(first["preview"]["needs_code"])
+		answer = self.send("staff_2fa_reset", self.ARGS, confirm=first["confirm_token"])
+		self.assertFalse(answer["ok"])
+		self.assertIn("two-factor code", answer["error"])
+		self.assertFalse(self.send("staff_2fa_reset", self.ARGS, confirm=first["confirm_token"], code_checked="yes")["ok"])
+		self.assertEqual(self.ran, [])
+
+	def test_with_the_code_checked_it_runs(self):
+		first = self.send("staff_2fa_reset", self.ARGS)
+		self.assertTrue(self.send("staff_2fa_reset", self.ARGS, confirm=first["confirm_token"], code_checked=True)["ok"])
+		self.assertEqual(len(self.ran), 1)
+
+	def test_no_other_action_asks_for_a_code(self):
+		self.assertEqual(runner.NEEDS_CODE, {"staff_2fa_reset"})
+		self.assertFalse(self.send("platform_settings", {})["preview"]["needs_code"])
 
 
 class TestLongActions(Base):
@@ -138,9 +206,9 @@ class TestOverTheSocket(Base):
 			threading.Thread(target=server.serve_forever, daemon=True).start()
 			self.addCleanup(server.shutdown)
 			self.addCleanup(server.server_close)
-			first = runner.call("platform_settings", {}, OP, key=KEY, path=sock)
+			first = runner.call("platform_settings", {}, OP, key=KEY, path=sock, session=SESSION)
 			self.assertTrue(first["ok"])
-			second = runner.call("platform_settings", {}, OP, confirm=first["confirm_token"], key=KEY, path=sock)
+			second = runner.call("platform_settings", {}, OP, confirm=first["confirm_token"], key=KEY, path=sock, session=SESSION)
 			self.assertEqual(second["output"], "done")
 			self.assertEqual(oct(sock.stat().st_mode & 0o777), "0o600")
 			self.assertIsNone(runner.ask(self.tmp / "nothing.sock", {"x": 1}, timeout=1))

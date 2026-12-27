@@ -30,8 +30,8 @@ new_secret() {  # file: 40 random characters, created once, mode 600, never show
 }
 
 sync() {
-	mkdir -p "$STACK/nginx" "$STACK/generated/tenants" "$STACK/secrets/sites" "$STACK/secrets/hooks/sites" "$STACK/licences" "$STACK/run"
-	chmod 700 "$STACK/run"   # the ops runner's socket lives here (console v2); only the ops user, and the container's user of the same id, can reach it
+	mkdir -p "$STACK/nginx" "$STACK/generated/tenants" "$STACK/secrets/sites" "$STACK/secrets/hooks/sites" "$STACK/licences" "$STACK/run" "$STACK/secrets/runner"
+	chmod 700 "$STACK/run" "$STACK/secrets/runner"   # run/ holds the ops runner's socket, secrets/runner its key (console v2): both mounted into backend-console ONLY; only the ops user, and the container user of the same id, can reach them
 	chmod 750 "$STACK"; chmod 700 "$STACK/secrets"; chmod 750 "$STACK/secrets/sites"; chmod 700 "$STACK/secrets/hooks" "$STACK/secrets/hooks/sites"
 	# the registry for estavo-hooks (no secrets in it)
 	rm -f "$STACK/generated/tenants/"*.yaml
@@ -134,8 +134,8 @@ admin_enforce() {
 	fi
 	local flag=0; [ "$want" = on ] && flag=1
 	compose exec -T backend bench set-config -gp estavo_admin_enforce $flag >/dev/null
-	# Frappe caches the site config in each worker until it restarts: restart the backend and wait for it (a few seconds)
-	compose restart backend >/dev/null 2>&1
+	# Frappe caches the site config in each worker until it restarts: restart the backends (shared and console) and wait for it (a few seconds)
+	compose restart backend backend-console >/dev/null 2>&1
 	local up=0 i site
 	site=$(python3 "$REPO/ops/registry.py" list --bench "$BENCH" | awk -F'\t' '$6 == "active" {print $2; exit}')
 	for i in $(seq 1 40); do

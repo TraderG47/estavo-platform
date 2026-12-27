@@ -81,7 +81,33 @@ services:
       - logs:/home/frappe/frappe-bench/logs
       - ${ESTAVO_STACK}/secrets/sites:/run/estavo-secrets:ro   # per-site admin passwords for provisioning (never printed)
       - ${ESTAVO_STACK}/secrets/admin-channel:/run/estavo-channel/secret:ro   # the admin channel's secret: Frappe trusts the channel header only with it (spec 4.3)
-      - ${ESTAVO_STACK}/run:/run/estavo-runner   # the ops runner's Unix socket (console v2): the console site asks it for named, confirmed actions
+
+  # The console's OWN backend (console v2, spec 4.2): serves only the console site (the admin frontend routes master.admin.flexsource.internal here).
+  # It alone holds the ops runner's signing key and its Unix socket, so no tenant site, which all run in `backend`, can read the key or reach the socket.
+  # It has no per-site admin passwords and no Docker socket.
+  backend-console:
+    <<: *backend
+    environment:
+      GUNICORN_THREADS: 2
+      GUNICORN_WORKERS: 1
+      GUNICORN_TIMEOUT: 120
+    secrets:
+      - db_root_password
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+      - logs:/home/frappe/frappe-bench/logs
+      - ${ESTAVO_STACK}/secrets/admin-channel:/run/estavo-channel/secret:ro   # the admin channel's secret: the console is reached only on the admin channel
+      - type: bind                       # the runner's signing key: this container only (a missing folder fails loudly, never created as root)
+        source: ${ESTAVO_STACK}/secrets/runner
+        target: /run/estavo-runner-key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind                       # the runner's socket: this container only
+        source: ${ESTAVO_STACK}/run
+        target: /run/estavo-runner
+        bind:
+          create_host_path: false
 
   frontend:
     <<: *image
@@ -132,6 +158,7 @@ services:
       - ${ESTAVO_ADMIN_BIND:-127.0.0.1}:${ESTAVO_ADMIN_PORT:-8044}:8443   # loopback unless .env names the admin address; ops/stack.sh refuses a wildcard
     depends_on:
       - backend
+      - backend-console
       - websocket
 
   websocket:
