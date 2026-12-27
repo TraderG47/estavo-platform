@@ -123,6 +123,19 @@ class TestConsoleRunner(IntegrationTestCase):
 			console_runner.confirm("backup_run", "1.x", {"name": "demo-estate"})
 		self.assertFalse(ask.call_args.args[0]["code_checked"])
 
+	def test_reach_says_whether_this_container_sees_the_key_and_the_socket_and_nothing_else(self):
+		import pathlib
+		import tempfile
+
+		tmp = pathlib.Path(tempfile.mkdtemp())
+		(tmp / "k").write_text("x")
+		with patch.dict(frappe.local.conf, {"estavo_runner_key_file": str(tmp / "k"), "estavo_runner_socket": str(tmp / "none.sock")}):
+			self.assertEqual(console_runner.reach(), {"key": True, "socket": False})
+		with patch.dict(frappe.local.conf, {"estavo_runner_key_file": str(tmp / "missing"), "estavo_runner_socket": str(tmp / "none.sock")}):
+			self.assertEqual(console_runner.reach(), {"key": False, "socket": False})
+		frappe.set_user("Guest")
+		self.assertEqual(set(console_runner.reachable()), {"key", "socket"})  # a guest may ask (check_stack does); the answer holds no value
+
 	def test_the_page_is_for_operators_only(self):
 		from estate_ops.www.console import actions
 
