@@ -20,6 +20,8 @@ class TestConsoleRunner(IntegrationTestCase):
 		if not frappe.db.exists("Role", OPERATOR_ROLE):
 			frappe.get_doc({"doctype": "Role", "role_name": OPERATOR_ROLE}).insert(ignore_permissions=True)
 		self.operator = make_user(OPERATOR_ROLE)
+		for key in ("fails", "used"):  # the cache outlives a test run: start every test with no wrong tries and no used code
+			frappe.cache.delete_value(f"estavo_console_code_{key}:{self.operator}")
 
 	def as_operator(self):
 		frappe.set_user(self.operator)

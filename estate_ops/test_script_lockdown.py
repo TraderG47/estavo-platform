@@ -3,7 +3,7 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from estate_ops import roles
+from estate_ops import hooks, roles, script_lockdown
 from estate_ops.utils.role_users import make_user
 
 CODE_DOCTYPES = ("Server Script", "System Console", "Client Script", "Custom HTML Block")
@@ -11,6 +11,15 @@ MAY_WRITE_CODE = {"Administrator", "System Manager", "Script Manager", "Workspac
 
 
 class TestNoCodeOnATenantSite(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		script_lockdown.apply()  # what every migrate does (the hook below); the test site may predate it
+		frappe.db.commit()
+
+	def test_it_is_applied_after_every_migrate(self):
+		self.assertIn("estate_ops.script_lockdown.apply", hooks.after_migrate)
+
 	def test_server_scripts_are_off(self):
 		self.assertFalse(frappe.conf.get("server_script_enabled"), "server_script_enabled must not be set on a tenant site")
 		self.assertFalse(frappe.get_site_config().get("server_script_enabled"))
