@@ -27,19 +27,20 @@ function rent_payee_button(frm) {
 				{ fieldname: "account_number", fieldtype: "Data", label: __("Account number (10 digits)"), reqd: 1 },
 				{ fieldname: "holder", fieldtype: "Data", label: __("The bank says the account is held by"), read_only: 1 },
 				{ fieldname: "confirmed_name", fieldtype: "Data", label: __("Type that name to confirm it is the owner's account"), hidden: 1 },
-				...(frm.doc.payee_account ? [{ fieldname: "reason", fieldtype: "Small Text", label: __("Why is the payee changing?"), reqd: 1,
-					description: __("Applies to payments started from now on; payments already started keep the account they began with.") }] : []),
+				{ fieldname: "reason", fieldtype: "Small Text", label: frm.doc.payee_account ? __("Why is the payee changing?") : __("Reason (needed if the account is not an owner's, for example a managing agent)"),
+					reqd: frm.doc.payee_account ? 1 : 0, description: __("The Estate President must approve this before anything changes. It applies to payments started from then on; payments already started keep the account they began with.") },
 			],
 			primary_action_label: __("Look up the account"),
 			async primary_action(v) {
 				if (!d.looked_up) {
 					const r = await frappe.xcall("estate_ops.rentals.payee.lookup", { building: frm.doc.name, bank_code: v.bank_code, account_number: v.account_number });
 					d.set_value("holder", r.account_name); d.set_df_property("confirmed_name", "hidden", 0); d.set_df_property("confirmed_name", "reqd", 1);
-					d.looked_up = true; d.get_primary_btn().text(__("Save the payee")); return;
+					d.looked_up = true; d.get_primary_btn().text(__("Send for approval")); return;
 				}
-				await frappe.xcall("estate_ops.rentals.payee.save", { building: frm.doc.name, bank_code: v.bank_code, account_number: v.account_number,
+				const r = await frappe.xcall("estate_ops.rentals.payee.save", { building: frm.doc.name, bank_code: v.bank_code, account_number: v.account_number,
 					confirmed_name: v.confirmed_name, reason: v.reason || "" });
-				d.hide(); frm.reload_doc();
+				d.hide(); frappe.msgprint({ title: __("Sent for approval"), message: r.message + (r.warning ? "<br><br><b>" + frappe.utils.escape_html(r.warning) + "</b>" : ""), indicator: r.warning ? "orange" : "green" });
+				frm.reload_doc();
 			},
 		});
 		d.show();

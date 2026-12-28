@@ -4,6 +4,7 @@
     ops/runner.py serve                    listen on ~/estavo-stack/run/runner.sock (mode 600) until stopped (cron starts it: see A10)
     ops/runner.py status                   is a runner answering on the socket
     ops/runner.py init-key                 make the signing key ~/estavo-stack/secrets/runner/runner.key (mode 600; never printed)
+    ops/runner.py check-token              this hour's credential for check_stack's question to the console (derived from the key; the key is never printed)
     ops/runner.py call ACTION --args JSON --operator EMAIL [--confirm TOKEN] [--code-checked]    what the console does, from the shell (to test)
 
 It takes only an allow-list of NAMED actions with typed arguments (no shell, no free text beyond the fields each action names) and runs the matching
@@ -326,7 +327,9 @@ class Handler(socketserver.StreamRequestHandler):
 		try:
 			if len(raw) > MAX_REQUEST:
 				raise ValueError("too large")
-			answer = handle(self.server.key, json.loads(raw))
+			request = json.loads(raw)
+			# "is anything answering": the watchdog asks every minute and the console's check asks too; neither is a request, so neither is logged
+			answer = {"ok": True, "pong": True} if request == {"ping": 1} else handle(self.server.key, request)
 		except (ValueError, TypeError):
 			answer = {"ok": False, "error": "not a valid request"}
 		self.wfile.write(json.dumps(answer).encode() + b"\n")
@@ -391,6 +394,7 @@ def main():
 	sub.add_parser("serve")
 	sub.add_parser("status")
 	sub.add_parser("init-key")
+	sub.add_parser("check-token")
 	c = sub.add_parser("call")
 	c.add_argument("action")
 	c.add_argument("--args", default="{}")
@@ -401,6 +405,12 @@ def main():
 	a = ap.parse_args()
 	if a.cmd == "init-key":
 		return init_key()
+	if a.cmd == "check-token":
+		sys.path.insert(0, str(REPO))
+		from estate_ops import runner_check
+
+		print(runner_check.token(load_key()))
+		return 0
 	if a.cmd == "serve":
 		return serve()
 	if a.cmd == "status":

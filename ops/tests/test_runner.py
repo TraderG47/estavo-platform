@@ -212,6 +212,9 @@ class TestOverTheSocket(Base):
 			second = runner.call("platform_settings", {}, OP, confirm=first["confirm_token"], key=KEY, path=sock, session=SESSION)
 			self.assertEqual(second["output"], "done")
 			self.assertEqual(oct(sock.stat().st_mode & 0o777), "0o600")
+			before = len(self.log())
+			self.assertEqual(runner.ask(sock, {"ping": 1}, timeout=2), {"ok": True, "pong": True})  # the watchdog's question and check_stack's
+			self.assertEqual(len(self.log()), before)  # is not a request: nothing is written to the trail (it used to fill it, once a minute)
 			self.assertIsNone(runner.ask(self.tmp / "nothing.sock", {"x": 1}, timeout=1))
 
 

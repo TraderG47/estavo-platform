@@ -112,6 +112,14 @@ if [ -n "${ESTAVO_ADMIN_BIND:-}" ] && curl -sk -m 5 -o /dev/null "https://$ESTAV
 	[ "$code" = 200 ] && grep -q pong "$W/body" && ok "master.admin.flexsource.internal answers" || bad "console ping -> $code"
 	code=$(req master.admin.flexsource.internal /api/method/ping)
 	[ "$code" = 404 ] && ok "the console's name is a 404 on the public frontend" || bad "console name on the public frontend -> $code"
+	# the console itself, arriving as an operator's browser does (admin frontend -> backend-console), must see the runner's key and answer on its socket
+	token=$(python3 "$REPO/ops/runner.py" check-token 2>/dev/null)   # derived from the runner's key; the endpoint answers 404 to anyone without it
+	code=$(areq master /api/method/estate_ops.console_runner.reachable -H "X-Estavo-Check: $token")
+	[ "$code" = 404 ] && token_note=" (404: not served by backend-console, or no runner key yet: ops/stack.sh admin-up; ops/runner.py init-key)" || token_note=""
+	if [ "$code" = 200 ] && grep -q '"key": *true' "$W/body" && grep -q '"socket": *true' "$W/body"; then ok "the console can reach the ops runner (key and socket, through the admin channel)"
+	elif [ "$code" = 200 ] && grep -q '"key": *false' "$W/body"; then bad "the console is served by a backend that cannot see the runner's key: recreate the admin frontend (ops/stack.sh admin-up) so it routes to backend-console"
+	elif [ "$code" = 200 ]; then bad "the console sees the key but the ops runner is not answering on its socket (python3 ops/runner.py status; A1)"
+	else bad "console reachability check -> $code$token_note"; fi
 	"$REPO/ops/stack.sh" ps --status running --services 2>/dev/null | grep -qx backend-console && ok "backend-console is running" || bad "backend-console is not running"
 	"$REPO/ops/stack.sh" exec -T backend sh -c 'test ! -e /run/estavo-runner && test ! -e /run/estavo-runner-key && test ! -e /run/estavo-secrets/runner.key' 2>/dev/null \
 		&& ok "the shared backend sees neither the runner's key nor its socket" || bad "the shared backend can see the runner's key or socket"
