@@ -21,6 +21,19 @@ groups:
         effect: >
           The Rent module: buildings with dated owners and shares, units that can be let, and the rent agreements, schedules and statements that follow.
           Off: it is hidden and nothing is raised for it; everything already recorded is kept. Only shown where your subscription includes it.
+  - title: Rent agreements
+    fields:
+      rent_offer_monthly:
+        effect: Whether a rent agreement may be paid monthly. Off by default.
+      rent_offer_quarterly:
+        effect: Whether a rent agreement may be paid quarterly. On by default.
+      rent_offer_half_yearly:
+        effect: Whether a rent agreement may be paid half-yearly. On by default.
+      rent_offer_yearly:
+        effect: Whether a rent agreement may be paid yearly. On by default.
+      lease_needs_signed_agreement:
+        effect: >
+          A rent agreement cannot start until the signed agreement has been uploaded to it. Switch this off only if the estate keeps signed agreements elsewhere.
   - title: Access codes
     fields:
       max_code_requesters_per_unit:

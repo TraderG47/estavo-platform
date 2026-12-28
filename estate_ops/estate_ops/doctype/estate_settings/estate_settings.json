@@ -78,6 +78,12 @@
   "service_move_out",
   "service_levies",
   "service_rentals",
+  "rent_agreements_section",
+  "rent_offer_monthly",
+  "rent_offer_quarterly",
+  "rent_offer_half_yearly",
+  "rent_offer_yearly",
+  "lease_needs_signed_agreement",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -1138,10 +1144,48 @@
    "label": "Rent module",
    "default": "0",
    "description": "Rent agreements, rent schedules, owner statements and the rest of the Rent module. Only shown where the subscription includes it."
+  },
+  {
+   "fieldname": "rent_agreements_section",
+   "fieldtype": "Section Break",
+   "label": "Rent agreements",
+   "depends_on": "eval:doc.service_rentals",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "rent_offer_monthly",
+   "fieldtype": "Check",
+   "label": "Offer monthly rent",
+   "default": "0"
+  },
+  {
+   "fieldname": "rent_offer_quarterly",
+   "fieldtype": "Check",
+   "label": "Offer quarterly rent",
+   "default": "1"
+  },
+  {
+   "fieldname": "rent_offer_half_yearly",
+   "fieldtype": "Check",
+   "label": "Offer half-yearly rent",
+   "default": "1"
+  },
+  {
+   "fieldname": "rent_offer_yearly",
+   "fieldtype": "Check",
+   "label": "Offer yearly rent",
+   "default": "1"
+  },
+  {
+   "fieldname": "lease_needs_signed_agreement",
+   "fieldtype": "Check",
+   "label": "A lease needs a signed agreement before it can start",
+   "default": "1",
+   "description": "Upload the signed agreement to the lease first."
   }
  ],
  "links": [],
- "modified": "2026-12-27 01:00:00.000000",
+ "modified": "2026-12-27 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

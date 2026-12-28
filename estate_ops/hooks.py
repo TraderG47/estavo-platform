@@ -32,6 +32,7 @@ scheduler_events = {
 	],
 	"daily": [
 		"estate_ops.licensing.jobs.daily",
+		"estate_ops.rentals.leases.daily",
 		"estate_ops.licensing.units.daily",
 		"estate_ops.portal.escalation.notify_owners_of_suspensions",
 		"estate_ops.retention.jobs.flag_retention_due",
@@ -333,6 +334,11 @@ boot_session = "estate_ops.licensing.api.boot_session"
 app_include_js = ["/assets/estate_ops/js/estavo_licence.js"]
 before_request = ["estate_ops.master.before_request", "estate_ops.licensing.enforce.before_request", "estate_ops.portal.resident_site.before_request", "estate_ops.auditor.access_log.before_request", "estate_ops.portal.link_log.before_request", "estate_ops.access.guard_keys.before_request", "estate_ops.services.before_request"]
 permission_query_conditions = {
+	# the Rent module (spec 8.1 rules, plus: a renter's ID document is for the President and Administrator only)
+	"Lease": "estate_ops.services.query_rentals",
+	"Lease Change Log": "estate_ops.services.query_rentals",
+	"Building Payee Change": "estate_ops.services.query_rentals",
+	"Lease Document": "estate_ops.rentals.leases.document_query",
 	"Contact": "estate_ops.auditor.setup.contact_permission_query",
 	"User": "estate_ops.auditor.setup.user_permission_query",
 	"Role": "estate_ops.auditor.setup.role_permission_query",
@@ -359,6 +365,10 @@ permission_query_conditions = {
 	"Ownership Change Owner": "estate_ops.services.query_ownership_change",
 }
 has_permission = {
+	"Lease": "estate_ops.services.has_permission",
+	"Lease Change Log": "estate_ops.services.has_permission",
+	"Building Payee Change": "estate_ops.services.has_permission",
+	"Lease Document": "estate_ops.rentals.leases.document_has_permission",
 	"Contact": "estate_ops.auditor.setup.contact_has_permission",
 	"User": "estate_ops.auditor.setup.user_has_permission",
 	"Role": "estate_ops.auditor.setup.role_has_permission",

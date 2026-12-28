@@ -22,6 +22,16 @@ The services your estate has. A service that is not in your plan cannot be switc
 | Levies | On | Estate Administrator | Levy runs. Off: no levy run can be started; levy invoices already raised stay. |
 | Rent module | Off | Estate Administrator | The Rent module: buildings with dated owners and shares, units that can be let, and the rent agreements, schedules and statements that follow. Off: it is hidden and nothing is raised for it; everything already recorded is kept. Only shown where your subscription includes it. |
 
+## Rent agreements
+
+| Setting | Default | Who may change | What it does |
+|---|---|---|---|
+| Offer monthly rent | Off | Estate Administrator | Whether a rent agreement may be paid monthly. Off by default. |
+| Offer quarterly rent | On | Estate Administrator | Whether a rent agreement may be paid quarterly. On by default. |
+| Offer half-yearly rent | On | Estate Administrator | Whether a rent agreement may be paid half-yearly. On by default. |
+| Offer yearly rent | On | Estate Administrator | Whether a rent agreement may be paid yearly. On by default. |
+| A lease needs a signed agreement before it can start | On | Estate Administrator | A rent agreement cannot start until the signed agreement has been uploaded to it. Switch this off only if the estate keeps signed agreements elsewhere. |
+
 ## Access codes
 
 | Setting | Default | Who may change | What it does |
