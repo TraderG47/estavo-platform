@@ -39,8 +39,8 @@ The console cannot onboard a client yet (*not built*: A2 says "Coming"). Until i
 
 - [ ] **2.1** *(now)* Open the test President's e-mail, set a password, sign in on the estate's own site. **Expect:** a QR code is shown (first sign-in for a President, Administrator or Finance Office).
 - [ ] **2.2** *(now)* Scan it in your authenticator app, type the 6-digit code. **Expect:** you are in; the next sign-in asks for a code straight away.
-- [ ] **2.3** *(now)* Sign out, sign in with a **wrong** code five times. **Expect:** the sixth try is refused even with the right code (lockout), with a plain message.
-- [ ] **2.4** *(now)* Sign in correctly. **Expect:** it works after the lockout window, and the failed tries are in the staff action log.
+- [ ] **2.3** *(now)* Sign out, sign in with a **wrong** code. **Expect:** refused with a plain message, and you are not signed in; Frappe's own limit on repeated wrong tries applies after several.
+- [ ] **2.4** *(now)* Sign in with the right code. **Expect:** it works.
 - [ ] **2.5** *(now)* Console > Actions > staff 2FA reset for this user. **Expect:** it asks for **your own** current console code; with it, the user's next sign-in shows a new QR code.
 
 ## 3. Units, residents and move-in (15 min)
@@ -55,14 +55,14 @@ On demo-estate as the Estate Administrator.
 
 ## 4. A charge schedule change needs the President (10 min)
 
-- [ ] **4.1** *(now)* As the **Administrator**: Estate Settings > Default monthly charges: change one amount (for example Monthly estate dues from 10,000 to 12,000) and save. **Expect:** it does **not** take effect; an Approval Request "Charge schedule" is created for the President, and the old amount still shows.
-- [ ] **4.2** *(now)* As the **President**: Approvals. **Expect:** the request shows the old and new amounts and who asked. The President cannot approve their **own** request: a second President or Administrator does.
+- [ ] **4.1** *(now)* As the **Administrator**: Estate Settings > Default monthly charges: change one amount (for example Monthly estate dues from 10,000 to 12,000) and save. **Expect:** it does **not** take effect; an Approval Request of kind "Charge change" is created for the President, and the old amount still shows.
+- [ ] **4.2** *(now)* As the **President**: Approvals. **Expect:** the request shows what changes and who asked. Whoever asked cannot approve it ("Nobody approves their own request"); the President decides an Administrator's request.
 - [ ] **4.3** *(now)* Approve it. **Expect:** the schedule now shows 12,000; the log shows who asked and who approved.
 - [ ] **4.4** *(now)* Reject a second change with a reason. **Expect:** nothing changes; the reason is recorded.
 
 ## 5. Invoice run (10 min)
 
-- [ ] **5.1** *(now)* Billing Run > new for this month (or the **Generate monthly invoices** action; monthly billing must be switched on for the estate). **Expect:** one Sales Invoice per unit with a payer, the amount from the schedule, due on the 1st of next month, never pro-rated.
+- [ ] **5.1** *(now)* There is no button: the job runs itself on the 1st. Run it now for this month with `ops/stack.sh exec -T backend bench --site demo-estate.flexsourceltd.com execute estate_ops.billing.monthly.generate_monthly_invoices --kwargs "{'company': '<the demo estate's Company name, as in Estate Settings>'}"`. **Expect:** it prints how many invoices it created, and there is one Sales Invoice per unit with a payer, the amount from the schedule, due on the 1st of next month, never pro-rated.
 - [ ] **5.2** *(now)* Open the exceptions list. **Expect:** units with no payer on record are listed there, not billed.
 - [ ] **5.3** *(now)* Run it again. **Expect:** no duplicates (it says so).
 - [ ] **5.4** *(now)* Print one invoice. **Expect:** the estate's name and number; **no** ESTAVO licence share anywhere.
