@@ -115,7 +115,7 @@ if [ -n "${ESTAVO_ADMIN_BIND:-}" ] && curl -sk -m 5 -o /dev/null "https://$ESTAV
 	# the console itself, arriving as an operator's browser does (admin frontend -> backend-console), must see the runner's key and answer on its socket
 	token=$(python3 "$REPO/ops/runner.py" check-token 2>/dev/null)   # derived from the runner's key; the endpoint answers 404 to anyone without it
 	code=$(areq master /api/method/estate_ops.console_runner.reachable -H "X-Estavo-Check: $token")
-	[ "$code" = 404 ] && token_note=" (404: not served by backend-console, or no runner key yet: ops/stack.sh admin-up; ops/runner.py init-key)" || token_note=""
+	[ "$code" = 417 ] && token_note=" (refused: not served by backend-console, or no runner key yet, or a stale runner_check: ops/stack.sh admin-up; ops/runner.py init-key)" || token_note=""
 	if [ "$code" = 200 ] && grep -q '"key": *true' "$W/body" && grep -q '"socket": *true' "$W/body"; then ok "the console can reach the ops runner (key and socket, through the admin channel)"
 	elif [ "$code" = 200 ] && grep -q '"key": *false' "$W/body"; then bad "the console is served by a backend that cannot see the runner's key: recreate the admin frontend (ops/stack.sh admin-up) so it routes to backend-console"
 	elif [ "$code" = 200 ]; then bad "the console sees the key but the ops runner is not answering on its socket (python3 ops/runner.py status; A1)"

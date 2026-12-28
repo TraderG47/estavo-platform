@@ -145,12 +145,12 @@ class TestConsoleRunner(IntegrationTestCase):
 		frappe.set_user("Guest")
 		with patch.dict(frappe.local.conf, {"estavo_runner_key_file": str(tmp / "k"), "estavo_runner_socket": str(tmp / "none.sock")}):
 			for header in (None, "", "nonsense", runner_check.token(b"x" * 64)):
-				with self.subTest(header=header), patch.object(frappe, "get_request_header", return_value=header), self.assertRaises(frappe.DoesNotExistError):
+				with self.subTest(header=header), patch.object(frappe, "get_request_header", return_value=header), self.assertRaisesRegex(frappe.ValidationError, "has no attribute 'reachable'"):
 					console_runner.reachable()
 			with patch.object(frappe, "get_request_header", return_value=runner_check.token(b"k" * 64)):
 				self.assertEqual(console_runner.reachable(), {"key": True, "socket": False})
-		with patch.dict(frappe.local.conf, {"estavo_runner_key_file": str(tmp / "missing")}), patch.object(frappe, "get_request_header", return_value="x"), self.assertRaises(frappe.DoesNotExistError):
-			console_runner.reachable()  # no key on this host yet: still a 404
+		with patch.dict(frappe.local.conf, {"estavo_runner_key_file": str(tmp / "missing")}), patch.object(frappe, "get_request_header", return_value="x"), self.assertRaisesRegex(frappe.ValidationError, "has no attribute"):
+			console_runner.reachable()  # no key on this host yet: still looks like a missing method
 
 	def test_the_page_is_for_operators_only(self):
 		from estate_ops.www.console import actions
