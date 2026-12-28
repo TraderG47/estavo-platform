@@ -5,6 +5,7 @@
     ops/tenant.py create-estate-admin <tenant> --email E --name "Full Name" [--additional]
     ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
+    ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
         (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
     ops/tenant.py paystack-subaccount refresh|status|history <tenant>
@@ -114,6 +115,25 @@ def hooks_credential(t, rotate: bool):
 	os.chmod(site_file, 0o640)  # the backend reads it as uid 1000 through the read-only mount
 	bench_execute(site, "estate_ops.payments.hooks_client.install_token", {})
 	print(json.dumps({"tenant": t["id"], "site": site, "credential": "installed" if not rotate else "rotated"}))
+
+
+def check_account(t, rotate: bool, checks_dir=None, runner=None):
+	"""The tenant's CHECK ACCOUNT, so the automated checks never use a Master link (a Master link alerts alerts@ at every use). Staging tenants only: a customer tenant
+	is refused here and by the site. The password is made here, written to secrets/checks/<site>.check (mode 600, a folder the shared backend does not mount) and
+	given to the site on standard input, never on a command line. Never printed."""
+	if not t.get("staging"):
+		die(f"{t['id']} is not a staging tenant: the check account exists on staging tenants only, and checks never open a customer tenant's desk")
+	site = t["site_name"]
+	path = (checks_dir or STACK / "secrets/checks") / f"{site}.check"
+	new = rotate or not path.exists()
+	password = secrets.token_urlsafe(36) if new else path.read_text().strip()
+	cmd = [str(REPO / "ops/stack.sh"), "exec", "-T", "backend", "bench", "--site", site, "execute", "estate_ops.check_account.set_password"]
+	out = (runner or subprocess.run)(cmd, input=password, capture_output=True, text=True)
+	if out.returncode != 0:
+		die(f"the site refused the check account:\n{(out.stderr or out.stdout).strip()[-600:]}")
+	if new:
+		write_secret(path, password)
+	print(json.dumps({"tenant": t["id"], "site": site, "check_account": "rotated" if rotate else "installed" if new else "confirmed"}))
 
 
 def lan_url(t: dict, url: str) -> str:
@@ -426,6 +446,9 @@ def main(argv=None):
 	h = sub.add_parser("hooks-credential")
 	h.add_argument("tenant")
 	h.add_argument("--rotate", action="store_true")
+	ca = sub.add_parser("check-account")
+	ca.add_argument("tenant")
+	ca.add_argument("--rotate", action="store_true")
 	ps = sub.add_parser("paystack-subaccount")
 	ps.add_argument("action", choices=["create", "refresh", "status", "set", "disable", "enable", "history"])
 	ps.add_argument("tenant")
@@ -571,6 +594,8 @@ def main(argv=None):
 		return None
 	if args.cmd == "hooks-credential":
 		return hooks_credential(t, args.rotate)
+	if args.cmd == "check-account":
+		return check_account(t, args.rotate)
 	if args.cmd == "reset-link":
 		out = bench_execute(t["site_name"], "estate_ops.onboarding_people.reset_link_json", {"email": args.email})
 		line = [x for x in out.splitlines() if x.startswith("{")]

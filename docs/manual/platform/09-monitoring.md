@@ -30,7 +30,7 @@ _Status: **Live**_
 All cron lines run from `~/estavo-cron`. If a job stops running after a deploy, check that checkout is current. `run-jobs` (hooks CLI line in A6) runs the monthly jobs now if one was missed; they are safe to repeat.
 
 ## Daily operator checklist
-1. `ops/check_stack.sh`: every line `ok`, ends `ALL CHECKS PASSED`.
+1. `ops/check_stack.sh`: every line `ok`, ends `ALL CHECKS PASSED`. It signs in with each staging tenant's check account (A1), so a run sends **no** break-glass e-mail: the only "Master link used" mails you receive are ones a person caused, and each of those is worth reading.
 2. Yesterday's backup: `tail -3 ~/estavo-stack/backups/cron.log`: every set `uploaded: True`.
 3. Open alerts: `ops/tenant.py payment-alerts` (none, or each one understood).
 4. If something was deployed: `git -C ~/estavo-cron log --oneline -1` matches `main`.
