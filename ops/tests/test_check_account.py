@@ -89,8 +89,8 @@ class TestChecksNeverUseAMasterLink(unittest.TestCase):
 			self.assertNotIn(word, text, f"the Master link alert must not be suppressed ({word})")
 
 	def test_the_check_scripts_use_the_check_account(self):
-		self.assertIn("estavo-check@check.estavo.invalid", (REPO / "ops/check_stack.sh").read_text())
-		self.assertIn("estavo-check@check.estavo.invalid", (REPO / "ops/clickthrough.py").read_text())
+		self.assertIn("estavo-check@estavo.example", (REPO / "ops/check_stack.sh").read_text())
+		self.assertIn("estavo-check@estavo.example", (REPO / "ops/clickthrough.py").read_text())
 		self.assertIn("secrets/checks", (REPO / "ops/check_stack.sh").read_text())
 
 

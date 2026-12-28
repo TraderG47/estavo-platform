@@ -66,7 +66,7 @@ for site in "${SITES[@]}"; do
 	fi
 	chk="$STACK/secrets/checks/$site.check"
 	[ -f "$chk" ] || { bad "no check account for $tenant: ops/tenant.py check-account $tenant"; continue; }
-	CHK=estavo-check@check.estavo.invalid
+	CHK=estavo-check@estavo.example
 	# the check account is an admin-only account: refused on the public path like an unknown user, accepted on the admin channel
 	code=$(req "$site" /api/method/login --data-urlencode usr=$CHK --data-urlencode "pwd@$chk" -c "$W/public.jar")
 	pubcheck="$code $(cat "$W/body")"

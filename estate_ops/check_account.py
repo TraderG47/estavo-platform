@@ -1,7 +1,7 @@
 """The check account: how the automated checks (ops/check_stack.sh, ops/clickthrough.sh) sign in, so that they never use a Master link.
 
 A Master link mails alerts@ every time it is used. Checks that used one sent it several times a day, which teaches everyone to ignore the one alert that matters.
-So the checks sign in as **estavo-check@check.estavo.invalid**: a System Manager user, therefore an admin-only account (refused on the public path, accepted on the
+So the checks sign in as **estavo-check@estavo.example**: a System Manager user, therefore an admin-only account (refused on the public path, accepted on the
 admin channel), that exists ONLY on staging tenants. On any other site the account is never made, and is disabled if it somehow exists. Its password lives in
 `secrets/checks/<site>.check` on the ops host (outside the folders the shared backend mounts) and is set from there through standard input, never through a command
 line. Master links stay for people, and each use of one still alerts, with no exemption by reason or by source address."""
@@ -9,7 +9,7 @@ import sys
 
 import frappe
 
-EMAIL = "estavo-check@check.estavo.invalid"
+EMAIL = "estavo-check@estavo.example"
 ROLE = "System Manager"
 MIN_LENGTH = 24
 
@@ -22,6 +22,13 @@ def apply():
 	"""after_migrate: the account exists and is enabled on a staging site; on any other site it is never created and is disabled if found."""
 	if frappe.flags.in_install:
 		return
+	try:
+		_apply()
+	except Exception:  # a check account that cannot be made must never stop a migrate: the checks say so (no account), and the error is logged
+		frappe.log_error(title="ESTAVO check account could not be set up")
+
+
+def _apply():
 	exists = frappe.db.exists("User", EMAIL)
 	if is_staging():
 		if not exists:
