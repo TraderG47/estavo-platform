@@ -32,6 +32,15 @@ The services your estate has. A service that is not in your plan cannot be switc
 | Offer yearly rent | On | Estate Administrator | Whether a rent agreement may be paid yearly. On by default. |
 | A lease needs a signed agreement before it can start | On | Estate Administrator | A rent agreement cannot start until the signed agreement has been uploaded to it. Switch this off only if the estate keeps signed agreements elsewhere. |
 
+## Renter registration
+
+| Setting | Default | Who may change | What it does |
+|---|---|---|---|
+| A renter must give a guarantor | On | Estate Administrator | Whether a person applying to rent must name a guarantor. On by default. |
+| The primary owner must agree to each applicant | On | Estate Administrator | After the office has reviewed an applicant, the primary owner approves or rejects them before a lease can start. On by default. |
+| NIN verification provider | Test | Estate Administrator | The service that checks an applicant's NIN. ESTAVO sets this; leave it as it is. |
+| Privacy notice version | 1 | Estate Administrator | The version of the estate's privacy notice, recorded with each consent an applicant gives. Change it when the notice changes. |
+
 ## Access codes
 
 | Setting | Default | Who may change | What it does |

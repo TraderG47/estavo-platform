@@ -1,0 +1,504 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-28 18:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "Renter Application",
+ "autoname": "format:APP-{#####}",
+ "title_field": "full_name",
+ "in_create": 1,
+ "field_order": [
+  "unit",
+  "company",
+  "status",
+  "full_name",
+  "invite_section",
+  "invitee_name",
+  "invite_channel",
+  "invitee_email",
+  "invitee_phone",
+  "invite_hash",
+  "invite_expires",
+  "invite_used",
+  "invited_by",
+  "invited_on",
+  "entered_by_staff",
+  "phone_verified",
+  "otp_hash",
+  "otp_expires",
+  "otp_tries",
+  "person_section",
+  "date_of_birth",
+  "phone",
+  "email",
+  "nin_last4",
+  "address",
+  "years_at_address",
+  "prev_landlord_name",
+  "prev_landlord_phone",
+  "occupation",
+  "employer",
+  "work_address",
+  "kin_name",
+  "kin_relationship",
+  "kin_phone",
+  "adults",
+  "children",
+  "guarantor_section",
+  "guarantor_name",
+  "guarantor_phone",
+  "guarantor_address",
+  "guarantor_occupation",
+  "id_section",
+  "id_type",
+  "consent_section",
+  "consents",
+  "nin_section",
+  "nin_check_status",
+  "nin_provider",
+  "nin_reference",
+  "nin_checked_on",
+  "nin_matched_name",
+  "review_section",
+  "submitted_on",
+  "reviewer",
+  "decision_reason",
+  "decided_by",
+  "decided_on",
+  "owner_approval",
+  "owner_decided_by",
+  "owner_decided_on",
+  "renter_customer",
+  "renter_contact"
+ ],
+ "fields": [
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "options": "Unit",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only_depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1,
+   "fetch_from": "unit.company"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Invited\nSubmitted\nUnder review\nApproved\nRejected\nExpired\nWithdrawn",
+   "default": "Invited",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "full_name",
+   "fieldtype": "Data",
+   "label": "Full name as on ID",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "invite_section",
+   "fieldtype": "Section Break",
+   "label": "Invitation"
+  },
+  {
+   "fieldname": "invitee_name",
+   "fieldtype": "Data",
+   "label": "Invited person",
+   "reqd": 1
+  },
+  {
+   "fieldname": "invite_channel",
+   "fieldtype": "Select",
+   "label": "Sent by",
+   "options": "Email\nWhatsApp",
+   "default": "Email"
+  },
+  {
+   "fieldname": "invitee_email",
+   "fieldtype": "Data",
+   "label": "Their e-mail",
+   "options": "Email"
+  },
+  {
+   "fieldname": "invitee_phone",
+   "fieldtype": "Data",
+   "label": "Their phone",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "invite_hash",
+   "fieldtype": "Data",
+   "label": "Invite hash",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "invite_expires",
+   "fieldtype": "Datetime",
+   "label": "Link valid until",
+   "read_only": 1
+  },
+  {
+   "fieldname": "invite_used",
+   "fieldtype": "Check",
+   "label": "Link used",
+   "read_only": 1
+  },
+  {
+   "fieldname": "invited_by",
+   "fieldtype": "Link",
+   "label": "Invited by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "invited_on",
+   "fieldtype": "Datetime",
+   "label": "Invited on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "entered_by_staff",
+   "fieldtype": "Check",
+   "label": "Entered on the renter's behalf",
+   "read_only": 1
+  },
+  {
+   "fieldname": "phone_verified",
+   "fieldtype": "Check",
+   "label": "Phone confirmed by code",
+   "read_only": 1
+  },
+  {
+   "fieldname": "otp_hash",
+   "fieldtype": "Data",
+   "label": "Code hash",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "otp_expires",
+   "fieldtype": "Datetime",
+   "label": "Code valid until",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "otp_tries",
+   "fieldtype": "Int",
+   "label": "Wrong code tries",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "person_section",
+   "fieldtype": "Section Break",
+   "label": "The renter"
+  },
+  {
+   "fieldname": "date_of_birth",
+   "fieldtype": "Date",
+   "label": "Date of birth",
+   "read_only": 1
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "read_only": 1
+  },
+  {
+   "fieldname": "email",
+   "fieldtype": "Data",
+   "label": "E-mail",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nin_last4",
+   "fieldtype": "Data",
+   "label": "NIN (last 4 digits)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "address",
+   "fieldtype": "Small Text",
+   "label": "Current or last address",
+   "read_only": 1
+  },
+  {
+   "fieldname": "years_at_address",
+   "fieldtype": "Data",
+   "label": "How long there",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prev_landlord_name",
+   "fieldtype": "Data",
+   "label": "Landlord or agent there",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prev_landlord_phone",
+   "fieldtype": "Data",
+   "label": "Their phone",
+   "read_only": 1
+  },
+  {
+   "fieldname": "occupation",
+   "fieldtype": "Data",
+   "label": "Occupation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employer",
+   "fieldtype": "Data",
+   "label": "Employer or business",
+   "read_only": 1
+  },
+  {
+   "fieldname": "work_address",
+   "fieldtype": "Small Text",
+   "label": "Work address",
+   "read_only": 1
+  },
+  {
+   "fieldname": "kin_name",
+   "fieldtype": "Data",
+   "label": "Next of kin",
+   "read_only": 1
+  },
+  {
+   "fieldname": "kin_relationship",
+   "fieldtype": "Data",
+   "label": "Relationship",
+   "read_only": 1
+  },
+  {
+   "fieldname": "kin_phone",
+   "fieldtype": "Data",
+   "label": "Their phone",
+   "read_only": 1
+  },
+  {
+   "fieldname": "adults",
+   "fieldtype": "Int",
+   "label": "Adults who will live there",
+   "read_only": 1
+  },
+  {
+   "fieldname": "children",
+   "fieldtype": "Int",
+   "label": "Children who will live there",
+   "read_only": 1
+  },
+  {
+   "fieldname": "guarantor_section",
+   "fieldtype": "Section Break",
+   "label": "Guarantor"
+  },
+  {
+   "fieldname": "guarantor_name",
+   "fieldtype": "Data",
+   "label": "Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "guarantor_phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "read_only": 1
+  },
+  {
+   "fieldname": "guarantor_address",
+   "fieldtype": "Small Text",
+   "label": "Address",
+   "read_only": 1
+  },
+  {
+   "fieldname": "guarantor_occupation",
+   "fieldtype": "Data",
+   "label": "Occupation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "id_section",
+   "fieldtype": "Section Break",
+   "label": "Identity document (the images are in Renter ID File: President and Administrator only)"
+  },
+  {
+   "fieldname": "id_type",
+   "fieldtype": "Select",
+   "label": "ID type",
+   "options": "\nDriver's licence\nInternational passport\nVoter's card\nNIN slip",
+   "read_only": 1
+  },
+  {
+   "fieldname": "consent_section",
+   "fieldtype": "Section Break",
+   "label": "Consents given"
+  },
+  {
+   "fieldname": "consents",
+   "fieldtype": "Table",
+   "label": "Consents",
+   "options": "Renter Consent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nin_section",
+   "fieldtype": "Section Break",
+   "label": "NIN check"
+  },
+  {
+   "fieldname": "nin_check_status",
+   "fieldtype": "Select",
+   "label": "NIN check",
+   "options": "Not asked\nPending\nMatch\nPartial match\nNo match",
+   "default": "Not asked",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "nin_provider",
+   "fieldtype": "Data",
+   "label": "Provider",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nin_reference",
+   "fieldtype": "Data",
+   "label": "Provider reference",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nin_checked_on",
+   "fieldtype": "Datetime",
+   "label": "Checked on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nin_matched_name",
+   "fieldtype": "Data",
+   "label": "Name the register holds",
+   "read_only": 1
+  },
+  {
+   "fieldname": "review_section",
+   "fieldtype": "Section Break",
+   "label": "Review"
+  },
+  {
+   "fieldname": "submitted_on",
+   "fieldtype": "Datetime",
+   "label": "Submitted on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewer",
+   "fieldtype": "Link",
+   "label": "Reviewer",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "decision_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "decided_by",
+   "fieldtype": "Link",
+   "label": "Decided by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "decided_on",
+   "fieldtype": "Datetime",
+   "label": "Decided on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "owner_approval",
+   "fieldtype": "Select",
+   "label": "Primary owner's agreement",
+   "options": "Not needed\nAwaiting\nApproved\nRejected",
+   "default": "Not needed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "owner_decided_by",
+   "fieldtype": "Data",
+   "label": "Owner decided by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "owner_decided_on",
+   "fieldtype": "Datetime",
+   "label": "Owner decided on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "renter_customer",
+   "fieldtype": "Link",
+   "label": "Renter (customer)",
+   "options": "Customer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "renter_contact",
+   "fieldtype": "Link",
+   "label": "Renter (contact)",
+   "options": "Contact",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

@@ -33,6 +33,7 @@ scheduler_events = {
 	"daily": [
 		"estate_ops.licensing.jobs.daily",
 		"estate_ops.rentals.leases.daily",
+		"estate_ops.rentals.applications.daily",
 		"estate_ops.licensing.units.daily",
 		"estate_ops.portal.escalation.notify_owners_of_suspensions",
 		"estate_ops.retention.jobs.flag_retention_due",
@@ -337,6 +338,9 @@ permission_query_conditions = {
 	# the Rent module (spec 8.1 rules, plus: a renter's ID document is for the President and Administrator only)
 	"Lease": "estate_ops.services.query_rentals",
 	"Lease Change Log": "estate_ops.services.query_rentals",
+	"Renter Application": "estate_ops.services.query_rentals",
+	"Renter ID File": "estate_ops.services.query_rentals",
+	"Renter ID View": "estate_ops.services.query_rentals",
 	"Building Payee Change": "estate_ops.services.query_rentals",
 	"Lease Document": "estate_ops.rentals.leases.document_query",
 	"Contact": "estate_ops.auditor.setup.contact_permission_query",
@@ -367,6 +371,9 @@ permission_query_conditions = {
 has_permission = {
 	"Lease": "estate_ops.services.has_permission",
 	"Lease Change Log": "estate_ops.services.has_permission",
+	"Renter Application": "estate_ops.services.has_permission",
+	"Renter ID File": "estate_ops.services.has_permission",
+	"Renter ID View": "estate_ops.services.has_permission",
 	"Building Payee Change": "estate_ops.services.has_permission",
 	"Lease Document": "estate_ops.rentals.leases.document_has_permission",
 	"Contact": "estate_ops.auditor.setup.contact_has_permission",
