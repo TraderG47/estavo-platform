@@ -1,0 +1,142 @@
+# ESTAVO acceptance checklist (demo-estate, about two hours)
+
+An end-to-end walk through the platform for Gabriel to tick through. Each step says what to do and what you should see. Run it on **demo-estate** (staging, test mode): nothing here touches a real client, a real card or a real resident. Sign in as the people named in each step; the demo estate's residents are made up and are never messaged.
+
+**Tags.** *(now)* can be done today. *(WhatsApp)* needs the Meta app secret and the approved template set (Q12), so it **cannot run yet**. *(live Paystack)* needs Paystack KYC to clear (subaccounts) or a real card, so it **cannot run yet**; the test-mode version is given where there is one. *(not built)* the feature is not in the platform yet. Write what you saw next to any step that does not match, with the time.
+
+**Before you start (5 min).** `ops/check_stack.sh` ends `ALL CHECKS PASSED`. Have an authenticator app on your phone. Open the site as the demo estate's own staff, not as the Master, for steps 2 to 9. Keep the audit trail open: Console > Actions log.
+
+| Time | Part |
+|---|---|
+| 0:00 | 1. Onboarding |
+| 0:20 | 2. Staff sign-in with 2FA |
+| 0:30 | 3. Units, residents, move-in |
+| 0:45 | 4. Charge schedule change, with President approval |
+| 0:55 | 5. Invoice run |
+| 1:05 | 6. Card payment and Pay with Transfer, with receipts |
+| 1:20 | 7. Visitor code, checked in at the gate |
+| 1:30 | 8. Announcement with acknowledgement |
+| 1:40 | 9. /subscription-credit |
+| 1:50 | 10. The pause |
+| 2:00 | 11. Scratch restore |
+
+---
+
+## 1. Onboard a test estate (about 20 min)
+
+The console cannot onboard a client yet (*not built*: A2 says "Coming"). Until it can, do it the long way with a throwaway tenant, following `docs/onboarding-new-client.md`, which you can stop reading after the registry and provisioning steps.
+
+- [ ] **1.1** *(now)* Add a throwaway tenant (for example `acc-test`, type `estate`, `status: active`, staging) to the registry as the document describes. `python3 ops/registry.py validate` prints OK. **Expect:** no duplicate-code or domain complaint.
+- [ ] **1.2** *(now)* `ops/provision_tenant.sh acc-test --migrate`. **Expect:** about 25 minutes; it ends with the site's smoke check passing, and the tenant is **licensed as staging**.
+- [ ] **1.3** *(now)* Console > Tenants. **Expect:** `acc-test` is listed with its plan and status. **Open** into it: you land in its desk after the admin sign-in; the console never shows a password or a link.
+- [ ] **1.4** *(now)* `ops/tenant.py create-estate-president acc-test --email <your test address> --name "Test President"`. **Expect:** the test address gets a "set your password" e-mail from "<Estate> via ESTAVO". (Do not paste the link anywhere.)
+- [ ] **1.5** *(live Paystack)* Create the tenant's Paystack subaccount (`ops/tenant.py paystack-subaccount`). **Cannot run yet:** Paystack answers 403 until KYC clears. Staging tenants use the test subaccount you made (Q54).
+- [ ] **1.6** *(now)* `ops/check_stack.sh` again. **Expect:** ALL CHECKS PASSED with the new tenant counted.
+
+**Clean-up at the end (ask me first):** a throwaway tenant is deprovisioned only on your word, because it deletes data.
+
+## 2. Staff two-factor sign-in (10 min)
+
+- [ ] **2.1** *(now)* Open the test President's e-mail, set a password, sign in on the estate's own site. **Expect:** a QR code is shown (first sign-in for a President, Administrator or Finance Office).
+- [ ] **2.2** *(now)* Scan it in your authenticator app, type the 6-digit code. **Expect:** you are in; the next sign-in asks for a code straight away.
+- [ ] **2.3** *(now)* Sign out, sign in with a **wrong** code five times. **Expect:** the sixth try is refused even with the right code (lockout), with a plain message.
+- [ ] **2.4** *(now)* Sign in correctly. **Expect:** it works after the lockout window, and the failed tries are in the staff action log.
+- [ ] **2.5** *(now)* Console > Actions > staff 2FA reset for this user. **Expect:** it asks for **your own** current console code; with it, the user's next sign-in shows a new QR code.
+
+## 3. Units, residents and move-in (15 min)
+
+On demo-estate as the Estate Administrator.
+
+- [ ] **3.1** *(now)* Unit list. **Expect:** the 20 demo units; open one: a Primary Resident is on it.
+- [ ] **3.2** *(now)* Create a Unit (new Flat in a demo building). **Expect:** it saves; its charge settings default from the schedule.
+- [ ] **3.3** *(now)* Add a made-up resident (a Contact with an e-mail at `@demo.estavo.invalid`, **no phone**) as Primary Resident with today as "active from". **Expect:** the unit shows them as occupant. Nothing is sent.
+- [ ] **3.4** *(now)* Move-out request on another unit (Move Out Request > new). **Expect:** it starts at "Awaiting landlord clearance"; the exit form and the final balance line appear as the manual (B3) describes.
+- [ ] **3.5** *(WhatsApp)* The resident opts in to WhatsApp and is told by message. **Cannot run yet.**
+
+## 4. A charge schedule change needs the President (10 min)
+
+- [ ] **4.1** *(now)* As the **Administrator**: Estate Settings > Default monthly charges: change one amount (for example Monthly estate dues from 10,000 to 12,000) and save. **Expect:** it does **not** take effect; an Approval Request "Charge schedule" is created for the President, and the old amount still shows.
+- [ ] **4.2** *(now)* As the **President**: Approvals. **Expect:** the request shows the old and new amounts and who asked. The President cannot approve their **own** request: a second President or Administrator does.
+- [ ] **4.3** *(now)* Approve it. **Expect:** the schedule now shows 12,000; the log shows who asked and who approved.
+- [ ] **4.4** *(now)* Reject a second change with a reason. **Expect:** nothing changes; the reason is recorded.
+
+## 5. Invoice run (10 min)
+
+- [ ] **5.1** *(now)* Billing Run > new for this month (or the **Generate monthly invoices** action; monthly billing must be switched on for the estate). **Expect:** one Sales Invoice per unit with a payer, the amount from the schedule, due on the 1st of next month, never pro-rated.
+- [ ] **5.2** *(now)* Open the exceptions list. **Expect:** units with no payer on record are listed there, not billed.
+- [ ] **5.3** *(now)* Run it again. **Expect:** no duplicates (it says so).
+- [ ] **5.4** *(now)* Print one invoice. **Expect:** the estate's name and number; **no** ESTAVO licence share anywhere.
+
+## 6. A test card payment and a Pay with Transfer session (15 min)
+
+Test mode only. **A real card, or a transfer that settles to a real account, cannot be used yet** *(live Paystack)*.
+
+- [ ] **6.1** *(now)* Sign in to the resident portal as a demo resident that has an invoice. Choose **Pay** for the month. **Expect:** the amount, the processing fee **with its VAT** and the total are shown **before** you pay; ESTAVO's licence share never appears.
+- [ ] **6.2** *(now)* Pay by card with Paystack's published test card (`4084 0840 8408 4081`, any future expiry, CVV `408`, PIN `0000`, OTP `123456`). **Expect:** you return to the portal with "payment received"; the invoice is paid.
+- [ ] **6.3** *(now)* Staff: Gateway Transactions. **Expect:** the attempt is there with a status of success and both references; Collections and Fees shows it with the fee.
+- [ ] **6.4** *(now)* Open the receipt. **Expect:** amount paid, processing fee and VAT on it; no licence share.
+- [ ] **6.5** *(now)* Choose **Pay with Transfer** for another invoice. **Expect:** a one-time account number with the amount and a countdown; the session is listed as open in Gateway Transactions.
+- [ ] **6.6** *(live Paystack)* Complete the transfer and see the receipt. **Cannot run yet:** a test-mode transfer settles only through Paystack's dashboard simulation. If you can simulate it there, **expect** the invoice to turn paid and a receipt to appear within a minute; if you do not, let the session expire and **expect** it to be marked expired, and the daily Finance e-mail to list it.
+- [ ] **6.7** *(now)* Try to pay an amount below the minimum. **Expect:** it is refused with the minimum shown.
+
+## 7. A visitor code, checked in at the gate (10 min)
+
+- [ ] **7.1** *(now)* As a demo resident: Access Codes > new (Standard, visitor name). **Expect:** a 6-digit code valid for the default period (one use).
+- [ ] **7.2** *(now)* Open the gate page `/gate` as a guard (a Gate Guard record with a session). Enter the code. **Expect:** it is accepted for that unit and visitor, and the use is logged.
+- [ ] **7.3** *(now)* Enter the same code again. **Expect:** refused: a Standard code allows one use.
+- [ ] **7.4** *(WhatsApp)* The resident is told when the visitor arrives (check-in notice). **Cannot run yet** by WhatsApp; the e-mail notice, if switched on, works.
+- [ ] **7.5** *(now)* A code for a unit on an **access hold** (Access Hold > new on a unit, then try a new code). **Expect:** the hold is shown; codes already issued still work at the gate.
+
+## 8. An announcement with acknowledgement (10 min)
+
+- [ ] **8.1** *(now)* Estate Notice > new, type Announcement, audience all units, **Ask for acknowledgement** on, a subject and text. Save as draft. **Expect:** a draft; nothing is sent.
+- [ ] **8.2** *(now)* Publish it (an Administrator's announcement may need the President's approval, depending on the estate's setting). **Expect:** it appears on the message board of the portal for residents.
+- [ ] **8.3** *(now)* As a demo resident, open it and press **Acknowledge**. **Expect:** the notice shows opened and acknowledged for that household, with the time.
+- [ ] **8.4** *(now)* Staff view of the notice. **Expect:** counts of opened and acknowledged, and who has not.
+- [ ] **8.5** *(WhatsApp)* "Also send by WhatsApp". **Cannot run yet.**
+
+## 9. /subscription-credit (15 min)
+
+As the Finance Office or President of demo-estate.
+
+- [ ] **9.1** *(now)* Open `/subscription-credit`. **Expect:** the balance, next month's charge, recent entries; a resident or an Administrator is **refused** the page.
+- [ ] **9.2** *(now)* Top up by card: enter 5,000, **Show the total**. **Expect:** the card fee, with VAT, is added and shown before you pay; pay with the test card. **Expect:** the balance rises by the full 5,000 and a receipt `RCT-<year>-<number>` appears straight away.
+- [ ] **9.3** *(now)* The receipt. **Expect:** it says "prepaid subscription credit" or "licence credit", never "wallet", and is not a tax invoice.
+- [ ] **9.4** *(now)* Statements. **Expect:** one line per month with a PDF statement and, if the month had charges, a Tax Invoice `FLX-<year>-<number>`. If none exists yet (the first arrives on the 1st after the first month), say so here.
+- [ ] **9.5** *(now)* The **Bank transfer** box. **Expect:** the bank name, account name and account number you entered, and the reference `DEM-LIC` as the narration.
+- [ ] **9.6** *(now)* Make a top-up by bank transfer on the books: `ops/tenant.py wallet-credit demo-estate --category topup --amount 5000 --reason "acceptance step 9.6" --reference ACC-96`. **Expect:** a new "top-up" entry with that reference, and the balance up by 5,000.
+
+## 10. The pause (10 min, partly)
+
+One rule: **a lapsed licence and an empty credit are the same pause. Only staff tools stop; residents, new visitor codes, the gate, notices and payments carry on.**
+
+- [ ] **10.1** *(now)* Look at the balance (`ops/tenant.py wallet demo-estate`). Note it.
+- [ ] **10.2** *(now)* Push the credit below zero with `ops/tenant.py wallet-debit demo-estate --category adjustment --amount <more than the balance> --reason "acceptance step 10.2"`. **Expect:** the balance goes negative; `negative_since` is today; `/subscription-credit` shows the warning; **everything still works** during the 7 days of grace.
+- [ ] **10.3** *(not built as a quick test)* The staff pause itself starts only when the grace days have passed, so it cannot be reached in a two-hour session. It is proved by automated tests (the services and licensing tests in CI); to see it live, ask me for a demo-only date shift on a scratch copy.
+- [ ] **10.4** *(now, after the pause)* When it is paused, **expect:** staff pages say the staff tools are paused and why; a resident can still sign in, pay and get a receipt; a visitor code already issued is accepted at the gate and a **new** code can still be issued.
+- [ ] **10.5** *(now)* Lift it: `ops/tenant.py wallet-credit demo-estate --category adjustment --amount <the same> --reason "acceptance, undoing 10.2"`. **Expect:** balance back above zero and the pause lifts at once, by itself.
+
+## 11. A scratch restore (15 min)
+
+This **never touches the live site**: the restore goes to a scratch site with its own name.
+
+- [ ] **11.1** *(now)* `ops/backup.py run demo-estate`. **Expect:** it backs up the site (encrypted) and says where it went.
+- [ ] **11.2** *(now)* Take a decrypted copy where `docs/runbook-data-recovery.md` says, then `ops/backup.py restore-scratch demo-estate <that tar>`. **Expect:** a scratch site `demo-estate-scratch.estavo.invalid` exists, and the output says the live site was not touched. (The age key is not on this host: the decrypting step is yours, as in the drill.)
+- [ ] **11.3** *(now)* `ops/backup.py scratch-get demo-estate "Sales Invoice" --limit 5`. **Expect:** the five newest invoices, including the ones from step 5.
+- [ ] **11.4** *(now)* `ops/backup.py drop-scratch demo-estate`. **Expect:** it removes only the scratch site, and refuses any other name.
+- [ ] **11.5** *(now)* `ops/check_stack.sh`. **Expect:** ALL CHECKS PASSED; the live site was never in maintenance.
+
+---
+
+## What cannot run yet, in one place
+
+| Needs | Steps | What is needed first |
+|---|---|---|
+| Console onboarding *(not built)* | 1.1 to 1.3 use the long way | console v2, later slice |
+| Live Paystack (subaccounts, real card, settled transfer) | 1.5, 6.6 | Paystack KYC |
+| WhatsApp | 3.5, 7.4, 8.5 | Meta app secret and the approved templates (Q12) |
+| A quick staff-pause test | 10.3 | a demo-only date helper, if you want one |
+
+## Sign-off
+
+Date ______  Done by ______  Steps that did not match (number, what you saw): ______________________________________________
