@@ -1,0 +1,16 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<h1>Applicants waiting for you</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+{% for a in waiting %}
+<section class="card">
+	<h2>{{ a.full_name }} · {{ a.unit_name }}</h2>
+	<p class="muted">{{ a.occupation or "" }}{% if a.employer %} at {{ a.employer }}{% endif %} · {{ a.adults or 0 }} adult(s), {{ a.children or 0 }} child(ren) · Guarantor: {{ a.guarantor_name or "none" }}</p>
+	<p>Identity check: <strong>{{ a.nin_check_status }}</strong>{% if a.decision_reason %} · The office says: {{ a.decision_reason }}{% endif %}</p>
+	<form method="post" action="/api/method/estate_ops.rentals.apply_page.owner_act"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="name" value="{{ a.name }}">
+		<label>Reason (needed if you do not agree)<textarea name="reason" rows="2"></textarea></label>
+		<button class="btn btn-primary" name="decision" value="Approve" type="submit">I agree</button>
+		<button class="btn btn-outline" name="decision" value="Reject" type="submit">I do not agree</button></form>
+</section>
+{% else %}<p class="muted">Nobody is waiting for your agreement.</p>{% endfor %}
+{% endblock %}

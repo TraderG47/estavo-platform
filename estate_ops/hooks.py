@@ -84,6 +84,7 @@ website_route_rules = [
 	{"from_route": "/i/<token>", "to_route": "my-estate/issuelink"},
 	{"from_route": "/n/<token>", "to_route": "my-estate/noticelink"},
 	{"from_route": "/l/<token>", "to_route": "my-estate/loginlink"},
+	{"from_route": "/rent-apply/<token>", "to_route": "rent-apply"},
 ]
 
 # Login landing page by role set (not by Role.home_page, which can't express
