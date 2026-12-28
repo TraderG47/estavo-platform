@@ -99,3 +99,40 @@ class TestTheOwnersScreen(Base):
 		apply_page.owner_act(app.name, "Approve", "")
 		self.assertTrue(frappe.cache.get_value(f"rent_owner_flash:{frappe.session.user}"))
 		self.assertEqual(frappe.local.response["location"], "/my-estate/applications")
+
+
+class TestThePagesRenderThroughFrappe(Base):
+	"""The template and its route are served by Frappe's own renderer, not just their logic (a page named in a way Frappe cannot find answered 500 on the live site)."""
+
+	def render(self, path, user="Guest"):
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+
+		from frappe.website.serve import get_response
+
+		frappe.set_user(user)
+		frappe.local.request = Request(EnvironBuilder(path=path).get_environ())
+		frappe.local.form_dict = frappe._dict()
+		frappe.local.response = frappe._dict()
+		response = get_response(path)
+		return response.status_code, response.get_data(as_text=True)
+
+	def test_a_wrong_link_renders_the_plain_page(self):
+		status, body = self.render("/rent-apply/nonsense")
+		self.assertIn(status, (200, 404))
+		self.assertIn("This link is not valid", body)
+
+	def test_a_good_link_renders_the_code_step_then_the_details_form(self):
+		self.invited()
+		status, body = self.render(f"/rent-apply/{self.token}")
+		self.assertEqual(status, 200)
+		self.assertIn("Send me a code", body)
+		apps.verify_code(self.token, self.code())
+		_status, body = self.render(f"/rent-apply/{self.token}")
+		self.assertIn("How your information is used", body)
+		self.assertNotIn(self.token + "<", body.replace('value="' + self.token + '"', ""))  # the token appears only in the forms' hidden fields
+
+	def test_the_owners_screen_renders_for_a_landlord_with_nobody_waiting(self):
+		status, body = self.render("/my-estate/applications", user=make_user("Landlord"))
+		self.assertEqual(status, 200)
+		self.assertIn("Nobody is waiting for your agreement", body)
