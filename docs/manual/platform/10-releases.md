@@ -18,6 +18,7 @@ From `~/estavo` (a worktree on `main`) after the merge, in order:
 ops/build_image.sh main                    # builds estavo-platform:main (takes several minutes; the host is under IO load meanwhile)
 ops/stack.sh sync                          # config and secrets files in place
 ops/stack.sh up -d                         # new containers on the new image
+ops/stack.sh admin-up                       # recreate the admin frontend: `up -d` skips it (it is a profile), and it renders its nginx template only when it starts
 ops/migrate_all.sh                         # each active tenant in turn: maintenance on, backup, migrate, smoke check, maintenance off; stops at the first failure
 ops/stack.sh exec -T backend bench --site <console site> migrate     # the console site is not a tenant: migrate it by hand
 ops/stack.sh reload-map                    # the admin and public frontends re-read their maps
@@ -31,7 +32,7 @@ Migrating may take a while on the first run after a large change. **If `check_st
 
 **Rebuilding the manual PDFs (the last step of every release).** `python3 tools/build_manual_pdf.py` builds three files from `docs/manual` into `~/estavo-stack/manual/` (not in git): `ESTAVO-Platform-Manual.pdf` (A0 to A12, "Flexsource internal"), `ESTAVO-Client-Manual.pdf` (B0 to B12) and `ESTAVO-Resident-Guide.pdf` (B11 alone, to print). It runs inside a throwaway container of the stack image with no network, so nothing is installed on the host. Each page's footer says which commit it was built from and the date. The build **fails** if the client or resident book contains an internal term (the same list the settings reference is checked against) or if a table runs off the page, and it lists every screenshot a chapter refers to that does not exist yet (those print a "screenshot to come" box). Regenerate A12 first if a command changed (`python3 tools/gen_command_reference.py`).
 
-**The ops runner after a release.** `ops/runner.py status`: it should answer. A release that changes `ops/runner.py` needs it restarted (stop the old one by its process id, then start it again as in A1); the cron watchdog starts it if it is down. `ops/stack.sh up -d` mounts its socket folder and key into `backend-console`, the console's own container, and into nothing else. `check_stack.sh` verifies that the shared backend sees neither.
+**The ops runner after a release.** `ops/runner.py status`: it should answer. A release that changes `ops/runner.py` needs it restarted (stop the old one by its process id, then start it again as in A1); the cron watchdog starts it if it is down. `ops/stack.sh up -d` mounts its socket folder and key into `backend-console`, the console's own container, and into nothing else. `check_stack.sh` verifies that the shared backend sees neither, and that the console itself, arriving through the admin frontend as an operator does, can read the key and reach the socket. **If Console > Actions says the runner is "not set up" although the key exists,** the admin frontend is still routing the console to the shared backend: `ops/stack.sh admin-up`, then reload the page.
 
 ## Which checkout to read
 
