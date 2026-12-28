@@ -1,0 +1,69 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+{% if not page.ok %}
+<h1>Registration</h1>
+<section class="card"><p>This link is not valid. Ask the estate office for a new one.</p></section>
+{% elif page.stage == "done" %}
+<h1>Thank you{% if page.name %}, {{ page.name }}{% endif %}</h1>
+<section class="card"><p>Your registration is with the estate office. Your reference is <strong>{{ page.reference }}</strong>. The office will contact you. You can close this page.</p></section>
+{% else %}
+{% set post = "/api/method/estate_ops.rentals.apply_page.act" %}
+<h1>Register to rent {{ page.unit }}</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+{% if page.stage == "code" %}
+<section class="card"><h2>Step 1: confirm it is you</h2>
+	<p>Hello {{ page.invitee }}. We will send a 6-digit code to <strong>{{ page.email }}</strong>.</p>
+	<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="send_code"><button class="btn btn-outline" type="submit">Send me a code</button></form>
+	<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="verify">
+		<label>The code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button class="btn btn-primary" type="submit">Confirm</button></form>
+</section>
+{% else %}
+<form method="post" action="{{ post }}" enctype="multipart/form-data"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="submit">
+<section class="card"><h2>About you</h2>
+	<label>Full name as on your ID<input name="full_name" required></label>
+	<label>Date of birth<input type="date" name="date_of_birth" required></label>
+	<label>Phone<input name="phone" inputmode="tel" required></label>
+	<label>E-mail<input type="email" name="email" value="{{ page.email }}" required></label>
+	<label>NIN (11 digits)<input name="nin" inputmode="numeric" maxlength="11" required></label>
+	<label>Current or last address<textarea name="address" rows="2" required></textarea></label>
+	<label>How long you lived there<input name="years_at_address"></label>
+	<label>Landlord or agent there (name)<input name="prev_landlord_name"></label>
+	<label>Their phone<input name="prev_landlord_phone" inputmode="tel"></label>
+</section>
+<section class="card"><h2>Work</h2>
+	<label>Occupation<input name="occupation" required></label>
+	<label>Employer or business<input name="employer"></label>
+	<label>Work address<textarea name="work_address" rows="2"></textarea></label>
+</section>
+<section class="card"><h2>Next of kin and who will live there</h2>
+	<label>Next of kin<input name="kin_name" required></label>
+	<label>Relationship<input name="kin_relationship"></label>
+	<label>Their phone<input name="kin_phone" inputmode="tel" required></label>
+	<label>Adults<input type="number" min="1" name="adults" value="1" required></label>
+	<label>Children<input type="number" min="0" name="children" value="0"></label>
+</section>
+<section class="card"><h2>Guarantor{% if not page.guarantor_required %} (optional){% endif %}</h2>
+	<label>Name<input name="guarantor_name" {% if page.guarantor_required %}required{% endif %}></label>
+	<label>Phone<input name="guarantor_phone" inputmode="tel" {% if page.guarantor_required %}required{% endif %}></label>
+	<label>Address<textarea name="guarantor_address" rows="2"></textarea></label>
+	<label>Occupation<input name="guarantor_occupation"></label>
+</section>
+<section class="card"><h2>Your ID</h2>
+	<label>Kind of ID<select name="id_type" required><option value="">Choose</option>{% for t in page.id_types %}<option>{{ t }}</option>{% endfor %}</select></label>
+	<label>Front (photo or PDF, up to 5 MB){% if "Front" in page.uploaded %} (already uploaded){% endif %}<input type="file" name="id_front" accept="image/jpeg,image/png,application/pdf" {% if "Front" not in page.uploaded %}required{% endif %}></label>
+	<label>Back (if it has one)<input type="file" name="id_back" accept="image/jpeg,image/png,application/pdf"></label>
+	<label>A selfie (optional)<input type="file" name="id_selfie" accept="image/jpeg,image/png"></label>
+	<p class="muted">Only the Estate President and Administrator can see your ID, and every view is recorded.</p>
+</section>
+<section class="card"><h2>How your information is used</h2>
+	<p class="muted">{{ page.controller }} · notice version {{ page.notice_version }}</p>
+	{% for title, text in page.privacy %}<p><strong>{{ title }}.</strong> {{ text }}</p>{% endfor %}
+	<label><input type="checkbox" name="consent_tenancy" value="1"> I agree that my information is used to consider and manage my tenancy.</label>
+	<label><input type="checkbox" name="consent_nin" value="1"> I agree that my NIN, name and date of birth are checked with the identity checking service.</label>
+	<label><input type="checkbox" name="consent_contact" value="1"> I agree that my previous landlord and my guarantor may be contacted.</label>
+</section>
+<button class="btn btn-primary" type="submit">Submit my registration</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}
