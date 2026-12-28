@@ -114,7 +114,11 @@ class TestPagesRender(IntegrationTestCase):
 		"alerts": [{"id": 3, "kind": "invoice_held", "detail": "no tax number"}],
 	}
 	PLATFORM = {"settings": {"in_force": {"registered": True, "inclusive": False, "rate": 7.5, "flexsource_tax_id": None},
-	                         "history": [{"key": "vat_rate", "value": 7.5, "effective_from": "2000-01-01", "by": "gabriel", "reason": "start"}]},
+	                         "rows": [{"key": "vat_rate", "label": "VAT rate (%)", "value": "7.5", "since": "2000-01-01", "set": True},
+	                                  {"key": "flexsource_tax_id", "label": "Tax number", "value": "not set", "since": "", "set": False},
+	                                  {"key": "bank_name", "label": "Bank", "value": "GTBANK", "since": "2026-12-26", "set": True},
+	                                  {"key": "usd_ngn_rate", "label": "Naira per US dollar", "value": "1500", "since": "2027-01-05", "set": True}],
+	                         "history": [{"key": "bank_name", "value": "GTBANK", "effective_from": "2026-12-26", "by": "gabriel.adeyemo@flexsourceltd.com", "reason": "start"}]},
 	            "books": {"period": "2027-01", "credit_received_liability": 100.0, "income_recognised": 50.0, "vat_payable": 3.75, "invoices": 1},
 	            "alerts": [{"id": 3, "kind": "invoice_held", "tenant": "demo", "environment": "test", "detail": "no tax number"}]}
 
@@ -132,8 +136,10 @@ class TestPagesRender(IntegrationTestCase):
 
 	def test_the_platform_page(self):
 		html = self.render("platform", p=self.PLATFORM, error=None)
-		for needle in ("7.5%", "not set: no Tax Invoice is issued", "₦100.00", "₦3.75", "Coming"):
+		for needle in ("7.5", "not set: no Tax Invoice is issued", "GTBANK", "from 2026-12-26", "Naira per US dollar", "Change them here", "₦100.00", "₦3.75", "Coming"):
 			self.assertIn(needle, html)
+		self.assertNotIn("&#34;GTBANK", html)  # shown as a person reads it, without JSON quotes
+		self.assertNotIn("on the server today", html)  # the note that said the console would take over later
 
 	def test_a_missing_ledger_still_draws(self):
 		self.assertIn("unreachable", self.render("client", c={"error": "unreachable"}, error="unreachable"))

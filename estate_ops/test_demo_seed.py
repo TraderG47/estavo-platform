@@ -52,3 +52,32 @@ class TestDemoSeed(IntegrationTestCase):
 		self.assertEqual(demo_seed.seed(COMPANY, bill=False)["units"], 12)
 		owners = set(frappe.get_all("Unit", filters={"company": COMPANY, "unit_type": "Flat"}, pluck="owner_customer"))
 		self.assertEqual(len(owners), 1)  # one landlord for the block
+
+
+class TestServiceRecords(IntegrationTestCase):
+	"""One record of each service doctype, so forms can be opened. Nothing is sent."""
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		make_company("Demo Service Records Estate")
+		self.addCleanup(frappe.db.rollback)
+		p = patch.dict(frappe.local.conf, {"estavo_staging": 1, "estavo_tenant_type": "estate"})
+		p.start()
+		self.addCleanup(p.stop)
+
+	def test_every_listed_record_is_made_once_and_none_is_skipped(self):
+		company = "Demo Service Records Estate"
+		demo_seed.seed(company, bill=False)
+		again = demo_seed.seed_service_records(company)
+		self.assertEqual(again["skipped"], [])
+		self.assertEqual(again["created"], [], "seed() already made them: a second call must make nothing")
+		for doctype in ("Gate", "Access Code", "Infraction", "Levy Run", "Access Hold", "Move Out Request", "Estate Notice"):
+			self.assertTrue(frappe.db.count(doctype, {"company": company}) if doctype != "Gate" else frappe.db.exists("Gate", "Demo Main Gate"), doctype)
+		codes = frappe.get_all("Access Code", filters={"company": company}, fields=["name", "uses_count"])
+		self.assertEqual(len(codes), 2)
+		self.assertEqual(len(frappe.get_all("Access Code Use", filters={"parent": ["in", [c.name for c in codes]]})), 1)
+		self.assertEqual(frappe.db.get_value("Estate Notice", {"company": company}, "status"), "Draft")
+
+	def test_it_is_refused_off_staging(self):
+		with patch.dict(frappe.local.conf, {"estavo_staging": 0}), self.assertRaises(frappe.PermissionError):
+			demo_seed.seed_service_records("Demo Service Records Estate")

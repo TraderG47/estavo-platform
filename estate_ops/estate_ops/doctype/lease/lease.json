@@ -1,0 +1,298 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-27 18:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "Lease",
+ "field_order": [
+  "unit",
+  "company",
+  "building",
+  "status",
+  "col1",
+  "start_date",
+  "end_date",
+  "terms_section",
+  "rent_frequency",
+  "rent_amount",
+  "invoice_lead_days",
+  "grace_days",
+  "auto_renew",
+  "renters_section",
+  "renters",
+  "billing_customer",
+  "guarantor_section",
+  "guarantor_name",
+  "guarantor_phone",
+  "guarantor_email",
+  "guarantor_address",
+  "recorded_section",
+  "deposit_amount",
+  "deposit_received_on",
+  "deposit_held_by",
+  "agency_fee",
+  "legal_fee",
+  "links_section",
+  "renewed_from",
+  "renewed_to",
+  "activated_on",
+  "activated_by"
+ ],
+ "fields": [
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "options": "Unit",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1,
+   "fetch_from": "unit.company"
+  },
+  {
+   "fieldname": "building",
+   "fieldtype": "Link",
+   "label": "Building",
+   "options": "Building",
+   "read_only": 1,
+   "fetch_from": "unit.building",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nActive\nExpiring\nNotice served\nRenewed\nExpired\nEnded",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "col1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "End date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "terms_section",
+   "fieldtype": "Section Break",
+   "label": "Terms"
+  },
+  {
+   "fieldname": "rent_frequency",
+   "fieldtype": "Select",
+   "label": "Rent paid",
+   "options": "Monthly\nQuarterly\nHalf-yearly\nYearly",
+   "reqd": 1,
+   "description": "Always paid in advance. One invoice never covers more than 12 months."
+  },
+  {
+   "fieldname": "rent_amount",
+   "fieldtype": "Currency",
+   "label": "Rent per period",
+   "reqd": 1,
+   "description": "Changed after activation only through a rent review, never by editing the lease."
+  },
+  {
+   "fieldname": "invoice_lead_days",
+   "fieldtype": "Int",
+   "label": "Invoice lead days",
+   "description": "Left empty: 7 monthly, 14 quarterly, 21 half-yearly, 30 yearly."
+  },
+  {
+   "fieldname": "grace_days",
+   "fieldtype": "Int",
+   "label": "Grace days after the due date",
+   "default": "7"
+  },
+  {
+   "fieldname": "auto_renew",
+   "fieldtype": "Check",
+   "label": "Renew automatically",
+   "default": "0",
+   "description": "Off by default: a renewal is a new lease that staff confirm."
+  },
+  {
+   "fieldname": "renters_section",
+   "fieldtype": "Section Break",
+   "label": "Renters"
+  },
+  {
+   "fieldname": "renters",
+   "fieldtype": "Table",
+   "label": "Renters",
+   "options": "Lease Renter",
+   "reqd": 1,
+   "description": "The first is the lead renter: the one who is billed."
+  },
+  {
+   "fieldname": "billing_customer",
+   "fieldtype": "Link",
+   "label": "Billed to",
+   "options": "Customer",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "guarantor_section",
+   "fieldtype": "Section Break",
+   "label": "Guarantor",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "guarantor_name",
+   "fieldtype": "Data",
+   "label": "Name"
+  },
+  {
+   "fieldname": "guarantor_phone",
+   "fieldtype": "Data",
+   "label": "Phone"
+  },
+  {
+   "fieldname": "guarantor_email",
+   "fieldtype": "Data",
+   "label": "E-mail"
+  },
+  {
+   "fieldname": "guarantor_address",
+   "fieldtype": "Small Text",
+   "label": "Address"
+  },
+  {
+   "fieldname": "recorded_section",
+   "fieldtype": "Section Break",
+   "label": "Recorded only (never billed by ESTAVO)",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "deposit_amount",
+   "fieldtype": "Currency",
+   "label": "Caution deposit"
+  },
+  {
+   "fieldname": "deposit_received_on",
+   "fieldtype": "Date",
+   "label": "Deposit received on"
+  },
+  {
+   "fieldname": "deposit_held_by",
+   "fieldtype": "Data",
+   "label": "Held by"
+  },
+  {
+   "fieldname": "agency_fee",
+   "fieldtype": "Currency",
+   "label": "Agency fee"
+  },
+  {
+   "fieldname": "legal_fee",
+   "fieldtype": "Currency",
+   "label": "Legal fee"
+  },
+  {
+   "fieldname": "links_section",
+   "fieldtype": "Section Break",
+   "label": "History",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "renewed_from",
+   "fieldtype": "Link",
+   "label": "Renews",
+   "options": "Lease",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "renewed_to",
+   "fieldtype": "Link",
+   "label": "Renewed by",
+   "options": "Lease",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "activated_on",
+   "fieldtype": "Datetime",
+   "label": "Activated on",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "activated_by",
+   "fieldtype": "Link",
+   "label": "Activated by",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Estate President",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1
+  }
+ ],
+ "autoname": "LEASE-.#####",
+ "title_field": "unit",
+ "track_changes": 1
+}

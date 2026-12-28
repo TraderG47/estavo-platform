@@ -24,6 +24,7 @@
 import argparse
 import getpass
 import json
+import os
 import sys
 
 from estavo_hooks import jobs as jobs_mod
@@ -105,6 +106,7 @@ def parser():
 	ss = sub.add_parser("statements")  # the issued monthly statements and VAT invoices (all clients, or one)
 	ss.add_argument("tenant", nargs="?")
 	ps_ = sub.add_parser("platform-settings")  # Flexsource's VAT settings and tax number: what is in force, and the history
+	ps_.add_argument("--plain", action="store_true", help="a table a person reads, instead of JSON")
 	pt = sub.add_parser("platform-setting")  # change one (dated; applies from the effective day, never to a month already begun)
 	pt.add_argument("key")
 	pt.add_argument("value")
@@ -132,7 +134,7 @@ def parser():
 def run(h, argv, by=None) -> object:
 	"""The command's answer as data (main prints it as JSON). `h` is the Hooks object."""
 	a = parser().parse_args(argv)
-	by = by or getpass.getuser()
+	by = by or os.environ.get("ESTAVO_OPERATOR") or getpass.getuser()  # the host user ops/tenant.py passes in; getuser() inside the container is only "frappe"
 	tenants = {t["id"]: t for t in h.tenants().values()}
 
 	def tenant(tid):
@@ -207,8 +209,12 @@ def run(h, argv, by=None) -> object:
 		t = tenant(a.tenant) if a.tenant else None
 		return [{k: r[k] for k in ("client", "environment", "period", "invoice_number")} for r in h.ledger.statements(t["id"] if t else None, h.env_of(t) if t else None)]
 	if a.cmd == "platform-settings":
+		import datetime as dt
+
 		from estavo_hooks import platform_settings as ps_mod
-		return ps_mod.snapshot(h.ledger, ps_mod.this_month())
+		today = dt.datetime.now(jobs_mod.LAGOS).date()
+		snap = ps_mod.snapshot(h.ledger, ps_mod.this_month(), today)
+		return ps_mod.plain_text(snap, today) if a.plain else snap
 	if a.cmd == "wa-usage":
 		from estavo_hooks import wa_usage as wa_mod
 		t = tenant(a.tenant)
@@ -297,7 +303,8 @@ def run(h, argv, by=None) -> object:
 
 
 def main(argv=None):
-	print(json.dumps(run(build(), argv), indent=1, default=str))
+	out = run(build(), argv)
+	print(out if isinstance(out, str) else json.dumps(out, indent=1, default=str))
 
 
 if __name__ == "__main__":

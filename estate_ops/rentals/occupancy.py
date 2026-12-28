@@ -2,7 +2,7 @@
 
     Unavailable   under maintenance, in owner use or not lettable: the unit says so, with a reason and dates, and today is inside them
     Vacant        nothing else applies
-    (Occupied, Reserved, Notice served, Holding over follow from the lease records, which arrive with R2: `lease_status_on` is the one place they plug in)
+    Occupied, Reserved, Notice served, Holding over follow from the lease records (`lease_status_on`)
 
 `vacant_since` is set by the system when the unit last became vacant."""
 import frappe
@@ -13,7 +13,22 @@ UNAVAILABLE, VACANT, OCCUPIED, RESERVED, NOTICE, HOLDING = "Unavailable", "Vacan
 
 
 def lease_status_on(unit, day) -> str | None:
-	"""Occupied, Reserved, Notice served or Holding over from the unit's leases. None until the lease records exist (R2)."""
+	"""Occupied, Notice served, Reserved or Holding over, from the unit's leases (rent spec section 12)."""
+	rows = frappe.get_all("Lease", filters={"unit": unit.name, "status": ["in", ("Active", "Expiring", "Notice served", "Expired")]}, fields=["status", "start_date", "end_date"])
+	found = set()
+	for r in rows:
+		start, end = getdate(r.start_date), getdate(r.end_date)
+		if start <= day <= end and r.status == "Notice served":
+			found.add(NOTICE)
+		elif start <= day <= end and r.status in ("Active", "Expiring"):
+			found.add(OCCUPIED)
+		elif start > day and r.status in ("Active", "Expiring"):
+			found.add(RESERVED)
+		elif r.status == "Expired" and day > end:
+			found.add(HOLDING)
+	for status in (NOTICE, OCCUPIED, RESERVED, HOLDING):
+		if status in found:
+			return status
 	return None
 
 

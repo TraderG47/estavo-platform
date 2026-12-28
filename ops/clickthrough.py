@@ -33,6 +33,10 @@ DESK = [
 	"/desk/query-report/General Ledger", "/desk/gateway-transaction", "/desk/whatsapp-message-log",
 	"/desk/move-out-request", "/desk/infraction", "/desk/setup-wizard",
 ]
+# one record FORM of each service doctype (the 18 Dec fault refused every form of a switched-on service while lists still worked). The records come
+# from estate_ops.demo_seed.seed_service_records; a doctype with no record is a failure on a seeded demo estate, not a pass.
+FORMS = ["Gate", "Access Code", "Infraction", "Levy Run", "Access Hold", "Move Out Request", "Estate Notice"]
+REFUSED = ("not permitted", "insufficient permission", "no permission", "not found")
 GUEST = ["/login", "/my-estate", "/gate", "/does-not-exist-xyz"]
 PORTAL = ["/my-estate", "/gate"]
 IGNORE = ("favicon", "socket.io", "net::ERR_ABORTED")
@@ -79,7 +83,7 @@ def errors_in(events):
 async def run():
 	ver = requests.get(f"http://127.0.0.1:{PORT}/json/version", timeout=10).json()
 	tab_info = requests.put(f"http://127.0.0.1:{PORT}/json/new?about:blank", timeout=10).json()
-	report = {"site": SITE, "browser": ver.get("Browser"), "pages": []}
+	report = {"site": SITE, "browser": ver.get("Browser"), "pages": [], "forms": []}
 	async with websockets.connect(tab_info["webSocketDebuggerUrl"], max_size=50_000_000) as ws:
 		tab = Tab(ws)
 		pump = asyncio.create_task(tab.pump())
@@ -113,6 +117,22 @@ async def run():
 			await visit(path, "admin")
 		for path in PORTAL:
 			await visit(path, "admin-portal")
+		for doctype in FORMS:
+			res = await tab.call("Runtime.evaluate", awaitPromise=True, returnByValue=True, expression=(
+				"fetch('/api/resource/' + encodeURIComponent(%s) + '?limit_page_length=1&fields=%%5B%%22name%%22%%5D', {credentials: 'same-origin'})"
+				".then(r => r.status === 200 ? r.json() : {status: r.status}).then(j => JSON.stringify(j))" % json.dumps(doctype)))
+			listed = json.loads(res["result"].get("value") or "{}")
+			rows = listed.get("data") or []
+			if not rows:
+				report["forms"].append({"doctype": doctype, "ok": False, "why": f"no record to open (list answered {listed.get('status', 'empty')})"})
+				continue
+			path = "/desk/%s/%s" % (doctype.lower().replace(" ", "-"), rows[0]["name"])
+			await visit(path, "form")
+			page = report["pages"][-1]
+			text = (await tab.call("Runtime.evaluate", returnByValue=True, expression="document.body.innerText.slice(0, 4000).toLowerCase()"))["result"].get("value", "")
+			refused = [w for w in REFUSED if w in text]
+			report["forms"].append({"doctype": doctype, "name": rows[0]["name"], "ok": not refused and not page["errors"],
+				"why": ("page says: " + refused[0]) if refused else ("; ".join(page["errors"][:2]) if page["errors"] else "")})
 		pump.cancel()
 	return report
 
@@ -139,6 +159,12 @@ def main():
 		print(f"{p['as']:13} {p['status']} {p['path']:36} -> {p['url'][:46]:46} {flag}{len(p['errors'])} errors")
 		for e in p["errors"][:5]:
 			print("      " + e)
+	bad = [f for f in report["forms"] if not f["ok"]]
+	print("record forms: %d opened, %d refused or empty" % (len(report["forms"]) - len(bad), len(bad)))
+	for f in report["forms"]:
+		print("  %-18s %s %s" % (f["doctype"], "ok  " if f["ok"] else "FAIL", f.get("why", "")))
+	if bad:
+		sys.exit(1)
 
 
 if __name__ == "__main__":

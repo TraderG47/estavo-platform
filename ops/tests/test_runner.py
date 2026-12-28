@@ -96,7 +96,8 @@ class TestSigningAndConfirmation(Base):
 		self.assertEqual((second["ok"], second["output"]), (True, "done"))
 		self.assertEqual(len(self.ran), 1)
 		self.assertIn("usd_ngn_rate", self.ran[0])
-		self.assertIn(f"(console: {OP})", " ".join(self.ran[0]))  # who asked travels into the setting's own record
+		self.assertEqual(self.ran[0][self.ran[0].index("--by") + 1], OP)  # the operator, not the host user, is recorded as who made the change
+		self.assertNotIn("console:", " ".join(self.ran[0]))  # and the reason stays as the operator typed it
 
 	def test_a_token_for_other_arguments_a_stale_token_or_none_does_not_run(self):
 		token = self.send("platform_setting", self.SETTING)["confirm_token"]

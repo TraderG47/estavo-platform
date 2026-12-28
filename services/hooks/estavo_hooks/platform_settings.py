@@ -118,6 +118,9 @@ def set_setting(ledger, key: str, value, *, effective_from: dt.date, today: dt.d
 	if len((reason or "").strip()) < 3:
 		raise SettingError("a reason is required (it is kept with the change)")
 	parsed = _parse(key, value)
+	current = _get(ledger, key, effective_from.isoformat())  # what will be in force on that day if nothing is changed
+	if current is not None and current != "" and parsed == current and type(parsed) is type(current):
+		raise SettingError(f"{key} is already {show(parsed)} from {effective_from}: nothing to change")
 	if ledger.platform_setting_rows(key):
 		first_next = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
 		earliest = today if key in PRINTED_KEYS else today.replace(day=1) if key in RATE_KEYS else first_next
@@ -127,12 +130,60 @@ def set_setting(ledger, key: str, value, *, effective_from: dt.date, today: dt.d
 	return {"id": rid, "key": key, "value": parsed, "effective_from": effective_from.isoformat()}
 
 
-def snapshot(ledger, day: dt.date) -> dict:
-	"""What is in force on a day, and the full history, for the CLI and the console."""
-	vat = vat_for(ledger, day, dt.datetime.now(dt.UTC).date())  # the tax number in force today, the rest for the billing month
-	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None, **{k: _get(ledger, k, str(day)) or None for k in KEYS if k.startswith("bank_")},
-	                                                                               **{k: _get(ledger, k, str(day)) for k in RATE_KEYS}}, "history": [
-		{k: r[k] for k in ("id", "key", "value", "effective_from", "by", "reason")} for r in ledger.platform_setting_rows()]}
+LABELS = {"vat_registered": "VAT registered", "prices_include_vat": "Prices include VAT", "vat_rate": "VAT rate (%)", "flexsource_tax_id": "Tax number",
+          "bank_name": "Bank", "bank_account_name": "Account name", "bank_account_number": "Account number", "wa_rate_utility": "WhatsApp rate, utility (US$)",
+          "wa_rate_authentication": "WhatsApp rate, authentication (US$)", "wa_rate_marketing": "WhatsApp rate, marketing (US$)",
+          "wa_rate_service": "WhatsApp rate, service (US$)", "usd_ngn_rate": "Naira per US dollar"}
+VAT_KEYS = ("vat_registered", "prices_include_vat", "vat_rate")
+
+
+def show(value) -> str:
+	"""A stored value as a person reads it: no JSON quotes, yes or no for a switch, nothing for 'not set'."""
+	if value is None or value == "":
+		return "not set"
+	if isinstance(value, bool):
+		return "yes" if value else "no"
+	if isinstance(value, float) and value == int(value):
+		return str(int(value))
+	return str(value)
+
+
+def display_json(raw) -> str:
+	try:
+		return show(json.loads(raw))
+	except (TypeError, ValueError):
+		return str(raw)
+
+
+def snapshot(ledger, month: dt.date, today: dt.date | None = None) -> dict:
+	"""What is in force, and the full history, for the CLI and the console. The VAT keys are shown for the billing month `month` (they change only from the 1st
+	of a month); the tax number, the bank details and the WhatsApp rates (including the dollar rate) apply from the day they were set, so they are shown as of
+	`today`. `rows` lists every setting with the day its value applies from; `in_force` keeps the older, grouped shape."""
+	today = today or dt.datetime.now(dt.UTC).date()
+	vat = vat_for(ledger, month, today)
+	rows = []
+	for key in KEYS:
+		day = month if key in VAT_KEYS else today
+		row = ledger.platform_setting_row_at(key, str(day))
+		value = json.loads(row["value"]) if row else KEYS[key][1]
+		rows.append({"key": key, "label": LABELS[key], "value": show(value), "since": row["effective_from"] if row else "", "set": value not in (None, "")})
+	return {"in_force": {**vat.as_dict(), "flexsource_tax_id": vat.tax_id or None,
+	                     **{k: _get(ledger, k, str(today)) or None for k in KEYS if k.startswith("bank_")},
+	                     **{k: _get(ledger, k, str(today)) for k in RATE_KEYS}},
+	        "rows": rows,
+	        "history": [{**{k: r[k] for k in ("id", "key", "effective_from", "by", "reason")}, "value": display_json(r["value"])} for r in ledger.platform_setting_rows()]}
+
+
+def plain_text(snap: dict, today: dt.date) -> str:
+	"""The same, for a person at the console's Actions page or a terminal."""
+	lines = [f"In force today ({today})", ""]
+	width = max(len(r["label"]) for r in snap["rows"])
+	for r in snap["rows"]:
+		lines.append(f"  {r['label']:<{width}}  {r['value']:<22}" + (f"  (from {r['since']})" if r["since"] else ""))
+	lines += ["", "History (newest last)", ""]
+	for h in snap["history"]:
+		lines.append(f"  #{h['id']:<3} {h['key']:<24} {h['value']:<22} from {h['effective_from']}  by {h['by']}  {h['reason']}")
+	return "\n".join(lines)
 
 
 def this_month(now: dt.datetime | None = None) -> dt.date:

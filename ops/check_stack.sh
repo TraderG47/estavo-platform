@@ -127,5 +127,23 @@ if [ -n "${ESTAVO_ADMIN_BIND:-}" ] && curl -sk -m 5 -o /dev/null "https://$ESTAV
 		&& ok "backend-console has the runner's folders and no per-site admin passwords" || bad "backend-console's mounts are not as designed"
 fi
 
+# the record forms of every service, opened in a real browser by ops/clickthrough.sh demo-estate after each deploy (the 18 Dec fault refused every form of a
+# switched-on service while the lists still worked). check_stack does not open a browser itself (it would mint a Master link on every run): it reads that run's
+# report, and fails if the report is missing, older than the release it follows (the newest file under ops/ or estate_ops/), or has a form that did not open.
+if [ -d "$STACK/clickthrough/demo-estate" ] || [ -n "${ESTAVO_REQUIRE_CLICKTHROUGH:-}" ]; then
+	echo "== record forms (the last ops/clickthrough.sh demo-estate)"
+	rep="$STACK/clickthrough/demo-estate/report.json"
+	if [ ! -f "$rep" ]; then bad "no clickthrough report yet: run ops/clickthrough.sh demo-estate"
+	else
+		if [ -n "$(find "$REPO/ops" "$REPO/estate_ops" -type f -newer "$rep" -name '*.py' 2>/dev/null | head -1)" ]; then bad "the clickthrough report is older than the code on this host: run ops/clickthrough.sh demo-estate"
+		else python3 - "$rep" <<'PY' && ok "every service's record form opened (see the report)" || bad "a record form did not open (ops/clickthrough.sh demo-estate shows which)"
+import json, sys
+forms = json.load(open(sys.argv[1])).get("forms") or []
+sys.exit(0 if forms and all(f.get("ok") for f in forms) else 1)
+PY
+		fi
+	fi
+fi
+
 echo
 [ "$fails" = 0 ] && echo "ALL CHECKS PASSED (${#SITES[@]} sites)" || { echo "$fails CHECK(S) FAILED"; exit 1; }

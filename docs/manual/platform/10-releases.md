@@ -22,10 +22,14 @@ ops/stack.sh admin-up                       # recreate the admin frontend: `up -
 ops/migrate_all.sh                         # each active tenant in turn: maintenance on, backup, migrate, smoke check, maintenance off; stops at the first failure
 ops/stack.sh exec -T backend bench --site <console site> migrate     # the console site is not a tenant: migrate it by hand
 ops/stack.sh reload-map                    # the admin and public frontends re-read their maps
-ops/check_stack.sh                         # must end ALL CHECKS PASSED
+ops/stack.sh exec -T backend bench --site demo-estate.flexsourceltd.com execute estate_ops.demo_seed.seed_service_records   # one record of each service doctype on the demo estate (idempotent)
+ops/clickthrough.sh demo-estate            # a real browser opens a record FORM of every service; exits 1 if any is refused or missing
+ops/check_stack.sh                         # must end ALL CHECKS PASSED (it reads that clickthrough report)
 git -C ~/estavo-cron fetch -q origin && git -C ~/estavo-cron checkout -q --detach origin/main     # the cron jobs run from this checkout
 python3 tools/build_manual_pdf.py          # rebuild the manual PDFs into ~/estavo-stack/manual/ (see below)
 ```
+**Why the clickthrough opens forms, not only lists.** On 18 Dec a service's permission hook answered "no objection" with `None`, which Frappe reads as a refusal: every record of every switched-on service (access codes, gates, fines, levy runs, move-outs) was refused when opened, while lists still worked, and it went unseen for ten days because no test and no check opened a record. Three things now stand against it: `estate_ops/test_service_documents.py` (CI: every doctype of every service, every role with read, service on and off, and no hook may answer `None`), the demo estate holding one record of each service doctype (`demo_seed.seed_service_records`), and the clickthrough opening one form of each in a browser after every deploy. `check_stack.sh` fails if that report is missing, older than the code on the host, or has a form that did not open.
+
 **`ops/migrate_all.sh` is the standard path.** It takes a backup before each site (the rollback point), keeps the site in maintenance mode while it migrates, and **stops on the first failure**: that site stays in maintenance mode and its backup is the way back. Sites already migrated stay on the new release. Fallback, if you must migrate one site by hand: `ops/stack.sh exec -T backend bench --site <site> migrate` (take `ops/backup.py run <tenant>` first, and turn maintenance mode on and off yourself with `ops/tenant.py maintenance <tenant> on|off`).
 
 Migrating may take a while on the first run after a large change. **If `check_stack.sh` reports "admin ping 502"** straight after a deploy, the admin frontend still points at the old backend: `ops/stack.sh reload-map`, then check again (the sequence above already does it). The hooks container runs the new image only after `up -d`: anything new in estavo-hooks is live from then.
