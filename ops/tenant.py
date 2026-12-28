@@ -158,7 +158,8 @@ def whatsapp_credentials(t, token_file: str | None, rotate_verify: bool):
 
 
 def hooks_cli(*args) -> str:
-	return stack("exec", "-T", "hooks", "/home/frappe/frappe-bench/env/bin/python", "-c",
+	# who ran it: the host user (inside the container the user is only "frappe"), recorded as `by` on every change that keeps one
+	return stack("exec", "-T", "-e", f"ESTAVO_OPERATOR={getpass.getuser()}", "hooks", "/home/frappe/frappe-bench/env/bin/python", "-c",
 	             "import sys; sys.path.insert(0, '/home/frappe/frappe-bench/apps/estate_ops/services/hooks'); "
 	             "from estavo_hooks.cli import main; main(sys.argv[1:])", *args)
 
@@ -463,12 +464,14 @@ def main(argv=None):
 	pa.add_argument("--ack", type=int)
 	pa.add_argument("--note", default="")
 	sub.add_parser("lock-prefixes")
-	sub.add_parser("platform-settings")
+	psl = sub.add_parser("platform-settings")
+	psl.add_argument("--plain", action="store_true", help="a table instead of JSON")
 	pst = sub.add_parser("platform-setting")
 	pst.add_argument("key")
 	pst.add_argument("value")
 	pst.add_argument("--effective")
 	pst.add_argument("--reason", default="")
+	pst.add_argument("--by", help="who is recorded as having made the change (default: you; the console's runner passes the operator)")
 	ipd = sub.add_parser("invoice-paid")
 	ipd.add_argument("number")
 	ipd.add_argument("--reference", required=True)
@@ -521,7 +524,8 @@ def main(argv=None):
 		print(json.dumps(paystack_key_migrate() if args.which == "migrate" else paystack_key(args.which)))
 		return None
 	if args.cmd in ("platform-settings", "statements", "platform-ledger"):
-		print(hooks_cli(args.cmd, *([args.tenant] if args.cmd == "statements" and args.tenant else []), *([args.period] if args.cmd == "platform-ledger" else [])).strip())
+		print(hooks_cli(args.cmd, *([args.tenant] if args.cmd == "statements" and args.tenant else []), *([args.period] if args.cmd == "platform-ledger" else []),
+		                *(["--plain"] if args.cmd == "platform-settings" and args.plain else [])).strip())
 		return None
 	if args.cmd in ("wallet", "wallet-credit", "wallet-debit"):
 		extra = ["--category", args.category, "--amount", args.amount, "--reason", args.reason, "--reference", args.reference,
@@ -535,7 +539,7 @@ def main(argv=None):
 		print(hooks_cli("wa-usage", args.tenant, args.period).strip())
 		return None
 	if args.cmd == "platform-setting":
-		print(hooks_cli("platform-setting", args.key, args.value, "--reason", args.reason, "--by", getpass.getuser(), *(["--effective", args.effective] if args.effective else [])).strip())
+		print(hooks_cli("platform-setting", args.key, args.value, "--reason", args.reason, "--by", args.by or getpass.getuser(), *(["--effective", args.effective] if args.effective else [])).strip())
 		return None
 	if args.cmd == "paystack-reconcile":
 		print(hooks_cli("paystack-reconcile", args.tenant, "--since", args.since, *(["--until", args.until] if args.until else []),

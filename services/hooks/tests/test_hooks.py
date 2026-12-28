@@ -742,6 +742,106 @@ class TestBuildingPayee(HooksBase):
 		self.assertEqual(self.api("get", "/v1/payee/Block A", token="wrong").status_code, 401)
 
 
+class TestWhatIsInForceIsShownAsOfTheDaySet(HooksBase):
+	"""The platform-settings view (CLI, console action and console screen): a key that applies from the day it was set is shown from that day, not from the
+	1st of the month; the VAT keys keep the next-month rule. (Gabriel, 27 Dec: the bank details were set on the 26th and showed as empty.)"""
+	DAY_SET = "2027-01-05"  # mid-month; TODAY (2027-01-10) is after it, the 1st of the month is before it
+	FROM_THE_DAY_SET = {"flexsource_tax_id": "TIN-1234567", "bank_name": "Test Bank Plc", "bank_account_name": "TEST ACCOUNT LTD", "bank_account_number": "1111111111",
+	                    "wa_rate_utility": "0.01", "wa_rate_authentication": "0.02", "wa_rate_marketing": "0.03", "wa_rate_service": "0.04", "usd_ngn_rate": "1500"}
+
+	def snap(self, today=TODAY):
+		from estavo_hooks import platform_settings as ps
+		return ps.snapshot(self.h.ledger, today.replace(day=1), today)["in_force"]
+
+	def set(self, key, value, today=TODAY, effective=None):
+		from estavo_hooks import platform_settings as ps
+		return ps.set_setting(self.h.ledger, key, value, effective_from=effective or dt.date.fromisoformat(self.DAY_SET), today=today, by="gabriel", reason="test")
+
+	def test_each_key_that_applies_from_the_day_set_is_shown_from_that_day(self):
+		for key, value in self.FROM_THE_DAY_SET.items():
+			with self.subTest(key=key):
+				self.set(key, value)
+				self.assertEqual(str(self.snap()[key]), value)
+
+	def test_before_the_day_set_it_is_not_in_force_yet(self):
+		self.set("bank_name", "Test Bank Plc")
+		self.assertIsNone(self.snap(dt.date(2027, 1, 4))["bank_name"])
+		self.assertEqual(self.snap(dt.date(2027, 1, 5))["bank_name"], "Test Bank Plc")
+
+	def test_the_bank_box_and_the_view_agree(self):
+		from estavo_hooks import platform_settings as ps
+		for key in ("bank_name", "bank_account_name", "bank_account_number"):
+			self.set(key, self.FROM_THE_DAY_SET[key])
+		box = ps.bank_details(self.h.ledger, TODAY)
+		view = self.snap()
+		self.assertEqual((box["bank"], box["account_name"], box["account_number"]), (view["bank_name"], view["bank_account_name"], view["bank_account_number"]))
+
+	def test_the_vat_keys_keep_the_next_month_rule(self):
+		from estavo_hooks import platform_settings as ps
+		today = dt.date(2027, 1, 10)
+		for key, value in (("vat_rate", "10"), ("vat_registered", "true"), ("prices_include_vat", "true")):
+			with self.subTest(key=key):
+				with self.assertRaises(ps.SettingError):
+					self.set(key, value, today=today, effective=dt.date(2027, 1, 15))  # not this month
+				self.set(key, value, today=today, effective=dt.date(2027, 2, 1))
+		january, february = self.snap(today), self.snap(dt.date(2027, 2, 1))
+		self.assertEqual((january["rate"], january["registered"], january["inclusive"]), (7.5, False, False))  # what was in force for January
+		self.assertEqual((february["rate"], february["registered"], february["inclusive"]), (10, True, True))
+
+	def test_a_change_that_changes_nothing_is_refused(self):
+		from estavo_hooks import platform_settings as ps
+		today = dt.date(2027, 1, 10)
+		first = dt.date(2027, 2, 1)
+		for key, same in (("vat_registered", "false"), ("prices_include_vat", "false"), ("vat_rate", "7.5")):  # the three the test setup has put in force
+			with self.subTest(key=key), self.assertRaisesRegex(ps.SettingError, "nothing to change"):
+				self.set(key, same, today=today, effective=first)
+		self.set("bank_name", "GTBANK")
+		with self.assertRaisesRegex(ps.SettingError, "already GTBANK"):
+			self.set("bank_name", "GTBANK", effective=dt.date(2027, 1, 20))
+		self.set("bank_name", "ZENITH", effective=dt.date(2027, 1, 20))  # a real change is taken
+		with self.assertRaisesRegex(ps.SettingError, "nothing to change"):
+			self.set("bank_name", "ZENITH", effective=dt.date(2027, 3, 1))
+		self.set("bank_name", "GTBANK", effective=dt.date(2027, 3, 1))  # changing back later is a change
+
+	def test_a_change_is_compared_with_what_will_be_in_force_on_its_day_not_today(self):
+		from estavo_hooks import platform_settings as ps
+		today = dt.date(2027, 1, 10)
+		self.set("vat_rate", "10", today=today, effective=dt.date(2027, 2, 1))  # takes over in February
+		with self.assertRaisesRegex(ps.SettingError, "nothing to change"):
+			self.set("vat_rate", "10", today=today, effective=dt.date(2027, 3, 1))  # already what February onwards says
+		self.set("vat_rate", "7.5", today=today, effective=dt.date(2027, 3, 1))  # back to today's value, in March: a change
+
+	def test_the_view_lists_every_setting_with_its_day_and_without_json_quotes(self):
+		from estavo_hooks import platform_settings as ps
+		self.set("bank_name", "GTBANK")
+		self.set("usd_ngn_rate", "1500")
+		snap = ps.snapshot(self.h.ledger, TODAY.replace(day=1), TODAY)
+		rows = {r["key"]: r for r in snap["rows"]}
+		self.assertEqual(set(rows), set(ps.KEYS))  # the bank settings, the rates and the dollar rate are all listed
+		self.assertEqual((rows["bank_name"]["value"], rows["bank_name"]["since"]), ("GTBANK", self.DAY_SET))
+		self.assertEqual(rows["usd_ngn_rate"]["value"], "1500")
+		self.assertEqual(rows["wa_rate_utility"]["value"], "not set")
+		self.assertEqual(rows["vat_registered"]["value"], "no")
+		history = {h["key"]: h["value"] for h in snap["history"]}
+		self.assertEqual(history["bank_name"], "GTBANK")  # not "\"GTBANK\""
+		text = ps.plain_text(snap, TODAY)
+		self.assertIn("GTBANK", text)
+		self.assertNotIn('"GTBANK"', text)
+
+	def test_every_setting_entry_records_the_person_who_ran_it(self):
+		import os
+		from unittest import mock
+
+		from estavo_hooks import cli
+		with mock.patch.dict(os.environ, {"ESTAVO_OPERATOR": "gabriel"}):
+			cli.run(self.h, ["platform-setting", "bank_name", "Test Bank Plc", "--reason", "test", "--effective", self.DAY_SET])
+		row = self.h.ledger.platform_setting_rows("bank_name")[-1]
+		self.assertEqual(row["by"], "gabriel")  # not "frappe", the user inside the container
+		with mock.patch.dict(os.environ, {"ESTAVO_OPERATOR": "gabriel"}):
+			cli.run(self.h, ["platform-setting", "usd_ngn_rate", "1500", "--reason", "test", "--effective", self.DAY_SET, "--by", "someone-else"])
+		self.assertEqual(self.h.ledger.platform_setting_rows("usd_ngn_rate")[-1]["by"], "someone-else")  # an explicit --by still wins
+
+
 class TestTestAndLiveApart(HooksBase):
 	"""Spec 6, phase 3b step 3: two keys, two paths, per-environment objects, and no event crossing over."""
 
@@ -2542,5 +2642,5 @@ class TestBankTransferDetails(HooksBase):
 		self.set("bank_account_number", "0000000001")  # changed again the same day: allowed, because it is only printed
 		self.assertEqual(ps.bank_details(self.h.ledger, TODAY) or {}, {})  # the other two are still unset
 		rows = [r for r in ps.snapshot(self.h.ledger, TODAY)["history"] if r["key"] == "bank_account_number"]
-		self.assertEqual([r["value"] for r in rows], ['"0000000000"', '"0000000001"'])
+		self.assertEqual([r["value"] for r in rows], ["0000000000", "0000000001"])  # shown as a person reads them, without JSON quotes
 		self.assertEqual({r["by"] for r in rows}, {"tester"})
