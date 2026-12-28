@@ -51,6 +51,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **support@flexsourceltd.com** (B0, B12): you confirm the mailbox exists.
 
 ## Answered
+- **Your browser checks of 28 Dec: all passed** · 28 Dec · Console > Platform settings: the "In force today" box lists the bank settings (and the WhatsApp rates and `usd_ngn_rate`), values show without quotes, and a no-op change is refused. All six service forms open on demo-estate as Estate Administrator (gate, access code, fine, levy run, access hold, move-out; the announcement form is the seventh the clickthrough opens). A draft lease on rent-portal with an uploaded agreement is visible to the renter in the portal. Closed.
 - **Runner started** · 27 Dec · You made the key at `~/estavo-stack/secrets/runner/runner.key` (the old one in `secrets/sites` is gone); `check_stack` passes with the console's own container; the runner answers and the watchdog line is in your crontab (the ninja line untouched).
 - **Q64 and Q65** · 26-27 Dec · Q64: the Auditor opens the finance reports, Income Excluding LAWMA, Vacant units, LAWMA Defaulters, Subscriber Payment Log and Staff actions on related accounts; it stays closed on Access Code History, Former Residents, Gate Duty, Guards without a Gate Guard record, Message dry run, Not Opted In and Ownership conflicts (a test per report). Q65: WhatsApp rates are in US dollars with one dated `usd_ngn_rate` (your bank's rate on Meta's last payment); a missing rate holds the month with one alert; the statement line names the rates. Both built in 3w-2, merged and deployed.
 - **Tidy-up of 27 Dec** · Superseded by the single pause (26 Dec): Q62 (new codes blocked on a hold), Q14 (notices muted on a hold) and Q2 (DVAs deactivated at the cut-off) no longer apply: staff tools only are paused, residents, notices and the gate carry on, DVAs are never deactivated. Done: `admin-enforce` ON since 25 Dec; `flexsource_tax_id` set 24 Dec; single sign-on confirmed; phases 2 and 5, console v1, the restore commands and the drill are merged (see Status).
@@ -124,7 +125,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 
 ## Status
 
-Updated 27 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is an old working checkout.
+Updated 28 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is an old working checkout.
 
 | Phase | State |
 |---|---|
@@ -138,6 +139,9 @@ Updated 27 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is a
 | Console v1 | **merged and deployed** 26 Dec |
 | Manual fixes, batches 2 and 3, manual PDFs | **merged**; PDFs built into `~/estavo-stack/manual/` |
 | One pause, 3w-2 (WhatsApp metering), staff two-factor | **merged and deployed** 26-27 Dec |
+| Console v2 (runner, own container), settings view fixes | **merged and deployed** 27-28 Dec |
+| Rent R1a, R1b (payee approval), R2a (leases, documents) | **merged and deployed** 27-28 Dec |
+| Rent R2b-1 (renter registration backend) | **merged** 28 Dec; R2b-2 (registration page, owner screen) in progress |
 | Console v2 slice 1 (runner, Actions page) and the console's own container | **merged and deployed** 27 Dec; **the runner is running** (watchdog in your crontab); key only in `backend-console`; 2FA reset asks for the operator's own code |
 | Rent R1a (owners, unit fields, occupancy, `rentals` service) | **merged and deployed** 27 Dec |
 | Rent R1b (payee box) | **merged and deployed** 27 Dec (tag phase-rent-r1b-2026-12-27) |
