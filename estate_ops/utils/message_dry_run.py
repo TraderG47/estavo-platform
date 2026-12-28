@@ -64,6 +64,7 @@ EXCLUDED = {
 	"estate_ops.portal.moveout.apply_due": "applies move-outs",
 	"estate_ops.access.service.expire_codes": "expires codes, sends nothing",
 	"estate_ops.rentals.leases.daily": "moves leases to Expiring or Expired, sends nothing (renter notices come with R3)",
+	"estate_ops.rentals.applications.daily": "retries NIN checks, expires invitations, deletes rejected applications after 90 days; sends nothing",
 	"estate_ops.payments.jobs.scheduled_reconcile": "verifies open sessions through estavo-hooks",
 	"estate_ops.payments.jobs.retry_unposted": "posts payments",
 	"estate_ops.utils.redact.scrub_sent_email": "rewrites sent mail",

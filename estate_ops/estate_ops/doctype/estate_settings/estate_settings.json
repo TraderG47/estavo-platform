@@ -84,6 +84,11 @@
   "rent_offer_half_yearly",
   "rent_offer_yearly",
   "lease_needs_signed_agreement",
+  "renter_vetting_section",
+  "renter_guarantor_required",
+  "renter_owner_approval",
+  "nin_provider",
+  "privacy_notice_version",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -1182,10 +1187,44 @@
    "label": "A lease needs a signed agreement before it can start",
    "default": "1",
    "description": "Upload the signed agreement to the lease first."
+  },
+  {
+   "fieldname": "renter_vetting_section",
+   "fieldtype": "Section Break",
+   "label": "Renter registration"
+  },
+  {
+   "fieldname": "renter_guarantor_required",
+   "fieldtype": "Check",
+   "label": "A renter must give a guarantor",
+   "default": "1",
+   "description": "Switch off if this estate does not ask for guarantors."
+  },
+  {
+   "fieldname": "renter_owner_approval",
+   "fieldtype": "Check",
+   "label": "The primary owner must agree to each applicant",
+   "default": "1",
+   "description": "After staff review, the primary owner approves or rejects the applicant before a lease can start."
+  },
+  {
+   "fieldname": "nin_provider",
+   "fieldtype": "Select",
+   "label": "NIN verification provider",
+   "options": "Test",
+   "default": "Test",
+   "description": "Chosen by ESTAVO. The Test provider checks nothing real."
+  },
+  {
+   "fieldname": "privacy_notice_version",
+   "fieldtype": "Data",
+   "label": "Privacy notice version",
+   "default": "1",
+   "description": "Recorded with each consent. Change it whenever the estate's privacy notice changes."
   }
  ],
  "links": [],
- "modified": "2026-12-27 18:00:00.000000",
+ "modified": "2026-12-28 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

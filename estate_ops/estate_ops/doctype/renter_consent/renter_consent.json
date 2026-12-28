@@ -1,0 +1,53 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-28 18:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "istable": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "Renter Consent",
+ "field_order": [
+  "kind",
+  "notice_version",
+  "given_on",
+  "ip_address"
+ ],
+ "fields": [
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "label": "Consent",
+   "options": "Tenancy processing\nNIN verification\nContacting previous landlord and guarantor",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "notice_version",
+   "fieldtype": "Data",
+   "label": "Privacy notice version",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "given_on",
+   "fieldtype": "Datetime",
+   "label": "Given on",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ip_address",
+   "fieldtype": "Data",
+   "label": "IP address",
+   "read_only": 1
+  }
+ ],
+ "permissions": []
+}
