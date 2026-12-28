@@ -23,7 +23,7 @@ ops/migrate_all.sh                         # each active tenant in turn: mainten
 ops/stack.sh exec -T backend bench --site <console site> migrate     # the console site is not a tenant: migrate it by hand
 ops/stack.sh reload-map                    # the admin and public frontends re-read their maps
 ops/stack.sh exec -T backend bench --site demo-estate.flexsourceltd.com execute estate_ops.demo_seed.seed_service_records   # one record of each service doctype on the demo estate (idempotent)
-ops/clickthrough.sh demo-estate            # a real browser opens a record FORM of every service; exits 1 if any is refused or missing
+ops/clickthrough.sh demo-estate.flexsourceltd.com            # a real browser opens a record FORM of every service; exits 1 if any is refused or missing
 ops/check_stack.sh                         # must end ALL CHECKS PASSED (it reads that clickthrough report)
 git -C ~/estavo-cron fetch -q origin && git -C ~/estavo-cron checkout -q --detach origin/main     # the cron jobs run from this checkout
 python3 tools/build_manual_pdf.py          # rebuild the manual PDFs into ~/estavo-stack/manual/ (see below)

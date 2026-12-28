@@ -21,8 +21,10 @@ import requests
 import websockets
 
 SITE, TARGET, LINK = sys.argv[1], sys.argv[2], sys.argv[3]  # TARGET: ip:port of the frontend; LINK: the Master link path
+ORIGIN = sys.argv[4] if len(sys.argv) > 4 else f"http://{SITE}"  # where the browser goes: the admin name (https) once the admin channel is enforced
 OUT = pathlib.Path("/out")
-BASE = f"http://{SITE}"
+BASE = ORIGIN
+HOST = BASE.split("://", 1)[1].split("/", 1)[0].split(":", 1)[0]
 CHROME = "/usr/lib/chromium/chromium-headless-shell"
 PORT = 9339
 
@@ -140,7 +142,7 @@ async def run():
 def main():
 	OUT.mkdir(exist_ok=True)
 	chrome = subprocess.Popen([CHROME, f"--remote-debugging-port={PORT}", "--remote-allow-origins=*", "--no-sandbox",
-	                           f"--host-resolver-rules=MAP {SITE} {TARGET}", "--disable-gpu", "about:blank"],
+	                           f"--host-resolver-rules=MAP {HOST} {TARGET}", "--ignore-certificate-errors", "--disable-gpu", "about:blank"],
 	                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 	try:
 		for _ in range(60):
