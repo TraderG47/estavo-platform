@@ -278,9 +278,11 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 	doctype = doc if isinstance(doc, str) else doc.doctype
 	code = service_of_doctype(doctype)
 	if not code:
-		return None
+		return True
 	company = None if isinstance(doc, str) else doc.get("company")
-	return None if (service_enabled(company, code) if company else any_enabled(code)) else False
+	# Frappe treats a controller answer of None as a refusal ("controllers can only deny": only a truthy answer lets the normal role rules decide),
+	# so "no objection" is True, never None
+	return bool(service_enabled(company, code) if company else any_enabled(code))
 
 
 def _query_for(code):

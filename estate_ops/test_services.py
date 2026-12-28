@@ -64,8 +64,19 @@ class TestEstateDefaults(ServicesBase):
 		self.assertIs(services.has_permission(frappe._dict(doctype="Access Code", company=COMPANY)), False)
 		self.assertEqual(services.query_access_codes(), "1=0")
 		self.switch("access_codes", 1)
-		self.assertIsNone(services.has_permission(frappe._dict(doctype="Access Code", company=COMPANY)))
+		self.assertIs(services.has_permission(frappe._dict(doctype="Access Code", company=COMPANY)), True)
 		self.assertIsNone(services.query_access_codes())
+
+	def test_a_document_of_an_enabled_service_is_not_refused_by_frappe_and_one_of_a_disabled_service_is(self):
+		"""Frappe's document-level check treats a controller answer of None as a refusal: the hook must say True when it has no objection."""
+		from estate_ops.utils.role_users import make_user
+
+		user = make_user("Estate Administrator")
+		doc = frappe.get_doc({"doctype": "Gate", "gate_name": "G", "company": COMPANY})
+		with patch.object(services, "service_enabled", return_value=True), patch.object(services, "any_enabled", return_value=True):
+			self.assertTrue(frappe.has_permission("Gate", "read", doc, user=user))
+		with patch.object(services, "service_enabled", return_value=False), patch.object(services, "any_enabled", return_value=False):
+			self.assertFalse(frappe.has_permission("Gate", "read", doc, user=user))
 
 	def test_its_whatsapp_commands_answer_as_unknown_and_leave_help(self):
 		self.switch("access_codes", 0)

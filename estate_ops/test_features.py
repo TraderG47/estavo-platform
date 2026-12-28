@@ -107,7 +107,7 @@ class TestEntitlements(FeaturesBase):
 		self.assertIs(services.has_permission(kind), False)
 		self.assertTrue(frappe.db.exists("Infraction Type", kind.name))  # kept
 		self.install(sorted(features.base_set("estate")))
-		self.assertIsNone(services.has_permission(kind))
+		self.assertIs(services.has_permission(kind), True)
 
 
 class TestSubscriptionPage(FeaturesBase):
