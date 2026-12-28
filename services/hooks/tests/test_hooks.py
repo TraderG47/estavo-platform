@@ -2642,5 +2642,5 @@ class TestBankTransferDetails(HooksBase):
 		self.set("bank_account_number", "0000000001")  # changed again the same day: allowed, because it is only printed
 		self.assertEqual(ps.bank_details(self.h.ledger, TODAY) or {}, {})  # the other two are still unset
 		rows = [r for r in ps.snapshot(self.h.ledger, TODAY)["history"] if r["key"] == "bank_account_number"]
-		self.assertEqual([r["value"] for r in rows], ['"0000000000"', '"0000000001"'])
+		self.assertEqual([r["value"] for r in rows], ["0000000000", "0000000001"])  # shown as a person reads them, without JSON quotes
 		self.assertEqual({r["by"] for r in rows}, {"tester"})
