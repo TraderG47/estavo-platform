@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-27 16:00:00.000000",
+ "modified": "2026-12-27 17:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -21,6 +21,9 @@
   "environment",
   "previous",
   "new",
+  "requested_by",
+  "approved_by",
+  "approval_request",
   "reason"
  ],
  "fields": [
@@ -73,6 +76,27 @@
    "fieldname": "reason",
    "label": "Reason",
    "fieldtype": "Small Text",
+   "read_only": 1
+  },
+  {
+   "fieldname": "requested_by",
+   "label": "Asked by",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "label": "Approved by",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approval_request",
+   "label": "Approval request",
+   "fieldtype": "Link",
+   "options": "Approval Request",
    "read_only": 1
   }
  ],
