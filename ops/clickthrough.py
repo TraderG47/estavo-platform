@@ -20,7 +20,8 @@ import time
 import requests
 import websockets
 
-SITE, TARGET, LINK = sys.argv[1], sys.argv[2], sys.argv[3]  # TARGET: ip:port of the frontend; LINK: the Master link path
+SITE, TARGET = sys.argv[1], sys.argv[2]  # TARGET: ip:port of the frontend (sys.argv[3] is unused: it was a Master link, which checks never use)
+CHECK_EMAIL = "estavo-check@check.estavo.invalid"
 ORIGIN = sys.argv[4] if len(sys.argv) > 4 else f"http://{SITE}"  # where the browser goes: the admin name (https) once the admin channel is enforced
 OUT = pathlib.Path("/out")
 BASE = ORIGIN
@@ -114,7 +115,14 @@ async def run():
 
 		for path in GUEST:
 			await visit(path, "guest")
-		await visit(LINK, "master-link")  # opens the Master's desk session and redirects to /desk
+		await visit("/login", "check-login")
+		password = pathlib.Path("/run/check.pw").read_text().strip()  # the check account's password: mounted by clickthrough.sh, never printed or logged
+		res = await tab.call("Runtime.evaluate", awaitPromise=True, returnByValue=True, expression=(
+			"fetch('/api/method/login', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, "
+			"body: new URLSearchParams({usr: %s, pwd: %s})}).then(r => r.status)" % (json.dumps(CHECK_EMAIL), json.dumps(password))))
+		if res["result"].get("value") != 200:
+			raise SystemExit(f"the check account could not sign in (HTTP {res['result'].get('value')}): ops/tenant.py check-account <tenant>")
+		del password
 		for path in DESK:
 			await visit(path, "admin")
 		for path in PORTAL:

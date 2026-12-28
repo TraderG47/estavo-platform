@@ -53,38 +53,39 @@ for site in "${SITES[@]}"; do
 	unknown="$code $(cat "$W/body")"
 	[ "${admin%% *}" != 200 ] && [ "$admin" = "$unknown" ] && ok "Administrator refused like an unknown user" || bad "Administrator login: '$admin' vs unknown '$unknown'"
 
-	# The Master enters through a one-time signed link (ops/master.py), never the login page.
+	# Desk sessions come from the tenant's own CHECK ACCOUNT (a staging-only user, ops/tenant.py check-account), never from a Master link: a Master link mails
+	# alerts@ every time it is used, and a check that sends it several times a day teaches everyone to ignore the one alert that matters. A customer tenant
+	# gets no desk session from a check at all: it is read through bench, read-only.
 	tenant=$(python3 "$REPO/ops/registry.py" list | awk -F'\t' -v s="$site" '$2 == s {print $1}')
-	url=$(python3 "$REPO/ops/master.py" open "$tenant" --reason "check_stack.sh" 2>/dev/null)
-	path="/${url#https://*/}"
-	if [ "$ENFORCED" = 1 ]; then  # the rules are on: the link works only on the admin channel (and is not spent by a public attempt)
-		code=$(req "$site" "$path" -c "$W/public.jar")
-		# (every visitor gets a cookie sid=Guest; a real session is any other value)
-		[ "$code" = 404 ] && ! awk '$6 == "sid" && $7 != "Guest" {f = 1} END {exit !f}' "$W/public.jar" 2>/dev/null && ok "a Master link on the public path is refused" || bad "Master link on the public path -> $code"
-		code=$(areq "$tenant" "$path" -c "$jar")
-		[ "$code" = 302 ] || [ "$code" = 303 ] || [ "$code" = 200 ] && grep -q sid "$jar" && ok "Master link opens a session on the admin channel" || { bad "admin Master link -> $code $(head -c 160 "$W/body")"; continue; }
-		code=$(areq "$tenant" "$path")
-		[ "$code" = 404 ] && ok "a used Master link is refused" || bad "Master link reused -> $code"
-		code=$(req "$site" /api/method/frappe.auth.get_logged_user -b "$jar")
-		grep -q 'master@estavo.example' "$W/body" && bad "the Master session works on the public path" || ok "the Master session is refused on the public path"
-		code=$(areq "$tenant" '/api/resource/Company?fields=["name"]' -b "$jar")
-	else
-		code=$(req "$site" "$path" -c "$jar")
-		[ "$code" = 302 ] || [ "$code" = 303 ] || [ "$code" = 200 ] && grep -q sid "$jar" && ok "Master link opens a session" || { bad "Master link -> $code $(head -c 160 "$W/body")"; continue; }
-		code=$(req "$site" "$path")
-		[ "$code" = 404 ] && ok "a used Master link is refused" || bad "Master link reused -> $code"
-		code=$(req "$site" '/api/resource/Company?fields=["name"]' -b "$jar")
+	[ "$ENFORCED" = 1 ] || { ok "the admin channel is not enforced: desk-session checks skipped"; continue; }
+	case "$(python3 "$REPO/ops/registry.py" get "$tenant" staging 2>/dev/null)" in 1|True|true) staging=1 ;; *) staging=0 ;; esac
+	if [ "$staging" != 1 ]; then
+		n=$("$REPO/ops/stack.sh" exec -T backend bench --site "$site" execute frappe.client.get_count --kwargs '{"doctype": "Company"}' 2>/dev/null | tail -1)
+		[ "$n" = 1 ] && ok "customer tenant: read through bench, no desk session ($n Company)" || bad "customer tenant: Company count '$n' (read-only check through bench)"
+		continue
 	fi
+	chk="$STACK/secrets/checks/$site.check"
+	[ -f "$chk" ] || { bad "no check account for $tenant: ops/tenant.py check-account $tenant"; continue; }
+	CHK=estavo-check@check.estavo.invalid
+	# the check account is an admin-only account: refused on the public path like an unknown user, accepted on the admin channel
+	code=$(req "$site" /api/method/login --data-urlencode usr=$CHK --data-urlencode "pwd@$chk" -c "$W/public.jar")
+	pubcheck="$code $(cat "$W/body")"
+	[ "${pubcheck%% *}" != 200 ] && ! awk '$6 == "sid" && $7 != "Guest" {f = 1} END {exit !f}' "$W/public.jar" 2>/dev/null && ok "the check account is refused on the public path" || bad "the check account on the public path -> $code"
+	code=$(areq "$tenant" /api/method/login --data-urlencode usr=$CHK --data-urlencode "pwd@$chk" -c "$jar")
+	[ "$code" = 200 ] && grep -q sid "$jar" && ok "the check account opens a session on the admin channel" || { bad "check account sign-in on the admin channel -> $code $(head -c 160 "$W/body")"; continue; }
+	req "$site" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null
+	grep -q "$CHK" "$W/body" && bad "the check account's session works on the public path" || ok "the check account's session is refused on the public path"
+	code=$(areq "$tenant" '/api/resource/Company?fields=["name"]' -b "$jar")
 	companies=$(python3 -c 'import json,sys; print(",".join(r["name"] for r in json.load(open(sys.argv[1]))["data"]))' "$W/body" 2>/dev/null)
 	expected=$(python3 "$REPO/ops/registry.py" get "$tenant" company.name)
 	[ "$companies" = "$expected" ] && ok "sees only its own Company ($companies)" || bad "Companies seen: '$companies', expected '$expected'"
 
 	for other in "${SITES[@]}"; do
 		[ "$other" = "$site" ] && continue
-		if [ "$ENFORCED" = 1 ]; then areq "${other%%.*}" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null; else req "$other" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null; fi
-		if grep -q 'master@estavo.example' "$W/body"; then bad "$site's session is valid on $other"; else ok "$site's session is refused on $other"; fi
+		areq "${other%%.*}" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null
+		if grep -q "$CHK" "$W/body"; then bad "$site's session is valid on $other"; else ok "$site's session is refused on $other"; fi
 	done
-	if [ "$ENFORCED" = 1 ]; then areq "$tenant" /api/method/logout -b "$jar" >/dev/null; else req "$site" /api/method/logout -b "$jar" >/dev/null; fi
+	areq "$tenant" /api/method/logout -b "$jar" >/dev/null
 done
 
 # the admin channel, when it runs: answers for every tenant, refuses a public name, and a forged header changes nothing on the public path
