@@ -58,3 +58,17 @@ class TestCheckAccount(IntegrationTestCase):
 		self.conf(estavo_staging=1)
 		with patch("sys.stdin", io.StringIO("")), self.assertRaises(frappe.ValidationError):
 			check_account.set_password()
+
+	def test_the_account_is_made_with_validation_on_as_it_is_on_a_real_site(self):
+		"""Frappe refuses `.invalid` addresses except while tests run (frappe.in_test), which is how an address it refuses first failed a real migrate."""
+		self.conf(estavo_staging=1)
+		with patch.object(frappe, "in_test", False), patch.object(frappe, "log_error") as logged:
+			check_account._apply()
+		logged.assert_not_called()
+		self.assertTrue(frappe.db.exists("User", check_account.EMAIL))
+
+	def test_a_failure_to_make_the_account_never_stops_a_migrate(self):
+		self.conf(estavo_staging=1)
+		with patch.object(check_account, "_apply", side_effect=RuntimeError("boom")), patch.object(frappe, "log_error") as logged:
+			check_account.apply()
+		logged.assert_called_once()

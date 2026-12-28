@@ -21,7 +21,7 @@ import requests
 import websockets
 
 SITE, TARGET = sys.argv[1], sys.argv[2]  # TARGET: ip:port of the frontend (sys.argv[3] is unused: it was a Master link, which checks never use)
-CHECK_EMAIL = "estavo-check@check.estavo.invalid"
+CHECK_EMAIL = "estavo-check@estavo.example"
 ORIGIN = sys.argv[4] if len(sys.argv) > 4 else f"http://{SITE}"  # where the browser goes: the admin name (https) once the admin channel is enforced
 OUT = pathlib.Path("/out")
 BASE = ORIGIN
