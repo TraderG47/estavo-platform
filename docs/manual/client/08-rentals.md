@@ -34,3 +34,9 @@ Nobody can sign up by themselves. The office invites a person for a particular u
 
 ### Settings for rentals (B2)
 *Rent agreements* (which frequencies you offer, whether a signed agreement is required) and *Renter registration* (guarantor required, owner must agree, privacy notice version).
+
+### Rent held for owners
+
+Rent that renters pay online goes straight to the building's payee. Rent paid in cash or by deposit is recorded as a normal payment and stays with the estate until the Finance Office pays it to the owner. **Rent held for owners** (Reports) lists, for each owner and building, what was collected this way, what has been handed over and what is still held. A co-owned building's rent is split by the owners' shares on the day it was paid.
+
+To record a payment to an owner, open the report and choose **Record a handover**: pick the building, the owner, the amount and the cash or bank account it was paid from. The estate cannot hand over more than it holds. A handover is never edited or deleted; if it was a mistake, open it and choose **Reverse this handover**.

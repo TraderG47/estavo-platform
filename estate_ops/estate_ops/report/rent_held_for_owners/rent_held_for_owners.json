@@ -1,0 +1,25 @@
+{
+ "add_total_row": 1,
+ "columns": [],
+ "disabled": 0,
+ "doctype": "Report",
+ "filters": [],
+ "idx": 0,
+ "is_standard": "Yes",
+ "letter_head": null,
+ "modified": "2026-12-29 12:00:00.000000",
+ "module": "Estate Ops",
+ "name": "Rent held for owners",
+ "prepared_report": 0,
+ "ref_doctype": "Rent Handover",
+ "report_name": "Rent held for owners",
+ "report_type": "Script Report",
+ "roles": [
+  {"role": "Finance Office"},
+  {"role": "Estate President"},
+  {"role": "Estate Administrator"},
+  {"role": "Estate Office"},
+  {"role": "Auditor"},
+  {"role": "System Manager"}
+ ]
+}

@@ -141,6 +141,7 @@ Use **rent-portal**, the rental staging site, signed in as a staff member who ho
 - [ ] **12.9** *(now)* **Books.** In the estate's accounts open the journal entry for that payment. **Expect:** *Rent Payable to Owners* debited and the Paystack clearing account credited by the same amount (Q66: tell me if your accountant wants it booked differently).
 - [ ] **12.10** *(now)* **Late fees.** In the estate settings switch on *Rent late fees* (a flat amount). Leave an invoice unpaid past its due date plus the grace days. **Expect:** after the next daily run a **separate** invoice for the fee, flagged as a late fee; the rent invoice is unchanged and the period shows *Overdue*. Open the fee invoice and press *Waive this late fee* (with a reason). **Expect:** it is cancelled, and no second fee appears the next day.
 - [ ] **12.11** *(now)* **Retention.** Mark the lease as in dispute (*Actions, Mark as in dispute*). **Expect:** the form shows the dispute, and the change log records who and why. (The ID images are deleted 12 months after the last lease ends unless a dispute is open; only the automated tests can show that today.)
+- [ ] **12.9** *(after the next deploy)* Rent paid in cash: record a Payment Entry in mode Cash against a rent invoice, open Rent held for owners. **Expect:** each owner listed with their share held; *Record a handover* lowers it, refuses more than is held, and the new Journal Entry debits Rent Payable to Owners. *Reverse this handover* on the record puts it back, once.
 
 ---
 
