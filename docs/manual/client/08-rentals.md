@@ -16,6 +16,8 @@ _Status: **Partly live**: switched on for estates and rental businesses that let
 - Each night a lease inside its final window shows as *Expiring*, and the day after it ends it shows as *Expired* unless it has been renewed.
 - **Documents** are private and versioned: uploading the same type again replaces the earlier one without deleting it. A renter's ID document is visible only to the Estate President and the Administrator.
 
+**The rent schedule.** When a lease is activated ESTAVO lists every rent period of its term (the *Rent schedule* button on the lease). Periods count from the lease start date, so a lease that starts on the 31st has periods on the 28th, 30th or 31st as the month allows. Rent is due on the first day of each period. **Nothing is prorated, so a term must be a whole number of periods** (a yearly lease from 1 March runs to 28 February): activation is refused otherwise, and the message names the end dates that fit. If a lease ends early the period the renter is already in stays (it was billed in advance) and the later periods are marked *Stopped*. Once rent has been invoiced the start date and frequency can no longer change. Invoices, part payments and late fees follow in the next release.
+
 **Where the buttons are.** On a **lease** form: *Activate* (a draft), then under *Actions*: *Change terms*, *Renew* and *Mark as in dispute*. On the **Renter Application** list: *Invite a renter*. On an application form: *Take for review*, then *Decision* (*Approve* or *Reject*), and *View ID (recorded)* for the President and Administrator.
 
 ### Registering a renter

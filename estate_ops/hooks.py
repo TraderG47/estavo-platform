@@ -340,6 +340,7 @@ permission_query_conditions = {
 	# the Rent module (spec 8.1 rules, plus: a renter's ID document is for the President and Administrator only)
 	"Lease": "estate_ops.services.query_rentals",
 	"Lease Change Log": "estate_ops.services.query_rentals",
+	"Rent Schedule": "estate_ops.services.query_rentals",
 	"Renter Application": "estate_ops.services.query_rentals",
 	"Renter ID File": "estate_ops.services.query_rentals",
 	"Renter ID View": "estate_ops.services.query_rentals",
@@ -373,6 +374,7 @@ permission_query_conditions = {
 has_permission = {
 	"Lease": "estate_ops.services.has_permission",
 	"Lease Change Log": "estate_ops.services.has_permission",
+	"Rent Schedule": "estate_ops.services.has_permission",
 	"Renter Application": "estate_ops.services.has_permission",
 	"Renter ID File": "estate_ops.services.has_permission",
 	"Renter ID View": "estate_ops.services.has_permission",

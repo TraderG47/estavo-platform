@@ -3,9 +3,9 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, today
+from frappe.utils import add_days, add_months, today
 
-from estate_ops.rentals import leases, occupancy, owners
+from estate_ops.rentals import leases, occupancy, owners, schedule
 from estate_ops.utils.estate_test_fixtures import make_company, make_unit, set_estate_setting
 from estate_ops.utils.role_users import make_user
 
@@ -19,6 +19,9 @@ class Base(IntegrationTestCase):
 		               patch("estate_ops.services.any_enabled", return_value=True)):
 			target.start()
 			self.addCleanup(target.stop)
+		p = patch.object(schedule, "require_whole_term")  # these tests are about leases, with dates chosen for their own windows; test_schedule.py tests the real rule
+		p.start()
+		self.addCleanup(p.stop)
 		set_estate_setting(self, self.company, rent_offer_monthly=1, rent_offer_quarterly=1, rent_offer_half_yearly=1, rent_offer_yearly=1, lease_needs_signed_agreement=1)
 		self.unit = make_unit(self.company, lettable=1)
 		self.renters = []
@@ -28,7 +31,7 @@ class Base(IntegrationTestCase):
 			self.renters.append(name)
 
 	def lease(self, start=None, end=None, unit=None, save=True, renters=None, **kw):
-		doc = frappe.get_doc({"doctype": "Lease", "unit": (unit or self.unit).name, "start_date": start or add_days(today(), -30), "end_date": end or add_days(today(), 335),
+		doc = frappe.get_doc({"doctype": "Lease", "unit": (unit or self.unit).name, "start_date": start or add_days(today(), -30), "end_date": end or add_days(add_months(start or add_days(today(), -30), 12), -1),
 		                      "rent_frequency": "Yearly", "rent_amount": 1200000, "renters": [{"customer": c} for c in (self.renters[:1] if renters is None else renters)], **kw})
 		if save:
 			doc.insert(ignore_permissions=True)

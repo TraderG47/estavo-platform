@@ -6,6 +6,7 @@ frappe.ui.form.on("Lease", {
 			.then((r) => { frm.reload_doc(); return r; });
 		const button = (label, fn, group) => frm.add_custom_button(__(label), () => frm.is_dirty() ? frappe.msgprint(__("Save first.")) : fn(), group ? __(group) : undefined);
 		const s = frm.doc.status;
+		if (s !== "Draft") frm.add_custom_button(__("Rent schedule"), () => frappe.set_route("List", "Rent Schedule", { lease: frm.doc.name }));
 		if (s === "Draft") {
 			button("Activate", () => frappe.confirm(__("Activate this lease? Its dates and rent can then change only with a reason."), () => call("activate")));
 			return;

@@ -15,7 +15,7 @@ from frappe import _
 from frappe.utils import add_days, date_diff, getdate, now_datetime, today
 
 from estate_ops import roles
-from estate_ops.rentals import owners
+from estate_ops.rentals import owners, schedule
 
 LEASE, DOCUMENT, CHANGE_LOG = "Lease", "Lease Document", "Lease Change Log"
 DRAFT, ACTIVE, EXPIRING, NOTICE, RENEWED, EXPIRED, ENDED = "Draft", "Active", "Expiring", "Notice served", "Renewed", "Expired", "Ended"
@@ -132,10 +132,12 @@ def activate(name: str) -> str:
 		frappe.throw(_("Only a draft lease is activated."))
 	if needs_signed_agreement(lease.company) and not signed_agreement(name):
 		frappe.throw(_("Upload the signed agreement to this lease first."))
+	schedule.require_whole_term(lease)
 	lease.flags.activating = True
 	_change_status(lease, ACTIVE)
 	lease.activated_on, lease.activated_by = now_datetime(), frappe.session.user
 	lease.save(ignore_permissions=True)  # the role was checked above
+	schedule.rebuild(lease)
 	if lease.get("renewed_from"):  # the term this one continues is now Renewed
 		old = frappe.get_doc(LEASE, lease.renewed_from)
 		if old.status in (ACTIVE, EXPIRING, NOTICE, EXPIRED):
@@ -158,9 +160,15 @@ def change_terms(name: str, field: str, value: str, reason: str) -> str:
 	if lease.status in (RENEWED, ENDED):
 		frappe.throw(_("This lease has ended."))
 	old = lease.get(field)
+	if field in ("rent_frequency", "start_date") and schedule.billed(name):
+		frappe.throw(_("Rent has been invoiced on this lease: the frequency and the start date can no longer change, because the periods are anchored to the start date."))
 	lease.flags.terms_change = True
 	lease.set(field, value)
+	if lease.status in LIVE and field != "end_date" or (field == "end_date" and getdate(value) > getdate(old)):
+		schedule.require_whole_term(lease)  # a later end must fit whole periods; an earlier end (the renter leaves early) keeps the period it is in
 	lease.save(ignore_permissions=True)
+	if lease.status in LIVE + (EXPIRED,):
+		schedule.rebuild(lease)
 	frappe.get_doc({"doctype": CHANGE_LOG, "lease": name, "field": lease.meta.get_label(field), "old_value": str(old or ""), "new_value": str(value),
 	                "reason": reason.strip(), "changed_by": frappe.session.user, "changed_on": now_datetime()}).insert(ignore_permissions=True)
 	return "changed"
@@ -205,8 +213,14 @@ def renew(name: str, start_date: str, end_date: str, rent_amount: float | None =
 
 
 def daily():
-	"""Active leases show as Expiring inside their window, and run out (Expired) the day after they end unless renewed. Scheduled work goes on whatever the licence."""
+	"""A live lease with no rent schedule (activated before the schedule existed) gets one. Active leases show as Expiring inside their window, and run out (Expired) the day after they end unless renewed. Scheduled work goes on whatever the licence."""
 	day = getdate(today())
+	for name in frappe.get_all(LEASE, filters={"status": ["in", LIVE]}, pluck="name"):
+		if not frappe.db.exists(schedule.ROW, {"lease": name}):
+			try:
+				schedule.rebuild(frappe.get_doc(LEASE, name))
+			except Exception:
+				frappe.log_error(title="Rent schedule could not be made", message=name)
 	for row in frappe.get_all(LEASE, filters={"status": ["in", (ACTIVE, EXPIRING)]}, fields=["name"]):
 		lease = frappe.get_doc(LEASE, row.name)
 		if getdate(lease.end_date) < day:
