@@ -402,3 +402,91 @@ class TestDataProtection(Base):
 		apps.submit(self.token, self.data(religion="x", salary=1000), CONSENTS)
 		doc = frappe.get_doc(apps.APP, name)
 		self.assertFalse(doc.get("religion") or doc.get("salary"))
+
+
+class TestIdImageRetention(Base):
+	"""Approved renters' ID images are deleted 12 months after the lease ends, unless a dispute is open (rent spec 17.4). The NIN result stays."""
+
+	def setUp(self):
+		super().setUp()
+		set_estate_setting(self, self.company, rent_offer_yearly=1)
+
+	def approved(self, decided_days_ago=1):
+		app = self.submitted()
+		customer = frappe.get_doc({"doctype": "Customer", "customer_name": f"Ret Renter {frappe.generate_hash(length=5)}", "customer_type": "Individual"}).insert(ignore_permissions=True)
+		frappe.db.set_value(apps.APP, app.name, {"status": "Approved", "renter_customer": customer.name, "decided_on": add_days(today(), -decided_days_ago)})
+		return app.name, customer.name
+
+	def lease_for(self, customer, status, end_days_ago, dispute=0):
+		unit = make_unit(self.company, lettable=1)
+		doc = frappe.get_doc({"doctype": "Lease", "unit": unit.name, "start_date": add_days(today(), -end_days_ago - 365), "end_date": add_days(today(), -end_days_ago),
+		                      "rent_frequency": "Yearly", "rent_amount": 1200000, "renters": [{"customer": customer}]}).insert(ignore_permissions=True)
+		frappe.db.set_value("Lease", doc.name, {"status": status, "dispute_open": dispute})
+		return doc.name
+
+	def files(self, name):
+		return frappe.db.count(apps.ID_FILE, {"application": name})
+
+	def test_images_go_a_year_after_the_last_lease_ended_and_the_nin_result_stays(self):
+		name, customer = self.approved()
+		self.lease_for(customer, "Expired", apps.ID_KEEP_DAYS + 5)
+		self.assertTrue(self.files(name))
+		apps.daily()
+		self.assertEqual(self.files(name), 0)
+		row = frappe.db.get_value(apps.APP, name, ["id_images_deleted_on", "nin_check_status", "status"], as_dict=True)
+		self.assertEqual(str(row.id_images_deleted_on), today())
+		self.assertEqual((row.nin_check_status, row.status), ("Match", "Approved"))
+		self.assertFalse(frappe.db.exists("File", {"attached_to_doctype": apps.ID_FILE}) and frappe.db.exists("File", {"attached_to_name": ["like", f"%{name}%"]}))
+
+	def test_nothing_goes_before_the_year_is_up(self):
+		name, customer = self.approved()
+		self.lease_for(customer, "Ended", apps.ID_KEEP_DAYS - 5)
+		apps.daily()
+		self.assertTrue(self.files(name))
+
+	def test_an_open_dispute_keeps_the_images_until_it_is_cleared(self):
+		name, customer = self.approved()
+		lease = self.lease_for(customer, "Expired", apps.ID_KEEP_DAYS + 30, dispute=1)
+		apps.daily()
+		self.assertTrue(self.files(name))
+		frappe.db.set_value("Lease", lease, "dispute_open", 0)
+		apps.daily()
+		self.assertEqual(self.files(name), 0)
+
+	def test_a_renter_with_a_live_lease_keeps_them_whatever_an_older_lease_did(self):
+		name, customer = self.approved()
+		self.lease_for(customer, "Ended", apps.ID_KEEP_DAYS + 90)
+		self.lease_for(customer, "Active", -100)
+		apps.daily()
+		self.assertTrue(self.files(name))
+
+	def test_a_renter_who_never_got_a_lease_loses_them_a_year_after_approval(self):
+		name, _customer = self.approved(decided_days_ago=apps.ID_KEEP_DAYS - 3)
+		apps.daily()
+		self.assertTrue(self.files(name))
+		frappe.db.set_value(apps.APP, name, "decided_on", add_days(today(), -(apps.ID_KEEP_DAYS + 1)))
+		apps.daily()
+		self.assertEqual(self.files(name), 0)
+
+	def test_an_application_still_under_review_is_never_touched_by_the_rule(self):
+		app = self.submitted()
+		frappe.db.set_value(apps.APP, app.name, "decided_on", add_days(today(), -(apps.ID_KEEP_DAYS + 50)))
+		apps.daily()
+		self.assertTrue(self.files(app.name))
+
+	def test_the_dispute_action_is_for_office_staff_needs_a_note_and_is_logged(self):
+		from estate_ops.rentals import leases
+
+		_name, customer = self.approved()
+		lease = self.lease_for(customer, "Active", -100)
+		frappe.set_user(make_user("Finance Office"))
+		with self.assertRaises(frappe.PermissionError):
+			leases.set_dispute(lease, 1, "Deposit")
+		frappe.set_user(self.office)
+		with self.assertRaises(frappe.ValidationError):
+			leases.set_dispute(lease, 1, " ")
+		self.assertEqual(leases.set_dispute(lease, 1, "Deposit disagreement"), "open")
+		self.assertEqual(frappe.db.get_value("Lease", lease, "dispute_open"), 1)
+		log = frappe.get_all("Lease Change Log", filters={"lease": lease, "field": "Dispute open"}, fields=["new_value", "reason"])
+		self.assertEqual((log[0].new_value, log[0].reason), ("1", "Deposit disagreement"))
+		self.assertEqual(leases.set_dispute(lease, 0, "Settled"), "cleared")

@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-27 18:00:00.000000",
+ "modified": "2026-12-29 07:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -42,6 +42,8 @@
   "links_section",
   "renewed_from",
   "renewed_to",
+  "dispute_open",
+  "dispute_note",
   "activated_on",
   "activated_by"
  ],
@@ -252,6 +254,22 @@
    "fieldtype": "Link",
    "label": "Activated by",
    "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "dispute_open",
+   "fieldtype": "Check",
+   "label": "Dispute open",
+   "default": "0",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "While a dispute is open the renters' ID images are kept. Set and cleared with a note, from the lease's own action."
+  },
+  {
+   "fieldname": "dispute_note",
+   "fieldtype": "Small Text",
+   "label": "Dispute note",
    "read_only": 1,
    "no_copy": 1
   }

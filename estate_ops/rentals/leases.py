@@ -167,6 +167,22 @@ def change_terms(name: str, field: str, value: str, reason: str) -> str:
 
 
 @frappe.whitelist(methods=["POST"])
+def set_dispute(name: str, open: int, note: str) -> str:
+	"""Mark a lease as in dispute (or clear it), with a note, logged. While a dispute is open the renters' ID images are not deleted."""
+	_staff()
+	if len((note or "").strip()) < 3:
+		frappe.throw(_("Say what the dispute is, or why it is closed."))
+	before = frappe.db.get_value(LEASE, name, "dispute_open")
+	if before is None:
+		frappe.throw(_("There is no such lease."))
+	new = 1 if int(open) else 0
+	frappe.db.set_value(LEASE, name, {"dispute_open": new, "dispute_note": note.strip()})
+	frappe.get_doc({"doctype": CHANGE_LOG, "lease": name, "field": "Dispute open", "old_value": str(int(before or 0)), "new_value": str(new), "reason": note.strip(),
+	                "changed_by": frappe.session.user, "changed_on": now_datetime()}).insert(ignore_permissions=True)
+	return "open" if new else "cleared"
+
+
+@frappe.whitelist(methods=["POST"])
 def renew(name: str, start_date: str, end_date: str, rent_amount: float | None = None, rent_frequency: str | None = None) -> str:
 	"""A new Draft lease that continues this one. The old lease becomes Renewed when the new one is activated."""
 	_staff()

@@ -1,0 +1,29 @@
+// Leases: the actions the server already has (activate, change terms, renew, dispute) as buttons. The server decides who may; a refused call shows its message.
+frappe.ui.form.on("Lease", {
+	refresh(frm) {
+		if (frm.is_new()) return;
+		const call = (method, args) => frappe.call({ method: "estate_ops.rentals.leases." + method, args: Object.assign({ name: frm.doc.name }, args), freeze: true })
+			.then((r) => { frm.reload_doc(); return r; });
+		const button = (label, fn, group) => frm.add_custom_button(__(label), () => frm.is_dirty() ? frappe.msgprint(__("Save first.")) : fn(), group ? __(group) : undefined);
+		const s = frm.doc.status;
+		if (s === "Draft") {
+			button("Activate", () => frappe.confirm(__("Activate this lease? Its dates and rent can then change only with a reason."), () => call("activate")));
+			return;
+		}
+		if (["Renewed", "Ended"].includes(s)) return;
+		button("Change terms", () => frappe.prompt([
+			{ fieldname: "field", fieldtype: "Select", label: __("What changes"), options: ["start_date", "end_date", "rent_frequency"], reqd: 1 },
+			{ fieldname: "value", fieldtype: "Data", label: __("New value (a date as YYYY-MM-DD, or the frequency)"), reqd: 1 },
+			{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },
+		], (v) => call("change_terms", v), __("Change terms")), "Actions");
+		button("Renew", () => frappe.prompt([
+			{ fieldname: "start_date", fieldtype: "Date", label: __("New start date"), reqd: 1, default: frappe.datetime.add_days(frm.doc.end_date, 1) },
+			{ fieldname: "end_date", fieldtype: "Date", label: __("New end date"), reqd: 1 },
+			{ fieldname: "rent_amount", fieldtype: "Currency", label: __("Rent (leave as it is to keep the same)"), default: frm.doc.rent_amount },
+		], (v) => call("renew", v).then((r) => r.message && frappe.set_route("Form", "Lease", r.message)), __("Renew as a new draft lease")), "Actions");
+		button(frm.doc.dispute_open ? "Close the dispute" : "Mark as in dispute", () => frappe.prompt(
+			{ fieldname: "note", fieldtype: "Small Text", label: frm.doc.dispute_open ? __("Why it is closed") : __("What the dispute is"), reqd: 1 },
+			(v) => call("set_dispute", { open: frm.doc.dispute_open ? 0 : 1, note: v.note }), __("Dispute")), "Actions");
+		if (frm.doc.dispute_open) frm.dashboard.add_comment(__("A dispute is open: the renters' ID images are kept until it is closed. {0}", [frappe.utils.escape_html(frm.doc.dispute_note || "")]), "orange", true);
+	},
+});

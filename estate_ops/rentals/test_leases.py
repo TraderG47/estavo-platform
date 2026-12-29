@@ -286,3 +286,23 @@ class TestDocuments(Base):
 		with patch("estate_ops.services.service_enabled", return_value=False), patch("estate_ops.services.any_enabled", return_value=False):
 			frappe.set_user(make_user("Estate Administrator"))
 			self.assertEqual(frappe.get_list("Lease Document", filters={"lease": doc.name}), [])
+
+
+class TestTheFormButtons(IntegrationTestCase):
+	"""R2a shipped the lease and review actions as server methods with no button on any form, so staff could not activate a lease. Every action has a button now."""
+
+	def test_each_action_is_wired_to_a_button_and_each_script_is_hooked(self):
+		import pathlib
+
+		js = pathlib.Path(frappe.get_app_path("estate_ops", "public", "js"))
+		lease, review, invite = (js / "lease.js").read_text(), (js / "renter_application.js").read_text(), (js / "renter_application_list.js").read_text()
+		for method in ("activate", "change_terms", "renew", "set_dispute"):
+			self.assertIn(f'"{method}"', lease)
+			self.assertTrue(getattr(leases, method))
+		for method in ("start_review", "decide", "view_id"):
+			self.assertTrue(method in review)
+		self.assertIn("estate_ops.rentals.applications.invite", invite)
+		hooks = frappe.get_hooks()
+		self.assertIn("public/js/lease.js", hooks["doctype_js"]["Lease"])
+		self.assertIn("public/js/renter_application.js", hooks["doctype_js"]["Renter Application"])
+		self.assertIn("public/js/renter_application_list.js", hooks["doctype_list_js"]["Renter Application"])
