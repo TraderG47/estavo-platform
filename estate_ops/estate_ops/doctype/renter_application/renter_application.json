@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-28 18:00:00.000000",
+ "modified": "2026-12-29 07:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -76,7 +76,8 @@
   "owner_decided_by",
   "owner_decided_on",
   "renter_customer",
-  "renter_contact"
+  "renter_contact",
+  "id_images_deleted_on"
  ],
  "fields": [
   {
@@ -472,6 +473,14 @@
    "label": "Renter (contact)",
    "options": "Contact",
    "read_only": 1
+  },
+  {
+   "fieldname": "id_images_deleted_on",
+   "fieldtype": "Date",
+   "label": "ID images deleted on",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "The ID images are deleted 12 months after the renter's last lease ends (or 12 months after approval if no lease was made), unless a dispute is open. The NIN result stays."
   }
  ],
  "permissions": [

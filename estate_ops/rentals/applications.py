@@ -409,6 +409,49 @@ def daily():
 	cutoff = add_days(today(), -REJECTED_KEEP_DAYS)
 	for name in frappe.get_all(APP, filters={"status": REJECTED, "decided_on": ["<", cutoff]}, pluck="name"):
 		purge(name)
+	for name in id_images_due():
+		try:
+			delete_id_images(name)
+		except Exception:
+			frappe.log_error(title="Renter application: ID image retention failed", message=name)
+
+
+ID_KEEP_DAYS = 365  # approved renters' ID images are deleted 12 months after the lease ends (spec 17.4)
+ENDED_LEASES = ("Expired", "Ended", "Renewed")
+
+
+def id_images_due(today_=None) -> list:
+	"""Approved applications whose ID images are due for deletion: the renter's leases have all ended (Expired, Ended or Renewed onward) and the last end date was more
+	than 12 months ago, no lease of theirs has a dispute open; or no lease was ever made and 12 months passed since approval (the purpose is gone). The NIN result stays."""
+	day = getdate(today_ or today())
+	due = []
+	for name, customer, decided in frappe.db.sql(
+			"""select a.name, a.renter_customer, a.decided_on from `tabRenter Application` a where a.status = %s and ifnull(a.id_images_deleted_on, '') = ''
+			and exists (select 1 from `tabRenter ID File` f where f.application = a.name)""", (APPROVED,)):
+		leases = frappe.db.sql(
+			"""select l.status, l.end_date, l.dispute_open from `tabLease` l join `tabLease Renter` r on r.parent = l.name where r.customer = %s""", (customer,)) if customer else []
+		if leases:
+			if any(status not in ENDED_LEASES or dispute for status, _end, dispute in leases):
+				continue
+			if date_diff(day, max(getdate(end) for _s, end, _d in leases)) <= ID_KEEP_DAYS:
+				continue
+		elif not decided or date_diff(day, getdate(decided)) <= ID_KEEP_DAYS:
+			continue
+		due.append(name)
+	return due
+
+
+def delete_id_images(name: str):
+	"""Delete the ID image files and their records; the application and the NIN result stay. Logged as a comment on the application."""
+	frappe.flags.renter_application_purge = True
+	try:
+		for row in frappe.get_all(ID_FILE, filters={"application": name}, pluck="name"):
+			_drop_file_record(row)
+	finally:
+		frappe.flags.renter_application_purge = False
+	frappe.db.set_value(APP, name, "id_images_deleted_on", today())
+	frappe.get_doc({"doctype": "Comment", "comment_type": "Info", "reference_doctype": APP, "reference_name": name,
+	                "content": "ID images deleted by the retention rule (12 months after the last lease ended)."}).insert(ignore_permissions=True)
 
 
 def purge(name: str):

@@ -16,6 +16,8 @@ _Status: **Partly live**: switched on for estates and rental businesses that let
 - Each night a lease inside its final window shows as *Expiring*, and the day after it ends it shows as *Expired* unless it has been renewed.
 - **Documents** are private and versioned: uploading the same type again replaces the earlier one without deleting it. A renter's ID document is visible only to the Estate President and the Administrator.
 
+**Where the buttons are.** On a **lease** form: *Activate* (a draft), then under *Actions*: *Change terms*, *Renew* and *Mark as in dispute*. On the **Renter Application** list: *Invite a renter*. On an application form: *Take for review*, then *Decision* (*Approve* or *Reject*), and *View ID (recorded)* for the President and Administrator.
+
 ### Registering a renter
 Nobody can sign up by themselves. The office invites a person for a particular unit:
 1. **Invite** from the unit: enter the person's name and e-mail address. They get a personal link that works for **7 days** and only until they submit.
@@ -26,7 +28,7 @@ Nobody can sign up by themselves. The office invites a person for a particular u
 6. If your estate requires it (on by default), the **primary owner must agree** before the approval is final. They are e-mailed and decide in **My estate > Applicants waiting for you**. They see the applicant's work, household and check result, not their ID or contact details.
 7. Approval creates the renter, ready to be put on a lease.
 
-**Privacy.** ID images cannot be opened from the application; only the Estate President and Administrator can view them, through one button, and **every view is recorded**. Nothing is sent by WhatsApp. A **rejected application is deleted with its images 90 days after the decision**. Your lawyer should approve the privacy notice and the agreement texts; ESTAVO supplies a plain default and does not review legal wording.
+**Privacy.** ID images cannot be opened from the application; only the Estate President and Administrator can view them, through one button, and **every view is recorded**. Nothing is sent by WhatsApp. A **rejected application is deleted with its images 90 days after the decision**. An **approved renter's ID images are deleted 12 months after their last lease ends** (or 12 months after approval if no lease was ever made); the NIN result and the application stay. **A lease in dispute keeps the images:** on the lease, *Actions, Mark as in dispute* (with a note; *Close the dispute* when it is settled). Both are logged. Your lawyer should approve the privacy notice and the agreement texts; ESTAVO supplies a plain default and does not review legal wording.
 
 ### Settings for rentals (B2)
 *Rent agreements* (which frequencies you offer, whether a signed agreement is required) and *Renter registration* (guarantor required, owner must agree, privacy notice version).
