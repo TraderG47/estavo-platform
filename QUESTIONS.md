@@ -128,7 +128,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 
 ## Status
 
-Updated 28 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is an old working checkout.
+Updated 29 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is an old working checkout.
 
 | Phase | State |
 |---|---|
@@ -144,7 +144,9 @@ Updated 28 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is a
 | One pause, 3w-2 (WhatsApp metering), staff two-factor | **merged and deployed** 26-27 Dec |
 | Console v2 (runner, own container), settings view fixes | **merged and deployed** 27-28 Dec |
 | Rent R1a, R1b (payee approval), R2a (leases, documents) | **merged and deployed** 27-28 Dec |
-| Rent R2b-1 (renter registration backend) | **merged** 28 Dec; R2b-2 (registration page, owner screen) in progress |
+| Rent R2b (registration backend, page, owner screen, ID image retention, lease dispute, form buttons) | **merged and deployed** 28-29 Dec (the staff buttons on leases and applications were missing until 29 Dec) |
+| Rent R3a (schedule), R3b (rent invoices), R3c (online rent to the payee; hooks change), R3d (late fees) | **built, CI running** 29 Dec; to merge and deploy together. Open: Q66 (how rent is booked). Still in R3: rent fees on offline rent (month end), receipts check |
+| Clickthrough opens guest pages; docs/known-pitfalls.md | **merged and deployed** 29 Dec; `check_stack` ALL CHECKS PASSED |
 | Console v2 slice 1 (runner, Actions page) and the console's own container | **merged and deployed** 27 Dec; **the runner is running** (watchdog in your crontab); key only in `backend-console`; 2FA reset asks for the operator's own code |
 | Rent R1a (owners, unit fields, occupancy, `rentals` service) | **merged and deployed** 27 Dec |
 | Rent R1b (payee box) | **merged and deployed** 27 Dec (tag phase-rent-r1b-2026-12-27) |
