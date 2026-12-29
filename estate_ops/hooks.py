@@ -222,6 +222,7 @@ fixtures = [
 					"Sales Invoice-charge_kind",
 					"Sales Invoice-levy_run",
 					"Sales Invoice-rent_schedule",
+					"Sales Invoice-rent_late_fee",
 					"Sales Invoice-infraction",
 					"Payment Entry-gateway_account",
 					"Payment Entry-gateway_environment",

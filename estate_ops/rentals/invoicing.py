@@ -11,25 +11,28 @@
   (it would otherwise be invoiced again at once)."""
 import frappe
 from frappe import _
-from frappe.utils import add_days, flt, getdate, today
+from frappe.utils import add_days, add_months, flt, getdate, today
 
 from estate_ops.rentals import leases, owners, schedule
 
 RENT_ITEM, RENT_ACCOUNT, RENT_GROUP, KIND = "Rent", "Rent Payable to Owners", "Rent", "Rent"
 
 
-def ensure_rent_item(company: str) -> str:
-	"""The Rent Item and its liability account for this company; safe to re-run."""
+LATE_ITEM = "Rent late fee"
+
+
+def ensure_rent_item(company: str, item_code: str = RENT_ITEM) -> str:
+	"""The Rent Item (or the late-fee Item) and the liability account for this company; safe to re-run. Both are booked to Rent Payable to Owners: rent and its late fees are paid to the payee."""
 	from estate_ops.billing import setup
 
 	abbr = frappe.db.get_value("Company", company, "abbr")
 	account = setup._ensure_liability_account(company, abbr, RENT_ACCOUNT)
 	if not frappe.db.exists("Item Group", RENT_GROUP):
 		frappe.get_doc({"doctype": "Item Group", "item_group_name": RENT_GROUP, "parent_item_group": "All Item Groups"}).insert(ignore_permissions=True)
-	if not frappe.db.exists("Item", RENT_ITEM):
-		frappe.get_doc({"doctype": "Item", "item_code": RENT_ITEM, "item_name": RENT_ITEM, "item_group": RENT_GROUP, "stock_uom": "Nos", "is_stock_item": 0,
+	if not frappe.db.exists("Item", item_code):
+		frappe.get_doc({"doctype": "Item", "item_code": item_code, "item_name": item_code, "item_group": RENT_GROUP, "stock_uom": "Nos", "is_stock_item": 0,
 		                "include_item_in_manufacturing": 0}).insert(ignore_permissions=True)
-	item = frappe.get_doc("Item", RENT_ITEM)
+	item = frappe.get_doc("Item", item_code)
 	row = next((d for d in item.get("item_defaults") if d.company == company), None)
 	if not row:
 		item.append("item_defaults", {"company": company, "income_account": account})
@@ -114,6 +117,99 @@ def sync_status(day=None, company=None) -> int:
 	return changed
 
 
+# -- late fees (rent spec 6) ----------------------------------------------------------------------------------------------------------------
+def late_fee_settings(company: str) -> dict | None:
+	"""The estate's late-fee rule, or None while it is off (the default)."""
+	row = frappe.db.get_value("Estate Settings", company, ["rent_late_fee_enabled", "rent_late_fee_type", "rent_late_fee_flat", "rent_late_fee_percent", "rent_late_fee_repeat",
+	                                                       "rent_late_fee_max_times"], as_dict=True)
+	if not row or not row.rent_late_fee_enabled:
+		return None
+	return {"percent": (row.rent_late_fee_type or "").startswith("Percent"), "flat": flt(row.rent_late_fee_flat), "pct": flt(row.rent_late_fee_percent), "repeat": bool(row.rent_late_fee_repeat),
+	        "max": max(int(row.rent_late_fee_max_times or 1), 1)}
+
+
+def late_fees_owed(row_due_date, grace_days: int, rule: dict, day) -> int:
+	"""How many late fees should exist for a period by `day`: the first the day after the due date plus grace; with repeat on, one more each month it stays unpaid, up to the cap."""
+	since = add_days(row_due_date, int(grace_days or 0) + 1)
+	if getdate(day) < getdate(since):
+		return 0
+	if not rule["repeat"]:
+		return 1
+	n = 1
+	while n < rule["max"] and getdate(add_months(since, n)) <= getdate(day):
+		n += 1
+	return n
+
+
+def late_fee_amount(rule: dict, outstanding_rent: float) -> float:
+	return round(flt(outstanding_rent) * rule["pct"] / 100, 2) if rule["percent"] else flt(rule["flat"])
+
+
+def raise_late_fees(day=None, company=None) -> int:
+	"""Raise the late fees that are due. Each is its OWN invoice to the lead renter (never added to the rent), for the flat amount or a percentage of the rent still owing on
+	that period; the fee is never charged on a late fee. A fee that was waived (its invoice cancelled) still counts toward the period's total, so it is never raised again."""
+	from estate_ops.billing import monthly
+
+	day, made = getdate(day or today()), 0
+	rules = {}
+	for row in frappe.get_all(schedule.ROW, filters={"status": schedule.OVERDUE, "invoice": ["is", "set"], **({"company": company} if company else {})},
+	                          fields=["name", "lease", "company", "unit", "due_date", "period_start", "period_end", "invoice"]):
+		rule = rules.setdefault(row.company, late_fee_settings(row.company))
+		if not rule:
+			continue
+		lease = frappe.db.get_value("Lease", row.lease, ["status", "grace_days", "billing_customer"], as_dict=True)
+		if lease.status not in leases.LIVE + (leases.EXPIRED,):
+			continue
+		have = frappe.db.count("Sales Invoice", {"rent_schedule": row.name, "rent_late_fee": 1})  # waived (cancelled) ones count too
+		if have >= late_fees_owed(row.due_date, lease.grace_days, rule, day):
+			continue
+		outstanding = flt(frappe.db.get_value("Sales Invoice", row.invoice, "outstanding_amount"))
+		amount = late_fee_amount(rule, outstanding)
+		if outstanding <= 0 or amount <= 0:
+			continue
+		try:
+			frappe.db.savepoint("rent_late_fee")
+			ensure_rent_item(row.company, LATE_ITEM)
+			unit = frappe.get_doc("Unit", row.unit)
+			label = _("Late fee for rent due {0}").format(frappe.utils.formatdate(row.due_date, "d MMM yyyy"))
+			inv = monthly.make_invoice(row.company, unit, lease.billing_customer, KIND, [{"item": LATE_ITEM, "amount": amount, "description": f"{label} ({unit.name})"}],
+				row.period_start, day, label=label, posting_date=day)
+			frappe.db.set_value("Sales Invoice", inv.name, {"rent_schedule": row.name, "rent_late_fee": 1})
+			made += 1
+			frappe.db.commit()
+		except Exception:
+			frappe.db.rollback(save_point="rent_late_fee")
+			frappe.log_error(title="Rent late fee failed", message=row.name)
+	return made
+
+
+@frappe.whitelist(methods=["POST"])
+def waive_late_fee(invoice: str, reason: str) -> str:
+	"""Waive an UNPAID late fee: its invoice is cancelled, with the reason recorded. Above the estate's waiver threshold the request waits for the Estate President
+	(approvals.gate_submit): the first call sends it, and once it is approved the same call goes through. The fee still counts toward its period's total."""
+	from estate_ops import approvals, roles
+
+	roles.require((roles.PRESIDENT, roles.ADMIN, roles.FINANCE), _("Only the Estate President, Administrator or Finance Office waive a late fee."))
+	if len((reason or "").strip()) < 3:
+		frappe.throw(_("Give the reason."))
+	doc = frappe.get_doc("Sales Invoice", invoice)
+	if not doc.get("rent_late_fee") or doc.docstatus != 1:
+		frappe.throw(_("This is not a raised late fee."))
+	if flt(doc.outstanding_amount) < flt(doc.grand_total):
+		frappe.throw(_("Part of this late fee has been paid: it cannot be waived."))
+	approvals.gate_submit(doc, approvals.WAIVER, flt(doc.grand_total), doc.company, f"Waive a rent late fee of {doc.grand_total}: {reason.strip()}")
+	user = frappe.session.user
+	frappe.set_user("Administrator")
+	try:
+		doc.flags.ignore_permissions = True
+		doc.cancel()
+	finally:
+		frappe.set_user(user)
+	frappe.get_doc({"doctype": "Comment", "comment_type": "Info", "reference_doctype": "Sales Invoice", "reference_name": invoice,
+	                "content": f"Late fee waived by {user}: {reason.strip()}"}).insert(ignore_permissions=True)
+	return "waived"
+
+
 def daily(company=None):
 	"""Invoice the rows that are due, then bring every row's status up to date. Scheduled work goes on whatever the licence. (`company` narrows it, for tests.)"""
 	for name in due_rows(company=company):
@@ -127,3 +223,4 @@ def daily(company=None):
 			frappe.db.rollback(save_point="rent_invoice")
 			frappe.log_error(title="Rent invoice failed", message=name)
 	sync_status(company=company)
+	raise_late_fees(company=company)

@@ -11,7 +11,7 @@ from estate_ops.rentals.test_leases import Base
 REAL_WHOLE_TERM = schedule.require_whole_term
 
 
-class TestRentInvoices(Base):
+class InvoiceBase(Base):
 	def setUp(self):
 		super().setUp()
 		for target in (patch.object(schedule, "require_whole_term", REAL_WHOLE_TERM), patch.object(frappe.db, "commit"), patch.object(frappe, "sendmail")):
@@ -34,6 +34,13 @@ class TestRentInvoices(Base):
 	def rows(self, lease):
 		return schedule.rows_of(lease.name)
 
+	def other_unit(self):
+		from estate_ops.utils.estate_test_fixtures import make_unit
+
+		return make_unit(self.company, lettable=1)
+
+
+class TestRentInvoices(InvoiceBase):
 	def test_the_first_period_is_invoiced_once_with_one_rent_line_to_the_lead_renter(self):
 		doc = self.monthly()
 		made = [invoicing.invoice_row(n) for n in invoicing.due_rows(company=self.company)]
@@ -95,11 +102,6 @@ class TestRentInvoices(Base):
 		self.assertEqual(self.made(), 1)
 		self.assertTrue(first and second)
 
-	def other_unit(self):
-		from estate_ops.utils.estate_test_fixtures import make_unit
-
-		return make_unit(self.company, lettable=1)
-
 	def test_the_period_follows_its_invoice(self):
 		doc = self.monthly()
 		invoicing.daily(self.company)
@@ -148,3 +150,107 @@ class TestRentInvoices(Base):
 		self.assertTrue(frappe.sendmail.called)
 		self.assertEqual(frappe.sendmail.call_args.kwargs["recipients"], ["renter@example.invalid"])
 		self.assertNotIn("http", frappe.sendmail.call_args.kwargs["message"])  # no pay link until online rent payment exists (R3c)
+
+
+class TestLateFees(InvoiceBase):
+	"""Late fees (rent spec 6): off by default, flat or percent, once or repeated to a cap, their own invoice, never a fee on a fee, waivers through approvals."""
+
+	def overdue(self, **settings):
+		from estate_ops.utils.estate_test_fixtures import set_estate_setting
+
+		if settings:
+			set_estate_setting(self, self.company, rent_late_fee_enabled=1, **settings)
+		doc = self.monthly()
+		invoicing.daily(self.company)
+		row = self.rows(doc)[0]
+		frappe.db.set_value("Lease", doc.name, "grace_days", 3)
+		self.since = add_days(row.due_date, 4)  # the first day a fee is owed: due date + 3 grace days + 1
+		invoicing.sync_status(self.since, company=self.company)
+		self.assertEqual(frappe.db.get_value("Rent Schedule", row.name, "status"), "Overdue")
+		return doc, row
+
+	def fees(self, row):
+		return frappe.get_all("Sales Invoice", filters={"rent_schedule": row.name, "rent_late_fee": 1}, fields=["name", "grand_total", "docstatus", "customer", "charge_kind"], order_by="creation")
+
+	def test_off_by_default_nothing_is_raised_however_late(self):
+		doc, row = self.overdue()
+		self.assertEqual(invoicing.raise_late_fees(add_days(self.since, 90), self.company), 0)
+		self.assertEqual(self.fees(row), [])
+
+	def test_a_flat_fee_is_its_own_invoice_raised_once_the_day_after_grace_and_not_a_day_earlier(self):
+		doc, row = self.overdue(rent_late_fee_type="Flat amount", rent_late_fee_flat=5000)
+		self.assertEqual(invoicing.raise_late_fees(add_days(self.since, -1), self.company), 0)
+		self.assertEqual(invoicing.raise_late_fees(self.since, self.company), 1)
+		fee = self.fees(row)
+		self.assertEqual([(f.grand_total, f.customer, f.charge_kind) for f in fee], [(5000.0, self.renters[0], "Rent")])
+		self.assertNotEqual(fee[0].name, row.invoice)
+		self.assertEqual(frappe.db.get_value("Sales Invoice", row.invoice, "grand_total"), 250000)  # never added to the rent
+		self.assertEqual(invoicing.raise_late_fees(add_days(self.since, 40), self.company), 0)  # repeat is off: once
+
+	def test_a_percent_fee_is_of_the_rent_still_owing_and_never_of_a_late_fee(self):
+		doc, row = self.overdue(rent_late_fee_type="Percent of the overdue rent", rent_late_fee_percent=2, rent_late_fee_repeat=1, rent_late_fee_max_times=3)
+		frappe.db.set_value("Sales Invoice", row.invoice, "outstanding_amount", 100000)
+		invoicing.raise_late_fees(self.since, self.company)
+		invoicing.raise_late_fees(add_months(self.since, 1), self.company)
+		self.assertEqual([f.grand_total for f in self.fees(row)], [2000.0, 2000.0])  # 2% of the 100,000 still owing each time, not of the fee
+
+	def test_repeating_fees_stop_at_the_cap(self):
+		doc, row = self.overdue(rent_late_fee_type="Flat amount", rent_late_fee_flat=1000, rent_late_fee_repeat=1, rent_late_fee_max_times=3)
+		for months in (0, 1, 2, 3, 6):
+			invoicing.raise_late_fees(add_months(self.since, months), self.company)
+		self.assertEqual(len(self.fees(row)), 3)
+
+	def test_a_paid_period_gets_no_fee(self):
+		doc, row = self.overdue(rent_late_fee_type="Flat amount", rent_late_fee_flat=1000)
+		frappe.db.set_value("Sales Invoice", row.invoice, "outstanding_amount", 0)
+		invoicing.sync_status(self.since, company=self.company)
+		self.assertEqual(invoicing.raise_late_fees(self.since, self.company), 0)
+
+	def test_a_waived_fee_is_cancelled_with_a_reason_and_is_never_raised_again(self):
+		doc, row = self.overdue(rent_late_fee_type="Flat amount", rent_late_fee_flat=1000)
+		invoicing.raise_late_fees(self.since, self.company)
+		fee = self.fees(row)[0].name
+		frappe.set_user(self.office_user())
+		self.assertEqual(invoicing.waive_late_fee(fee, "Renter was in hospital"), "waived")
+		frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.get_value("Sales Invoice", fee, "docstatus"), 2)
+		self.assertTrue(frappe.get_all("Comment", filters={"reference_name": fee, "content": ["like", "%in hospital%"]}))
+		self.assertEqual(invoicing.raise_late_fees(add_days(self.since, 5), self.company), 0)
+
+	def office_user(self):
+		from estate_ops.utils.role_users import make_user
+
+		return make_user("Finance Office")
+
+	def test_only_the_right_roles_waive_and_a_part_paid_fee_or_a_rent_invoice_cannot_be_waived(self):
+		from estate_ops.utils.role_users import make_user
+
+		doc, row = self.overdue(rent_late_fee_type="Flat amount", rent_late_fee_flat=1000)
+		invoicing.raise_late_fees(self.since, self.company)
+		fee = self.fees(row)[0].name
+		frappe.set_user(make_user("Estate Office"))
+		with self.assertRaises(frappe.PermissionError):
+			invoicing.waive_late_fee(fee, "No reason")
+		frappe.set_user(self.office_user())
+		with self.assertRaises(frappe.ValidationError):
+			invoicing.waive_late_fee(fee, " ")
+		with self.assertRaises(frappe.ValidationError):
+			invoicing.waive_late_fee(row.invoice, "This is the rent")
+		frappe.db.set_value("Sales Invoice", fee, "outstanding_amount", 400)
+		with self.assertRaises(frappe.ValidationError):
+			invoicing.waive_late_fee(fee, "Part paid")
+
+	def test_above_the_waiver_threshold_the_waiver_waits_for_the_president(self):
+		from estate_ops import approvals
+
+		doc, row = self.overdue(rent_late_fee_type="Flat amount", rent_late_fee_flat=1000)
+		invoicing.raise_late_fees(self.since, self.company)
+		fee = self.fees(row)[0].name
+		frappe.set_user(self.office_user())
+		frappe.flags.estavo_test_approvals = True
+		self.addCleanup(setattr, frappe.flags, "estavo_test_approvals", False)
+		with self.assertRaises(approvals.SentForApproval):
+			invoicing.waive_late_fee(fee, "Goodwill")
+		frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.get_value("Sales Invoice", fee, "docstatus"), 1)  # nothing happened until it is approved
+		self.assertTrue(frappe.db.exists("Approval Request", {"reference_name": fee, "kind": approvals.WAIVER, "status": "Pending"}))
