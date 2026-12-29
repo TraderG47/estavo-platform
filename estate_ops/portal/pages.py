@@ -186,9 +186,10 @@ def pay_screen(customer):
 	invoices = frappe.get_all(
 		"Sales Invoice",
 		filters={"customer": customer, "docstatus": 1, "outstanding_amount": [">", 0]},
-		fields=["name", "posting_date", "due_date", "outstanding_amount"],
+		fields=["name", "posting_date", "due_date", "outstanding_amount", "charge_kind"],
 		order_by="due_date asc",
 	)
+	invoices = [i for i in invoices if i.charge_kind != "Rent"]  # rent has its own payment path (rentals/invoicing.py): it is never in the estate's pay amount
 	invoices += [frappe._dict(name=d.name, posting_date=d.posting_date, due_date=d.due_date, outstanding_amount=d.outstanding_amount)
 		for d in transfers.open_debts(customer)]
 	owed = sum(i.outstanding_amount for i in invoices)

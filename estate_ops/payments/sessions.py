@@ -52,6 +52,7 @@ def open_invoices(customer: str, unit: str) -> list:
 		filters={"customer": customer, "unit": unit, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]},
 		fields=["name", "due_date", "posting_date", "outstanding_amount", "charge_kind", "company"],
 	)
+	rows = [r for r in rows if r.charge_kind != "Rent"]  # rent goes to the building's payee, never to the estate's account: it has its own payment path (rentals/invoicing.py)
 	rows += transfers.open_debts(customer, unit=unit)  # a former tenant's balance now on this owner's account
 	rows.sort(key=lambda r: (r.charge_kind == "LAWMA", r.due_date, r.posting_date, r.name))
 	return rows
