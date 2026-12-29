@@ -145,7 +145,7 @@ Updated 29 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is a
 | Console v2 (runner, own container), settings view fixes | **merged and deployed** 27-28 Dec |
 | Rent R1a, R1b (payee approval), R2a (leases, documents) | **merged and deployed** 27-28 Dec |
 | Rent R2b (registration backend, page, owner screen, ID image retention, lease dispute, form buttons) | **merged and deployed** 28-29 Dec (the staff buttons on leases and applications were missing until 29 Dec) |
-| Rent R3a (schedule), R3b (rent invoices), R3c (online rent to the payee; hooks change), R3d (late fees) | **built, CI running** 29 Dec; to merge and deploy together. Open: Q66 (how rent is booked). Still in R3: rent fees on offline rent (month end), receipts check |
+| Rent R3a (schedule), R3b (rent invoices), R3c (online rent to the payee; hooks change), R3d (late fees) | **merged and deployed** 29 Dec (tag phase-rent-r3-2026-12-29); `check_stack` ALL CHECKS PASSED. Open: Q66 (how rent is booked). Still in R3: rent fees on offline rent (waits for the real fee terms, spec 13) and a receipts check |
 | Clickthrough opens guest pages; docs/known-pitfalls.md | **merged and deployed** 29 Dec; `check_stack` ALL CHECKS PASSED |
 | Console v2 slice 1 (runner, Actions page) and the console's own container | **merged and deployed** 27 Dec; **the runner is running** (watchdog in your crontab); key only in `backend-console`; 2FA reset asks for the operator's own code |
 | Rent R1a (owners, unit fields, occupancy, `rentals` service) | **merged and deployed** 27 Dec |
