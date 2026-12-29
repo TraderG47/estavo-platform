@@ -42,6 +42,17 @@ _Status: **Live**_
 
 For each online payment to a Flow client, estavo-hooks makes a per-payment split group before the payment starts: the client's subaccount receives the payment less Flexsource's computed share, and Flexsource's account receives that share and nothing else (A5, the sweep). Paystack's fees are borne proportionally. The group is deactivated if the payment fails or is abandoned. Annual, Own, flat and no-sweep payments go with no share to Flexsource.
 
+## Rent payments go to the building's payee
+
+A rental building has its own payee, a Paystack subaccount set through the payee box and approved by the Estate President (`ops/tenant.py` does not make it; estavo-hooks does, and keeps it in its append-only `building_payees` table). A rent payment is started with the building's NAME, never an account: estavo-hooks takes the subaccount from its own record, so no site can name an account of its own choosing, and it records which payee code each rent reference was started with (`rent_payments`, append-only). Consequences to know when you read a payment:
+
+- A building with no active payee cannot be paid online (409: "this building has no payee yet"); on live a payee still awaiting Paystack's verification is refused too.
+- A change of payee makes a new subaccount; a payment already started keeps the one it began with, and verify and the webhook check against that record.
+- Verify and the webhook refuse a rent payment that landed in any other subaccount, and an ordinary payment that landed in a building's payee (an alert "subaccount does not match").
+- The sweep (the licence credit's `percent_of_rent` share) is a split group that pays the payee its part and the main account only the share; nothing else can fall to the main account.
+- Rent carries no processing surcharge, and Paystack's fee is borne by the payee's subaccount.
+- In the estate's books the payment is recorded against the rent invoice and then moved on in one journal entry from the Paystack clearing account to *Rent Payable to Owners* (Q66).
+
 ## Pay with Transfer
 _Status: **Live** (a completed transfer cannot be tested in Paystack's test mode)_
 
