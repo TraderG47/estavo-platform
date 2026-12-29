@@ -94,5 +94,47 @@ class TestChecksNeverUseAMasterLink(unittest.TestCase):
 		self.assertIn("secrets/checks", (REPO / "ops/check_stack.sh").read_text())
 
 
+class TestPageLinksCommand(unittest.TestCase):
+	def run_it(self, t, out_path, seed=False, stdout="{\"links\": {\"pay link\": \"/p/SECRET-TOKEN\"}, \"missing\": []}"):
+		calls = []
+
+		def runner(site, method, kwargs):
+			calls.append((site, method, kwargs))
+			return "noise\n" + stdout
+
+		out, err = io.StringIO(), io.StringIO()
+		with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+			try:
+				tenant.page_links(t, out_path, seed, runner=runner)
+				code = 0
+			except SystemExit as e:
+				code = e.code
+		return code, out.getvalue(), err.getvalue(), calls
+
+	def test_a_customer_tenant_is_refused_and_nothing_is_run(self):
+		with tempfile.TemporaryDirectory() as d:
+			code, _out, err, calls = self.run_it(CUSTOMER, pathlib.Path(d) / "links.json")
+			self.assertNotEqual(code, 0)
+			self.assertEqual(calls, [])
+			self.assertFalse((pathlib.Path(d) / "links.json").exists())
+
+	def test_the_links_go_to_the_file_and_never_to_the_screen(self):
+		with tempfile.TemporaryDirectory() as d:
+			path = pathlib.Path(d) / "links.json"
+			code, out, err, calls = self.run_it(STAGING, path, seed=True)
+			self.assertEqual(code, 0)
+			self.assertIn("SECRET-TOKEN", path.read_text())
+			self.assertNotIn("SECRET-TOKEN", out + err)
+			self.assertEqual(calls, [("acc.example.test", "estate_ops.demo_seed.page_links", {"seed": 1})])
+
+	def test_the_clickthrough_opens_guest_pages_and_a_failure_fails_the_deploy(self):
+		py = (REPO / "ops/clickthrough.py").read_text()
+		for label in ("pay link", "notice link", "rent registration link"):
+			self.assertIn(label, py)
+		self.assertIn('"public"', py)
+		self.assertIn("bad_public", py)
+		self.assertIn('rep.get("public")', (REPO / "ops/check_stack.sh").read_text())
+
+
 if __name__ == "__main__":
 	unittest.main()

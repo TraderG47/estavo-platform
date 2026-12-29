@@ -1,0 +1,38 @@
+# Known pitfalls
+
+Lessons that have bitten us. **Read this before each deploy, and add to it the moment something new bites.** One entry each: what happened, the rule, and the check that now catches it (if there is one). Newest first.
+
+## Deploys
+
+- **`up -d` is not enough: run `ops/stack.sh admin-up` after it.** The console's own container (`backend-console`) is separate and keeps the old templates until `admin-up` runs. *Rule:* a deploy is build, `sync`, `up -d`, **`admin-up`**, migrate, reload map, cron update, checks. The deploy script does it in that order.
+- **The cron checkout must land on the release.** `~/estavo-cron` is what the scheduled jobs run. A deploy that does not update it leaves cron on old code. *Rule:* the deploy fails with `CRON-CHECKOUT-NOT-AT-RELEASE` if its HEAD is not origin/main.
+- **A stray `.py` file in the deployed tree makes `check_stack` fail** ("clickthrough report older than the code"). *Rule:* never edit in `~/estavo-main` during a deploy; work in a feature worktree.
+- **Do not run two site-test runs on the same test site, and do not switch branches in a worktree while a run reads it.**
+- **`test_roles` shows 6 failures on this host's test site, and the same 6 fail on plain main.** CI passes them. Compare with main before blaming a change.
+
+## Frappe
+
+- **Frappe rejects `.invalid` e-mail addresses outside tests** (`frappe.in_test` skips the check, so tests passed). The first check-account deploy failed its migrate on both staging sites. *Rule:* use `@estavo.example` for made-up addresses that must be saved. *Check:* `estate_ops/test_check_account.py` runs once with `frappe.in_test` patched to False.
+- **A hyphenated Python page file name makes the page answer 500** (`www/rent-apply.py`). *Rule:* the file has no hyphen (`rentapply.py`); the hyphenated address goes in `website_route_rules`. *Check:* the render tests go through Frappe's `get_response`, and the clickthrough opens the rent registration link.
+- **`has_permission` hooks must return True or False, never None.** Frappe treats a falsy answer as a refusal, so "no objection" is `True`. The 18 Dec fault refused every form of a switched-on service while lists still worked. *Check:* `estate_ops/test_service_documents.py` opens a record of every service doctype per role.
+- **`frappe.db.commit()` inside a function leaks test data.** Patch it in tests.
+- **One active Contact per phone number.** Reuse the existing Contact instead of inserting a second.
+- **A file attach follows the parent document's read permission.** A Guest cannot `save_file`; insert the File with `ignore_permissions` where a guest legitimately uploads.
+- **JSON `options` hold real newlines, not a literal `\n`.**
+- **A lettable unit, a notice, an invitation: a seed that can fail must not stop the rest.** Seeds use a savepoint per record and name what they skipped.
+
+## Checks and tests
+
+- **A check that only takes a screenshot proves nothing.** It must assert: a status, text the page must show, no script error, no server-error text. A page that renders the login screen instead of the page you wanted also "loads".
+- **A check that signs in with a Master link trains everyone to ignore the alert.** Every Master link use mails alerts@, and checks did it several times a day. *Rule:* automated checks use the check account (staging only) and never `master.py open|link`. *Check:* a test fails if a check script calls them.
+- **The check account is admin-only: it signs in only on the admin name** (`https://<tenant>.admin.flexsource.internal:8044`). Guests and residents are on the public name. The clickthrough maps both.
+- **Dropping a step from a script can silently drop the only test of a behaviour** (the "Master link works once" test lived in `check_stack`). Before removing a check step, name where the behaviour is tested now.
+- **The clickthrough cannot open the resident or renter home** (the check account is admin-only and a resident sign-in would use a login link). Those pages are covered by the render tests (`portal/test_resident_pages.py`, `rentals/test_apply_page.py`) in CI. When a renter portal page is built, add its render test in the same change.
+- **Wrong-pause assumption:** a lapsed licence and an empty credit are the same pause. Only staff tools pause; residents, codes, the gate, notices, scheduled jobs and payments carry on. Test both causes.
+
+## Secrets and wording
+
+- **Never print, `cat` or `ls` anything under `secrets/`.** Commands take secrets on standard input or from a file the tool reads itself, and print only JSON status.
+- **Bank details never go in fixtures, tests or docs.** Tests use obviously fake values.
+- **Customer-facing text says "prepaid subscription credit" or "licence credit", never "wallet".** The manual's PDF build fails on internal terms in Book B.
+- **No path may let Flexsource's main Paystack account receive a client's share.**

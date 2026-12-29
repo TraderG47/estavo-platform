@@ -893,7 +893,7 @@ options:
 
 ```
 usage: tenant.py [-h]
-                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,check-account,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
                  ...
 
 Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until the Master console exists.
@@ -902,6 +902,7 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py create-estate-admin <tenant> --email E --name "Full Name" [--additional]
     ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
+    ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
         (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
@@ -950,7 +951,7 @@ again only with --confirm, so an old estate's residents are not written to by a 
 ops/tenants/ and ops/platform.yaml afterwards.
 
 positional arguments:
-  {create-estate-president,create-estate-admin,reset-link,hooks-credential,check-account,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+  {create-estate-president,create-estate-admin,reset-link,hooks-credential,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
 
 options:
   -h, --help            show this help message and exit
@@ -1034,6 +1035,20 @@ positional arguments:
 options:
   -h, --help  show this help message and exit
   --rotate
+```
+
+### `ops/tenant.py page-links`
+
+```
+usage: tenant.py page-links [-h] --out OUT [--seed] tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help  show this help message and exit
+  --out OUT
+  --seed      make the demo records the links need (a demo estate only)
 ```
 
 ### `ops/tenant.py paystack-subaccount`
