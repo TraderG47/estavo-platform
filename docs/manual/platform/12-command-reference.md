@@ -1452,6 +1452,20 @@ container from the ESTAVO image on the host network. It enters desk through a on
 never with the Administrator password, which is refused over HTTP (spec section 10).
 ```
 
+## `ops/deploy.sh`
+
+```
+Deploy main to the running stack, step by step; ANY failing step stops the deploy with DEPLOY-FAILED: <step> and a non-zero exit.
+Nothing is softened: a failed migrate, check account, cron checkout, seed, clickthrough or check_stack fails the whole deploy.
+
+ops/deploy.sh          deploy (about 25 minutes)
+ops/deploy.sh --plan   print the steps in order and stop
+
+Run it from the checkout that is on main (~/estavo-main), after reading docs/known-pitfalls.md (the entry count is printed first).
+Overrides (tests use them): ESTAVO_ROOT, ESTAVO_CRON, ESTAVO_SITES (sites to migrate), ESTAVO_TENANTS (staging tenants to check),
+ESTAVO_DEMO_SITE, ESTAVO_SKIP_BRANCH_CHECK=1.
+```
+
 ## `ops/migrate_all.sh`
 
 ```
