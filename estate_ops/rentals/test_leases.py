@@ -305,6 +305,9 @@ class TestTheFormButtons(IntegrationTestCase):
 		for method in ("start_review", "decide", "view_id"):
 			self.assertTrue(method in review)
 		self.assertIn("estate_ops.rentals.applications.invite", invite)
+		sales = (js / "sales_invoice_rent.js").read_text()
+		self.assertIn("estate_ops.rentals.invoicing.waive_late_fee", sales)
+		self.assertIn("public/js/sales_invoice_rent.js", frappe.get_hooks()["doctype_js"]["Sales Invoice"])
 		hooks = frappe.get_hooks()
 		self.assertIn("public/js/lease.js", hooks["doctype_js"]["Lease"])
 		self.assertIn("public/js/renter_application.js", hooks["doctype_js"]["Renter Application"])
