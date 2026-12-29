@@ -67,7 +67,7 @@ groups:
       rent_review_notice_months_longer:
         effect: The same, for quarterly, half-yearly and yearly rent.
       rent_review_notice_text:
-        effect: The words of the rent review notice that the renter receives as a PDF and an e-mail. The words in curly brackets are filled in for each renter. Have a lawyer review the wording.
+        effect: The words of the rent review notice that the renter receives as a PDF and an e-mail. Leave it blank for the standard wording. The words in curly brackets are filled in for each renter. Have a lawyer review the wording.
   - title: Access codes
     fields:
       max_code_requesters_per_unit:
