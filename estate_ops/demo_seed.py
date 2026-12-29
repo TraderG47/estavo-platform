@@ -9,7 +9,7 @@ sent to them even on a staging tenant that carries a real number.
 """
 
 import frappe
-from frappe.utils import add_days, today
+from frappe.utils import add_days, add_months, today
 
 DOMAIN = "demo.estavo.invalid"
 FIRST = ["Adaeze", "Bayo", "Chidi", "Damilola", "Emeka", "Folake", "Gbenga", "Halima", "Ifeoma", "Jide", "Kemi", "Lanre",
@@ -256,6 +256,29 @@ def page_links(seed: int = 0) -> dict:
 				missing.append("rent registration link: no lettable unit (run with seed)")
 		except Exception as error:
 			missing.append(f"rent registration link: {str(error)[:120]}")
+
+		try:
+			review = frappe.db.get_value("Rent Review", {"company": company, "reason": "Demo rent review (check)"})
+			if not review and seed:
+				unit = frappe.db.get_value("Unit", {"company": company, "lettable": 1})
+				customers = frappe.get_all("Unit Occupant", filters={"customer": ["is", "set"]}, pluck="customer", limit=1)
+				if unit and customers:
+					lease = frappe.get_doc({"doctype": "Lease", "unit": unit, "company": company, "billing_customer": customers[0], "status": "Draft", "start_date": add_days(today(), 30),
+						"end_date": add_days(add_months(add_days(today(), 30), 12), -1), "rent_frequency": "Monthly", "rent_amount": 100000,
+						"renters": [{"customer": customers[0], "is_lead": 1}]})
+					lease.flags.ignore_validate = True  # a demo draft the check link points at: this estate may not offer rentals, so the lease rules do not apply to it
+					lease.insert(ignore_permissions=True)
+					review = frappe.get_doc({"doctype": "Rent Review", "lease": lease.name, "company": company, "unit": unit, "status": "Notice served", "current_rent": 100000,
+						"new_rent": 110000, "percent_change": 10, "effective_date": add_days(add_months(today(), 4), 30), "reason": "Demo rent review (check)", "notice_date": today(),
+						"issued_by": "Administrator"}).insert(ignore_permissions=True).name
+			if review:
+				token = secrets.token_urlsafe(32)
+				frappe.db.set_value("Rent Review", review, {"status": "Notice served", "token_hash": hashlib.sha256(token.encode()).hexdigest()}, update_modified=False)
+				out["rent review link"] = "/rent-review/" + token
+			else:
+				missing.append("rent review link: no lettable unit with a resident (run with seed)")
+		except Exception as error:
+			missing.append(f"rent review link: {str(error)[:120]}")
 	finally:
 		frappe.flags.estavo_onboarding = False
 	frappe.db.commit()

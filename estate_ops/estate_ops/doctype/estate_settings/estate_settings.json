@@ -96,6 +96,10 @@
   "rent_late_fee_percent",
   "rent_late_fee_repeat",
   "rent_late_fee_max_times",
+  "rent_review_section",
+  "rent_review_notice_months_monthly",
+  "rent_review_notice_months_longer",
+  "rent_review_notice_text",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -1275,6 +1279,31 @@
    "default": "3",
    "depends_on": "eval:doc.rent_late_fee_enabled && doc.rent_late_fee_repeat",
    "description": "The cap when repeating: no more than this many late fees for one unpaid rent period."
+  },
+  {
+   "fieldname": "rent_review_section",
+   "fieldtype": "Section Break",
+   "label": "Rent reviews"
+  },
+  {
+   "fieldname": "rent_review_notice_months_monthly",
+   "fieldtype": "Int",
+   "label": "Notice before a rent change: monthly rent (months)",
+   "default": "1",
+   "description": "A new rent takes effect no sooner than this long after the notice is served, on the first day of a rent period."
+  },
+  {
+   "fieldname": "rent_review_notice_months_longer",
+   "fieldtype": "Int",
+   "label": "Notice before a rent change: quarterly, half-yearly and yearly rent (months)",
+   "default": "3"
+  },
+  {
+   "fieldname": "rent_review_notice_text",
+   "fieldtype": "Text Editor",
+   "label": "Wording of the rent review notice",
+   "default": "<p>Dear {renter},</p><p>This is notice that the rent for {unit} will change. The rent is now {old_rent}. From {effective_date} it will be {new_rent}.</p><p>Reason: {reason}</p><p>If you agree, choose Accept on the page we e-mailed to you. If you do not, choose Object and tell us why; the estate office will contact you before the change takes effect. If we do not hear from you, the change takes effect on {effective_date}.</p><p>{estate}</p>",
+   "description": "Words you may use: {renter} {unit} {old_rent} {new_rent} {effective_date} {reason} {estate}. Have a lawyer review the wording."
   }
  ],
  "links": [],

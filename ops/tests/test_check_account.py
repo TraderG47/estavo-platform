@@ -129,7 +129,7 @@ class TestPageLinksCommand(unittest.TestCase):
 
 	def test_the_clickthrough_opens_guest_pages_and_a_failure_fails_the_deploy(self):
 		py = (REPO / "ops/clickthrough.py").read_text()
-		for label in ("pay link", "notice link", "rent registration link"):
+		for label in ("pay link", "notice link", "rent registration link", "rent review link"):
 			self.assertIn(label, py)
 		self.assertIn('"public"', py)
 		self.assertIn("bad_public", py)

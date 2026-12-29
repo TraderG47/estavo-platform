@@ -212,6 +212,9 @@ def waive_late_fee(invoice: str, reason: str) -> str:
 
 def daily(company=None):
 	"""Invoice the rows that are due, then bring every row's status up to date. Scheduled work goes on whatever the licence. (`company` narrows it, for tests.)"""
+	from estate_ops.rentals import reviews
+
+	reviews.daily(company)  # a rent review that has become binding is applied to the rows before they are invoiced
 	for name in due_rows(company=company):
 		try:
 			frappe.db.savepoint("rent_invoice")

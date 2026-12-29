@@ -1,0 +1,24 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+{% if not page.ok %}
+<h1>Rent notice</h1>
+<section class="card"><p>This link is not valid. Ask the estate office for a new one.</p></section>
+{% else %}
+<h1>Change in the rent for {{ page.unit }}</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+<section class="card"><p>The rent is now <strong>{{ page.old_rent }}</strong>. From <strong>{{ page.effective }}</strong> it will be <strong>{{ page.new_rent }}</strong>.</p>
+<p>Reason: {{ page.reason }}</p></section>
+{% if page.open %}
+{% set post = "/api/method/estate_ops.rentals.review_page.act" %}
+<section class="card"><h2>Your answer</h2>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="answer" value="accept"><button class="btn btn-primary" type="submit">I accept the new rent</button></form>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="answer" value="object">
+	<label>If you object, tell us why<textarea name="note" rows="3"></textarea></label><button class="btn btn-outline" type="submit">I object</button></form>
+<p>If we do not hear from you, the new rent starts on {{ page.effective }}.</p></section>
+{% elif page.answer %}
+<section class="card"><p>You have answered: <strong>{{ page.answer }}</strong>. The estate office will be in touch if anything else is needed.</p></section>
+{% else %}
+<section class="card"><p>This notice is closed: its status is {{ page.status }}.</p></section>
+{% endif %}
+{% endif %}
+{% endblock %}

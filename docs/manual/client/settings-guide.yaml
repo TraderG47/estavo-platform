@@ -60,6 +60,14 @@ groups:
         effect: Off, one late fee per unpaid rent period. On, a further late fee each month the rent stays unpaid, up to the limit below.
       rent_late_fee_max_times:
         effect: The most late fees one unpaid rent period can collect when repeating. A waived fee still counts, so it is never raised again.
+  - title: Rent reviews
+    fields:
+      rent_review_notice_months_monthly:
+        effect: How many months before a new rent takes effect the renter must be given notice, for monthly rent. The new rent starts on the first day of a rent period.
+      rent_review_notice_months_longer:
+        effect: The same, for quarterly, half-yearly and yearly rent.
+      rent_review_notice_text:
+        effect: The words of the rent review notice that the renter receives as a PDF and an e-mail. The words in curly brackets are filled in for each renter. Have a lawyer review the wording.
   - title: Access codes
     fields:
       max_code_requesters_per_unit:

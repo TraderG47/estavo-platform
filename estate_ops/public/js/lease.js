@@ -11,7 +11,16 @@ frappe.ui.form.on("Lease", {
 			button("Activate", () => frappe.confirm(__("Activate this lease? Its dates and rent can then change only with a reason."), () => call("activate")));
 			return;
 		}
+		frm.add_custom_button(__("Rent history"), () => frappe.call({ method: "estate_ops.rentals.reviews.rent_history", args: { lease: frm.doc.name } }).then((r) => frappe.msgprint({
+			title: __("Rent history"), message: "<table class='table'>" + r.message.map((h) => `<tr><td>${h.from}</td><td>${format_currency(h.rent, "NGN")}</td><td>${h.review ? `<a href="/app/rent-review/${h.review}">${h.review}</a> (${h.status})` : __("the lease")}</td></tr>`).join("") + "</table>" })));
+		frm.add_custom_button(__("Rent reviews"), () => frappe.set_route("List", "Rent Review", { lease: frm.doc.name }));
 		if (["Renewed", "Ended"].includes(s)) return;
+		button("Propose a rent change", () => frappe.prompt([
+			{ fieldname: "new_rent", fieldtype: "Currency", label: __("New rent (or give a percentage below)") },
+			{ fieldname: "percent", fieldtype: "Percent", label: __("Percentage change") },
+			{ fieldname: "effective_date", fieldtype: "Date", label: __("Takes effect on (blank: the first date that fits)") },
+			{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },
+		], (v) => frappe.call({ method: "estate_ops.rentals.reviews.create", args: Object.assign({ lease: frm.doc.name }, v) }).then((r) => frappe.set_route("Form", "Rent Review", r.message)), __("Propose a rent change")), "Actions");
 		button("Change terms", () => frappe.prompt([
 			{ fieldname: "field", fieldtype: "Select", label: __("What changes"), options: ["start_date", "end_date", "rent_frequency"], reqd: 1 },
 			{ fieldname: "value", fieldtype: "Data", label: __("New value (a date as YYYY-MM-DD, or the frequency)"), reqd: 1 },

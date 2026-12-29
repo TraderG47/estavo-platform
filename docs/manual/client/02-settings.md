@@ -52,6 +52,14 @@ The services your estate has. A service that is not in your plan cannot be switc
 | Repeat the late fee each month the rent stays unpaid | Off | Estate Administrator | Off, one late fee per unpaid rent period. On, a further late fee each month the rent stays unpaid, up to the limit below. |
 | Most late fees for one period | 3 | Estate Administrator | The most late fees one unpaid rent period can collect when repeating. A waived fee still counts, so it is never raised again. |
 
+## Rent reviews
+
+| Setting | Default | Who may change | What it does |
+|---|---|---|---|
+| Notice before a rent change: monthly rent (months) | 1 | Estate Administrator | How many months before a new rent takes effect the renter must be given notice, for monthly rent. The new rent starts on the first day of a rent period. |
+| Notice before a rent change: quarterly, half-yearly and yearly rent (months) | 3 | Estate Administrator | The same, for quarterly, half-yearly and yearly rent. |
+| Wording of the rent review notice | <p>Dear {renter},</p><p>This is notice that the rent for {unit} will change. The rent is now {old_rent}. From {effective_date} it will be {new_rent}.</p><p>Reason: {reason}</p><p>If you agree, choose Accept on the page we e-mailed to you. If you do not, choose Object and tell us why; the estate office will contact you before the change takes effect. If we do not hear from you, the change takes effect on {effective_date}.</p><p>{estate}</p> | Estate Administrator | The words of the rent review notice that the renter receives as a PDF and an e-mail. The words in curly brackets are filled in for each renter. Have a lawyer review the wording. |
+
 ## Access codes
 
 | Setting | Default | Who may change | What it does |
