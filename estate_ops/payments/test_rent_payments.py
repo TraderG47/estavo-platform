@@ -130,3 +130,13 @@ class TestRentPayments(Base):
 		txn = self.rent_session("rent_part", 60000)
 		self.pay(txn, ref="RENTPART1")
 		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 190000)
+
+	def test_a_rent_session_that_was_given_a_surcharge_is_not_posted(self):
+		inv = self.rent_invoice(250000)
+		txn = self.rent_session("rent")
+		frappe.db.set_value("Gateway Transaction", txn.name, {"gross_amount": 250100, "base_fee": 100})
+		txn.reload()
+		self.pay(txn, ref="RENTTAMPER1")
+		txn.reload()
+		self.assertNotEqual(txn.status, "SUCCESS")
+		self.assertEqual(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"), 250000)

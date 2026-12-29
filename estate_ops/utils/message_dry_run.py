@@ -38,6 +38,7 @@ JOBS = (
 	("Gate: daily admin checks", "estate_ops.access.guard_admin.run_daily", None),
 	("Gate: end-of-day summary", "estate_ops.access.guard_admin.send_daily_summary", None),
 	("LAWMA reminders and lists", "estate_ops.billing.lawma.run_daily", None),
+	("Rent invoices (renter e-mails)", "estate_ops.rentals.invoicing.daily", None),
 	("Accountant's daily payments report", "estate_ops.payments.jobs.daily_report", None),
 	("Failed-send digest to System Managers", "estate_ops.whatsapp.delivery.send_failure_digest", None),
 	("Number-confirmation timeouts", "estate_ops.whatsapp.verification.check_verification_timeouts", None),

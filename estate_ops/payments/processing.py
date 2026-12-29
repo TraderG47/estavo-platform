@@ -223,7 +223,9 @@ def _finish(event, text, processed=False):
 
 
 def _consistent(txn) -> bool:
-	"""Recompute the gross from the settings snapshot the session was issued with."""
+	"""Recompute the gross from the settings snapshot the session was issued with. A rent session carries no surcharge: its gross is its net and its fee and VAT are nothing."""
+	if txn.purpose in accounting.RENT_PURPOSES:
+		return fees.to_kobo(txn.gross_amount) == fees.to_kobo(txn.net_amount) and not fees.to_kobo(txn.base_fee) and not fees.to_kobo(txn.fee_vat)
 	snapshot = json.loads(txn.settings_snapshot or "{}")
 	if not snapshot:
 		return False

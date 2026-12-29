@@ -3,6 +3,9 @@
 **Q50** · reopened 24 Dec · Accountant to confirm: is VAT due on **receipt of a prepayment** (top-up, onboarding prepayment) or **on the charge** when it is debited? The build assumes on charge: VAT is debited with each charge and shown on the monthly Tax Invoice; a top-up gets a "Receipt for licence credit", not a tax invoice. Changing the answer would mean a tax invoice per prepayment.
 Blocks: nothing now; the first real invoice.
 
+**Q66** · raised 29 Dec · For your accountant, **how rent is booked** (I built it as below; say if it should differ, it is a small change): a rent invoice is credited to a liability account **Rent Payable to Owners**, not to estate income (rent is the owners' money). When a renter pays online, Paystack settles straight to the building's payee, so the payment is recorded against the invoice and then moved on in one journal entry (Dr Rent Payable to Owners, Cr the Paystack clearing account), leaving the estate's clearing account with none of it. Paystack's fee on a rent payment is borne by the payee's subaccount, and Flexsource's licence-credit share (the sweep) is not booked in the estate's books at all. A renter pays exactly the rent: no processing surcharge on rent. Rent paid in cash or by transfer is a normal Payment Entry; it is NOT moved to Rent Payable automatically (the estate then owes the owner that cash).
+Blocks: nothing now; the first live rent payment. Detail: spec 13, R3b and R3c.
+
 **Q8** · raised 18 Dec · Paystack (asked again 23 Dec): how a refund on a **split** transaction is allocated between the main account and the subaccounts. It decides how refunds interact with the sweep, which never takes anything from a refund. Paystack has already confirmed (23 Dec) that a split group accepts several verified subaccounts with a split formula, and that dynamic splits via the API are supported.
 Blocks: refunds on split payments (3w). Detail: spec 13, open decision 3.
 
