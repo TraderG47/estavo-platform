@@ -1,6 +1,13 @@
-# ESTAVO multi-tenancy: where we are (20 Dec 2026, evening)
+# ESTAVO multi-tenancy: where we are (29 Dec 2026)
 
 A handover summary for a new chat. Source of truth: `docs/spec-multitenancy.md` in TraderG47/estavo-platform (section 13 is the decision log; section 14 is the phase plan). Open questions for Gabriel: `~/estavo/QUESTIONS.md` on billing-main.
+
+## State at 29 Dec (read this first; the older notes below are from 20 Dec)
+- **The tracker is `QUESTIONS.md`** (open questions, then the Status table); **the decision log is `docs/spec-multitenancy.md` section 13** (newest entries first); **lessons that have bitten us are in `docs/known-pitfalls.md`: read it before each deploy**. The operations manual is `docs/manual/{platform,client}`; the end-to-end test Gabriel walks is `docs/acceptance-checklist.md`.
+- **Merged and deployed:** everything through the rent module's R2b (renter registration, ID image retention, lease dispute, the staff buttons), the console v2 runner, the check account (automated checks never use Master links), and a clickthrough that opens record forms AND the guest pages (pay link, notice link, rent registration link, login, gate, wrong links) after each deploy.
+- **Built, in CI on 29 Dec:** rent R3a (rent schedule), R3b (rent invoices), R3c (online rent to the building's payee, with an estavo-hooks change), R3d (late fees). Still in R3: rent fees on offline rent (month end, debited from the licence credit) and a receipts check. Then R4 (rent review), R5 (leaving, quit notices, exit certificate), R6 (reminders, vacancy, reports, portal roles), more console v2 slices, go-live, NETAVO release 1.
+- **Deploying:** `deploy-main.sh` lives in the session scratchpad, not in the repo (an `ops/deploy.sh` is offered, not yet decided): build, sync, `up -d`, **`admin-up`**, migrate each staging site, reload map, update `~/estavo-cron` to origin/main (fails the deploy if it does not land), check accounts, seed service records, clickthrough, `check_stack`. About 25 minutes.
+- **Worktrees:** `~/estavo-main` is always main (deploys run from it; never leave files in it during a deploy); `~/estavo-cron` is the detached checkout cron runs; `~/estavo-r1` is the current feature worktree; `~/estavo` is an old checkout on a stale branch and is not touched.
 
 ## Setup
 - Host: billing-main (10.100.56.12), shared with production services that are never touched.
