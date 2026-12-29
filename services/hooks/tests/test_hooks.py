@@ -742,6 +742,109 @@ class TestBuildingPayee(HooksBase):
 		self.assertEqual(self.api("get", "/v1/payee/Block A", token="wrong").status_code, 401)
 
 
+class TestRentGoesToTheBuildingsPayee(HooksBase):
+	"""Rentals R3c: a rent payment is started with its building's payee subaccount, taken from this ledger, never the estate's own and never one a site names."""
+	HOLDER = "ALPHA ESTATE RESIDENTS ASSOCIATION"
+
+	def set_payee(self, building="Block A", number="0123456789", **extra):
+		r = self.api("post", "/v1/payee", body={"building": building, "bank_code": "044", "account_number": number, "confirmed_name": self.HOLDER, **extra})
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		return self.h.ledger.building_payee("alpha", building, "test")["code"]
+
+	def start(self, ref="ALP-R-1", path="/v1/initialize", **extra):
+		body = {"reference": ref, "amount_kobo": 1_200_000, "email": "a@example.com", "payee_building": "Block A", "account_environment": "sandbox", **extra}
+		if path == "/v1/transfer":
+			body["expires_at"] = "2026-12-24T10:00:00Z"
+		return self.api("post", path, body=body)
+
+	def sent(self, path="/transaction/initialize"):
+		return [c for c in self.fake.calls if c[1] == path][-1][2]
+
+	def test_a_card_payment_uses_the_payees_subaccount_not_the_estates(self):
+		code = self.set_payee()
+		r = self.start()
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		sent = self.sent()
+		self.assertEqual((sent["subaccount"], sent["transaction_charge"], sent["bearer"]), (code, 0, "subaccount"))
+		self.assertNotEqual(sent["subaccount"], "ACCT_alpha")
+		self.assertEqual(sent["metadata"]["estavo_payee_building"], "Block A")
+		self.assertEqual(self.h.ledger.rent_payment("ALP-R-1")["code"], code)
+
+	def test_a_transfer_uses_it_too(self):
+		code = self.set_payee()
+		r = self.start("ALP-R-2", path="/v1/transfer")
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		self.assertEqual(self.sent("/charge")["subaccount"], code)
+
+	def test_a_building_without_a_payee_cannot_be_paid_online_and_nothing_is_sent_to_paystack(self):
+		r = self.start()
+		self.assertEqual(r.status_code, 409)
+		self.assertIn("no payee", r.json["error"])
+		self.assertEqual([c for c in self.fake.calls if c[1] in ("/transaction/initialize", "/charge")], [])
+		self.assertIsNone(self.h.ledger.rent_payment("ALP-R-1"))
+
+	def test_a_site_cannot_name_a_subaccount_of_its_own(self):
+		code = self.set_payee()
+		self.start(subaccount="ACCT_evil", subaccount_code="ACCT_evil", payee_code="ACCT_evil")
+		self.assertEqual(self.sent()["subaccount"], code)
+		self.assertNotIn("ACCT_evil", json.dumps(self.sent()))
+
+	def test_another_clients_building_of_the_same_name_is_not_reachable(self):
+		self.set_payee()
+		r = self.api("post", "/v1/initialize", site="beta.example.com", token="beta-token-456", body={"reference": "BET-R-1", "amount_kobo": 1000, "email": "a@example.com", "payee_building": "Block A"})
+		self.assertEqual(r.status_code, 409)
+
+	def test_a_live_payee_still_awaiting_verification_is_refused(self):
+		self.go_live("beta")
+		self.h.ledger.add_building_payee("beta", "Block A", "live", "ACCT_bld_live", False, "044", "0123456789", "BETA ESTATE", "set", "admin")
+		body = {"reference": "BET-R-3", "amount_kobo": 1000, "email": "b@example.com", "payee_building": "Block A"}
+		r = self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", body, account_env="live")
+		self.assertEqual((r.status_code, r.json["error"]), (409, "the building's payee account is awaiting verification"))
+		self.h.ledger.add_building_payee("beta", "Block A", "live", "ACCT_bld_live2", True, "044", "0123456789", "BETA ESTATE", "verified", "admin")
+		r = self.api("post", "/v1/initialize", "beta.example.com", "beta-token-456", dict(body, reference="BET-R-4"), account_env="live")
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+
+	def test_verify_accepts_the_payees_subaccount_for_a_rent_payment_and_the_estates_for_nothing_else(self):
+		code = self.set_payee()
+		self.start()
+		self.fake.verify["ALP-R-1"] = {"status": "success", "reference": "ALP-R-1", "amount": 1_200_000, "currency": "NGN", "subaccount": {"subaccount_code": code}}
+		self.assertEqual(self.api("get", "/v1/verify/ALP-R-1").status_code, 200)
+		self.fake.verify["ALP-R-1"] = {"status": "success", "reference": "ALP-R-1", "amount": 1_200_000, "currency": "NGN", "subaccount": {"subaccount_code": "ACCT_alpha"}}
+		self.assertEqual(self.api("get", "/v1/verify/ALP-R-1").status_code, 409)  # a rent payment paid into the estate's own subaccount is refused
+		self.fake.verify["ALP-U1-9"] = {"status": "success", "reference": "ALP-U1-9", "amount": 1000, "subaccount": {"subaccount_code": code}}
+		self.assertEqual(self.api("get", "/v1/verify/ALP-U1-9").status_code, 409)  # and an ordinary payment into a building's payee is refused
+
+	def test_a_change_of_payee_never_moves_a_payment_already_started(self):
+		old = self.set_payee()
+		self.start()
+		new = self.set_payee(number="0999999999", reason="the association changed banks")
+		self.assertNotEqual(old, new)
+		self.fake.verify["ALP-R-1"] = {"status": "success", "reference": "ALP-R-1", "amount": 1_200_000, "currency": "NGN", "subaccount": {"subaccount_code": old}}
+		self.assertEqual(self.api("get", "/v1/verify/ALP-R-1").status_code, 200)
+		self.start("ALP-R-4")
+		self.assertEqual(self.sent()["subaccount"], new)
+
+	def test_the_sweep_group_of_a_rent_payment_pays_the_building_and_only_the_share_falls_to_the_main_account(self):
+		code = self.set_payee()
+		self.licence("alpha", "alpha.example.com", None, issued="2027-02-01T00:00:00Z", plan="flow", terms={**core.default_terms("flow"), "licensed_units": 20, "unit_price": 1000, "onboarding_fee": 0})
+		r = self.start("ALP-R-6", amount_kobo=1_000_000)
+		self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+		share = r.json["sweep_kobo"]
+		group = [c for c in self.fake.calls if c[1] == "/split" and c[0] == "POST"][-1][2]["subaccounts"]
+		self.assertTrue(share)
+		self.assertEqual(group, [{"subaccount": code, "share": 1_000_000 - share}])  # the payee gets the rest; the main account gets the share and nothing else
+		self.assertNotIn("subaccount", self.sent())
+
+	def test_the_record_is_append_only(self):
+		import sqlite3
+
+		self.set_payee()
+		self.start()
+		for sql in ("update rent_payments set code='x'", "delete from rent_payments"):
+			with self.subTest(sql=sql), self.assertRaises(sqlite3.DatabaseError):
+				self.h.ledger._write(sql, ())
+
+
 class TestWhatIsInForceIsShownAsOfTheDaySet(HooksBase):
 	"""The platform-settings view (CLI, console action and console screen): a key that applies from the day it was set is shown from that day, not from the
 	1st of the month; the VAT keys keep the next-month rule. (Gabriel, 27 Dec: the bank details were set on the 26th and showed as empty.)"""

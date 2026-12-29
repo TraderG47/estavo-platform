@@ -141,6 +141,10 @@ create table if not exists building_payees (
 	id integer primary key, tenant text not null, building text not null, environment text not null, code text not null,
 	verified integer not null, status text not null default 'active', bank_code text not null, account_number text not null,
 	account_name text not null, reason text not null default '', by text not null default '', at real not null);
+create table if not exists rent_payments (
+	reference text primary key, tenant text not null, environment text not null, building text not null, code text not null, at real not null);
+create trigger if not exists rent_payments_no_update before update on rent_payments begin select raise(abort, 'append-only'); end;
+create trigger if not exists rent_payments_no_delete before delete on rent_payments begin select raise(abort, 'append-only'); end;
 create index if not exists building_payees_by_building on building_payees (tenant, building, environment, id);
 create trigger if not exists building_payees_no_update before update on building_payees begin select raise(abort, 'append-only'); end;
 create trigger if not exists building_payees_no_delete before delete on building_payees begin select raise(abort, 'append-only'); end;
@@ -649,6 +653,14 @@ class Ledger:
 	                       account_name: str, reason: str = "", by: str = "", status: str = "active"):
 		self._write("insert into building_payees (tenant, building, environment, code, verified, status, bank_code, account_number, account_name, reason, by, at) "
 		            "values (?,?,?,?,?,?,?,?,?,?,?,?)", (tenant, building, environment, code, int(verified), status, bank_code, account_number, account_name, reason, by, time.time()))
+
+	def add_rent_payment(self, reference: str, tenant: str, environment: str, building: str, code: str):
+		"""Which building's payee subaccount a rent payment was started with, once per reference (a later change of payee never moves a started payment)."""
+		self._write("insert or ignore into rent_payments (reference, tenant, environment, building, code, at) values (?,?,?,?,?,?)", (reference, tenant, environment, building, code, time.time()))
+
+	def rent_payment(self, reference: str) -> dict | None:
+		rows = self.query("select * from rent_payments where reference = ?", (reference,))
+		return rows[0] if rows else None
 
 	def building_payee(self, tenant: str, building: str, environment: str) -> dict | None:
 		rows = self.query("select * from building_payees where tenant = ? and building = ? and environment = ? order by id desc limit 1", (tenant, building, environment))
