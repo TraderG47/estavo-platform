@@ -126,6 +126,22 @@ This **never touches the live site**: the restore goes to a scratch site with it
 - [ ] **11.4** *(now)* `ops/backup.py drop-scratch demo-estate`. **Expect:** it removes only the scratch site, and refuses any other name.
 - [ ] **11.5** *(now)* `ops/check_stack.sh`. **Expect:** ALL CHECKS PASSED; the live site was never in maintenance.
 
+## 12. Renting a unit, from registration to rent paid (about 40 min, on rent-portal; after the R3 release is deployed)
+
+Use **rent-portal**, the rental staging site, signed in as a staff member who holds the Estate President role (so you can approve a payee). Use an e-mail address of yours for the renter. Do not use real bank details: in test mode Paystack accepts its own test accounts.
+
+- [ ] **12.1** *(now)* **Payee.** On a building, set the payee (the *Payee* box), choose a test bank account, and confirm the name the bank shows. **Expect:** a request for the President; after you approve it the building shows the payee's name and the last four digits only.
+- [ ] **12.2** *(now)* **Invite.** Mark a unit as lettable. Open the *Renter Application* list and press *Invite a renter* (unit, a name, your e-mail). **Expect:** an application in *Invited*, and an e-mail to you with a link that works for 7 days.
+- [ ] **12.3** *(now)* **Register.** Open the link in a private window. Ask for the code; it arrives by e-mail for now. Enter it, fill in the details, upload an ID photo, give the consents and submit. **Expect:** a reference on screen; the application is *Submitted*, the NIN check shows a result (the test provider: a first digit of 1 matches, 2 is a partial match, 3 no match), and the NIN itself is not shown anywhere.
+- [ ] **12.4** *(now)* **Review.** As staff open the application, press *Take for review*, then *Decision, Approve*. **Expect:** with the owner's agreement switched on, it waits for the primary owner (*My estate, applications*); once they approve it, the renter exists as a Customer.
+- [ ] **12.5** *(now)* **ID images.** As the President press *View ID (recorded)* on an application. **Expect:** the image opens and a *Renter ID View* record is made. As an Estate Office user the buttons refuse.
+- [ ] **12.6** *(now)* **Lease.** Create a lease for the unit: a **yearly** term from the first of a month to the day before the same date next year (a term that is not whole years is refused with the end dates that fit), rent, grace days 3. Upload the signed agreement and press *Activate*. **Expect:** the lease is *Active* and the *Rent schedule* button lists one row for each period, due on its first day.
+- [ ] **12.7** *(now)* **Invoice.** The daily job raises a period's invoice a few days before it is due (30 days for yearly). To see it today, give the lease a start date within that window, or ask me to run the job. **Expect:** one invoice of the rent only, no fee line, charge kind Rent, the period shows *Invoiced*, and the renter gets a plain e-mail.
+- [ ] **12.8** *(now, test mode)* **Pay rent online.** Sign in as the renter and open *Pay*. **Expect:** *Pay the rent owed* and *Pay part of the rent*, with **no processing fee** on the breakdown. Pay part with a Paystack test card. **Expect:** the invoice is part paid, the period shows *Part paid*, and the estate's own *Pay everything* amount never included the rent.
+- [ ] **12.9** *(now)* **Books.** In the estate's accounts open the journal entry for that payment. **Expect:** *Rent Payable to Owners* debited and the Paystack clearing account credited by the same amount (Q66: tell me if your accountant wants it booked differently).
+- [ ] **12.10** *(now)* **Late fees.** In the estate settings switch on *Rent late fees* (a flat amount). Leave an invoice unpaid past its due date plus the grace days. **Expect:** after the next daily run a **separate** invoice for the fee, flagged as a late fee; the rent invoice is unchanged and the period shows *Overdue*. Waive the fee (*waive_late_fee*, with a reason). **Expect:** it is cancelled, and no second fee appears the next day.
+- [ ] **12.11** *(now)* **Retention.** Mark the lease as in dispute (*Actions, Mark as in dispute*). **Expect:** the form shows the dispute, and the change log records who and why. (The ID images are deleted 12 months after the last lease ends unless a dispute is open; only the automated tests can show that today.)
+
 ---
 
 ## What cannot run yet, in one place
@@ -136,6 +152,8 @@ This **never touches the live site**: the restore goes to a scratch site with it
 | Live Paystack (subaccounts, real card, settled transfer) | 1.5, 6.6 | Paystack KYC |
 | WhatsApp | 3.5, 7.4, 8.5 | Meta app secret and the approved templates (Q12) |
 | A quick staff-pause test | 10.3 | a demo-only date helper, if you want one |
+| A real rent payment, settled to the payee | 12.8 in live | Paystack KYC |
+| WhatsApp invitations and codes for renters | 12.2, 12.3 (e-mail only today) | the rental message templates (Q12) |
 
 ## Sign-off
 
