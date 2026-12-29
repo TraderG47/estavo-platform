@@ -21,9 +21,16 @@ CHK="$STACK/secrets/checks/$SITE.check"
 # mapped to the admin frontend's bind; otherwise to the public site on the public frontend
 if [ "${ESTAVO_ADMIN_ENFORCE:-0}" = 1 ]; then ORIGIN="https://$TENANT.admin.flexsource.internal:${ESTAVO_ADMIN_PORT:-8044}"; TARGET="${ESTAVO_ADMIN_BIND}:${ESTAVO_ADMIN_PORT:-8044}"
 else ORIGIN="http://$SITE"; TARGET="$ESTAVO_BIND:$ESTAVO_HTTP_PORT"; fi
+# the guest links the browser opens (a pay link, a notice link, a rent registration link) are made on the site by ops/tenant.py page-links into a file in $OUT (never printed);
+# a demo estate gets the demo records they need. Guests and residents are on the PUBLIC site name whatever the admin channel does.
+SEED=; case "$SITE" in demo-*) SEED=--seed ;; esac
+rm -f "$OUT/links.json"
+python3 "$REPO/ops/tenant.py" page-links "$TENANT" --out "$OUT/links.json" $SEED >/dev/null || echo "page-links failed: the public link pages will be reported as having no link" >&2
+[ -f "$OUT/links.json" ] && chmod 644 "$OUT/links.json"
+PUBLIC_ORIGIN="http://$SITE"; PUBLIC_TARGET="$ESTAVO_BIND:$ESTAVO_HTTP_PORT"
 docker run --rm --network host --user frappe \
 	-v "$REPO/ops/clickthrough.py:/opt/clickthrough.py:ro" \
 	-v "$OUT:/out" \
 	-v "$CHK:/run/check.pw:ro" \
-	--entrypoint /home/frappe/frappe-bench/env/bin/python "$ESTAVO_IMAGE" /opt/clickthrough.py "$SITE" "$TARGET" - "$ORIGIN"
+	--entrypoint /home/frappe/frappe-bench/env/bin/python "$ESTAVO_IMAGE" /opt/clickthrough.py "$SITE" "$TARGET" - "$ORIGIN" "$PUBLIC_ORIGIN" "$PUBLIC_TARGET"
 echo "screenshots and report.json: $OUT"

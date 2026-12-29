@@ -189,3 +189,74 @@ def seed_service_records(company: str | None = None) -> dict:
 	finally:
 		frappe.flags.estavo_onboarding = False
 	return {"created": made, "skipped": skipped}
+
+
+def page_links(seed: int = 0) -> dict:
+	"""Real guest links for ops/clickthrough.sh to open: a pay link, a notice link and a rent registration link (staging only; the tokens are made here
+	and written to a 0600-style file by ops/tenant.py page-links, never printed). `seed=1` also makes what the links need (a published demo notice with one
+	recipient, a lettable unit with a demo invitation); without it only what already exists is used. A link that cannot be made is named in `missing`."""
+	if not is_staging():
+		frappe.throw("Check links are made only on a staging site (estavo_staging is not set).", frappe.PermissionError)
+	import hashlib
+	import secrets
+
+	from frappe.utils import add_to_date, now_datetime
+
+	from estate_ops.announcements import links as notice_links
+	from estate_ops.portal import paylink
+
+	company = frappe.db.get_single_value("Global Defaults", "default_company")
+	out, missing = {}, []
+	frappe.flags.estavo_onboarding = True
+	try:
+		customers = frappe.get_all("Unit Occupant", filters={"customer": ["is", "set"]}, pluck="customer", limit=1)
+		if customers:
+			out["pay link"] = "/p/" + paylink.make_token(customers[0])
+		else:
+			missing.append("pay link: no customer with a unit")
+
+		try:
+			subject = "Demo published announcement"
+			notice = frappe.db.get_value("Estate Notice", {"company": company, "subject": subject})
+			if not notice and seed:
+				doc = frappe.get_doc({"doctype": "Estate Notice", "type": "Announcement", "company": company, "subject": subject,
+					"detail": "A made-up announcement for the checks. Nothing is sent.", "status": "Draft"}).insert(ignore_permissions=True)
+				frappe.db.set_value("Estate Notice", doc.name, "status", "Sent", update_modified=False)
+				notice = doc.name
+			if notice:
+				recipient = frappe.db.get_value("Announcement Recipient", {"announcement": notice})
+				if not recipient and seed:
+					recipient = frappe.get_doc({"doctype": "Announcement Recipient", "announcement": notice, "company": company, "person_name": "Demo resident",
+						"reachable": 0, "whatsapp_status": "Not sent: demo"}).insert(ignore_permissions=True).name
+				if recipient:
+					out["notice link"] = "/n/" + notice_links.make_token(recipient, add_days(today(), 2))
+			if "notice link" not in out:
+				missing.append("notice link: no published demo notice (run with seed)")
+		except Exception as error:
+			missing.append(f"notice link: {str(error)[:120]}")
+
+		try:
+			unit = frappe.db.get_value("Unit", {"company": company, "lettable": 1})
+			if not unit and seed:
+				unit = frappe.get_all("Unit", filters={"company": company}, pluck="name", order_by="name desc", limit=1)
+				unit = unit[0] if unit else None
+				if unit:
+					frappe.db.set_value("Unit", unit, "lettable", 1)
+			app = frappe.db.get_value("Renter Application", {"company": company, "invitee_name": "Demo renter (check)"})
+			if not app and seed and unit:
+				app = frappe.get_doc({"doctype": "Renter Application", "unit": unit, "company": company, "status": "Invited", "invitee_name": "Demo renter (check)",
+					"invite_channel": "Email", "invitee_email": "demo-renter@estavo.example", "invite_hash": "x", "invite_expires": add_days(now_datetime(), 1),
+					"invited_by": "Administrator", "invited_on": now_datetime()}).insert(ignore_permissions=True).name
+			if app:
+				token = secrets.token_urlsafe(32)
+				frappe.db.set_value("Renter Application", app, {"status": "Invited", "invite_hash": hashlib.sha256(token.encode()).hexdigest(),
+					"invite_expires": add_to_date(now_datetime(), days=1)}, update_modified=False)
+				out["rent registration link"] = "/rent-apply/" + token
+			else:
+				missing.append("rent registration link: no lettable unit (run with seed)")
+		except Exception as error:
+			missing.append(f"rent registration link: {str(error)[:120]}")
+	finally:
+		frappe.flags.estavo_onboarding = False
+	frappe.db.commit()
+	return {"links": out, "missing": missing}

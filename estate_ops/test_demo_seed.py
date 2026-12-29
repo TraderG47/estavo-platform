@@ -81,3 +81,60 @@ class TestServiceRecords(IntegrationTestCase):
 	def test_it_is_refused_off_staging(self):
 		with patch.dict(frappe.local.conf, {"estavo_staging": 0}), self.assertRaises(frappe.PermissionError):
 			demo_seed.seed_service_records("Demo Service Records Estate")
+
+
+class TestPageLinks(IntegrationTestCase):
+	"""The guest links ops/clickthrough.sh opens after each deploy: each must render through Frappe's own page renderer, so a 500 on a public page fails here first."""
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		make_company(COMPANY)
+		frappe.db.set_single_value("Global Defaults", "default_company", COMPANY)
+		self.addCleanup(frappe.db.rollback)
+		p = patch.dict(frappe.local.conf, {"estavo_staging": 1, "estavo_tenant_type": "estate"})
+		p.start()
+		self.addCleanup(p.stop)
+		p = patch("frappe.db.commit")
+		p.start()
+		self.addCleanup(p.stop)
+		demo_seed.seed(COMPANY, bill=False)
+
+	def render(self, path):
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+
+		from frappe.website.serve import get_response
+
+		frappe.set_user("Guest")
+		frappe.local.request = Request(EnvironBuilder(path=path).get_environ())
+		frappe.local.form_dict = frappe._dict()
+		frappe.local.response = frappe._dict()
+		response = get_response(path)
+		return response.status_code, response.get_data(as_text=True).lower()
+
+	def test_refused_on_a_customer_site(self):
+		with patch.dict(frappe.local.conf, {"estavo_staging": 0}):
+			with self.assertRaises(frappe.PermissionError):
+				demo_seed.page_links(seed=1)
+
+	def test_the_three_links_are_made_and_each_renders_for_a_guest(self):
+		result = demo_seed.page_links(seed=1)
+		self.assertEqual(result["missing"], [])
+		self.assertEqual(sorted(result["links"]), ["notice link", "pay link", "rent registration link"])
+		for label, marker in (("pay link", "this link works for payments until"), ("notice link", "demo published announcement"), ("rent registration link", "send me a code")):
+			status, body = self.render(result["links"][label])
+			self.assertEqual(status, 200, label)
+			self.assertIn(marker, body, label)
+			self.assertNotIn("traceback", body, label)
+
+	def test_a_second_run_reuses_the_records_and_gives_a_fresh_registration_link(self):
+		first = demo_seed.page_links(seed=1)
+		second = demo_seed.page_links(seed=1)
+		self.assertEqual(frappe.db.count("Renter Application", {"invitee_name": "Demo renter (check)"}), 1)
+		self.assertEqual(frappe.db.count("Estate Notice", {"subject": "Demo published announcement"}), 1)
+		self.assertNotEqual(first["links"]["rent registration link"], second["links"]["rent registration link"])
+
+	def test_without_seed_nothing_is_made_and_the_gaps_are_named(self):
+		result = demo_seed.page_links(seed=0)
+		self.assertIn("notice link", " ".join(result["missing"]))
+		self.assertFalse(frappe.db.exists("Estate Notice", {"subject": "Demo published announcement"}))

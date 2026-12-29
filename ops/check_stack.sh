@@ -137,10 +137,11 @@ if [ -d "$STACK/clickthrough/demo-estate.flexsourceltd.com" ] || [ -n "${ESTAVO_
 	if [ ! -f "$rep" ]; then bad "no clickthrough report yet: run ops/clickthrough.sh demo-estate.flexsourceltd.com"
 	else
 		if [ -n "$(find "$REPO/ops" "$REPO/estate_ops" -type f -newer "$rep" -name '*.py' 2>/dev/null | head -1)" ]; then bad "the clickthrough report is older than the code on this host: run ops/clickthrough.sh demo-estate.flexsourceltd.com"
-		else python3 - "$rep" <<'PY' && ok "every service's record form opened (see the report)" || bad "a record form did not open (ops/clickthrough.sh demo-estate.flexsourceltd.com shows which)"
+		else python3 - "$rep" <<'PY' && ok "every service's record form and every guest page rendered (see the report)" || bad "a record form or a guest page failed (a 500 on a public page fails the deploy) (ops/clickthrough.sh demo-estate.flexsourceltd.com shows which)"
 import json, sys
-forms = json.load(open(sys.argv[1])).get("forms") or []
-sys.exit(0 if forms and all(f.get("ok") for f in forms) else 1)
+rep = json.load(open(sys.argv[1]))
+forms, public = rep.get("forms") or [], rep.get("public") or []
+sys.exit(0 if forms and public and all(f.get("ok") for f in forms + public) else 1)
 PY
 		fi
 	fi

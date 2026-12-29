@@ -5,6 +5,7 @@
     ops/tenant.py create-estate-admin <tenant> --email E --name "Full Name" [--additional]
     ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
+    ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
         (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
@@ -134,6 +135,18 @@ def check_account(t, rotate: bool, checks_dir=None, runner=None):
 	if new:
 		write_secret(path, password)
 	print(json.dumps({"tenant": t["id"], "site": site, "check_account": "rotated" if rotate else "installed" if new else "confirmed"}))
+
+
+def page_links(t, out_path, seed: bool, runner=None):
+	"""Real guest links (a pay link, a notice link, a rent registration link) for ops/clickthrough.sh to open, written to <out_path> as JSON: a file for the browser's
+	container, never printed. Staging tenants only (the site refuses anything else too). Tokens expire within two days. With --seed the demo records the links need are made."""
+	if not t.get("staging"):
+		die(f"{t['id']} is not a staging tenant: check links are made on staging tenants only")
+	out = (runner or bench_execute)(t["site_name"], "estate_ops.demo_seed.page_links", {"seed": 1 if seed else 0})
+	line = [x for x in out.splitlines() if x.startswith("{")]
+	data = json.loads(line[-1]) if line else die(f"the site made no links:\n{out.strip()[-400:]}")
+	pathlib.Path(out_path).write_text(json.dumps(data))
+	print(json.dumps({"tenant": t["id"], "links": sorted(data["links"]), "missing": data["missing"]}))
 
 
 def lan_url(t: dict, url: str) -> str:
@@ -449,6 +462,10 @@ def main(argv=None):
 	ca = sub.add_parser("check-account")
 	ca.add_argument("tenant")
 	ca.add_argument("--rotate", action="store_true")
+	pl = sub.add_parser("page-links")
+	pl.add_argument("tenant")
+	pl.add_argument("--out", required=True)
+	pl.add_argument("--seed", action="store_true", help="make the demo records the links need (a demo estate only)")
 	ps = sub.add_parser("paystack-subaccount")
 	ps.add_argument("action", choices=["create", "refresh", "status", "set", "disable", "enable", "history"])
 	ps.add_argument("tenant")
@@ -596,6 +613,8 @@ def main(argv=None):
 		return hooks_credential(t, args.rotate)
 	if args.cmd == "check-account":
 		return check_account(t, args.rotate)
+	if args.cmd == "page-links":
+		return page_links(t, args.out, args.seed)
 	if args.cmd == "reset-link":
 		out = bench_execute(t["site_name"], "estate_ops.onboarding_people.reset_link_json", {"email": args.email})
 		line = [x for x in out.splitlines() if x.startswith("{")]
