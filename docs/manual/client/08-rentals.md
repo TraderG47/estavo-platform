@@ -34,3 +34,23 @@ Nobody can sign up by themselves. The office invites a person for a particular u
 
 ### Settings for rentals (B2)
 *Rent agreements* (which frequencies you offer, whether a signed agreement is required) and *Renter registration* (guarantor required, owner must agree, privacy notice version).
+
+### Rent held for owners
+
+Rent that renters pay online goes straight to the building's payee. Rent paid in cash or by deposit is recorded as a normal payment and stays with the estate until the Finance Office pays it to the owner. **Rent held for owners** (Reports) lists, for each owner and building, what was collected this way, what has been handed over and what is still held. A co-owned building's rent is split by the owners' shares on the day it was paid.
+
+To record a payment to an owner, open the report and choose **Record a handover**: pick the building, the owner, the amount and the cash or bank account it was paid from. The estate cannot hand over more than it holds. A handover is never edited or deleted; if it was a mistake, open it and choose **Reverse this handover**.
+
+### Changing the rent (rent reviews)
+
+The rent on a lease never changes by editing it. On the lease choose **Actions > Propose a rent change**, give the new rent or a percentage, the reason, and (if you wish) the date. A date you leave out is the first one that fits: the first day of a rent period that is not yet invoiced and is at least the notice period away (settings: *Rent reviews*, 1 month for monthly rent and 3 months otherwise). The review starts as a **Draft**; nothing has been sent.
+
+**Serve the notice** on the review form: the renter gets the notice as a PDF and an e-mail with a personal link (`/rent-review/...`), where they choose **I accept** or **I object** (an objection needs a reason). The notice period counts from the day you serve it, so serve it on the day you mean it.
+
+- **Accepted** (the renter accepted, or you confirmed an objection after talking to them): the rows of the rent schedule from the new date follow the new rent. A row that is already invoiced never changes.
+- **Objected**: the rent stays as it is and the estate office, the staff roles and the building's owner are e-mailed. Open the review and **Confirm the new rent** (say what was agreed) or **Withdraw** it. A revised proposal is a new review.
+- **No answer**: the notice takes effect anyway. The day before the first affected rent would be invoiced, an unanswered notice becomes accepted on its own.
+- On its date the review becomes **Effective** and is written to the lease's change log. **Withdraw** works at any point before that and puts the rows back.
+
+Only one review is open on a lease at a time. **Rent history** on the lease lists the rent it began with and each review with its date. A renewal continues at the rent in force unless you give a different rent. The words of the notice are in the settings and should be reviewed by a lawyer. WhatsApp replies (ACCEPT or OBJECT) wait for the approved templates.
+

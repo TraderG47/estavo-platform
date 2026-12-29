@@ -57,6 +57,13 @@ def rows_of(lease: str) -> list:
 	return frappe.get_all(ROW, filters={"lease": lease}, fields=["name", "sequence", "period_start", "period_end", "due_date", "rent_amount", "status", "invoice"], order_by="sequence")
 
 
+def _rent_for(lease, period_start) -> float:
+	"""The lease's rent for a period, after any rent review that is binding (R4a)."""
+	from estate_ops.rentals import reviews
+
+	return reviews.rent_for(lease, period_start)
+
+
 def rebuild(lease) -> dict:
 	"""Bring the lease's rows in line with its terms. Idempotent. Rows with an invoice keep their rent and dates; unbilled rows follow the lease; unbilled rows past the
 	end become Stopped (and come back to Scheduled if the lease is extended). Returns {"made": n, "stopped": n, "restored": n, "updated": n}."""
@@ -67,7 +74,7 @@ def rebuild(lease) -> dict:
 		row = have.get(seq)
 		if not row:
 			frappe.get_doc({"doctype": ROW, "lease": lease.name, "company": lease.company, "unit": lease.unit, "sequence": seq, "period_start": begin, "period_end": finish,
-			                "due_date": begin, "rent_amount": lease.rent_amount, "status": SCHEDULED}).insert(ignore_permissions=True)
+			                "due_date": begin, "rent_amount": _rent_for(lease, begin), "status": SCHEDULED}).insert(ignore_permissions=True)
 			made += 1
 			continue
 		if row.invoice or row.status not in (SCHEDULED, STOPPED):
@@ -78,8 +85,8 @@ def rebuild(lease) -> dict:
 			restored += 1
 		if getdate(row.period_start) != begin or getdate(row.period_end) != finish:
 			changes.update({"period_start": begin, "period_end": finish, "due_date": begin})
-		if float(row.rent_amount or 0) != float(lease.rent_amount):
-			changes["rent_amount"] = lease.rent_amount
+		if float(row.rent_amount or 0) != _rent_for(lease, begin):
+			changes["rent_amount"] = _rent_for(lease, begin)
 		if changes:
 			frappe.db.set_value(ROW, row.name, changes)
 			updated += 1

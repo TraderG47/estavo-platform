@@ -203,8 +203,9 @@ def renew(name: str, start_date: str, end_date: str, rent_amount: float | None =
 		frappe.throw(_("The renewal must start after the lease it renews."))
 	new = frappe.copy_doc(old)
 	new.update({"status": DRAFT, "start_date": start_date, "end_date": end_date, "renewed_from": name, "renewed_to": None, "activated_on": None, "activated_by": None})
-	if rent_amount:
-		new.rent_amount = rent_amount
+	from estate_ops.rentals import reviews
+
+	new.rent_amount = rent_amount or reviews.rent_for(old, start_date)  # the renewal continues at the rent now in force unless a rent is given
 	if rent_frequency:
 		new.rent_frequency = rent_frequency
 	new.invoice_lead_days = None

@@ -902,7 +902,7 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py create-estate-admin <tenant> --email E --name "Full Name" [--additional]
     ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
-    ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration) for ops/clickthrough.sh; staging only, written to the file, never printed
+    ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
         (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
@@ -1450,6 +1450,20 @@ Passwords are read from ~/estavo-stack/secrets by curl itself (--data-urlencode 
 Click through one site's main desk and portal pages in headless Chromium (ops/clickthrough.py). Runs in a throwaway
 container from the ESTAVO image on the host network. It enters desk through a one-time Master link (ops/master.py),
 never with the Administrator password, which is refused over HTTP (spec section 10).
+```
+
+## `ops/deploy.sh`
+
+```
+Deploy main to the running stack, step by step; ANY failing step stops the deploy with DEPLOY-FAILED: <step> and a non-zero exit.
+Nothing is softened: a failed migrate, check account, cron checkout, seed, clickthrough or check_stack fails the whole deploy.
+
+ops/deploy.sh          deploy (about 25 minutes)
+ops/deploy.sh --plan   print the steps in order and stop
+
+Run it from the checkout that is on main (~/estavo-main), after reading docs/known-pitfalls.md (the entry count is printed first).
+Overrides (tests use them): ESTAVO_ROOT, ESTAVO_CRON, ESTAVO_SITES (sites to migrate), ESTAVO_TENANTS (staging tenants to check),
+ESTAVO_DEMO_SITE, ESTAVO_SKIP_BRANCH_CHECK=1.
 ```
 
 ## `ops/migrate_all.sh`

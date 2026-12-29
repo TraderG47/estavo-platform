@@ -19,7 +19,7 @@ app_license = "mit"
 after_install = "estate_ops.install.after_install"
 
 doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js", "Estate Notice": "public/js/estate_notice.js",
-	"Lease": "public/js/lease.js", "Renter Application": "public/js/renter_application.js", "Sales Invoice": "public/js/sales_invoice_rent.js"}
+	"Lease": "public/js/lease.js", "Renter Application": "public/js/renter_application.js", "Sales Invoice": "public/js/sales_invoice_rent.js", "Rent Handover": "public/js/rent_handover.js", "Rent Review": "public/js/rent_review.js"}
 doctype_list_js = {"Contact": "public/js/contact_list.js", "Renter Application": "public/js/renter_application_list.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
@@ -87,6 +87,7 @@ website_route_rules = [
 	{"from_route": "/n/<token>", "to_route": "my-estate/noticelink"},
 	{"from_route": "/l/<token>", "to_route": "my-estate/loginlink"},
 	{"from_route": "/rent-apply/<token>", "to_route": "rentapply"},
+	{"from_route": "/rent-review/<token>", "to_route": "rentreview"},
 ]
 
 # Login landing page by role set (not by Role.home_page, which can't express
@@ -344,6 +345,8 @@ permission_query_conditions = {
 	"Lease": "estate_ops.services.query_rentals",
 	"Lease Change Log": "estate_ops.services.query_rentals",
 	"Rent Schedule": "estate_ops.services.query_rentals",
+	"Rent Handover": "estate_ops.services.query_rentals",
+	"Rent Review": "estate_ops.services.query_rentals",
 	"Renter Application": "estate_ops.services.query_rentals",
 	"Renter ID File": "estate_ops.services.query_rentals",
 	"Renter ID View": "estate_ops.services.query_rentals",
@@ -378,6 +381,8 @@ has_permission = {
 	"Lease": "estate_ops.services.has_permission",
 	"Lease Change Log": "estate_ops.services.has_permission",
 	"Rent Schedule": "estate_ops.services.has_permission",
+	"Rent Handover": "estate_ops.services.has_permission",
+	"Rent Review": "estate_ops.services.has_permission",
 	"Renter Application": "estate_ops.services.has_permission",
 	"Renter ID File": "estate_ops.services.has_permission",
 	"Renter ID View": "estate_ops.services.has_permission",

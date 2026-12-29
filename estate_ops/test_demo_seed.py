@@ -120,8 +120,8 @@ class TestPageLinks(IntegrationTestCase):
 	def test_the_three_links_are_made_and_each_renders_for_a_guest(self):
 		result = demo_seed.page_links(seed=1)
 		self.assertEqual(result["missing"], [])
-		self.assertEqual(sorted(result["links"]), ["notice link", "pay link", "rent registration link"])
-		for label, marker in (("pay link", "this link works for payments until"), ("notice link", "demo published announcement"), ("rent registration link", "send me a code")):
+		self.assertEqual(sorted(result["links"]), ["notice link", "pay link", "rent registration link", "rent review link"])
+		for label, marker in (("pay link", "this link works for payments until"), ("notice link", "demo published announcement"), ("rent registration link", "send me a code"), ("rent review link", "i accept the new rent")):
 			status, body = self.render(result["links"][label])
 			self.assertEqual(status, 200, label)
 			self.assertIn(marker, body, label)

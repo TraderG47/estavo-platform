@@ -42,3 +42,6 @@ Lessons that have bitten us. **Read this before each deploy, and add to it the m
 - **Bank details never go in fixtures, tests or docs.** Tests use obviously fake values.
 - **Customer-facing text says "prepaid subscription credit" or "licence credit", never "wallet".** The manual's PDF build fails on internal terms in Book B.
 - **No path may let Flexsource's main Paystack account receive a client's share.**
+- **A demo or check record made through the document's own rules fails on an estate that does not offer that service** (a demo lease needs Rentals switched on and the frequency offered, which the demo estate does not have). Seed such a record with `doc.flags.ignore_validate` and every required field set by hand, and test the seed on a site that does not offer the service (the render test in `test_demo_seed.py` does).
+- **`git checkout <file>` throws away every uncommitted change in that file, not just the one you meant to undo.** To undo one edit, reverse that edit; before any checkout of a file, `git diff <file>` and commit what you want to keep.
+- **A new guest page needs its check link in the same change**: `demo_seed.page_links`, the markers in `ops/clickthrough.py`, a wrong-token entry, and the render test. A page nobody opens after a deploy is a page whose 500 nobody sees.

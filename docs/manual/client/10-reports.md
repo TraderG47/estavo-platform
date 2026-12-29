@@ -24,6 +24,7 @@ _Status: **Live**_ (the roles below are read from each report's own permissions)
 | Staff actions on related accounts | What staff did on their own household's accounts | Estate Administrator, Estate President, Finance Office, Auditor |
 | Subscriber Payment Log | One household's payment attempts with both references | Finance Office, Estate Administrator, Estate President, Auditor |
 | Vacant units | Units with no occupant | Estate Administrator, Estate President, Finance Office, Auditor |
+| Rent held for owners | Offline rent collected for each owner, handed over, and still held (with Record a handover) | Finance Office, Estate Administrator, Estate President, Estate Office, Auditor |
 
 Finance statements from the accounting side (**Profit and Loss**, **Balance Sheet**, **Accounts Receivable ageing**, **Bank Reconciliation**, **Statement of Account**) are available to the Finance Office, the Estate Administrator and, to read, the Estate President and Auditor.
 

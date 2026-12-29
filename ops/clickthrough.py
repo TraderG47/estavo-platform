@@ -30,8 +30,8 @@ BASE = ORIGIN
 HOST = BASE.split("://", 1)[1].split("/", 1)[0].split(":", 1)[0]
 PUBLIC_HOST = PUBLIC_ORIGIN.split("://", 1)[1].split("/", 1)[0].split(":", 1)[0]
 # Guest pages that must render for a person with no session (a 500 on any of these fails the deploy). Real links come from ops/tenant.py page-links in /out/links.json.
-LINK_PAGES = ["pay link", "notice link", "rent registration link"]
-LINK_MARKERS = {"pay link": ("this link works for payments until",), "notice link": ("demo published announcement",), "rent registration link": ("send me a code",)}
+LINK_PAGES = ["pay link", "notice link", "rent registration link", "rent review link"]
+LINK_MARKERS = {"pay link": ("this link works for payments until",), "notice link": ("demo published announcement",), "rent registration link": ("send me a code",), "rent review link": ("i accept the new rent",)}
 BAD_TEXT = ("internal server error", "traceback (most recent", "uncaught", "server error")
 CHROME = "/usr/lib/chromium/chromium-headless-shell"
 PORT = 9339
@@ -142,7 +142,8 @@ async def run():
 		# status, so the status is not asserted beyond "not a server error"; docs/known-pitfalls.md.)
 		for path, expect, absent in (("/login", 200, ()), ("/my-estate", (200, 302), ()), ("/gate", (200, 302), ()),
 		                             ("/p/not-a-real-token", (200, 404, 410), LINK_MARKERS["pay link"]), ("/n/not-a-real-token", (200, 404, 410), LINK_MARKERS["notice link"]),
-		                             ("/rent-apply/not-a-real-token", (200, 404, 410), LINK_MARKERS["rent registration link"])):
+		                             ("/rent-apply/not-a-real-token", (200, 404, 410), LINK_MARKERS["rent registration link"]),
+		                             ("/rent-review/not-a-real-token", (200, 404, 410), LINK_MARKERS["rent review link"])):
 			await public("guest " + path.split("/")[1], path, expect, absent)
 		try:
 			links = json.loads((OUT / "links.json").read_text())
