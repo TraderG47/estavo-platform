@@ -23,6 +23,8 @@ Lessons that have bitten us. **Read this before each deploy, and add to it the m
 
 ## Checks and tests
 
+- **Do not assert an HTTP status you have not seen.** The first run of the guest-page checks expected 404 or 410 for a wrong pay, notice or registration link, because the page code sets that status; the live pages answer 200 (Frappe ignores `http_status_code` set in a www page's `get_context`). The check now asserts what matters: a plain refusal page that shows none of the real content, and never a 5xx.
+
 - **A check that only takes a screenshot proves nothing.** It must assert: a status, text the page must show, no script error, no server-error text. A page that renders the login screen instead of the page you wanted also "loads".
 - **A check that signs in with a Master link trains everyone to ignore the alert.** Every Master link use mails alerts@, and checks did it several times a day. *Rule:* automated checks use the check account (staging only) and never `master.py open|link`. *Check:* a test fails if a check script calls them.
 - **The check account is admin-only: it signs in only on the admin name** (`https://<tenant>.admin.flexsource.internal:8044`). Guests and residents are on the public name. The clickthrough maps both.

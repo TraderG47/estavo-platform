@@ -120,8 +120,8 @@ async def run():
 			                        "setup_wizard": "setup-wizard" in url and "setup-wizard" not in path,
 			                        "errors": errors_in(tab.events)})
 
-		async def public(label, path, expect):
-			"""A page a guest opens: it must answer `expect` (a status or tuple), show no server error and raise no script error."""
+		async def public(label, path, expect, absent=()):
+			"""A page a guest opens: it must answer `expect` (a status or tuple), show no server error, none of the `absent` text and raise no script error."""
 			await visit(path, "public", PUBLIC_ORIGIN)
 			page = report["pages"][-1]
 			text = (await tab.call("Runtime.evaluate", returnByValue=True, expression="document.body ? document.body.innerText.slice(0, 6000).toLowerCase() : ''"))["result"].get("value", "")
@@ -132,14 +132,18 @@ async def run():
 			if page["status"] is not None and page["status"] >= 500:
 				why.append("a server error")
 			why += ["page shows: " + w for w in BAD_TEXT if w in text]
+			why += ["a wrong link shows real content: " + w for w in absent if w in text]
 			why += page["errors"][:2]
 			report["public"].append({"page": label, "path": path.split("/")[1] if path.startswith(("/p/", "/n/", "/rent-apply/")) else path, "ok": not why, "why": "; ".join(why), "_text": text})
 
 		for path in GUEST:
 			await visit(path, "guest", PUBLIC_ORIGIN)
-		for path, expect in (("/login", 200), ("/my-estate", (200, 302)), ("/gate", (200, 302)), ("/p/not-a-real-token", (404, 410)),
-		                     ("/n/not-a-real-token", (404, 410)), ("/rent-apply/not-a-real-token", (200, 404, 410))):
-			await public("guest " + path.split("/")[1], path, expect)
+		# A wrong or expired link answers a plain refusal page and must never show the real content. (Frappe answers 200 for these pages whatever the page code sets as its
+		# status, so the status is not asserted beyond "not a server error"; docs/known-pitfalls.md.)
+		for path, expect, absent in (("/login", 200, ()), ("/my-estate", (200, 302), ()), ("/gate", (200, 302), ()),
+		                             ("/p/not-a-real-token", (200, 404, 410), LINK_MARKERS["pay link"]), ("/n/not-a-real-token", (200, 404, 410), LINK_MARKERS["notice link"]),
+		                             ("/rent-apply/not-a-real-token", (200, 404, 410), LINK_MARKERS["rent registration link"])):
+			await public("guest " + path.split("/")[1], path, expect, absent)
 		try:
 			links = json.loads((OUT / "links.json").read_text())
 		except Exception:
