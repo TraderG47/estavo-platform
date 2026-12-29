@@ -47,9 +47,12 @@ class PaystackAdapter(GatewayAdapter):
 		from estate_ops.payments import hooks_client
 
 		meta = dict(metadata or {})
+		payee_building, rent_kobo = meta.pop("payee_building", None), meta.pop("rent_kobo", None)  # a RENT payment: the building, not an account (estavo-hooks holds the payee)
 		ours = now_datetime() + timedelta(seconds=seconds)  # in the site's time zone
 		body = {"reference": reference, "amount_kobo": int(amount_kobo), "email": email, "metadata": meta,
 		        "account_environment": self.environment, "flexsource_fee_kobo": int(meta.pop("flexsource_fee_kobo", 0) or 0)}
+		if payee_building:
+			body.update(payee_building=payee_building, rent_kobo=int(rent_kobo or 0))
 		callback = meta.pop("callback_url", None)
 		if method == "card":  # Paystack's hosted checkout, cards only (bank transfer is the other button)
 			try:

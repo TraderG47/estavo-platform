@@ -60,7 +60,7 @@ def quote(unit, purpose, amount=None, customer=None, token=None):
 	if unit not in sessions.units_of(who):
 		frappe.throw("That unit isn't on this account.", frappe.PermissionError)
 	net = sessions.amount_for(who, unit, purpose, amount)
-	out = sessions.quote(frappe.db.get_value("Unit", unit, "company"), net)
+	out = sessions.quote(frappe.db.get_value("Unit", unit, "company"), net, purpose)
 	return {"net": out["net"], "base_fee": out["base_fee"], "vat": out["vat"], "fee": out["fee"], "gross": out["gross"]}
 
 

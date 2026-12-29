@@ -303,6 +303,8 @@ def post_payment_entry(txn, account, gateway_ref: str | None, norm: dict | None 
 	entry.flags.skip_auto_allocate = True  # exactly the invoices the payer chose; the rest stays credit
 	entry.insert()  # runs as the "Payment Gateway" service user (service_user.as_gateway), never Administrator
 	entry.submit()
+	if txn.purpose in accounting.RENT_PURPOSES:
+		accounting.book_rent_to_owner(txn, entry.name)  # the money went to the building's payee, not to the estate
 	return entry.name
 
 
