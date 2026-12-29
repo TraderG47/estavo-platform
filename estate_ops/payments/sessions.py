@@ -28,13 +28,16 @@ from estate_ops.utils.address import unit_address
 from estate_ops.utils import ownership
 
 OPEN = ("PENDING", "MISMATCH")
-PURPOSES = ("everything", "restore", "lawma", "custom", "ahead")
+RENT_PURPOSES = ("rent", "rent_part")  # rent goes to the building's payee, never to the estate's account (rentals R3c)
+PURPOSES = ("everything", "restore", "lawma", "custom", "ahead") + RENT_PURPOSES
 LABELS = {
 	"everything": "Pay everything owed",
 	"restore": "Restore services",
 	"lawma": "Pay LAWMA only",
 	"custom": "Pay another amount",
 	"ahead": "Pay ahead",
+	"rent": "Pay the rent owed",
+	"rent_part": "Pay part of the rent",
 }
 
 
@@ -42,7 +45,9 @@ def units_of(customer: str) -> list:
 	"""The units this Customer may see and pay for: where they are the occupant, or the owner (utils/ownership.py)."""
 	if not customer:
 		return []
-	return sorted(set(frappe.get_all("Unit", filters={"occupant": customer}, pluck="name")) | set(ownership.units_owned(customer)))
+	leased = set(frappe.db.sql_list(
+		"""select l.unit from `tabLease` l join `tabLease Renter` r on r.parent = l.name where r.customer = %s and l.status in ('Active', 'Expiring', 'Notice served', 'Expired')""", customer))
+	return sorted(set(frappe.get_all("Unit", filters={"occupant": customer}, pluck="name")) | set(ownership.units_owned(customer)) | leased)  # a renter's unit is the one they lease
 
 
 def open_invoices(customer: str, unit: str) -> list:
@@ -52,8 +57,20 @@ def open_invoices(customer: str, unit: str) -> list:
 		filters={"customer": customer, "unit": unit, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]},
 		fields=["name", "due_date", "posting_date", "outstanding_amount", "charge_kind", "company"],
 	)
+	rows = [r for r in rows if r.charge_kind != "Rent"]  # rent goes to the building's payee, never to the estate's account: it has its own payment path (rentals/invoicing.py)
 	rows += transfers.open_debts(customer, unit=unit)  # a former tenant's balance now on this owner's account
 	rows.sort(key=lambda r: (r.charge_kind == "LAWMA", r.due_date, r.posting_date, r.name))
+	return rows
+
+
+def rent_open(customer: str, unit: str) -> list:
+	"""Open RENT invoices of this Customer for this unit, oldest first. Empty unless the unit's building has an active payee (rent cannot be paid online without one)."""
+	building = frappe.db.get_value("Unit", unit, "building")
+	if not building or frappe.db.get_value("Building", building, "payee_status") != "active":
+		return []
+	rows = frappe.get_all("Sales Invoice", filters={"customer": customer, "unit": unit, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0], "charge_kind": "Rent"},
+	                      fields=["name", "due_date", "posting_date", "outstanding_amount", "charge_kind", "company"])
+	rows.sort(key=lambda r: (r.due_date, r.posting_date, r.name))
 	return rows
 
 
@@ -139,6 +156,10 @@ def pay_options(customer: str, unit: str) -> dict:
 		choices = advance_choices(customer, unit, company)
 		if choices:
 			options.append({"purpose": "ahead", "label": LABELS["ahead"], "amount": None, "choices": choices})
+	rent = sum(flt(r.outstanding_amount) for r in rent_open(customer, unit))
+	if rent > 0:  # rent is its own payment, to the building's payee: all of it, or part of it
+		options.append({"purpose": "rent", "label": LABELS["rent"], "amount": rent})
+		options.append({"purpose": "rent_part", "label": LABELS["rent_part"], "amount": None, "min": min(minimum, rent), "max": rent})
 	return {"unit": unit, "unit_label": unit_address(unit), "company": company, "owed": owed, "owed_lawma": owed_lawma, "options": options}
 
 
@@ -149,12 +170,12 @@ def amount_for(customer: str, unit: str, purpose: str, amount=None) -> float:
 	option = next((o for o in pay_options(customer, unit)["options"] if o["purpose"] == purpose), None)
 	if option is None:
 		frappe.throw("That payment option isn't available for this unit right now.")
-	if purpose in ("everything", "restore", "lawma"):
+	if purpose in ("everything", "restore", "lawma", "rent"):
 		return float(option["amount"])
 	if amount in (None, ""):
 		frappe.throw("Enter an amount.")
 	wanted = fees.to_kobo(flt(amount))
-	if purpose == "custom":
+	if purpose in ("custom", "rent_part"):
 		if wanted < fees.to_kobo(option["min"]) or wanted > fees.to_kobo(option["max"]):
 			frappe.throw(f"Enter an amount between ₦{option['min']:,.0f} and ₦{option['max']:,.0f}.")
 		return fees.to_naira(wanted)
@@ -164,10 +185,12 @@ def amount_for(customer: str, unit: str, purpose: str, amount=None) -> float:
 
 
 def plan_allocation(customer: str, unit: str, purpose: str, net: float) -> list:
+	net_kobo = fees.to_kobo(net)
+	if purpose in RENT_PURPOSES:
+		return _fill(rent_open(customer, unit), net_kobo)  # rent only, oldest period first
 	rows = open_invoices(customer, unit)
 	estate = [r for r in rows if r.charge_kind != "LAWMA"]
 	lawma = [r for r in rows if r.charge_kind == "LAWMA"]
-	net_kobo = fees.to_kobo(net)
 	if purpose == "ahead":
 		return []
 	if purpose == "lawma":
@@ -177,8 +200,10 @@ def plan_allocation(customer: str, unit: str, purpose: str, net: float) -> list:
 	return _fill(rows, net_kobo)  # everything / custom: oldest estate charges first, then LAWMA
 
 
-def quote(company: str, net: float) -> dict:
-	"""The breakdown shown before the payer confirms (naira)."""
+def quote(company: str, net: float, purpose: str | None = None) -> dict:
+	"""The breakdown shown before the payer confirms (naira). Rent carries NO surcharge: the renter pays exactly the rent, and Paystack's fee is borne by the payee's subaccount."""
+	if purpose in RENT_PURPOSES:
+		return {"net": net, "base_fee": 0.0, "vat": 0.0, "fee": 0.0, "gross": net}
 	out = fees.compute_with(fees.to_kobo(net), fees.settings_for(company))
 	return {k: fees.to_naira(v) for k, v in out.items()}
 
@@ -268,7 +293,8 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 		return frappe.get_doc("Gateway Transaction", live[0][0])
 
 	snapshot = fees.settings_for(company)
-	breakdown = fees.compute_with(fees.to_kobo(net), snapshot)
+	breakdown = ({"net": fees.to_kobo(net), "base_fee": 0, "vat": 0, "gross": fees.to_kobo(net)} if purpose in RENT_PURPOSES  # no surcharge on rent: it all goes to the payee
+	             else fees.compute_with(fees.to_kobo(net), snapshot))
 	minutes = gateway.clamp(get_setting(company, "transfer_session_minutes") or 40, *gateway.window_limits(account.provider))
 	reference = new_reference(unit)
 	session_fields = {
@@ -276,13 +302,12 @@ def start_session(customer: str, unit: str, purpose: str, amount=None, user: str
 		"net_amount": fees.to_naira(breakdown["net"]), "base_fee": fees.to_naira(breakdown["base_fee"]), "fee_vat": fees.to_naira(breakdown["vat"]),
 		"gross_amount": fees.to_naira(breakdown["gross"]), "settings_snapshot": json.dumps(snapshot),
 	}
+	meta = {"unit": unit, "purpose": purpose, "gateway_account": account.name, "environment": account.environment,
+	        "callback_url": callback_url(), "flexsource_fee_kobo": 0}  # company-paid: 0 (resident-paid fee: phase 3a)
+	if purpose in RENT_PURPOSES:  # estavo-hooks takes the payee's subaccount from its own record for this building; the site never names an account
+		meta.update(payee_building=frappe.db.get_value("Unit", unit, "building"), rent_kobo=fees.to_kobo(net))
 	try:
-		dva = get_adapter(account).create_transfer_session(
-			breakdown["gross"], minutes * 60, reference, payer_email(customer, company),
-			metadata={"unit": unit, "purpose": purpose, "gateway_account": account.name, "environment": account.environment,
-			          "callback_url": callback_url(), "flexsource_fee_kobo": 0},  # company-paid: 0 (resident-paid fee: phase 3a)
-			method=method,
-		)
+		dva = get_adapter(account).create_transfer_session(breakdown["gross"], minutes * 60, reference, payer_email(customer, company), metadata=meta, method=method)
 	except GatewayError as e:
 		record_failed(account, session_fields, reference, str(e))
 		frappe.log_error(title=f"{provider_label(account.provider)}: could not issue a transfer account", message=f"{reference}: {e}")

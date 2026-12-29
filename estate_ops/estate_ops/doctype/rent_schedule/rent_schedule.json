@@ -1,0 +1,140 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 08:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-29 08:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "period_start",
+ "sort_order": "ASC",
+ "states": [],
+ "name": "Rent Schedule",
+ "autoname": "hash",
+ "field_order": [
+  "lease",
+  "company",
+  "unit",
+  "sequence",
+  "period_start",
+  "period_end",
+  "due_date",
+  "rent_amount",
+  "status",
+  "invoice"
+ ],
+ "fields": [
+  {
+   "fieldname": "lease",
+   "fieldtype": "Link",
+   "label": "Lease",
+   "read_only": 1,
+   "options": "Lease",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "read_only": 1,
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "read_only": 1,
+   "options": "Unit",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "sequence",
+   "fieldtype": "Int",
+   "label": "Period no.",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "period_start",
+   "fieldtype": "Date",
+   "label": "Period start",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "period_end",
+   "fieldtype": "Date",
+   "label": "Period end",
+   "read_only": 1
+  },
+  {
+   "fieldname": "due_date",
+   "fieldtype": "Date",
+   "label": "Due date",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "rent_amount",
+   "fieldtype": "Currency",
+   "label": "Rent",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "read_only": 1,
+   "options": "Scheduled\nInvoiced\nPart paid\nPaid\nOverdue\nWritten off\nStopped",
+   "default": "Scheduled",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Stopped: the lease ended before this period began. Written off: staff gave the rent up, with a reason and an approval."
+  },
+  {
+   "fieldname": "invoice",
+   "fieldtype": "Link",
+   "label": "Invoice",
+   "read_only": 1,
+   "options": "Sales Invoice",
+   "no_copy": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

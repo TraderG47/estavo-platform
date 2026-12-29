@@ -319,6 +319,9 @@ class Hooks:
 			codes |= {s.get("subaccount_code") for s in group.get("subaccounts") or [] if s.get("subaccount_code")}
 		if not codes:
 			return True  # events without a split (refunds, transfers) carry none
+		rent = self.ledger.rent_payment(str(data.get("reference") or ""))
+		if rent:  # a rent payment was started with ITS building's payee subaccount (recorded then): only that one is right for it
+			return rent["tenant"] == tenant["id"] and rent["environment"] == (env or self.env_of(tenant)) and codes == {rent["code"]}
 		mine = self.ledger.subaccount(tenant["id"], env or self.env_of(tenant))
 		return bool(mine) and codes == {mine["code"]}
 
@@ -455,13 +458,16 @@ class Hooks:
 		if self.ACCOUNT_ENV.get(str(given)) != env:
 			raise ApiError(f"this estate is on Paystack {env}, but the site's gateway account is {given}: refused", 409)
 
-	def collection(self, tenant) -> dict:
-		"""Why this tenant may not start a payment now, or the subaccount to start it with (in the tenant's environment)."""
+	def collection(self, tenant, own_subaccount: bool = True) -> dict:
+		"""Why this tenant may not start a payment now, or the subaccount to start it with (in the tenant's environment). A rent payment goes to its building's payee,
+		not the estate's own subaccount (`own_subaccount=False`: the licence and key checks apply, the estate's own subaccount is not needed)."""
 		st = self.licence(tenant)
 		if not st.payments_open:
 			raise ApiError("payments are closed for this estate's licence", 409)
 		env = self.env_of(tenant)
 		self.client(env)  # its key must be installed and of the right kind
+		if not own_subaccount:
+			return {"subaccount": None, "method": st.method or "company"}
 		sub = self.ledger.subaccount(tenant["id"], env)
 		if not sub and self.no_subaccount_allowed(tenant):
 			return {"subaccount": None, "method": st.method or "company"}
@@ -562,7 +568,19 @@ class Hooks:
 		fee = int(body.get("flexsource_fee_kobo") or 0)
 		if amount <= 0 or fee < 0 or fee >= amount:
 			raise ApiError("bad amount", 400)
-		c = self.collection(tenant)
+		building = " ".join(str(body.get("payee_building") or "").split())
+		c = self.collection(tenant, own_subaccount=not building)
+		payee = None
+		if building:
+			# RENT: the money goes to the building's payee (set by staff, approved by the President, held here), never to the estate's own subaccount. The site names
+			# the building only; the subaccount code comes from this ledger, so no site can name an account of its own choosing.
+			env = self.env_of(tenant)
+			payee = self.ledger.building_payee(tenant["id"], building, env)
+			if not payee or payee["status"] != "active":
+				raise ApiError("this building has no payee yet: rent cannot be paid online until one is set", 409)
+			if env == "live" and not payee["verified"]:
+				raise ApiError("the building's payee account is awaiting verification", 409)
+			c = {**c, "subaccount": payee["code"]}
 		if fee:
 			# Flexsource's share of a client's payment is worked out by estavo-hooks from the signed licence (the sweep, spec
 			# licence wallet section 5), never named by a site: no request can send a client's money to the main account (23 Dec)
@@ -577,6 +595,9 @@ class Hooks:
 			split_note = SPLIT_SKIPPED
 			request["metadata"]["estavo_split"] = "skipped"
 		request["metadata"]["estavo_environment"] = self.env_of(tenant)
+		if payee:
+			request["metadata"]["estavo_payee_building"] = building
+			self.ledger.add_rent_payment(ref, tenant["id"], self.env_of(tenant), building, payee["code"])
 		sweep = 0
 		share = self.plan_sweep(tenant, self.env_of(tenant), amount, body, c["subaccount"])
 		if share:

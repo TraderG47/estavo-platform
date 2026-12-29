@@ -223,7 +223,9 @@ def _finish(event, text, processed=False):
 
 
 def _consistent(txn) -> bool:
-	"""Recompute the gross from the settings snapshot the session was issued with."""
+	"""Recompute the gross from the settings snapshot the session was issued with. A rent session carries no surcharge: its gross is its net and its fee and VAT are nothing."""
+	if txn.purpose in accounting.RENT_PURPOSES:
+		return fees.to_kobo(txn.gross_amount) == fees.to_kobo(txn.net_amount) and not fees.to_kobo(txn.base_fee) and not fees.to_kobo(txn.fee_vat)
 	snapshot = json.loads(txn.settings_snapshot or "{}")
 	if not snapshot:
 		return False
@@ -303,6 +305,8 @@ def post_payment_entry(txn, account, gateway_ref: str | None, norm: dict | None 
 	entry.flags.skip_auto_allocate = True  # exactly the invoices the payer chose; the rest stays credit
 	entry.insert()  # runs as the "Payment Gateway" service user (service_user.as_gateway), never Administrator
 	entry.submit()
+	if txn.purpose in accounting.RENT_PURPOSES:
+		accounting.book_rent_to_owner(txn, entry.name)  # the money went to the building's payee, not to the estate
 	return entry.name
 
 

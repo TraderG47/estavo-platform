@@ -89,6 +89,13 @@
   "renter_owner_approval",
   "nin_provider",
   "privacy_notice_version",
+  "rent_late_fee_section",
+  "rent_late_fee_enabled",
+  "rent_late_fee_type",
+  "rent_late_fee_flat",
+  "rent_late_fee_percent",
+  "rent_late_fee_repeat",
+  "rent_late_fee_max_times",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -1221,10 +1228,57 @@
    "label": "Privacy notice version",
    "default": "1",
    "description": "Recorded with each consent. Change it whenever the estate's privacy notice changes."
+  },
+  {
+   "fieldname": "rent_late_fee_section",
+   "fieldtype": "Section Break",
+   "label": "Rent late fees"
+  },
+  {
+   "fieldname": "rent_late_fee_enabled",
+   "fieldtype": "Check",
+   "label": "Charge a late fee on overdue rent",
+   "default": "0",
+   "description": "Off by default. A late fee is its own invoice to the renter, never added to the rent."
+  },
+  {
+   "fieldname": "rent_late_fee_type",
+   "fieldtype": "Select",
+   "label": "Late fee is",
+   "options": "Flat amount\nPercent of the overdue rent",
+   "default": "Flat amount",
+   "depends_on": "rent_late_fee_enabled"
+  },
+  {
+   "fieldname": "rent_late_fee_flat",
+   "fieldtype": "Currency",
+   "label": "Flat late fee",
+   "depends_on": "eval:doc.rent_late_fee_enabled && doc.rent_late_fee_type == 'Flat amount'"
+  },
+  {
+   "fieldname": "rent_late_fee_percent",
+   "fieldtype": "Percent",
+   "label": "Late fee, percent of the overdue rent",
+   "depends_on": "eval:doc.rent_late_fee_enabled && doc.rent_late_fee_type != 'Flat amount'"
+  },
+  {
+   "fieldname": "rent_late_fee_repeat",
+   "fieldtype": "Check",
+   "label": "Repeat the late fee each month the rent stays unpaid",
+   "default": "0",
+   "depends_on": "rent_late_fee_enabled"
+  },
+  {
+   "fieldname": "rent_late_fee_max_times",
+   "fieldtype": "Int",
+   "label": "Most late fees for one period",
+   "default": "3",
+   "depends_on": "eval:doc.rent_late_fee_enabled && doc.rent_late_fee_repeat",
+   "description": "The cap when repeating: no more than this many late fees for one unpaid rent period."
   }
  ],
  "links": [],
- "modified": "2026-12-28 18:30:00.000000",
+ "modified": "2026-12-29 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

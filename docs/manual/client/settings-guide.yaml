@@ -44,6 +44,22 @@ groups:
         effect: The service that checks an applicant's NIN. ESTAVO sets this; leave it as it is.
       privacy_notice_version:
         effect: The version of the estate's privacy notice, recorded with each consent an applicant gives. Change it when the notice changes.
+  - title: Rent late fees
+    fields:
+      rent_late_fee_enabled:
+        effect: >
+          Off by default. On, rent that is still unpaid after its due date plus the lease's grace days gets a late fee, raised as its own invoice to the renter (never added to the rent).
+          The fee goes to the building's payee with the rent. A late fee is never charged on a late fee.
+      rent_late_fee_type:
+        effect: Whether the late fee is a fixed amount or a percentage of the rent still owing on that period.
+      rent_late_fee_flat:
+        effect: The fixed late fee, in naira.
+      rent_late_fee_percent:
+        effect: The late fee as a percentage of the rent still owing on that period when the fee is raised.
+      rent_late_fee_repeat:
+        effect: Off, one late fee per unpaid rent period. On, a further late fee each month the rent stays unpaid, up to the limit below.
+      rent_late_fee_max_times:
+        effect: The most late fees one unpaid rent period can collect when repeating. A waived fee still counts, so it is never raised again.
   - title: Access codes
     fields:
       max_code_requesters_per_unit:

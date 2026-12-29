@@ -106,10 +106,39 @@ def mode_of_payment(environment: str, provider: str = "Paystack") -> str:
 	return PAYSTACK_TEST if environment == "sandbox" else PAYSTACK_LIVE
 
 
+RENT_PURPOSES = ("rent", "rent_part")
+
+
+def book_rent_to_owner(txn, payment_entry: str | None = None) -> str | None:
+	"""A rent payment goes straight to the building's payee (Paystack settles to the payee's subaccount), so the estate's books never receive it: the Payment Entry
+	recorded the receipt into the clearing account and settled the renter's invoice, and this entry moves it on, Dr "Rent Payable to Owners" (the liability the rent invoice
+	created) and Cr the clearing account, once per session. The clearing account then holds none of it and the liability to the owners is discharged. Paystack's fee on a rent
+	payment is the payee's (the split bears it on the subaccount) and Flexsource's sweep share is the client's licence-credit business, so neither is booked here."""
+	from estate_ops.rentals import invoicing
+
+	remark = f"Rent paid directly to the owners' payee: {txn.our_ref}"
+	if frappe.db.exists("Journal Entry", {"cheque_no": txn.our_ref, "user_remark": remark, "docstatus": ["!=", 2]}):
+		return None
+	amount = frappe.utils.flt(txn.net_amount)
+	if amount <= 0:
+		return None
+	liability = invoicing.ensure_rent_item(txn.company)
+	je = frappe.get_doc({
+		"doctype": "Journal Entry", "voucher_type": "Bank Entry", "company": txn.company, "posting_date": frappe.utils.today(), "cheque_no": txn.our_ref,
+		"cheque_date": frappe.utils.today(), "user_remark": remark,
+		"accounts": [{"account": liability, "debit_in_account_currency": amount}, {"account": clearing_account(txn.gateway_account, txn.company), "credit_in_account_currency": amount}]})
+	je.flags.ignore_permissions = True
+	je.insert()
+	je.submit()
+	return je.name
+
+
 def book_shares(txn_name: str) -> str | None:
 	"""Paystack's fee (and Flexsource's share, if any) out of the settlement account, once per session, when both the
 	Payment Entry and the shares are known. Returns the Journal Entry."""
 	txn = frappe.get_doc("Gateway Transaction", txn_name)
+	if txn.purpose in RENT_PURPOSES:
+		return None  # see book_rent_to_owner
 	fee, flex = frappe.utils.flt(txn.get("paystack_fee")), frappe.utils.flt(txn.get("flexsource_fee"))
 	if txn.get("fees_journal") or not txn.payment_entry or (fee <= 0 and flex <= 0):
 		return txn.get("fees_journal")

@@ -3,6 +3,9 @@
 **Q50** · reopened 24 Dec · Accountant to confirm: is VAT due on **receipt of a prepayment** (top-up, onboarding prepayment) or **on the charge** when it is debited? The build assumes on charge: VAT is debited with each charge and shown on the monthly Tax Invoice; a top-up gets a "Receipt for licence credit", not a tax invoice. Changing the answer would mean a tax invoice per prepayment.
 Blocks: nothing now; the first real invoice.
 
+**Q66** · raised 29 Dec · For your accountant, **how rent is booked** (I built it as below; say if it should differ, it is a small change): a rent invoice is credited to a liability account **Rent Payable to Owners**, not to estate income (rent is the owners' money). When a renter pays online, Paystack settles straight to the building's payee, so the payment is recorded against the invoice and then moved on in one journal entry (Dr Rent Payable to Owners, Cr the Paystack clearing account), leaving the estate's clearing account with none of it. Paystack's fee on a rent payment is borne by the payee's subaccount, and Flexsource's licence-credit share (the sweep) is not booked in the estate's books at all. A renter pays exactly the rent: no processing surcharge on rent. Rent paid in cash or by transfer is a normal Payment Entry; it is NOT moved to Rent Payable automatically (the estate then owes the owner that cash).
+Blocks: nothing now; the first live rent payment. Detail: spec 13, R3b and R3c.
+
 **Q8** · raised 18 Dec · Paystack (asked again 23 Dec): how a refund on a **split** transaction is allocated between the main account and the subaccounts. It decides how refunds interact with the sweep, which never takes anything from a refund. Paystack has already confirmed (23 Dec) that a split group accepts several verified subaccounts with a split formula, and that dynamic splits via the API are supported.
 Blocks: refunds on split payments (3w). Detail: spec 13, open decision 3.
 
@@ -125,7 +128,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 
 ## Status
 
-Updated 28 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is an old working checkout.
+Updated 29 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is an old working checkout.
 
 | Phase | State |
 |---|---|
@@ -141,7 +144,9 @@ Updated 28 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is a
 | One pause, 3w-2 (WhatsApp metering), staff two-factor | **merged and deployed** 26-27 Dec |
 | Console v2 (runner, own container), settings view fixes | **merged and deployed** 27-28 Dec |
 | Rent R1a, R1b (payee approval), R2a (leases, documents) | **merged and deployed** 27-28 Dec |
-| Rent R2b-1 (renter registration backend) | **merged** 28 Dec; R2b-2 (registration page, owner screen) in progress |
+| Rent R2b (registration backend, page, owner screen, ID image retention, lease dispute, form buttons) | **merged and deployed** 28-29 Dec (the staff buttons on leases and applications were missing until 29 Dec) |
+| Rent R3a (schedule), R3b (rent invoices), R3c (online rent to the payee; hooks change), R3d (late fees) | **built, CI running** 29 Dec; to merge and deploy together. Open: Q66 (how rent is booked). Still in R3: rent fees on offline rent (month end), receipts check |
+| Clickthrough opens guest pages; docs/known-pitfalls.md | **merged and deployed** 29 Dec; `check_stack` ALL CHECKS PASSED |
 | Console v2 slice 1 (runner, Actions page) and the console's own container | **merged and deployed** 27 Dec; **the runner is running** (watchdog in your crontab); key only in `backend-console`; 2FA reset asks for the operator's own code |
 | Rent R1a (owners, unit fields, occupancy, `rentals` service) | **merged and deployed** 27 Dec |
 | Rent R1b (payee box) | **merged and deployed** 27 Dec (tag phase-rent-r1b-2026-12-27) |

@@ -19,7 +19,7 @@ app_license = "mit"
 after_install = "estate_ops.install.after_install"
 
 doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js", "Estate Notice": "public/js/estate_notice.js",
-	"Lease": "public/js/lease.js", "Renter Application": "public/js/renter_application.js"}
+	"Lease": "public/js/lease.js", "Renter Application": "public/js/renter_application.js", "Sales Invoice": "public/js/sales_invoice_rent.js"}
 doctype_list_js = {"Contact": "public/js/contact_list.js", "Renter Application": "public/js/renter_application_list.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
@@ -35,6 +35,7 @@ scheduler_events = {
 		"estate_ops.licensing.jobs.daily",
 		"estate_ops.rentals.leases.daily",
 		"estate_ops.rentals.applications.daily",
+		"estate_ops.rentals.invoicing.daily",
 		"estate_ops.licensing.units.daily",
 		"estate_ops.portal.escalation.notify_owners_of_suspensions",
 		"estate_ops.retention.jobs.flag_retention_due",
@@ -220,6 +221,8 @@ fixtures = [
 					"Sales Invoice-billing_month",
 					"Sales Invoice-charge_kind",
 					"Sales Invoice-levy_run",
+					"Sales Invoice-rent_schedule",
+					"Sales Invoice-rent_late_fee",
 					"Sales Invoice-infraction",
 					"Payment Entry-gateway_account",
 					"Payment Entry-gateway_environment",
@@ -340,6 +343,7 @@ permission_query_conditions = {
 	# the Rent module (spec 8.1 rules, plus: a renter's ID document is for the President and Administrator only)
 	"Lease": "estate_ops.services.query_rentals",
 	"Lease Change Log": "estate_ops.services.query_rentals",
+	"Rent Schedule": "estate_ops.services.query_rentals",
 	"Renter Application": "estate_ops.services.query_rentals",
 	"Renter ID File": "estate_ops.services.query_rentals",
 	"Renter ID View": "estate_ops.services.query_rentals",
@@ -373,6 +377,7 @@ permission_query_conditions = {
 has_permission = {
 	"Lease": "estate_ops.services.has_permission",
 	"Lease Change Log": "estate_ops.services.has_permission",
+	"Rent Schedule": "estate_ops.services.has_permission",
 	"Renter Application": "estate_ops.services.has_permission",
 	"Renter ID File": "estate_ops.services.has_permission",
 	"Renter ID View": "estate_ops.services.has_permission",

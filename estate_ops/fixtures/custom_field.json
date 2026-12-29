@@ -210,7 +210,7 @@
   "allow_on_submit": 0,
   "doctype": "Custom Field",
   "name": "Sales Invoice-charge_kind",
-  "options": "\nEstate\nLAWMA\nLevy\nFine"
+  "options": "\nEstate\nLAWMA\nLevy\nFine\nRent"
  },
  {
   "dt": "Sales Invoice",
@@ -221,6 +221,30 @@
   "read_only": 1,
   "doctype": "Custom Field",
   "name": "Sales Invoice-levy_run"
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "rent_schedule",
+  "label": "Rent period",
+  "fieldtype": "Link",
+  "options": "Rent Schedule",
+  "insert_after": "levy_run",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-rent_schedule"
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "rent_late_fee",
+  "label": "Rent late fee",
+  "fieldtype": "Check",
+  "default": "0",
+  "insert_after": "rent_schedule",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-rent_late_fee"
  },
  {
   "dt": "Sales Invoice",

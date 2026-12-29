@@ -30,8 +30,8 @@
 			<button type="button" class="gw-opt" data-purpose="{{ o.purpose }}" {% if o.amount %}data-amount="{{ o.amount }}"{% endif %}>
 				<strong>{{ o.label }}</strong>{% if o.amount %} — {{ naira(o.amount) }}{% endif %}
 			</button>
-			{% if o.purpose == "custom" %}
-			<div class="gw-extra" data-for="custom" hidden><label class="muted">Amount ({{ naira(o.min) }} to {{ naira(o.max) }})</label>
+			{% if o.purpose in ("custom", "rent_part") %}
+			<div class="gw-extra" data-for="{{ o.purpose }}" hidden><label class="muted">Amount ({{ naira(o.min) }} to {{ naira(o.max) }})</label>
 				<input type="number" class="gw-amount" min="{{ o.min|int }}" max="{{ o.max|int }}" step="1" inputmode="numeric"></div>
 			{% elif o.purpose == "ahead" %}
 			<div class="gw-extra" data-for="ahead" hidden><label class="muted">How many months</label>

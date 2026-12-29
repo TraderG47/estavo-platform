@@ -41,6 +41,17 @@ The services your estate has. A service that is not in your plan cannot be switc
 | NIN verification provider | Test | Estate Administrator | The service that checks an applicant's NIN. ESTAVO sets this; leave it as it is. |
 | Privacy notice version | 1 | Estate Administrator | The version of the estate's privacy notice, recorded with each consent an applicant gives. Change it when the notice changes. |
 
+## Rent late fees
+
+| Setting | Default | Who may change | What it does |
+|---|---|---|---|
+| Charge a late fee on overdue rent | Off | Estate Administrator | Off by default. On, rent that is still unpaid after its due date plus the lease's grace days gets a late fee, raised as its own invoice to the renter (never added to the rent). The fee goes to the building's payee with the rent. A late fee is never charged on a late fee. |
+| Late fee is | Flat amount | Estate Administrator | Whether the late fee is a fixed amount or a percentage of the rent still owing on that period. |
+| Flat late fee | - | Estate Administrator | The fixed late fee, in naira. |
+| Late fee, percent of the overdue rent | - | Estate Administrator | The late fee as a percentage of the rent still owing on that period when the fee is raised. |
+| Repeat the late fee each month the rent stays unpaid | Off | Estate Administrator | Off, one late fee per unpaid rent period. On, a further late fee each month the rent stays unpaid, up to the limit below. |
+| Most late fees for one period | 3 | Estate Administrator | The most late fees one unpaid rent period can collect when repeating. A waived fee still counts, so it is never raised again. |
+
 ## Access codes
 
 | Setting | Default | Who may change | What it does |
