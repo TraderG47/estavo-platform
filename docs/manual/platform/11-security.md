@@ -91,3 +91,8 @@ ESTAVO holds residents' names, contacts, payment history and, for rentals, NINs.
 _Status: **Live**_
 
 A GET never records evidence: a delivery, acceptance or consent is recorded only by a POST after the person confirmed who they are (a code, or a portal sign-in). Hand or post service needs a scan. The public check page for an exit certificate shows only that it is genuine (number, name, unit, dates) and never an amount; its link carries a random code, because the certificate number is sequential. Every rental job message is held by the client's notifications switch.
+
+## NETAVO credentials
+_Status: **Live (code)**_
+
+The NETAVO client secret lives only in the client's site configuration, entered from a file by `netavo-connect`, never in a document, a log, the call log or a message. The adapter never prints a token; the call log replaces anything that looks like a secret. Holds are always ESTAVO's own and always have a recorded reason and a reference ESTAVO chose, so any hold can be found and released.

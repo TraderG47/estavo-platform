@@ -2,7 +2,7 @@
 """Build the operations manual (docs/manual) as three PDFs (Gabriel, 26 Dec):
 
   ESTAVO-Platform-Manual.pdf   chapters A0 to A12, cover "ESTAVO Platform Manual - Flexsource internal"
-  ESTAVO-Client-Manual.pdf     chapters B0 to B12, cover "ESTAVO Client Manual"
+  ESTAVO-Client-Manual.pdf     chapters B0 to B13, cover "ESTAVO Client Manual"
   ESTAVO-Resident-Guide.pdf    B11 alone, short and printable
 
     python3 tools/build_manual_pdf.py [--out ~/estavo-stack/manual]

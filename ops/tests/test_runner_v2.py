@@ -148,6 +148,12 @@ class TestNewClient(unittest.TestCase):
 		out = self.make(tid="beta-estate", name="Beta Estate", code="BET", site="beta.flexsourceltd.com", provision=True, run=lambda argv, **kw: R(1))
 		self.assertEqual((out["provisioned"], "boom" in out["error"]), (False, True))
 
+	def test_the_command_line_reaches_new_client_before_it_looks_for_a_tenant(self):
+		with patch.object(tenant_cli, "new_client", return_value={"tenant": "x"}) as made, patch("builtins.print") as printed:
+			tenant_cli.main(["new-client", "acme-estate", "--name", "Acme Estate", "--code", "ACM", "--type", "estate", "--site", "acme.flexsourceltd.com", "--requested-by", OP])
+		self.assertEqual(made.call_args.args[:5], ("acme-estate", "Acme Estate", "ACM", "estate", "acme.flexsourceltd.com"))
+		self.assertTrue(printed.called)
+
 	def test_the_runner_action_is_a_background_job_and_validates_its_arguments(self):
 		self.assertIn("new_client", runner.LONG)
 		for bad in ({"id": "Bad Id"}, {"code": "acm"}, {"type": "hotel"}, {"site": "x"}):

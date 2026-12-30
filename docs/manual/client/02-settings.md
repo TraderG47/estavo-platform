@@ -1,6 +1,6 @@
 # B2 · Estate Settings
 
-Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
+Applies to: main, 26 Dec 2026  ·  Status: DRAFT for review (batch 2, second pass)
 
 Estate Settings is where your estate's rules are kept: open it from the desk, **Estate Settings**, and choose your estate. Everything here is yours to change **unless the last column says Flexsource**. Where a value is shown to you but set by Flexsource, it is for your information.
 
@@ -21,6 +21,7 @@ The services your estate has. A service that is not in your plan cannot be switc
 | Move-out workflow | On | Estate Administrator | The move-out workflow, with its exit form. |
 | Levies | On | Estate Administrator | Levy runs. Off: no levy run can be started; levy invoices already raised stay. |
 | Rent module | Off | Estate Administrator | The Rent module: buildings with dated owners and shares, units that can be let, and the rent agreements, schedules and statements that follow. Off: it is hidden and nothing is raised for it; everything already recorded is kept. Only shown where your subscription includes it. |
+| ISP integration (NETAVO) | Off | Estate Administrator | Internet services (NETAVO). Link each unit to its resident's internet service, see whether it is on, and place or release your own holds with a reason. Flexsource assigns and connects it first; until then it shows as not connected. |
 
 ## Rent agreements
 

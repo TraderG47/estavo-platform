@@ -77,3 +77,8 @@ Nothing is deleted. Records stay but are hidden (permission hooks refuse, worksp
 _Status: **Live**_
 
 Console > Actions > **Entitlements: show / grant or revoke**. Features are chosen from the release's own list, comma separated; a revoked feature's data is kept and granting it again resumes. For a real client you type `<client> grant` or `<client> revoke` first (A1).
+
+## ISP integration (NETAVO)
+_Status: **Built and tested against the frozen contract (mock); no estate is connected**_
+
+**Who:** assigning is the Master's, connecting is Flexsource's. **Assign:** Console > Actions > Entitlements > grant `isp_netavo` (or `ops/features.py grant <client> isp_netavo`). **Connect:** `ops/tenant.py netavo-connect <client> --base-url https://... --client-id ... --secret-file <file> --mode sandbox` (the secret is read from a file you made, written to the site's configuration and never printed). **Kill switch:** `ops/tenant.py netavo-pause <client> on|off`: no new holds, releases still go through; a lapsed licence or an empty credit has the same effect. The estate then switches on *ISP integration (NETAVO)* itself. Every call is in the *ISP Call Log* (append only, secrets removed). The daily job retries queued calls, reconciles holds with NETAVO and refreshes statuses; it sends no message. Webhooks, the rules engine and collection are later releases.
