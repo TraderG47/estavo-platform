@@ -248,6 +248,17 @@ class TestThePage(ReviewBase):
 		self.assertEqual(row.confirmed_via, "Code by e-mail")
 		self.assertEqual(frappe.local.response.get("location"), f"/rent-review/{self.token}")
 
+	def test_the_proof_cookie_is_set_with_or_without_a_web_request(self):
+		from unittest.mock import MagicMock
+
+		_doc, name = self.served()
+		self.open_notice()
+		manager = MagicMock()
+		with patch.object(frappe.local, "cookie_manager", manager, create=True):
+			notice_gate.give_proof(frappe.get_doc("Rent Review", name))  # a cookie manager but no request: as in CI
+		self.assertEqual(manager.set_cookie.call_args.args[1], notice_gate.proof(frappe.get_doc("Rent Review", name)))
+		self.assertTrue(manager.set_cookie.call_args.kwargs["httponly"])
+
 	def test_a_wrong_code_records_nothing_and_five_wrong_codes_lock_it(self):
 		_doc, name = self.served()
 		self.post("view")

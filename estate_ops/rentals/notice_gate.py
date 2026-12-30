@@ -45,7 +45,8 @@ def has_proof(doc) -> bool:
 def give_proof(doc):
 	manager = getattr(frappe.local, "cookie_manager", None)
 	if manager is not None:
-		manager.set_cookie(cookie_name(doc), proof(doc), max_age=COOKIE_SECONDS, httponly=True, samesite="Lax", secure=bool(frappe.local.request and frappe.local.request.scheme == "https"))
+		request = getattr(frappe.local, "request", None)  # absent outside a web request (tests, bench execute)
+		manager.set_cookie(cookie_name(doc), proof(doc), max_age=COOKIE_SECONDS, httponly=True, samesite="Lax", secure=bool(request is not None and request.scheme == "https"))
 
 
 def code_asked(doc) -> bool:
