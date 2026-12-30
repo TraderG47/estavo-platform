@@ -1,16 +1,15 @@
-"""Rent module R4b: the renter's own page for a rent review notice, `/rent-review/<token>` (no session: the token opens this one notice and nothing else)."""
-import frappe
+"""Rent module R4b/R4c: the renter's own page for a rent review notice, `/rent-review/<token>` (no session needed: the token opens this one notice and nothing else).
 
-from estate_ops.rentals import reviews
+A bare visit shows only "View my notice" and records nothing (a link scanner must not count as delivery). The renter then signs in to the portal as themselves, or confirms a code
+sent to the e-mail on record (`notice_gate`); only after that does the page show the rent and take Accept or Object."""
+import frappe
+from frappe import _
+
+from estate_ops.rentals import notice_gate, reviews
 
 
 def state(token: str) -> dict:
 	return reviews.page_state(token)
-
-
-def opened(token: str):
-	"""Showing the page is the evidence that the notice reached the renter."""
-	reviews.mark_opened(token)
 
 
 def _flash(token: str, text: str):
@@ -26,9 +25,31 @@ def take_flash(token: str):
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def act(token, answer=None, note=""):
+def act(token, action=None, note="", code=None, answer=None):
+	"""view (the button), send_code, verify, accept, object. A wrong link goes back to the plain refusal page."""
 	try:
-		reviews.respond(token, answer, note, via="Renter's page")
+		review = reviews.by_token(token)
+		action = action or answer  # an old form posted `answer`
+		if action == "view":
+			if reviews.signed_in_as_renter(review):
+				reviews.confirm_opening(token, "Portal sign-in")
+				notice_gate.give_proof(reviews.by_token(token))
+			else:
+				notice_gate.send_code(review, lambda c: reviews.deliver_code(review, c))
+				_flash(token, _("We have sent a code to {0}.").format(notice_gate.masked(reviews.renter_email(review))))
+		elif action == "send_code":
+			notice_gate.send_code(review, lambda c: reviews.deliver_code(review, c))
+			_flash(token, _("We have sent a new code."))
+		elif action == "verify":
+			notice_gate.verify(review, code)
+			reviews.confirm_opening(token, "Code by e-mail")
+			notice_gate.give_proof(reviews.by_token(token))
+		elif action in ("accept", "object"):
+			if not notice_gate.has_proof(review):
+				frappe.throw(_("View the notice first: we need to confirm it is you."))
+			reviews.respond(token, action, note, via="Renter's page")
+		else:
+			frappe.throw(_("Choose one of the buttons on the page."))
 	except frappe.PermissionError:
 		pass  # a wrong link: back to the plain refusal page
 	except frappe.ValidationError as e:

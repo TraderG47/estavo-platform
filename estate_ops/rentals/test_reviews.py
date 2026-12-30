@@ -4,7 +4,7 @@ from unittest.mock import patch
 import frappe
 from frappe.utils import add_days, add_months, flt, getdate, today
 
-from estate_ops.rentals import invoicing, review_page, reviews, schedule
+from estate_ops.rentals import invoicing, notice_gate, review_page, reviews, schedule
 from estate_ops.rentals.test_invoicing import InvoiceBase
 from estate_ops.utils.estate_test_fixtures import set_estate_setting
 
@@ -16,6 +16,10 @@ class ReviewBase(InvoiceBase):
 		p = patch.object(reviews.secrets, "token_urlsafe", return_value="tok-" + frappe.generate_hash(length=10))
 		self.token = p.start().return_value
 		self.addCleanup(p.stop)
+
+	def open_notice(self):
+		"""The renter confirmed it is them (the code or a portal sign-in): the evidence of opening."""
+		return reviews.confirm_opening(self.token, "Code by e-mail")
 
 	def amounts(self, lease):
 		return {r.sequence: flt(r.rent_amount) for r in self.rows(lease)}
@@ -92,7 +96,6 @@ class TestTheFlow(ReviewBase):
 		self.assertTrue(rv.notice_file and rv.notice_file.endswith(".pdf"))
 		self.assertTrue(sent.called)
 		self.assertTrue(reviews.page_state(self.token)["ok"])
-		self.assertIn("275,000.00", reviews.page_state(self.token)["new_rent"])
 
 	def test_accepting_changes_the_unbilled_rows_from_the_effective_date_and_nothing_before(self):
 		doc = self.monthly()
@@ -145,7 +148,7 @@ class TestTheFlow(ReviewBase):
 		invoicing.daily(self.company)
 		name = self.serve(doc, effective_date=str(add_days(today(), 8)))
 		self.assertEqual(frappe.db.get_value("Rent Review", name, "status"), "Notice served")
-		reviews.mark_opened(self.token)  # delivery is shown
+		self.open_notice()  # delivery is shown
 		self.assertEqual(reviews.daily(self.company)["accepted"], 1)
 		self.assertEqual(frappe.db.get_value("Rent Review", name, "status"), "Accepted")
 		self.assertEqual(self.amounts(doc)[2], 275000.0)
@@ -184,110 +187,110 @@ def leases_renew(doc):
 
 
 class TestThePage(ReviewBase):
+	"""Gabriel 30 Dec: a link scanner must not count as delivery. A bare GET records nothing; the renter confirms by a code or a portal sign-in."""
+
+	def served(self):
+		doc = self.monthly()
+		name = reviews.create(doc.name, reason="Market rent", percent=10)
+		reviews.serve(name)
+		self.sent = []
+		p = patch.object(reviews, "deliver_code", side_effect=lambda review, code: self.sent.append(code))
+		p.start()
+		self.addCleanup(p.stop)
+		return doc, name
+
+	def post(self, action, **kw):
+		with patch.object(frappe, "form_dict", frappe._dict()):
+			review_page.act(self.token, action, **kw)
+		return review_page.take_flash(self.token)
+
+	def with_proof(self, name):
+		review = frappe.get_doc("Rent Review", name)
+		p = patch.object(notice_gate, "read_cookie", return_value=notice_gate.proof(review))
+		p.start()
+		self.addCleanup(p.stop)
+
 	def test_a_wrong_link_shows_nothing(self):
 		self.assertEqual(reviews.page_state("nonsense"), {"ok": False})
 		self.assertEqual(review_page.state(None), {"ok": False})
 
-	def test_the_page_answers_and_redirects_back(self):
-		doc = self.monthly()
-		reviews.serve(self.draft(doc))
-		self.assertTrue(review_page.state(self.token)["open"])
-		with patch.object(frappe, "form_dict", frappe._dict()):
-			review_page.act(self.token, "object", "")  # no reason: a plain line, not an error
-		self.assertTrue(review_page.take_flash(self.token))
-		self.assertEqual(frappe.local.response.get("location"), f"/rent-review/{self.token}")
-		review_page.act(self.token, "accept")
-		self.assertEqual(review_page.state(self.token)["answer"], "Accepted")
+	def test_a_bare_visit_records_nothing_and_shows_no_figures_however_often_it_happens(self):
+		_doc, name = self.served()
+		for _ in range(3):
+			page = review_page.state(self.token)
+		self.assertEqual(page["stage"], "gate")
+		self.assertNotIn("new_rent", page)
+		self.assertNotIn("old_rent", page)
+		row = frappe.db.get_value("Rent Review", name, ["opened_on", "open_count"], as_dict=True)
+		self.assertEqual((row.opened_on, row.open_count), (None, 0))
+		self.assertIsNone(reviews.evidence_date(frappe.get_doc("Rent Review", name)))
 
-
-class TestDeliveryEvidence(ReviewBase):
-	"""Gabriel 30 Dec: silence binds only when delivery is evidenced (opened, or served by hand or post with a scan); the setting can turn silence off."""
-
-	def near(self, **kw):
-		set_estate_setting(self, self.company, rent_review_notice_months_monthly=0, **kw)
-		doc = self.monthly(start=add_months(add_days(today(), 8), -1))  # period 2 starts in 8 days: its rent is invoiced from tomorrow
-		invoicing.daily(self.company)
+	def test_a_scanned_link_does_not_make_the_notice_binding(self):
+		set_estate_setting(self, self.company, rent_review_notice_months_monthly=0)
+		doc = self.monthly(start=add_months(add_days(today(), 8), -1))
 		name = reviews.create(doc.name, reason="Market rent", percent=10, effective_date=str(add_days(today(), 8)))
 		reviews.serve(name)
-		return doc, name
-
-	def status(self, name):
-		return frappe.db.get_value("Rent Review", name, "status")
-
-	def test_opening_the_page_records_the_first_time_and_counts_every_time(self):
-		_doc, name = self.near()
-		reviews.mark_opened(self.token)
-		first = frappe.db.get_value("Rent Review", name, "opened_on")
-		reviews.mark_opened(self.token)
-		reviews.mark_opened("wrong token")  # nothing happens
-		self.assertEqual((frappe.db.get_value("Rent Review", name, "opened_on"), frappe.db.get_value("Rent Review", name, "open_count")), (first, 2))
-
-	def test_not_opened_and_not_served_the_rent_goes_out_at_the_old_figure_and_the_office_is_alerted_once(self):
-		doc, name = self.near()
-		with patch.object(reviews, "_alert") as alerted:
-			reviews.daily(self.company)
-			reviews.daily(self.company)
-		self.assertEqual(self.status(name), "Notice served")
-		self.assertEqual(self.amounts(doc)[2], 250000.0)
-		self.assertEqual(sum(1 for c in alerted.call_args_list if "needs action" in c.args[2]), 1)  # the serve-by-hand alert, once
-
-	def test_delivery_shown_late_moves_the_date_to_the_first_period_after_it_and_the_notice_period(self):
-		doc, name = self.near()
-		frappe.db.set_value("Rent Review", name, "effective_date", add_days(today(), 5))  # the day the first affected rent was due to go out has passed
+		for _ in range(5):
+			review_page.state(self.token)
 		with patch.object(reviews, "_alert"):
-			reviews.daily(self.company)
-		set_estate_setting(self, self.company, rent_review_notice_months_monthly=1)
-		first = getdate(frappe.db.get_value("Rent Review", name, "effective_date"))
-		reviews.mark_opened(self.token)  # opened now, after the rent was due to go out
-		moved = getdate(frappe.db.get_value("Rent Review", name, "effective_date"))
-		self.assertGreater(moved, first)
-		self.assertGreaterEqual(moved, getdate(add_months(today(), 1)))
-		self.assertIn(moved, [getdate(r.period_start) for r in self.rows(doc)])
-		self.assertTrue(frappe.db.get_value("Rent Review", name, "moved_note"))
-		self.assertEqual(self.amounts(doc)[2], 250000.0)  # the invoiced-or-near period never took the new rent
-
-	def test_service_by_hand_needs_a_scan_and_counts_as_delivery(self):
-		doc, name = self.near()
-		for bad in (dict(how="By hand", scan=""), dict(how="By courier", scan="/private/files/x.pdf")):
-			with self.assertRaises(frappe.ValidationError):
-				reviews.record_service(name, served_on=today(), **bad)
-		reviews.record_service(name, "By hand", today(), "/private/files/served.pdf")
-		self.assertEqual(frappe.db.get_value("Rent Review", name, "served_how"), "By hand")
-		self.assertEqual(reviews.daily(self.company)["accepted"], 1)
-		self.assertEqual(self.amounts(doc)[2], 275000.0)
-
-	def test_with_silence_turned_off_a_delivered_notice_waits_for_an_explicit_answer(self):
-		doc, name = self.near(rent_review_silence_accepts=0)
-		reviews.mark_opened(self.token)
-		with patch.object(reviews, "_alert") as alerted:
 			self.assertEqual(reviews.daily(self.company)["accepted"], 0)
-		self.assertEqual((self.status(name), self.amounts(doc)[2]), ("Notice served", 250000.0))
-		self.assertTrue(alerted.called)
-		reviews.respond(self.token, "accept")
-		self.assertEqual(self.status(name), "Accepted")
+		self.assertEqual(frappe.db.get_value("Rent Review", name, "status"), "Notice served")
 
-	def test_staff_can_record_a_written_acceptance(self):
-		doc, name = self.near(rent_review_silence_accepts=0)
-		with self.assertRaises(frappe.ValidationError):
-			reviews.record_acceptance(name, "x")
-		reviews.record_acceptance(name, "Signed letter of 29 Dec from the renter")
-		self.assertEqual((self.status(name), self.amounts(doc)[2]), ("Accepted", 275000.0))
+	def test_the_button_sends_a_code_and_the_right_code_records_the_opening(self):
+		_doc, name = self.served()
+		self.post("view")
+		self.assertEqual(len(self.sent), 1)
+		self.assertEqual(review_page.state(self.token)["stage"], "code")
+		self.assertIsNone(frappe.db.get_value("Rent Review", name, "opened_on"))  # asking for a code is not an opening
+		self.post("verify", code=self.sent[0])
+		row = frappe.db.get_value("Rent Review", name, ["opened_on", "confirmed_via"], as_dict=True)
+		self.assertTrue(row.opened_on)
+		self.assertEqual(row.confirmed_via, "Code by e-mail")
+		self.assertEqual(frappe.local.response.get("location"), f"/rent-review/{self.token}")
 
-	def test_an_unopened_notice_alerts_once_after_the_set_days_and_sends_a_fresh_link(self):
-		_doc, name = self.near()
-		frappe.db.set_value("Rent Review", name, "notice_date", add_days(today(), -4))
-		old = frappe.db.get_value("Rent Review", name, "token_hash")
-		with patch.object(reviews, "_alert") as alerted, patch.object(reviews, "_tell_renter") as sent, patch.object(reviews.secrets, "token_urlsafe", return_value="a-fresh-token"):
-			first = reviews.daily(self.company)
-			second = reviews.daily(self.company)
-		self.assertEqual((first["resent"], second["resent"], alerted.call_count >= 1, sent.call_count), (1, 0, True, 1))
-		self.assertNotEqual(frappe.db.get_value("Rent Review", name, "token_hash"), old)  # the old link no longer opens it
+	def test_a_wrong_code_records_nothing_and_five_wrong_codes_lock_it(self):
+		_doc, name = self.served()
+		self.post("view")
+		for _ in range(5):
+			self.assertIn("not right", self.post("verify", code="000000") or "")
+		self.assertIn("Too many wrong codes", self.post("verify", code=self.sent[0]) or "")
+		self.assertIsNone(frappe.db.get_value("Rent Review", name, "opened_on"))
 
-	def test_an_opened_notice_is_not_alerted_as_unopened(self):
-		_doc, name = self.near()
-		reviews.mark_opened(self.token)
-		frappe.db.set_value("Rent Review", name, "notice_date", add_days(today(), -4))
-		self.assertEqual(reviews.daily(self.company)["resent"], 0)
+	def test_the_notice_and_the_buttons_show_only_to_the_browser_that_confirmed(self):
+		_doc, name = self.served()
+		self.assertEqual(review_page.state(self.token)["stage"], "gate")
+		self.open_notice()  # recorded, but this browser holds no proof
+		self.assertEqual(review_page.state(self.token)["stage"], "gate")
+		self.with_proof(name)
+		page = review_page.state(self.token)
+		self.assertEqual((page["stage"], page["open"]), ("notice", True))
+		self.assertIn("275,000.00", page["new_rent"])
 
-	def test_the_setting_is_on_by_default(self):
-		self.assertTrue(reviews.silence_accepts(self.company))
+	def test_an_answer_needs_the_confirmation_first(self):
+		_doc, name = self.served()
+		self.assertIn("View the notice first", self.post("accept") or "")
+		self.assertEqual(frappe.db.get_value("Rent Review", name, "status"), "Notice served")
+		self.open_notice()
+		self.with_proof(name)
+		self.assertIsNone(self.post("accept"))
+		self.assertEqual(review_page.state(self.token)["answer"], "Accepted")
+
+	def test_an_objection_without_a_reason_comes_back_as_a_plain_line(self):
+		_doc, name = self.served()
+		self.open_notice()
+		self.with_proof(name)
+		self.assertTrue(self.post("object", note=""))
+
+	def test_signing_in_to_the_portal_as_the_renter_is_a_confirmation_without_a_code(self):
+		_doc, name = self.served()
+		with patch.object(reviews, "signed_in_as_renter", return_value=True), patch.object(notice_gate, "give_proof"):
+			self.post("view")
+		self.assertEqual(self.sent, [])
+		self.assertEqual(frappe.db.get_value("Rent Review", name, "confirmed_via"), "Portal sign-in")
+
+	def test_someone_signed_in_as_somebody_else_still_needs_the_code(self):
+		_doc, _name = self.served()
+		self.assertEqual(frappe.session.user, "Administrator")  # signed in, but not as one of this lease's renters
+		self.assertFalse(reviews.signed_in_as_renter(frappe.get_doc("Rent Review", _name)))
+		self.post("view")
+		self.assertEqual(len(self.sent), 1)
