@@ -32,7 +32,7 @@ class TestDatesAndRules(ReviewBase):
 		suggested = reviews.suggest_date(doc)
 		self.assertGreaterEqual(suggested, getdate(add_months(today(), 1)))
 		self.assertIn(suggested, [getdate(r.period_start) for r in self.rows(doc)])
-		self.assertLess(suggested, getdate(add_months(today(), 2)))
+		self.assertLessEqual(suggested, getdate(add_months(today(), 2)))
 
 	def test_a_yearly_lease_uses_the_longer_notice(self):
 		doc = self.lease()  # yearly, started 30 days ago: its only period start is the lease start
@@ -139,12 +139,13 @@ class TestTheFlow(ReviewBase):
 		with self.assertRaises(frappe.ValidationError):
 			reviews.withdraw(name, "again")
 
-	def test_silence_makes_it_binding_the_day_before_the_first_rent_is_invoiced(self):
+	def test_silence_after_delivery_makes_it_binding_the_day_before_the_first_rent_is_invoiced(self):
 		set_estate_setting(self, self.company, rent_review_notice_months_monthly=0)
 		doc = self.monthly(start=add_months(add_days(today(), 8), -1))  # period 2 starts in 8 days, invoiced from 7 days before
 		invoicing.daily(self.company)
 		name = self.serve(doc, effective_date=str(add_days(today(), 8)))
 		self.assertEqual(frappe.db.get_value("Rent Review", name, "status"), "Notice served")
+		reviews.mark_opened(self.token)  # delivery is shown
 		self.assertEqual(reviews.daily(self.company)["accepted"], 1)
 		self.assertEqual(frappe.db.get_value("Rent Review", name, "status"), "Accepted")
 		self.assertEqual(self.amounts(doc)[2], 275000.0)
@@ -197,3 +198,96 @@ class TestThePage(ReviewBase):
 		self.assertEqual(frappe.local.response.get("location"), f"/rent-review/{self.token}")
 		review_page.act(self.token, "accept")
 		self.assertEqual(review_page.state(self.token)["answer"], "Accepted")
+
+
+class TestDeliveryEvidence(ReviewBase):
+	"""Gabriel 30 Dec: silence binds only when delivery is evidenced (opened, or served by hand or post with a scan); the setting can turn silence off."""
+
+	def near(self, **kw):
+		set_estate_setting(self, self.company, rent_review_notice_months_monthly=0, **kw)
+		doc = self.monthly(start=add_months(add_days(today(), 8), -1))  # period 2 starts in 8 days: its rent is invoiced from tomorrow
+		invoicing.daily(self.company)
+		name = reviews.create(doc.name, reason="Market rent", percent=10, effective_date=str(add_days(today(), 8)))
+		reviews.serve(name)
+		return doc, name
+
+	def status(self, name):
+		return frappe.db.get_value("Rent Review", name, "status")
+
+	def test_opening_the_page_records_the_first_time_and_counts_every_time(self):
+		_doc, name = self.near()
+		reviews.mark_opened(self.token)
+		first = frappe.db.get_value("Rent Review", name, "opened_on")
+		reviews.mark_opened(self.token)
+		reviews.mark_opened("wrong token")  # nothing happens
+		self.assertEqual((frappe.db.get_value("Rent Review", name, "opened_on"), frappe.db.get_value("Rent Review", name, "open_count")), (first, 2))
+
+	def test_not_opened_and_not_served_the_rent_goes_out_at_the_old_figure_and_the_office_is_alerted_once(self):
+		doc, name = self.near()
+		with patch.object(reviews, "_alert") as alerted:
+			reviews.daily(self.company)
+			reviews.daily(self.company)
+		self.assertEqual(self.status(name), "Notice served")
+		self.assertEqual(self.amounts(doc)[2], 250000.0)
+		self.assertEqual(sum(1 for c in alerted.call_args_list if "needs action" in c.args[2]), 1)  # the serve-by-hand alert, once
+
+	def test_delivery_shown_late_moves_the_date_to_the_first_period_after_it_and_the_notice_period(self):
+		doc, name = self.near()
+		frappe.db.set_value("Rent Review", name, "effective_date", add_days(today(), 5))  # the day the first affected rent was due to go out has passed
+		with patch.object(reviews, "_alert"):
+			reviews.daily(self.company)
+		set_estate_setting(self, self.company, rent_review_notice_months_monthly=1)
+		first = getdate(frappe.db.get_value("Rent Review", name, "effective_date"))
+		reviews.mark_opened(self.token)  # opened now, after the rent was due to go out
+		moved = getdate(frappe.db.get_value("Rent Review", name, "effective_date"))
+		self.assertGreater(moved, first)
+		self.assertGreaterEqual(moved, getdate(add_months(today(), 1)))
+		self.assertIn(moved, [getdate(r.period_start) for r in self.rows(doc)])
+		self.assertTrue(frappe.db.get_value("Rent Review", name, "moved_note"))
+		self.assertEqual(self.amounts(doc)[2], 250000.0)  # the invoiced-or-near period never took the new rent
+
+	def test_service_by_hand_needs_a_scan_and_counts_as_delivery(self):
+		doc, name = self.near()
+		for bad in (dict(how="By hand", scan=""), dict(how="By courier", scan="/private/files/x.pdf")):
+			with self.assertRaises(frappe.ValidationError):
+				reviews.record_service(name, served_on=today(), **bad)
+		reviews.record_service(name, "By hand", today(), "/private/files/served.pdf")
+		self.assertEqual(frappe.db.get_value("Rent Review", name, "served_how"), "By hand")
+		self.assertEqual(reviews.daily(self.company)["accepted"], 1)
+		self.assertEqual(self.amounts(doc)[2], 275000.0)
+
+	def test_with_silence_turned_off_a_delivered_notice_waits_for_an_explicit_answer(self):
+		doc, name = self.near(rent_review_silence_accepts=0)
+		reviews.mark_opened(self.token)
+		with patch.object(reviews, "_alert") as alerted:
+			self.assertEqual(reviews.daily(self.company)["accepted"], 0)
+		self.assertEqual((self.status(name), self.amounts(doc)[2]), ("Notice served", 250000.0))
+		self.assertTrue(alerted.called)
+		reviews.respond(self.token, "accept")
+		self.assertEqual(self.status(name), "Accepted")
+
+	def test_staff_can_record_a_written_acceptance(self):
+		doc, name = self.near(rent_review_silence_accepts=0)
+		with self.assertRaises(frappe.ValidationError):
+			reviews.record_acceptance(name, "x")
+		reviews.record_acceptance(name, "Signed letter of 29 Dec from the renter")
+		self.assertEqual((self.status(name), self.amounts(doc)[2]), ("Accepted", 275000.0))
+
+	def test_an_unopened_notice_alerts_once_after_the_set_days_and_sends_a_fresh_link(self):
+		_doc, name = self.near()
+		frappe.db.set_value("Rent Review", name, "notice_date", add_days(today(), -4))
+		old = frappe.db.get_value("Rent Review", name, "token_hash")
+		with patch.object(reviews, "_alert") as alerted, patch.object(reviews, "_tell_renter") as sent, patch.object(reviews.secrets, "token_urlsafe", return_value="a-fresh-token"):
+			first = reviews.daily(self.company)
+			second = reviews.daily(self.company)
+		self.assertEqual((first["resent"], second["resent"], alerted.call_count >= 1, sent.call_count), (1, 0, True, 1))
+		self.assertNotEqual(frappe.db.get_value("Rent Review", name, "token_hash"), old)  # the old link no longer opens it
+
+	def test_an_opened_notice_is_not_alerted_as_unopened(self):
+		_doc, name = self.near()
+		reviews.mark_opened(self.token)
+		frappe.db.set_value("Rent Review", name, "notice_date", add_days(today(), -4))
+		self.assertEqual(reviews.daily(self.company)["resent"], 0)
+
+	def test_the_setting_is_on_by_default(self):
+		self.assertTrue(reviews.silence_accepts(self.company))

@@ -11,6 +11,7 @@ def get_context(context):
 	context.show_sidebar = 0
 	token = frappe.form_dict.get("token")
 	context.token = token
+	review_page.opened(token)
 	context.page = review_page.state(token)
 	context.flash_text = review_page.take_flash(token)
 	return context

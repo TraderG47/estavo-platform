@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-30 08:00:00.000000",
+ "modified": "2026-12-30 10:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -27,6 +27,14 @@
   "issued_by",
   "notice_file",
   "token_hash",
+  "opened_on",
+  "open_count",
+  "served_how",
+  "served_on",
+  "service_scan",
+  "unopened_alert_on",
+  "hand_alert_on",
+  "moved_note",
   "response",
   "responded_on",
   "response_via",
@@ -172,6 +180,56 @@
    "fieldname": "effective_on_record",
    "fieldtype": "Date",
    "label": "Recorded as in force on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opened_on",
+   "fieldtype": "Datetime",
+   "label": "First opened through the link",
+   "read_only": 1
+  },
+  {
+   "fieldname": "open_count",
+   "fieldtype": "Int",
+   "label": "Times opened",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "served_how",
+   "fieldtype": "Select",
+   "label": "Served by hand or post",
+   "read_only": 1,
+   "options": "\nBy hand\nBy post"
+  },
+  {
+   "fieldname": "served_on",
+   "fieldtype": "Date",
+   "label": "Served on (by hand or post)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "service_scan",
+   "fieldtype": "Attach",
+   "label": "Scan of the served copy",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unopened_alert_on",
+   "fieldtype": "Date",
+   "label": "Unopened alert sent on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hand_alert_on",
+   "fieldtype": "Date",
+   "label": "Serve-by-hand alert sent on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "moved_note",
+   "fieldtype": "Small Text",
+   "label": "Why the date moved",
    "read_only": 1
   }
  ],

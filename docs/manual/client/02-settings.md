@@ -58,6 +58,8 @@ The services your estate has. A service that is not in your plan cannot be switc
 |---|---|---|---|
 | Notice before a rent change: monthly rent (months) | 1 | Estate Administrator | How many months before a new rent takes effect the renter must be given notice, for monthly rent. The new rent starts on the first day of a rent period. |
 | Notice before a rent change: quarterly, half-yearly and yearly rent (months) | 3 | Estate Administrator | The same, for quarterly, half-yearly and yearly rent. |
+| Silence after a delivered notice counts as acceptance | On | Estate Administrator | On by default. A rent change the renter has not answered still takes effect if the renter opened the notice, or if you recorded that it was served by hand or by post (with a scan of the copy). A notice nobody can show was delivered never takes effect on silence. Off: the new rent needs the renter's own Accept, or you recording their written acceptance. |
+| Alert the office when a notice is still unopened after (days) | 3 | Estate Administrator | How many days after a notice is served, still unopened, the office and the building's owner are e-mailed and the renter is sent a fresh link. |
 | Wording of the rent review notice | - | Estate Administrator | The words of the rent review notice that the renter receives as a PDF and an e-mail. Leave it blank for the standard wording. The words in curly brackets are filled in for each renter. Have a lawyer review the wording. |
 
 ## Access codes
