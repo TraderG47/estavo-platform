@@ -69,7 +69,16 @@ def rebuild(lease) -> dict:
 	end become Stopped (and come back to Scheduled if the lease is extended). Returns {"made": n, "stopped": n, "restored": n, "updated": n}."""
 	have = {r.sequence: r for r in rows_of(lease.name)}
 	made = stopped = restored = updated = 0
-	target = {seq: (a, b) for seq, a, b in periods(lease.start_date, lease.end_date, lease.rent_frequency)}
+	from estate_ops.rentals import quits
+
+	quit_day = quits.quit_date_of(lease.name)  # no rent period begins after the quit date (the one it falls in is kept: rent is billed in advance)
+	last = min(getdate(lease.end_date), getdate(quit_day)) if quit_day else lease.end_date
+	from estate_ops.rentals import moveout
+
+	gone = moveout.move_out_date_of(lease.name)  # the renter has left: no period begins after that day
+	if gone:
+		last = min(getdate(last), getdate(gone))
+	target = {seq: (a, b) for seq, a, b in periods(lease.start_date, last, lease.rent_frequency)}
 	for seq, (begin, finish) in target.items():
 		row = have.get(seq)
 		if not row:

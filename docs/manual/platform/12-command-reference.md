@@ -902,7 +902,7 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py create-estate-admin <tenant> --email E --name "Full Name" [--additional]
     ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
-    ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer) for ops/clickthrough.sh; staging only, written to the file, never printed
+    ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer, quit notice, exit certificate) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
         (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)

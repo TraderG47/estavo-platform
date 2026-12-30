@@ -1,0 +1,12 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<h1>Certificate of Exit</h1>
+{% if not page.ok %}
+<section class="card"><p>This certificate could not be found. Check the link, or ask the estate office.</p></section>
+{% elif not page.genuine %}
+<section class="card"><p>This certificate has been withdrawn and can no longer be confirmed. Ask the estate office.</p></section>
+{% else %}
+<section class="card"><p><strong>This certificate is genuine.</strong></p>
+<p>Number: {{ page.number }}<br>Renter: {{ page.renter }}<br>Unit: {{ page.unit }}<br>Tenancy: {{ page.from }} to {{ page.to }}<br>Moved out: {{ page.moved_out }}</p></section>
+{% endif %}
+{% endblock %}

@@ -14,11 +14,13 @@ UNAVAILABLE, VACANT, OCCUPIED, RESERVED, NOTICE, HOLDING = "Unavailable", "Vacan
 
 def lease_status_on(unit, day) -> str | None:
 	"""Occupied, Notice served, Reserved or Holding over, from the unit's leases (rent spec section 12)."""
-	rows = frappe.get_all("Lease", filters={"unit": unit.name, "status": ["in", ("Active", "Expiring", "Notice served", "Expired")]}, fields=["status", "start_date", "end_date"])
+	rows = frappe.get_all("Lease", filters={"unit": unit.name, "status": ["in", ("Active", "Expiring", "Notice served", "Expired")]}, fields=["name", "status", "start_date", "end_date"])
 	found = set()
 	for r in rows:
 		start, end = getdate(r.start_date), getdate(r.end_date)
-		if start <= day <= end and r.status == "Notice served":
+		if r.status == "Notice served" and _quit_passed(r.name, day):
+			found.add(HOLDING)  # the quit date passed and the renter has not moved out (R5a)
+		elif start <= day <= end and r.status == "Notice served":
 			found.add(NOTICE)
 		elif start <= day <= end and r.status in ("Active", "Expiring"):
 			found.add(OCCUPIED)
@@ -30,6 +32,11 @@ def lease_status_on(unit, day) -> str | None:
 		if status in found:
 			return status
 	return None
+
+
+def _quit_passed(lease_name: str, day) -> bool:
+	quit_day = frappe.db.get_value("Quit Notice", {"lease": lease_name, "status": ["in", ("Served", "Acknowledged", "Holding over")]}, "quit_date")
+	return bool(quit_day) and getdate(quit_day) < day
 
 
 def status_of(unit, day=None) -> str:

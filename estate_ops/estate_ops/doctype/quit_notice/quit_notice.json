@@ -1,0 +1,310 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-30 18:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "Quit Notice",
+ "autoname": "QNT-.#####",
+ "track_changes": 1,
+ "field_order": [
+  "lease",
+  "company",
+  "unit",
+  "given_by",
+  "status",
+  "quit_date",
+  "earliest_date",
+  "period_months",
+  "period_source",
+  "short_notice",
+  "reason",
+  "served_on",
+  "served_how",
+  "service_scan",
+  "issued_by",
+  "notice_file",
+  "token_hash",
+  "opened_on",
+  "open_count",
+  "confirmed_via",
+  "otp_hash",
+  "otp_expires",
+  "otp_tries",
+  "acknowledged_on",
+  "acknowledged_via",
+  "acknowledged_note",
+  "unopened_alert_on",
+  "reminded_30_on",
+  "reminded_7_on",
+  "reminded_1_on",
+  "holding_alert_on",
+  "decided_by",
+  "decision_note"
+ ],
+ "fields": [
+  {
+   "fieldname": "lease",
+   "fieldtype": "Link",
+   "label": "Lease",
+   "read_only": 1,
+   "options": "Lease",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "read_only": 1,
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "read_only": 1,
+   "options": "Unit"
+  },
+  {
+   "fieldname": "given_by",
+   "fieldtype": "Select",
+   "label": "Given by",
+   "read_only": 1,
+   "options": "Landlord\nRenter",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "read_only": 1,
+   "options": "Draft\nServed\nAcknowledged\nWithdrawn\nCompleted\nHolding over",
+   "default": "Draft",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "quit_date",
+   "fieldtype": "Date",
+   "label": "The renter must have left by",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "earliest_date",
+   "fieldtype": "Date",
+   "label": "Earliest date the notice period allows",
+   "read_only": 1
+  },
+  {
+   "fieldname": "period_months",
+   "fieldtype": "Int",
+   "label": "Notice period used (months)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "period_source",
+   "fieldtype": "Data",
+   "label": "Where the period came from",
+   "read_only": 1
+  },
+  {
+   "fieldname": "short_notice",
+   "fieldtype": "Check",
+   "label": "Shorter than the notice period",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "served_on",
+   "fieldtype": "Date",
+   "label": "Served on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "served_how",
+   "fieldtype": "Select",
+   "label": "How it was served",
+   "read_only": 1,
+   "options": "\nE-mail\nBy hand\nBy post\nReceived from the renter"
+  },
+  {
+   "fieldname": "service_scan",
+   "fieldtype": "Attach",
+   "label": "Scan of the served copy",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issued_by",
+   "fieldtype": "Link",
+   "label": "Issued by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "notice_file",
+   "fieldtype": "Attach",
+   "label": "Notice (PDF)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "token_hash",
+   "fieldtype": "Data",
+   "label": "Link hash",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "opened_on",
+   "fieldtype": "Datetime",
+   "label": "First opened (confirmed)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "open_count",
+   "fieldtype": "Int",
+   "label": "Times opened",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "confirmed_via",
+   "fieldtype": "Data",
+   "label": "Opening confirmed by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "otp_hash",
+   "fieldtype": "Data",
+   "label": "Code hash",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "otp_expires",
+   "fieldtype": "Datetime",
+   "label": "Code expires",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "otp_tries",
+   "fieldtype": "Int",
+   "label": "Wrong codes",
+   "read_only": 1,
+   "hidden": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "acknowledged_on",
+   "fieldtype": "Datetime",
+   "label": "Acknowledged on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "acknowledged_via",
+   "fieldtype": "Data",
+   "label": "Acknowledged by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "acknowledged_note",
+   "fieldtype": "Small Text",
+   "label": "Note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unopened_alert_on",
+   "fieldtype": "Date",
+   "label": "Unopened alert sent on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reminded_30_on",
+   "fieldtype": "Date",
+   "label": "30-day reminder sent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reminded_7_on",
+   "fieldtype": "Date",
+   "label": "7-day reminder sent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reminded_1_on",
+   "fieldtype": "Date",
+   "label": "1-day reminder sent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "holding_alert_on",
+   "fieldtype": "Date",
+   "label": "Holding-over alert sent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "decided_by",
+   "fieldtype": "Link",
+   "label": "Withdrawn by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "decision_note",
+   "fieldtype": "Small Text",
+   "label": "Why withdrawn",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

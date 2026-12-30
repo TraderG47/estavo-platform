@@ -1,0 +1,34 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+{% set post = "/api/method/estate_ops.rentals.quit_page.act" %}
+{% if not page.ok %}
+<h1>Notice to quit</h1>
+<section class="card"><p>This link is not valid. Ask the estate office for a new one.</p></section>
+{% elif page.stage == "gate" %}
+<h1>A notice about {{ page.unit }}</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+<section class="card"><p>The estate office has sent you a notice about your tenancy. To keep it private we first confirm it is you: we will send a code to <strong>{{ page.email or "the e-mail the estate holds for you" }}</strong>, or you can sign in to your portal.</p>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="view"><button class="btn btn-primary" type="submit">View my notice</button></form></section>
+{% elif page.stage == "code" %}
+<h1>Enter your code</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+<section class="card"><form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="verify">
+	<label>The 6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button class="btn btn-primary" type="submit">View my notice</button></form>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="send_code"><button class="btn btn-outline" type="submit">Send me a new code</button></form></section>
+{% else %}
+<h1>Notice to quit {{ page.unit }}</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+<section class="card"><p>You are required to give up possession of {{ page.unit }} on or before <strong>{{ page.quit_date }}</strong>. The notice was served on {{ page.served_on }}.</p>
+{% if page.reason %}<p>Reason: {{ page.reason }}</p>{% endif %}</section>
+{% if page.open %}
+<section class="card"><h2>Confirm you have received it</h2>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="acknowledge">
+	<label>Anything you want the estate office to know (optional)<textarea name="note" rows="3"></textarea></label><button class="btn btn-primary" type="submit">I have received this notice</button></form>
+<p>Confirming that you received it does not mean you agree with it. The notice stands whether or not you confirm.</p></section>
+{% elif page.answer %}
+<section class="card"><p>You have confirmed that you received this notice. The estate office will be in touch about your move-out.</p></section>
+{% else %}
+<section class="card"><p>This notice is closed: its status is {{ page.status }}.</p></section>
+{% endif %}
+{% endif %}
+{% endblock %}

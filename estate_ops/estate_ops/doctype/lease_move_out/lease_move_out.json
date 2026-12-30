@@ -1,0 +1,237 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 20:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-30 21:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "Lease Move Out",
+ "autoname": "LMO-.#####",
+ "track_changes": 1,
+ "field_order": [
+  "lease",
+  "company",
+  "unit",
+  "status",
+  "move_out_date",
+  "condition_notes",
+  "keys_returned",
+  "keys_note",
+  "statement_section",
+  "outstanding_rent",
+  "outstanding_late_fees",
+  "outstanding_levies",
+  "deductions",
+  "deductions_total",
+  "deposit_held",
+  "deposit_held_by",
+  "net_amount",
+  "balance_cleared",
+  "certificate",
+  "settled_on",
+  "settled_how",
+  "settled_by",
+  "recorded_by",
+  "statement_file"
+ ],
+ "fields": [
+  {
+   "fieldname": "lease",
+   "fieldtype": "Link",
+   "label": "Lease",
+   "read_only": 1,
+   "options": "Lease",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "read_only": 1,
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "read_only": 1,
+   "options": "Unit"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "read_only": 1,
+   "options": "Recorded\nSettled",
+   "default": "Recorded",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "move_out_date",
+   "fieldtype": "Date",
+   "label": "Moved out on",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "condition_notes",
+   "fieldtype": "Text",
+   "label": "Condition of the unit",
+   "read_only": 1
+  },
+  {
+   "fieldname": "keys_returned",
+   "fieldtype": "Check",
+   "label": "Keys returned",
+   "read_only": 1
+  },
+  {
+   "fieldname": "keys_note",
+   "fieldtype": "Small Text",
+   "label": "Keys note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "statement_section",
+   "fieldtype": "Section Break",
+   "label": "Settlement statement",
+   "read_only": 1
+  },
+  {
+   "fieldname": "outstanding_rent",
+   "fieldtype": "Currency",
+   "label": "Rent still owed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "outstanding_late_fees",
+   "fieldtype": "Currency",
+   "label": "Late fees still owed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "outstanding_levies",
+   "fieldtype": "Currency",
+   "label": "Levies and other charges still owed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deductions",
+   "fieldtype": "Table",
+   "label": "Agreed deductions",
+   "options": "Move Out Deduction",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deductions_total",
+   "fieldtype": "Currency",
+   "label": "Deductions total",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deposit_held",
+   "fieldtype": "Currency",
+   "label": "Deposit held (as recorded on the lease)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deposit_held_by",
+   "fieldtype": "Data",
+   "label": "Held by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "net_amount",
+   "fieldtype": "Currency",
+   "label": "Net (positive: the renter owes; negative: refundable to the renter)",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "settled_on",
+   "fieldtype": "Date",
+   "label": "Settled on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "settled_how",
+   "fieldtype": "Small Text",
+   "label": "How it was settled (offline)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "settled_by",
+   "fieldtype": "Link",
+   "label": "Settled by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "recorded_by",
+   "fieldtype": "Link",
+   "label": "Recorded by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "statement_file",
+   "fieldtype": "Attach",
+   "label": "Statement (PDF)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "balance_cleared",
+   "fieldtype": "Check",
+   "label": "The renter has paid the balance",
+   "read_only": 1
+  },
+  {
+   "fieldname": "certificate",
+   "fieldtype": "Link",
+   "label": "Exit certificate",
+   "read_only": 1,
+   "options": "Exit Certificate"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

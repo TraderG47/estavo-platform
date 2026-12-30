@@ -66,3 +66,24 @@ The renter sees only that an offer is waiting until they sign in to their portal
 - **Not opened** after a few days: you are e-mailed once and the renter gets a fresh link. **Record service by hand or post** (with a scan) works as for rent reviews.
 - **Not answered** by the date it was open until: the offer lapses and you are e-mailed once. **Withdraw** works until it is answered.
 
+### Quit notices
+
+**Actions > Give notice to quit** on a running lease starts a Notice to Quit from the estate; **Actions > Record the renter's notice to quit** records a renter's own notice (the renter gets an acknowledgement PDF). You give the date the renter must have left by, or leave it out for the earliest date the notice period allows.
+
+**The notice period.** A lease can carry its own period from its agreement, and that always wins. Otherwise the estate's settings apply (*Quit notices*): monthly 1 month, quarterly 3, half-yearly 3, yearly 6. These defaults follow the Lagos Tenancy Law 2011, which doesn't apply in Apapa, Ikeja GRA, Ikoyi or Victoria Island or outside Lagos. Your lawyer confirms the periods for your properties. The period counts from the day the notice is served. If you pick an earlier date the system warns you but does not stop you, and the notice is marked short.
+
+**Serving.** **Serve the notice** e-mails the renter the Notice to Quit as a PDF and a personal link. As with other notices the page first shows only **View my notice**: the renter signs in to their portal or confirms an e-mailed code, then sees the notice and can choose **I have received this notice** (this confirms receipt, not agreement; the notice stands either way). Served by hand or post instead? **Record service by hand or post** with a scan of the signed copy.
+
+**While the notice runs** the lease shows *Notice served* and **no rent period is made after the quit date** (the period the date falls in is kept: rent is billed in advance, and nothing already invoiced changes). The renter and the office are reminded at 30, 7 and 1 days before the date. If the date passes with the renter still there the notice becomes *Holding over*, the unit shows it, and the office and the building's owner are e-mailed once; further legal steps are recorded as documents on the lease. **Withdraw** brings the lease back to running and puts the rent periods back.
+
+**Arrears alert.** When a monthly lease is 6 months' rent in arrears, or a quarterly or half-yearly lease a year's, the office and the owner are e-mailed once: *the tenancy may have lapsed under s.13; take legal advice*. ESTAVO changes nothing on the lease by itself.
+
+### Moving out, the settlement statement and the exit certificate
+
+**Actions > Record the move-out** on the lease takes the day the renter left, the condition of the unit and whether the keys came back. Recording it **ends the lease**, the unit shows as vacant from the next day, no rent period is made after that day (anything already invoiced stays), and a running quit notice is marked completed. It also makes the **settlement statement**: the rent, late fees and levies still owed, **less the deposit held** (as recorded on the lease), **plus the deductions you agree** (damage, unpaid utilities, each with a note). **Net** above zero means the renter owes; below zero means it is refundable to the renter. *Refresh the figures* recalculates from the books, *Agree deductions* sets the deductions, and *Statement (PDF)* makes the document to give the renter. The deposit itself is settled offline by whoever holds it.
+
+**Mark as settled and issue the certificate** records how it was settled and issues the **Certificate of Exit** (a PDF with a unique number, e-mailed to the renter and kept with the lease documents). Its QR code and link open a public page that confirms only that the certificate is genuine: number, name, unit and dates, never an amount.
+- **Nothing owed**, or the renter has paid the balance (tick it): the certificate is issued at once.
+- **Money still owed**: by default the certificate is **held back**. Come back to the move-out and choose *Issue the certificate* once the balance is paid, or issue it anyway **marked with the balance**, with a reason that is recorded.
+- A certificate issued by mistake is **withdrawn**: its public page then says it can no longer be confirmed.
+

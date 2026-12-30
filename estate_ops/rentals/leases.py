@@ -30,7 +30,7 @@ STAFF = (roles.PRESIDENT, roles.ADMIN, roles.OFFICE)
 ID_ROLES = (roles.PRESIDENT, roles.ADMIN)  # the only staff who see a renter's ID document
 SIGNED, RENTER_ID = "Signed agreement", "Renter ID"
 ALLOWED = {DRAFT: {ACTIVE}, ACTIVE: {EXPIRING, NOTICE, RENEWED, EXPIRED, ENDED}, EXPIRING: {ACTIVE, NOTICE, RENEWED, EXPIRED, ENDED},
-           NOTICE: {ENDED, EXPIRED, RENEWED}, EXPIRED: {RENEWED, ENDED}, RENEWED: set(), ENDED: set()}
+           NOTICE: {ACTIVE, EXPIRING, ENDED, EXPIRED, RENEWED}, EXPIRED: {RENEWED, ENDED}, RENEWED: set(), ENDED: set()}
 
 
 def _setting(company: str, field: str):
