@@ -53,6 +53,7 @@ JOBS = (
 
 # Every other scheduled job, and why it is not run. The retention jobs delete records and write to R2: they are never run here.
 EXCLUDED = {
+	"estate_ops.utils.fiscal.ensure": "makes the next fiscal year, sends nothing",
 	"estate_ops.announcements.service.archive_old": "retention: deletes bodies, attachments and recipient rows",
 	"estate_ops.access.code_retention.purge": "retention: archives to R2 and deletes",
 	"estate_ops.access.guard_admin.purge": "retention: archives to R2 and deletes",

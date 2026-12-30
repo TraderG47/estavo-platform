@@ -175,7 +175,7 @@ def generate_monthly_invoices(company: str, month=None) -> dict:
 				created += 1
 		except Exception:
 			frappe.db.rollback()
-			frappe.log_error(title="Monthly billing: unit failed", message=unit.name)
+			frappe.log_error(title="Monthly billing: unit failed", message=f"{unit.name}\n{frappe.get_traceback()}")  # the cause, not only the unit: a missing fiscal year looked like a mystery on 31 Dec
 			exceptions.append(f"{unit_address(unit.name)}: error (see Error Log)")
 		else:
 			frappe.db.commit()
