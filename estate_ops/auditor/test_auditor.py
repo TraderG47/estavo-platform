@@ -124,7 +124,8 @@ class TestEstateAuditor(IntegrationTestCase):
 		self.assertFalse(closed, f"decide for the auditor (open it, or list it as kept): {sorted(closed)}")
 
 	OPEN = ("Access Holds", "Announcement reach", "Collections and Fees", "Collections vs Billed", "Income Excluding LAWMA", "LAWMA Defaulters", "Refunds Due",
-	        "Staff actions on related accounts", "Subscriber Payment Log", "Vacant units")
+	        "Staff actions on related accounts", "Subscriber Payment Log", "Vacant units",
+	        "Occupancy board", "Vacancy report", "Rent roll", "Rent arrears", "Lease calendar", "Occupancy rate")
 	CLOSED = ("Access Code History", "Former Residents", "Gate Duty", "Guards without a Gate Guard record", "Message dry run", "Not Opted In", "Ownership conflicts")
 
 	def test_each_estate_report_is_open_or_closed_to_the_auditor_as_gabriel_decided(self):

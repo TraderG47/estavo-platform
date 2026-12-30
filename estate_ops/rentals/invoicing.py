@@ -221,6 +221,9 @@ def daily(company=None):
 	from estate_ops.rentals import quits
 
 	quits.daily(company)
+	from estate_ops.rentals import reports
+
+	reports.take_snapshot(company)  # on the last day of a month: the occupancy rate of each building, kept
 	for name in due_rows(company=company):
 		try:
 			frappe.db.savepoint("rent_invoice")
