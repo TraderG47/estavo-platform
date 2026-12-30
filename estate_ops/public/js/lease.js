@@ -15,6 +15,23 @@ frappe.ui.form.on("Lease", {
 			title: __("Rent history"), message: "<table class='table'>" + r.message.map((h) => `<tr><td>${h.from}</td><td>${format_currency(h.rent, "NGN")}</td><td>${h.review ? `<a href="/app/rent-review/${h.review}">${h.review}</a> (${h.status})` : __("the lease")}</td></tr>`).join("") + "</table>" })));
 		frm.add_custom_button(__("Rent reviews"), () => frappe.set_route("List", "Rent Review", { lease: frm.doc.name }));
 		if (["Renewed", "Ended"].includes(s)) return;
+		if (["Active", "Expiring"].includes(s)) {
+			button("Give notice to quit", () => frappe.prompt([
+				{ fieldname: "quit_date", fieldtype: "Date", label: __("The renter must have left by (blank: the earliest the notice period allows)") },
+				{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },
+			], (v) => frappe.call({ method: "estate_ops.rentals.quits.create", args: Object.assign({ lease: frm.doc.name }, v) }).then((r) => {
+				if (r.message.warning) frappe.msgprint({ title: __("Shorter than the notice period"), message: r.message.warning, indicator: "orange" });
+				frappe.set_route("Form", "Quit Notice", r.message.name);
+			}), __("Notice to quit")), "Actions");
+			button("Record the renter's notice to quit", () => frappe.prompt([
+				{ fieldname: "quit_date", fieldtype: "Date", label: __("They will leave on"), reqd: 1 },
+				{ fieldname: "received_on", fieldtype: "Date", label: __("Notice received on"), reqd: 1, default: frappe.datetime.get_today() },
+				{ fieldname: "reason", fieldtype: "Small Text", label: __("Their reason (optional)") },
+			], (v) => frappe.call({ method: "estate_ops.rentals.quits.record_renter_notice", args: Object.assign({ lease: frm.doc.name }, v) }).then((r) => {
+				if (r.message.warning) frappe.msgprint({ title: __("Shorter than the notice period"), message: r.message.warning, indicator: "orange" });
+				frappe.set_route("Form", "Quit Notice", r.message.name);
+			}), __("Renter's notice")), "Actions");
+		}
 		button("Offer a renewal", () => frappe.prompt([
 			{ fieldname: "end_date", fieldtype: "Date", label: __("New term ends"), reqd: 1 },
 			{ fieldname: "start_date", fieldtype: "Date", label: __("New term starts (blank: the day after this lease ends)") },

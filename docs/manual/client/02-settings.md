@@ -62,6 +62,18 @@ The services your estate has. A service that is not in your plan cannot be switc
 | Alert the office when a notice is still unopened after (days) | 3 | Estate Administrator | How many days after a notice is served, still unopened, the office and the building's owner are e-mailed and the renter is sent a fresh link. |
 | Wording of the rent review notice | - | Estate Administrator | The words of the rent review notice that the renter receives as a PDF and an e-mail. Leave it blank for the standard wording. The words in curly brackets are filled in for each renter. Have a lawyer review the wording. |
 
+## Quit notices
+
+Defaults follow the Lagos Tenancy Law 2011, which doesn't apply in Apapa, Ikeja GRA, Ikoyi or Victoria Island or outside Lagos. Your lawyer confirms the periods for your properties. A lease can carry its own period from its agreement, and that always wins over these.
+
+| Setting | Default | Who may change | What it does |
+|---|---|---|---|
+| Quit notice: monthly tenancy (months) | 1 | Estate Administrator | How many months' notice a monthly tenancy is given before the renter must leave, where the lease's agreement sets none. The system suggests the earliest valid date and warns, but does not stop you, if you pick an earlier one. |
+| Quit notice: quarterly tenancy (months) | 3 | Estate Administrator | The same for a quarterly tenancy. |
+| Quit notice: half-yearly tenancy (months) | 3 | Estate Administrator | The same for a half-yearly tenancy. |
+| Quit notice: yearly tenancy (months) | 6 | Estate Administrator | The same for a yearly tenancy. |
+| Wording of the Notice to Quit | - | Estate Administrator | The words of the Notice to Quit that the renter receives as a PDF and an e-mail. Leave it blank for the standard wording. The words in curly brackets are filled in for each notice. Have a lawyer review the wording. |
+
 ## Access codes
 
 | Setting | Default | Who may change | What it does |

@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-29 07:00:00.000000",
+ "modified": "2026-12-30 18:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -24,6 +24,8 @@
   "rent_amount",
   "invoice_lead_days",
   "grace_days",
+  "quit_notice_months",
+  "arrears_alert_on",
   "auto_renew",
   "renters_section",
   "renters",
@@ -134,6 +136,18 @@
    "fieldtype": "Int",
    "label": "Grace days after the due date",
    "default": "7"
+  },
+  {
+   "fieldname": "quit_notice_months",
+   "fieldtype": "Int",
+   "label": "Quit notice period from the agreement (months)",
+   "description": "Leave blank to use the estate's default for this rent frequency (Estate Settings). A period set here wins."
+  },
+  {
+   "fieldname": "arrears_alert_on",
+   "fieldtype": "Date",
+   "label": "Arrears alert sent on",
+   "read_only": 1
   },
   {
    "fieldname": "auto_renew",

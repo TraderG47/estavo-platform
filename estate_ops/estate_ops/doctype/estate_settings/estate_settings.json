@@ -102,6 +102,12 @@
   "rent_review_notice_text",
   "rent_review_silence_accepts",
   "notice_unopened_alert_days",
+  "quit_notice_section",
+  "quit_notice_months_monthly",
+  "quit_notice_months_quarterly",
+  "quit_notice_months_half_yearly",
+  "quit_notice_months_yearly",
+  "quit_notice_text",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -1319,10 +1325,47 @@
    "label": "Alert the office when a notice is still unopened after (days)",
    "default": "3",
    "description": "The office and the building's owner are e-mailed, and the renter is sent a fresh link."
+  },
+  {
+   "fieldname": "quit_notice_section",
+   "fieldtype": "Section Break",
+   "label": "Quit notices",
+   "description": "Defaults follow the Lagos Tenancy Law 2011, which doesn't apply in Apapa, Ikeja GRA, Ikoyi or Victoria Island or outside Lagos. Your lawyer confirms the periods for your properties."
+  },
+  {
+   "fieldname": "quit_notice_months_monthly",
+   "fieldtype": "Int",
+   "label": "Quit notice: monthly tenancy (months)",
+   "default": "1",
+   "description": "Used only where the lease's agreement sets no period of its own. Defaults follow the Lagos Tenancy Law 2011, which doesn't apply in Apapa, Ikeja GRA, Ikoyi or Victoria Island or outside Lagos. Your lawyer confirms the periods for your properties."
+  },
+  {
+   "fieldname": "quit_notice_months_quarterly",
+   "fieldtype": "Int",
+   "label": "Quit notice: quarterly tenancy (months)",
+   "default": "3"
+  },
+  {
+   "fieldname": "quit_notice_months_half_yearly",
+   "fieldtype": "Int",
+   "label": "Quit notice: half-yearly tenancy (months)",
+   "default": "3"
+  },
+  {
+   "fieldname": "quit_notice_months_yearly",
+   "fieldtype": "Int",
+   "label": "Quit notice: yearly tenancy (months)",
+   "default": "6"
+  },
+  {
+   "fieldname": "quit_notice_text",
+   "fieldtype": "Text Editor",
+   "label": "Wording of the Notice to Quit",
+   "description": "Leave blank for the standard wording. Words you may use: {renter} {unit} {quit_date} {served_on} {reason} {estate}. Have a lawyer review the wording."
   }
  ],
  "links": [],
- "modified": "2026-12-30 10:00:00.000000",
+ "modified": "2026-12-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

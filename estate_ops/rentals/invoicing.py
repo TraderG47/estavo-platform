@@ -218,6 +218,9 @@ def daily(company=None):
 	from estate_ops.rentals import offers
 
 	offers.daily(company)
+	from estate_ops.rentals import quits
+
+	quits.daily(company)
 	for name in due_rows(company=company):
 		try:
 			frappe.db.savepoint("rent_invoice")

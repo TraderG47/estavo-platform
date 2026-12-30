@@ -60,7 +60,7 @@ READ_ONLY_FOR_EVERYONE = ("Staff Action Log", "Gateway Event", "Gateway Change L
 	"Access Hold", "Move Out Request", "Ownership Change Request",
 	"WhatsApp Status Event",
 	"Gate Key", "Gate Session", "Gate Guard Action Log", "Gate Exit Check", "Manual Gate Entry",
-	"Approval Request", "Master Action Log", "Building Payee Change", "Lease Change Log", "Rent Schedule", "Rent Handover", "Rent Review", "Renewal Offer", "Renter Application", "Renter ID File", "Renter ID View")  # the Meta delivery receipts; Move Out and Ownership Change Request change only through their actions
+	"Approval Request", "Master Action Log", "Building Payee Change", "Lease Change Log", "Rent Schedule", "Rent Handover", "Rent Review", "Renewal Offer", "Quit Notice", "Renter Application", "Renter ID File", "Renter ID View")  # the Meta delivery receipts; Move Out and Ownership Change Request change only through their actions
 
 CUSTOMER_PRIVATE_FIELDS = ("mobile_no", "email_id")  # mirrored from the primary Contact; moved to permission level 1
 NOT_GIVEN_PRIVATE_FIELDS = {ROLE, "Customer", "Payment Gateway Service", "Guest", "All"}

@@ -19,7 +19,7 @@ app_license = "mit"
 after_install = "estate_ops.install.after_install"
 
 doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js", "Estate Notice": "public/js/estate_notice.js",
-	"Lease": "public/js/lease.js", "Renter Application": "public/js/renter_application.js", "Sales Invoice": "public/js/sales_invoice_rent.js", "Rent Handover": "public/js/rent_handover.js", "Rent Review": "public/js/rent_review.js", "Renewal Offer": "public/js/renewal_offer.js"}
+	"Lease": "public/js/lease.js", "Renter Application": "public/js/renter_application.js", "Sales Invoice": "public/js/sales_invoice_rent.js", "Rent Handover": "public/js/rent_handover.js", "Rent Review": "public/js/rent_review.js", "Renewal Offer": "public/js/renewal_offer.js", "Quit Notice": "public/js/quit_notice.js"}
 doctype_list_js = {"Contact": "public/js/contact_list.js", "Renter Application": "public/js/renter_application_list.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
@@ -89,6 +89,7 @@ website_route_rules = [
 	{"from_route": "/rent-apply/<token>", "to_route": "rentapply"},
 	{"from_route": "/rent-review/<token>", "to_route": "rentreview"},
 	{"from_route": "/renewal-offer/<token>", "to_route": "renewaloffer"},
+	{"from_route": "/quit-notice/<token>", "to_route": "quitnotice"},
 ]
 
 # Login landing page by role set (not by Role.home_page, which can't express
@@ -349,6 +350,7 @@ permission_query_conditions = {
 	"Rent Handover": "estate_ops.services.query_rentals",
 	"Rent Review": "estate_ops.services.query_rentals",
 	"Renewal Offer": "estate_ops.services.query_rentals",
+	"Quit Notice": "estate_ops.services.query_rentals",
 	"Renter Application": "estate_ops.services.query_rentals",
 	"Renter ID File": "estate_ops.services.query_rentals",
 	"Renter ID View": "estate_ops.services.query_rentals",
@@ -386,6 +388,7 @@ has_permission = {
 	"Rent Handover": "estate_ops.services.has_permission",
 	"Rent Review": "estate_ops.services.has_permission",
 	"Renewal Offer": "estate_ops.services.has_permission",
+	"Quit Notice": "estate_ops.services.has_permission",
 	"Renter Application": "estate_ops.services.has_permission",
 	"Renter ID File": "estate_ops.services.has_permission",
 	"Renter ID View": "estate_ops.services.has_permission",
