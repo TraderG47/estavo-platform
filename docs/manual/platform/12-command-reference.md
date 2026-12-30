@@ -893,7 +893,7 @@ options:
 
 ```
 usage: tenant.py [-h]
-                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
                  ...
 
 Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until the Master console exists.
@@ -903,6 +903,7 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
     ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer, quit notice, exit certificate) for ops/clickthrough.sh; staging only, written to the file, never printed
+    ops/tenant.py new-client <id> --name N --code ABC --type estate|rental --site HOST [--provision]   a new client's registry file (a real client, on Paystack test) and, with --provision, its site
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
         (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
@@ -951,7 +952,8 @@ again only with --confirm, so an old estate's residents are not written to by a 
 ops/tenants/ and ops/platform.yaml afterwards.
 
 positional arguments:
-  {create-estate-president,create-estate-admin,reset-link,hooks-credential,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+  {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+    new-client          write a new client's registry file (and provision it)
 
 options:
   -h, --help            show this help message and exit
@@ -1022,6 +1024,28 @@ positional arguments:
 options:
   -h, --help  show this help message and exit
   --rotate
+```
+
+### `ops/tenant.py new-client`
+
+```
+usage: tenant.py new-client [-h] --name NAME --code CODE --type
+                            {estate,rental} --site SITE
+                            [--requested-by REQUESTED_BY] [--provision]
+                            id
+
+positional arguments:
+  id
+
+options:
+  -h, --help            show this help message and exit
+  --name NAME           the company's name
+  --code CODE           3-4 capital letters: the payment reference prefix
+  --type {estate,rental}
+  --site SITE           the client's site name, e.g. client.flexsourceltd.com
+  --requested-by REQUESTED_BY
+  --provision           then run ops/provision_tenant.sh (makes the site:
+                        several minutes)
 ```
 
 ### `ops/tenant.py check-account`

@@ -13,7 +13,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, flt, getdate, today
 
-from estate_ops.rentals import leases, owners, schedule
+from estate_ops.rentals import leases, messages, owners, schedule
 
 RENT_ITEM, RENT_ACCOUNT, RENT_GROUP, KIND = "Rent", "Rent Payable to Owners", "Rent", "Rent"
 
@@ -85,7 +85,7 @@ def tell_renter(lease_name: str, invoice_name: str):
 			return
 		inv = frappe.db.get_value("Sales Invoice", invoice_name, ["grand_total", "due_date"], as_dict=True)
 		unit = frappe.db.get_value("Unit", lease.unit, "unit_name") or lease.unit
-		frappe.sendmail(recipients=[email], subject=_("Your rent invoice for {0}").format(unit),
+		messages.send(lease.company, recipients=[email], subject=_("Your rent invoice for {0}").format(unit),
 			message=_("<p>A rent invoice {0} of {1} for {2} is ready. It is due on {3}. You can see it in your portal; ask the estate office how to pay.</p>").format(
 				invoice_name, frappe.utils.fmt_money(inv.grand_total, currency="NGN"), frappe.utils.escape_html(unit), frappe.utils.formatdate(inv.due_date, "d MMM yyyy")))
 	except Exception:
@@ -212,6 +212,11 @@ def waive_late_fee(invoice: str, reason: str) -> str:
 
 def daily(company=None):
 	"""Invoice the rows that are due, then bring every row's status up to date. Scheduled work goes on whatever the licence. (`company` narrows it, for tests.)"""
+	with messages.automatic():
+		_daily(company)
+
+
+def _daily(company=None):
 	from estate_ops.rentals import reviews
 
 	reviews.daily(company)  # a rent review that has become binding is applied to the rows before they are invoiced

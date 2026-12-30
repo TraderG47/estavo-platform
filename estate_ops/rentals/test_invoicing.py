@@ -7,6 +7,7 @@ from frappe.utils import add_days, add_months, flt, getdate, today
 from estate_ops.payments import sessions
 from estate_ops.rentals import invoicing, leases, schedule
 from estate_ops.rentals.test_leases import Base
+from estate_ops.utils.estate_test_fixtures import set_estate_setting
 
 REAL_WHOLE_TERM = schedule.require_whole_term
 
@@ -18,6 +19,7 @@ class InvoiceBase(Base):
 			self.started = target.start()
 			self.addCleanup(target.stop)
 		self.mail = frappe.sendmail
+		set_estate_setting(self, self.company, notifications_enabled=1)  # the rental jobs' messages are held while the master switch is off (test_messages.py proves it); these tests look at what they say
 		invoicing.ensure_rent_item(self.company)  # its first run creates accounts and groups, which commits: do it before any test data exists
 		# leases left behind by earlier runs on this shared test site (the fixed company name is reused) must not be invoiced inside these tests
 		frappe.db.sql("update `tabLease` set status = 'Ended' where company = %s and status in ('Active', 'Expiring', 'Notice served')", self.company)

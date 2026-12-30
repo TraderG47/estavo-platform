@@ -6,7 +6,7 @@
 {% for s in statements %}
 <section class="card">
 	<h2>{{ s.owner_name }}</h2>
-	<p class="muted">Every figure is your share of the building's rent. {{ s.fee_note }}</p>
+	<p class="muted">Every figure is your share of the building's rent.{% if s.fee_note %} {{ s.fee_note }}{% endif %}</p>
 	<table class="simple-table">
 		<tr><th>Building</th><th>Rent invoiced</th><th>Paid online to your account</th><th>Collected by the estate</th><th>Handed over to you</th><th>Still held for you</th><th>Deposits recorded</th></tr>
 		{% for b in s.buildings %}<tr><td>{{ b.building_name }}</td><td>{{ naira(b.invoiced) }}</td><td>{{ naira(b.received_online) }}</td><td>{{ naira(b.received_offline) }}</td><td>{{ naira(b.handed_over) }}</td><td>{{ naira(b.held) }}</td><td>{{ naira(b.deposits) }}</td></tr>{% endfor %}

@@ -41,6 +41,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 
 ## Waiting on Gabriel's action (not decisions)
 
+- **Live Paystack is NOT approved** (30 Dec correction). It needs the Paystack KYC to clear and then your word naming the client. Until both, nothing goes live: every tenant stays on sandbox/demo mode, no live key is loaded and no real client's payments run through Paystack.
 - **Paystack KYC** (you're on it with Paystack): until it clears, POST /subaccount answers 403 "Sorry, We cannot add subaccount at the moment" (the test subaccount you made on the dashboard works, see Q54). Meanwhile the staging tenants take test payments without a subaccount (3b step 2). Blocks: creating subaccounts from ESTAVO, and live payments.
 - **Hooks ledger test-decrypt**: test-decrypt the newest `hooks/ledger-*.tar.age` from R2 with `age -d -i ~/.estavo/backup-age.key` (the same check you did for the site backup).
 - **Monnify sign-up** (Q57, 25 Dec): you will sign up after the holidays. Monnify stays the first real NIN adapter (Dojah the alternative; final once you have signed up). The build continues against the provider interface with the test-mode provider. Not blocking anything until rentals R2 goes live.

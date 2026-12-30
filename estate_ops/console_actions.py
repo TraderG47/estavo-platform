@@ -21,4 +21,36 @@ FORMS = {
 		{"name": "tenant", "label": "Client id", "kind": "text"}, {"name": "email", "label": "Their e-mail", "kind": "text"},
 		{"name": "reason", "label": "Who asked and how you identified them", "kind": "text",
 		 "help": "only after calling the person back on the number on file; for an Estate President, also a second estate officer (A11)"}]},
+	"licence_show": {"title": "Show a client's licence", "fields": [{"name": "tenant", "label": "Client id", "kind": "text"}]},
+	"licence_issue": {"title": "Issue a licence", "fields": [
+		{"name": "tenant", "label": "Client id", "kind": "text"},
+		{"name": "kind", "label": "Kind", "kind": "select", "options": ["demo", "term", "perpetual", "flow", "annual", "perpetual_plan"], "help": "demo: 1 to 3 months; term: 1 to 5 years; flow, annual and perpetual_plan are the priced plans"},
+		{"name": "period", "label": "Months (demo) or years (term)", "kind": "number"},
+		{"name": "units", "label": "Licensed units (plans)", "kind": "number"},
+		{"name": "terms", "label": "Plan terms", "kind": "text", "help": "like unit_price=500,sweep_cap_percent=10; a real client's price terms must all be given, and none a placeholder"},
+		{"name": "grace_weeks", "label": "Grace weeks (optional)", "kind": "number"},
+		{"name": "confirm_text", "label": "For a real client, type the words", "kind": "text", "help": "<client id> <kind> <period or none>, exactly: it is your confirmation that you name the client, the kind and the period"}]},
+	"licence_renew": {"title": "Renew a licence", "fields": [
+		{"name": "tenant", "label": "Client id", "kind": "text"}, {"name": "years", "label": "Years (1 to 5)", "kind": "number"}, {"name": "grace_weeks", "label": "Grace weeks (optional)", "kind": "number"},
+		{"name": "confirm_text", "label": "For a real client, type the words", "kind": "text", "help": "<client id> renew <years>, exactly"}]},
+	"paystack_environment": {"title": "Payments: test or live", "fields": [
+		{"name": "tenant", "label": "Client id", "kind": "text"}, {"name": "environment", "label": "Environment", "kind": "select", "options": ["test", "live"]},
+		{"name": "confirm_text", "label": "To go live, type the words", "kind": "text", "help": "LIVE <client id>. Only after the Paystack KYC and when you have named the client; the command refuses a client with no live subaccount"}]},
+	"whatsapp_assign": {"title": "Assign a WhatsApp number", "fields": [
+		{"name": "tenant", "label": "Client id", "kind": "text"}, {"name": "phone_number_id", "label": "Meta phone number id", "kind": "text"}, {"name": "phone_number", "label": "The number", "kind": "text", "help": "with its country code, like +2347000000000"},
+		{"name": "waba", "label": "Whose WABA", "kind": "select", "options": ["flexsource", "estate"]}, {"name": "waba_id", "label": "WABA id (optional)", "kind": "text"},
+		{"name": "kind", "label": "What kind of number", "kind": "select", "options": ["customer", "test_number", "staging_real_number", "reassign"], "help": "reassign: a number another client released"},
+		{"name": "reason", "label": "Why", "kind": "text"}]},
+	"whatsapp_release": {"title": "Release a WhatsApp number", "fields": [{"name": "tenant", "label": "Client id", "kind": "text"}, {"name": "reason", "label": "Why", "kind": "text"}]},
+	"whatsapp_transfer": {"title": "Move a WhatsApp number to another client", "fields": [
+		{"name": "tenant", "label": "From (client id)", "kind": "text"}, {"name": "to", "label": "To (client id)", "kind": "text"}, {"name": "reason", "label": "Why", "kind": "text"}]},
+	"features_show": {"title": "Show a client's entitlements", "fields": [{"name": "tenant", "label": "Client id", "kind": "text"}]},
+	"features_change": {"title": "Grant or revoke features", "fields": [
+		{"name": "tenant", "label": "Client id", "kind": "text"}, {"name": "change", "label": "Change", "kind": "select", "options": ["grant", "revoke"]},
+		{"name": "keys", "label": "Features", "kind": "text", "help": "feature keys separated by commas (ops/features.py list)"},
+		{"name": "confirm_text", "label": "For a real client, type the words", "kind": "text", "help": "<client id> grant (or revoke), exactly"}]},
+	"new_client": {"title": "New client", "fields": [
+		{"name": "id", "label": "Client id", "kind": "text", "help": "lower-case letters, digits and hyphens"}, {"name": "name", "label": "Company name", "kind": "text"},
+		{"name": "code", "label": "Payment prefix", "kind": "text", "help": "3 or 4 capital letters, starting like the company name"},
+		{"name": "type", "label": "Type", "kind": "select", "options": ["estate", "rental"]}, {"name": "site", "label": "Site name", "kind": "text", "help": "like client.flexsourceltd.com"}]},
 }

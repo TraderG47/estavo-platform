@@ -63,7 +63,13 @@ class TestTheAllowList(Base):
 	def test_no_action_goes_through_a_shell_and_every_command_is_an_ops_script(self):
 		tenant = runner.tenants_known()[0]
 		samples = {"platform_settings": {}, "platform_setting": self.SETTING, "backup_run": {"name": tenant}, "wa_usage": {"tenant": tenant, "period": "2027-02"},
-		           "alert_ack": {"number": 3, "note": "checked"}, "staff_2fa_reset": {"tenant": tenant, "email": "a@b.example", "reason": "called back on file"}}
+		           "alert_ack": {"number": 3, "note": "checked"}, "staff_2fa_reset": {"tenant": tenant, "email": "a@b.example", "reason": "called back on file"},
+		           "licence_show": {"tenant": tenant}, "licence_issue": {"tenant": tenant, "kind": "demo", "period": 1}, "licence_renew": {"tenant": tenant, "years": 1},
+		           "paystack_environment": {"tenant": tenant, "environment": "test"},
+		           "whatsapp_assign": {"tenant": tenant, "phone_number_id": "123456789", "phone_number": "+2347000000000", "waba": "flexsource", "kind": "customer", "reason": "first client"},
+		           "whatsapp_release": {"tenant": tenant, "reason": "client left"}, "whatsapp_transfer": {"tenant": tenant, "to": tenant, "reason": "moved"},
+		           "features_show": {"tenant": tenant}, "features_change": {"tenant": tenant, "change": "grant", "keys": "rentals"},
+		           "new_client": {"id": "new-client", "name": "New Client Estate", "code": "NEC", "type": "estate", "site": "new-client.flexsourceltd.com"}}
 		self.assertEqual(set(samples), set(runner.ACTIONS))
 		for action, args in samples.items():
 			with self.subTest(action=action):

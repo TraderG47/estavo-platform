@@ -15,7 +15,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, flt, fmt_money, formatdate, getdate, now_datetime, today
 
-from estate_ops.rentals import leases, notice_gate, schedule
+from estate_ops.rentals import leases, messages, notice_gate, schedule
 from estate_ops.rentals.leases import CHANGE_LOG, LEASE, LIVE
 
 REVIEW = "Rent Review"
@@ -195,7 +195,7 @@ def _tell_renter(review, lease, token):
 			return
 		pdf = frappe.get_doc("File", {"attached_to_doctype": REVIEW, "attached_to_name": review.name, "attached_to_field": "notice_file"})
 		unit = frappe.db.get_value("Unit", lease.unit, "unit_name") or lease.unit
-		frappe.sendmail(recipients=[email], subject=_("Notice of a change in the rent for {0}").format(unit), attachments=[{"fname": pdf.file_name, "fcontent": pdf.get_content()}],
+		messages.send(lease.company, recipients=[email], subject=_("Notice of a change in the rent for {0}").format(unit), attachments=[{"fname": pdf.file_name, "fcontent": pdf.get_content()}],
 			message=_("<p>Your rent for {0} will change from {1} to {2}, starting {3}. The notice is attached. You can accept or object here: <a href='{4}'>{4}</a></p>").format(
 				frappe.utils.escape_html(unit), fmt_money(review.current_rent, currency="NGN"), fmt_money(review.new_rent, currency="NGN"), formatdate(review.effective_date, "d MMM yyyy"), link(token)))
 	except Exception:
@@ -255,7 +255,7 @@ def _alert(review, lease, subject, body, extra=""):
 		emails.discard(None)
 		unit = frappe.db.get_value("Unit", lease.unit, "unit_name") or lease.unit
 		if emails:
-			frappe.sendmail(recipients=sorted(emails), subject=subject.format(unit=unit), message="<p>" + frappe.utils.escape_html(body.format(unit=unit, name=review.name) + extra) + "</p>")
+			messages.send(lease.company, recipients=sorted(emails), subject=subject.format(unit=unit), message="<p>" + frappe.utils.escape_html(body.format(unit=unit, name=review.name) + extra) + "</p>")
 	except Exception:
 		frappe.log_error(title="Rent review alert was not sent", message=review.name)
 
@@ -423,7 +423,7 @@ def daily(company: str | None = None) -> dict:
 			continue
 		days = frappe.db.get_value("Estate Settings", lease.company, "notice_unopened_alert_days")
 		days = 3 if days in (None, "") else int(days)
-		if not evidence_date(review) and not review.unopened_alert_on and getdate(add_days(review.notice_date, days)) <= getdate(today()):
+		if not evidence_date(review) and not review.unopened_alert_on and getdate(add_days(review.notice_date, days)) <= getdate(today()) and not messages.held(lease.company):
 			review.db_set("unopened_alert_on", today())
 			_alert(review, lease, _("A rent notice for {unit} has not been opened"), _("The renter of {unit} has not opened rent review {name}. A fresh link has been sent; consider serving it by hand."))
 			resend(review, lease)
@@ -435,7 +435,7 @@ def daily(company: str | None = None) -> dict:
 			frappe.db.set_value(REVIEW, r, {"status": ACCEPTED, "response_via": "No objection after delivery", "decision_note": "Delivery shown and no objection before the rent was due to be invoiced"})
 			schedule.rebuild(lease)
 			out["accepted"] += 1
-		elif not review.hand_alert_on:
+		elif not review.hand_alert_on and not messages.held(lease.company):
 			review.db_set("hand_alert_on", today())
 			text = (_("Rent review {name} for {unit} was not opened and no service by hand or post is recorded, so the first affected rent goes out at the old figure. Serve the notice by hand or post and record it (with a scan): the new rent then starts from the first period after delivery.")
 			        if not evidence_date(review) else _("Rent review {name} for {unit} needs the renter's explicit Accept, or a recorded written acceptance: silence does not count in this estate's settings."))
