@@ -224,6 +224,8 @@ def page_links(seed: int = 0) -> dict:
 				frappe.db.set_value("Estate Notice", doc.name, "status", "Sent", update_modified=False)
 				notice = doc.name
 			if notice:
+				# the demo notice stays on the board for every run: a notice leaves the board after its visible-until date, which made this link a time bomb (30 Dec)
+				frappe.db.set_value("Estate Notice", notice, {"status": "Sent", "withdrawn_on": None, "archived_on": None, "visible_until": add_days(today(), 3)}, update_modified=False)
 				recipient = frappe.db.get_value("Announcement Recipient", {"announcement": notice})
 				if not recipient and seed:
 					recipient = frappe.get_doc({"doctype": "Announcement Recipient", "announcement": notice, "company": company, "person_name": "Demo resident",

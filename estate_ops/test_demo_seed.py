@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, today
 
 from estate_ops import demo_seed
 from estate_ops.utils.estate_test_fixtures import make_company
@@ -126,6 +127,14 @@ class TestPageLinks(IntegrationTestCase):
 			self.assertEqual(status, 200, label)
 			self.assertIn(marker, body, label)
 			self.assertNotIn("traceback", body, label)
+
+	def test_the_notice_link_works_again_after_the_demo_notice_left_the_board(self):
+		first = demo_seed.page_links(seed=1)
+		notice = frappe.db.get_value("Estate Notice", {"subject": "Demo published announcement"})
+		frappe.db.set_value("Estate Notice", notice, {"visible_until": add_days(today(), -5), "archived_on": today()})
+		self.assertIn("expired", self.render(first["links"]["notice link"])[1])  # it really is a dead link now
+		again = demo_seed.page_links(seed=1)
+		self.assertIn("demo published announcement", self.render(again["links"]["notice link"])[1])
 
 	def test_a_second_run_reuses_the_records_and_gives_a_fresh_registration_link(self):
 		first = demo_seed.page_links(seed=1)
