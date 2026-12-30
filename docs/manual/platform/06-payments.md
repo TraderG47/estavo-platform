@@ -1,6 +1,6 @@
 # A6 · Payments (Paystack)
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 One service, **estavo-hooks**, holds the Paystack secret key, receives every Paystack webhook, keeps the platform ledger and forwards each event, signed, to the estate it belongs to. A tenant site holds **no** Paystack key: it asks estavo-hooks to start, verify or refund a payment, using its own credential (`ops/tenant.py hooks-credential <tenant>`, A2). A resident's payment settles straight to the estate's own Paystack subaccount; Flexsource receives only its own share (the sweep, A5) and never the client's.
 
@@ -80,3 +80,11 @@ Each estate's site runs its own **missed-payment check** every few minutes (Esta
 _Status: **Live** (split-payment refunds: open question)_
 
 A refund is made through estavo-hooks against the original reference and is recorded in the ledger with who asked. The estate's books reverse both legs, and refunds above the estate's threshold wait for the Estate President (B1). **How Paystack allocates a refund on a split transaction between the main account and the subaccount is still unanswered (Q8)**; until Paystack answers, refund a split payment only after checking the amounts with Paystack, and never take a refund from a client's credit or sweep.
+
+## Test or live, from the console
+_Status: **Live for test; live is NOT approved**_
+
+Console > Actions > **Payments: test or live**. Going back to test needs nothing more. **Going live needs the Paystack KYC to have cleared and Gabriel's word naming the client**, then the words `LIVE <client>`; the command still refuses a client without its live subaccount. Until then every client, staging or real, stays on test and no live key is loaded.
+
+## Rent goes to the building's payee, not to the estate
+Rent a renter pays online is split at collection to the building's own payee (set and changed only with the Estate President's approval); ESTAVO's sweep is taken from the part that is not rent. The estate's clearing account never holds rent: it is moved straight to the liability *Rent Payable to Owners*. Rent paid offline stays with the estate until the Finance Office hands it over, and the *Rent held for owners* report shows what is held (client chapter B8).

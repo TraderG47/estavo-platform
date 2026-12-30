@@ -1,9 +1,9 @@
 # B8 · Rentals
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 ## What is available now
-_Status: **Partly live**: switched on for estates and rental businesses that let units. Rent invoices, receipts, reviews, quit notices and the exit certificate are still to come, and this page does not describe them._
+_Status: **Live on the staging rental business (rent-portal); not yet used by a real client**. Everything on this page is built and tested: properties and owners, leases, registering a renter, the rent schedule, invoices, online rent, late fees, rent held for owners, rent reviews, renewal offers, quit notices, move-out and the exit certificate, reminders, reports and owner statements. What waits is listed at the end (WhatsApp, the ESTAVO fee on offline rent, live card payments)._
 
 ### Properties, owners and who rent is paid to
 - A **Building** can have several **owners**, each with a share and dates; exactly one is the **primary owner**. A unit can be marked **lettable**, and its occupancy shows *Occupied*, *Reserved*, *Notice served*, *Holding over* or *Vacant* from its leases.
@@ -33,7 +33,7 @@ Nobody can sign up by themselves. The office invites a person for a particular u
 **Privacy.** ID images cannot be opened from the application; only the Estate President and Administrator can view them, through one button, and **every view is recorded**. Nothing is sent by WhatsApp. A **rejected application is deleted with its images 90 days after the decision**. An **approved renter's ID images are deleted 12 months after their last lease ends** (or 12 months after approval if no lease was ever made); the NIN result and the application stay. **A lease in dispute keeps the images:** on the lease, *Actions, Mark as in dispute* (with a note; *Close the dispute* when it is settled). Both are logged. Your lawyer should approve the privacy notice and the agreement texts; ESTAVO supplies a plain default and does not review legal wording.
 
 ### Settings for rentals (B2)
-*Rent agreements* (which frequencies you offer, whether a signed agreement is required) and *Renter registration* (guarantor required, owner must agree, privacy notice version).
+In the estate settings: *Rent agreements* (which frequencies you offer, whether a signed agreement is required), *Renter registration* (guarantor required, owner must agree, privacy notice version), *Rent late fees*, *Rent reviews* (notice periods, the wording of the notice, whether silence after a delivered notice counts as acceptance, the unopened-notice alert), *Quit notices* (the periods and the wording) and *Rent and lease reminders* (the days and the repeat). Chapter B2 lists every one with its default.
 
 ### Rent held for owners
 
@@ -103,3 +103,19 @@ All the day counts are settings. A reminder is sent once for each step: if the j
 
 An owner of a rented building also sees it themselves: **Owner statement** on their portal home (a month at a time, with a PDF), only for their own buildings. A **renter** sees **My tenancy**: the lease, the rent now, the next due date, every rent period with its status, and any notice to quit running. Nobody sees another person's statement or tenancy.
 
+### How a notice is delivered, and how we know it was received
+Four notices go to a renter through a personal link: a **rent review**, a **renewal offer**, a **notice to quit** and (for the owner) a **certificate approval**. The same rules apply to the renter's three:
+- **A plain visit to the link proves nothing.** Mail filters, link previews and security scanners open every link in a message, so the page first shows only that a notice is waiting and a **View my notice** button. No figures, and nothing is recorded.
+- **The renter confirms who they are.** They sign in to their portal as themselves, or enter a 6-digit code ESTAVO e-mails to the address it holds (10 minutes, 5 tries, used once). Only then is the **opening recorded** (first opened, and by what means), and only that browser sees the notice and its buttons. Answering without confirming is refused.
+- **Hand or post is recorded with a scan.** If you serve a notice in person or by post, record it on the notice with the date and a scan of the signed copy: that counts as delivery.
+- **Not opened?** After a few days (a setting) you and the owner are e-mailed once and the renter gets a fresh link; the old link stops working.
+- **Silence.** A rent review binds on silence only when delivery is shown (opened, or served by hand or post with a scan), and only if your estate allows it (a setting, on by default). A renewal offer never binds on silence. A notice to quit stands whether or not the renter confirms they received it.
+Estate announcements (`/n/` links) are not legal notices and keep their plain tracking: the *Announcement reach* report says its "opened" figure may include automatic scanners, and *acknowledged* is the reliable one.
+
+### Messages are held until Flexsource switches notifications on
+Every rental message a daily job sends (invoice e-mails, reminders, alerts, quit reminders) is **held while your estate's notifications are off**, like all other automatic messages, and is not marked as sent: it goes once they are switched on. A message you send yourself by pressing a button on one account (serving a notice, recording a renter's notice) is never held.
+
+### What is not live yet
+- **WhatsApp for rentals** (invitations, codes, the rent and notice templates, and the owner commands STATEMENT, UNITS and ARREARS) waits for Meta's approval of the templates; everything above is by e-mail and the portal.
+- **The ESTAVO fee on rent collected offline** waits for your fee terms (the percentage and the per-unit minimum). Owners see no fee line until they are set.
+- **Live card payments** wait for the Paystack KYC and for Flexsource to name your estate. Until then every payment is a test payment.

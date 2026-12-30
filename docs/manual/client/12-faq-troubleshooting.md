@@ -1,6 +1,6 @@
 # B12 · Questions and problems
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 ## Common problems and fixes
 _Status: **Live**_
@@ -26,3 +26,12 @@ _Status: **Live**_
 
 ## When to contact support
 Write to **support@flexsourceltd.com** when something does not behave as described here, a payment looks wrong, or you need a setting changed that is set for you. Include the estate, the unit or reference, and a screenshot.
+
+## Rentals
+**A renter says the link to their notice shows no details.** That is intended: the page first shows only *View my notice*. They sign in to their portal or enter the 6-digit code e-mailed to them, and then the notice appears. If no code arrives, check the e-mail address on their record; you can also serve the notice by hand or post and record it with a scan (B8).
+
+**The renter did not open the notice and the new rent date has moved.** A rent review counts as delivered only when the renter opened it or you recorded service by hand or post. If delivery is shown late, the new rent starts at the first rent period after that day that is also far enough away for the notice period. The review shows the new date and why it moved.
+
+**The exit certificate was not issued.** Money is still owed, so it is held back. Record that the balance was paid and issue it, or ask for approval to issue it with the balance marked (the Estate President decides; in a rental business, the building's primary owner).
+
+**Reminders and rent e-mails are not going out.** Check that your estate's automatic notifications are switched on (Flexsource does that) and that *Send rent and lease reminders* is on in the settings. Messages sent while notifications are off are held, not lost: reminders go once they are on.

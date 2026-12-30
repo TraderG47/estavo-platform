@@ -1,6 +1,6 @@
 # A10 · Releases
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 ## Branches, CI, merge rules
 _Status: **Live**_
@@ -64,3 +64,8 @@ _Status: **Live**_
 _Status: **Live**_
 
 billing-main is shared with other production services. Claude Code works **only on the ESTAVO stack** (`~/estavo`, `~/estavo-stack`, compose project `estavo`). It must never stop, restart, modify, exec into or prune anything else (the other containers and services on the host, the walled garden or dnsmasq), and it takes no port that another service uses. It always passes `-p estavo` to docker compose and never uses `docker system|volume|network prune`. It never reads or prints secrets or the licence signing key, never prints a reset or Master link, signs a real client's licence only when you name the tenant, mode and period, and **asks you before anything destructive or irreversible**: dropping a site, removing volumes, deleting data. Housekeeping is done only for named targets you approve.
+
+## Deploying with `ops/deploy.sh`
+_Status: **Live**_
+
+See the section above: one command from `~/estavo-main`, any failing step stops it, `--plan` lists the steps. Run it only for a commit whose CI is green on that exact head, and read `docs/known-pitfalls.md` first.

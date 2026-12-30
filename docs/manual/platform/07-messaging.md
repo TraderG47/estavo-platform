@@ -1,6 +1,6 @@
 # A7 · Messaging: e-mail and WhatsApp
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 ## Email: Google Workspace setup, the three sender roles, display names, Reply-To rules, the footer setting
 _Status: **Live**_
@@ -54,3 +54,8 @@ ops/tenant.py whatsapp <tenant> [--token-file F] [--rotate-verify]      # the nu
 _Status: **Live**_
 
 A lapsed licence and an empty credit are **one pause** (A3): the estate's staff tools stop, and **nothing a resident does**. Resident notices therefore **carry on** in both cases: invoices, reminders, receipts and check-in notices still go out by e-mail and WhatsApp, as the estate has them set. The Master is never paused, and the gate and payment webhooks keep working.
+
+## WhatsApp numbers from the console
+_Status: **Live**_
+
+Console > Actions > **WhatsApp number: assign / release / move**. Give Meta's phone number id, the number with its country code and whose WABA it belongs to; say why. A number another client released is assigned only with the *reassign* kind. A number that still belongs to a client cannot be given to another. The rental messages are held by the client's *automatic notifications* switch like every other automatic message, and the rental WhatsApp templates are not yet approved, so rentals send e-mail only.

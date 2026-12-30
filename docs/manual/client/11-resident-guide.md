@@ -1,6 +1,6 @@
 # B11 · A short guide for residents
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 _Staff: share or print this page. It contains nothing about ESTAVO's own fees or arrangements with the estate._
 
@@ -36,3 +36,6 @@ If you are an authorised requester you can get a 6-digit code for a visitor in t
 **QR codes.** If your estate has them switched on, your code can also come as a picture with a QR square. Your visitor shows the picture on their phone at the gate and the guard scans it.
 
 **Problems or questions.** Report an issue from the portal or write to the estate office; replies come to you.
+
+## If you rent your home
+Sign in to **My estate** and open **My tenancy**: your rent, when it is next due, every rent period with its status, and any notice to quit. If your landlord or the estate office sends you a notice, the link in your e-mail first asks you to confirm it is you (a code sent to your e-mail, or your sign-in), then shows the notice.

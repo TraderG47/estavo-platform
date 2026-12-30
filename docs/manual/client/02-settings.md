@@ -1,6 +1,6 @@
 # B2 · Estate Settings
 
-Applies to: main, 26 Dec 2026  ·  Status: DRAFT for review (batch 2, second pass)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 Estate Settings is where your estate's rules are kept: open it from the desk, **Estate Settings**, and choose your estate. Everything here is yours to change **unless the last column says Flexsource**. Where a value is shown to you but set by Flexsource, it is for your information.
 
