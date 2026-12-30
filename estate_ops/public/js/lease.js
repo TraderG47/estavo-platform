@@ -15,6 +15,12 @@ frappe.ui.form.on("Lease", {
 			title: __("Rent history"), message: "<table class='table'>" + r.message.map((h) => `<tr><td>${h.from}</td><td>${format_currency(h.rent, "NGN")}</td><td>${h.review ? `<a href="/app/rent-review/${h.review}">${h.review}</a> (${h.status})` : __("the lease")}</td></tr>`).join("") + "</table>" })));
 		frm.add_custom_button(__("Rent reviews"), () => frappe.set_route("List", "Rent Review", { lease: frm.doc.name }));
 		if (["Renewed", "Ended"].includes(s)) return;
+		button("Offer a renewal", () => frappe.prompt([
+			{ fieldname: "end_date", fieldtype: "Date", label: __("New term ends"), reqd: 1 },
+			{ fieldname: "start_date", fieldtype: "Date", label: __("New term starts (blank: the day after this lease ends)") },
+			{ fieldname: "rent_amount", fieldtype: "Currency", label: __("Rent (blank: the rent now)") },
+			{ fieldname: "note", fieldtype: "Small Text", label: __("Note to the renter") },
+		], (v) => frappe.call({ method: "estate_ops.rentals.offers.create", args: Object.assign({ lease: frm.doc.name }, v) }).then((r) => frappe.set_route("Form", "Renewal Offer", r.message)), __("Offer a renewal")), "Actions");
 		button("Propose a rent change", () => frappe.prompt([
 			{ fieldname: "new_rent", fieldtype: "Currency", label: __("New rent (or give a percentage below)") },
 			{ fieldname: "percent", fieldtype: "Percent", label: __("Percentage change") },

@@ -1,0 +1,298 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 16:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-30 16:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "Renewal Offer",
+ "autoname": "ROF-.#####",
+ "track_changes": 1,
+ "field_order": [
+  "lease",
+  "company",
+  "unit",
+  "status",
+  "reason",
+  "token_hash",
+  "opened_on",
+  "open_count",
+  "confirmed_via",
+  "otp_hash",
+  "otp_expires",
+  "otp_tries",
+  "served_how",
+  "served_on",
+  "service_scan",
+  "unopened_alert_on",
+  "response",
+  "responded_on",
+  "response_via",
+  "response_note",
+  "decided_by",
+  "decision_note",
+  "start_date",
+  "end_date",
+  "rent_amount",
+  "rent_frequency",
+  "valid_until",
+  "offered_on",
+  "issued_by",
+  "renewal_lease",
+  "lapse_alert_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "lease",
+   "fieldtype": "Link",
+   "label": "Lease",
+   "read_only": 1,
+   "options": "Lease",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "read_only": 1,
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "read_only": 1,
+   "options": "Unit"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "read_only": 1,
+   "options": "Draft\nOffered\nAccepted\nDeclined\nLapsed\nWithdrawn",
+   "default": "Draft",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Note to the renter",
+   "read_only": 1
+  },
+  {
+   "fieldname": "token_hash",
+   "fieldtype": "Data",
+   "label": "Link hash",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "opened_on",
+   "fieldtype": "Datetime",
+   "label": "First opened through the link",
+   "read_only": 1
+  },
+  {
+   "fieldname": "open_count",
+   "fieldtype": "Int",
+   "label": "Times opened",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "confirmed_via",
+   "fieldtype": "Data",
+   "label": "Opening confirmed by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "otp_hash",
+   "fieldtype": "Data",
+   "label": "Code hash",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "otp_expires",
+   "fieldtype": "Datetime",
+   "label": "Code expires",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "otp_tries",
+   "fieldtype": "Int",
+   "label": "Wrong codes",
+   "read_only": 1,
+   "hidden": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "served_how",
+   "fieldtype": "Select",
+   "label": "Served by hand or post",
+   "read_only": 1,
+   "options": "\nBy hand\nBy post"
+  },
+  {
+   "fieldname": "served_on",
+   "fieldtype": "Date",
+   "label": "Served on (by hand or post)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "service_scan",
+   "fieldtype": "Attach",
+   "label": "Scan of the served copy",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unopened_alert_on",
+   "fieldtype": "Date",
+   "label": "Unopened alert sent on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "response",
+   "fieldtype": "Select",
+   "label": "Renter's answer",
+   "read_only": 1,
+   "options": "\nAccepted\nDeclined"
+  },
+  {
+   "fieldname": "responded_on",
+   "fieldtype": "Datetime",
+   "label": "Answered on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "response_via",
+   "fieldtype": "Data",
+   "label": "Answered by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "response_note",
+   "fieldtype": "Small Text",
+   "label": "What the renter said",
+   "read_only": 1
+  },
+  {
+   "fieldname": "decided_by",
+   "fieldtype": "Link",
+   "label": "Confirmed or withdrawn by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "decision_note",
+   "fieldtype": "Small Text",
+   "label": "Note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "New term starts",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "New term ends",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "rent_amount",
+   "fieldtype": "Currency",
+   "label": "Rent",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "rent_frequency",
+   "fieldtype": "Select",
+   "label": "Rent paid",
+   "read_only": 1,
+   "options": "Monthly\nQuarterly\nHalf-yearly\nYearly"
+  },
+  {
+   "fieldname": "valid_until",
+   "fieldtype": "Date",
+   "label": "Offer open until",
+   "read_only": 1
+  },
+  {
+   "fieldname": "offered_on",
+   "fieldtype": "Date",
+   "label": "Offered on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issued_by",
+   "fieldtype": "Link",
+   "label": "Issued by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "renewal_lease",
+   "fieldtype": "Link",
+   "label": "Renewal lease (Draft)",
+   "read_only": 1,
+   "options": "Lease"
+  },
+  {
+   "fieldname": "lapse_alert_on",
+   "fieldtype": "Date",
+   "label": "Lapse alert sent on",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

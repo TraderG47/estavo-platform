@@ -194,6 +194,11 @@ def set_dispute(name: str, open: int, note: str) -> str:
 def renew(name: str, start_date: str, end_date: str, rent_amount: float | None = None, rent_frequency: str | None = None) -> str:
 	"""A new Draft lease that continues this one. The old lease becomes Renewed when the new one is activated."""
 	_staff()
+	return make_renewal(name, start_date, end_date, rent_amount, rent_frequency)
+
+
+def make_renewal(name: str, start_date: str, end_date: str, rent_amount: float | None = None, rent_frequency: str | None = None) -> str:
+	"""The work of `renew`, without the role check (an accepted renewal offer makes the Draft for staff to confirm)."""
 	old = frappe.get_doc(LEASE, name)
 	if old.status not in (ACTIVE, EXPIRING, NOTICE, EXPIRED):
 		frappe.throw(_("Only a lease that is running, or has run out, is renewed."))

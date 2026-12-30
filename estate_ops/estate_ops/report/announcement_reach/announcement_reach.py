@@ -12,7 +12,7 @@ def execute(filters=None):
 	frappe.only_for(ROLES)
 	columns = [{"fieldname": f, "label": _(label), "fieldtype": t, "width": w} for f, label, t, w in (
 		("title", "Announcement", "Data", 260), ("sent_on", "Sent", "Datetime", 160), ("recipients", "Audience", "Int", 90),
-		("delivered", "Delivered %", "Percent", 100), ("opened", "Opened %", "Percent", 100), ("acknowledged", "Acknowledged %", "Percent", 130))]
+		("delivered", "Delivered %", "Percent", 100), ("opened", "Opened % (may include automatic e-mail scanners)", "Percent", 230), ("acknowledged", "Acknowledged % (the reliable figure)", "Percent", 200))]
 	rows = []
 	for n in frappe.get_all("Estate Notice", filters={"type": "Announcement", "status": ["in", ["Sending", "Sent"]]},
 			fields=["name", "subject", "posted_on", "reach_counts"], order_by="posted_on desc"):

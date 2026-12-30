@@ -1,0 +1,34 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+{% set post = "/api/method/estate_ops.rentals.offer_page.act" %}
+{% if not page.ok %}
+<h1>Renewal offer</h1>
+<section class="card"><p>This link is not valid. Ask the estate office for a new one.</p></section>
+{% elif page.stage == "gate" %}
+<h1>An offer about {{ page.unit }}</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+<section class="card"><p>The estate office has sent you an offer to renew your tenancy. To keep it private we first confirm it is you: we will send a code to <strong>{{ page.email or "the e-mail the estate holds for you" }}</strong>, or you can sign in to your portal.</p>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="view"><button class="btn btn-primary" type="submit">View my notice</button></form></section>
+{% elif page.stage == "code" %}
+<h1>Enter your code</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+<section class="card"><form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="verify">
+	<label>The 6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button class="btn btn-primary" type="submit">View my notice</button></form>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="send_code"><button class="btn btn-outline" type="submit">Send me a new code</button></form></section>
+{% else %}
+<h1>Renew your tenancy of {{ page.unit }}</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+<section class="card"><p>The new term runs from <strong>{{ page.start }}</strong> to <strong>{{ page.end }}</strong>. The rent is <strong>{{ page.rent }}</strong>, paid {{ page.frequency }}.</p>
+{% if page.note %}<p>{{ page.note }}</p>{% endif %}<p>The offer is open until {{ page.until }}.</p></section>
+{% if page.open %}
+<section class="card"><h2>Your answer</h2>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="accept"><button class="btn btn-primary" type="submit">I accept</button></form>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="decline">
+	<label>If you decline, you may tell us why<textarea name="note" rows="3"></textarea></label><button class="btn btn-outline" type="submit">I decline</button></form></section>
+{% elif page.answer %}
+<section class="card"><p>You have answered: <strong>{{ page.answer }}</strong>. The estate office will be in touch.</p></section>
+{% else %}
+<section class="card"><p>This offer is closed: its status is {{ page.status }}.</p></section>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -23,12 +23,27 @@ bad() { echo "  FAIL  $*"; fails=$((fails + 1)); }
 # One request. The body file is emptied first, so a request that gets no answer never shows the PREVIOUS request's body (that made a connection failure on 30 Dec read
 # "Invalid login credentials"). Code 000 is curl's "no HTTP answer at all" (curl exit code in $W/rc): it is retried once after 3 seconds, said out loud on stderr, and if
 # it happens again the failure line says "no response (curl exit N)". An HTTP error is never retried.
+# Every no-answer is written, with its time, to $RETRY_LOG (default ~/estavo-stack/check-stack-retries.log), together with the last lines of the admin frontend's and the consoles'
+# logs for that minute (worker restarts, keepalive and timeout messages): the 30 Dec "-> 000" was never explained, so the evidence is kept the next time it happens.
+RETRY_LOG=${CHECK_STACK_RETRY_LOG:-$STACK/check-stack-retries.log}
+_log_no_answer() {
+	{
+		echo "== $(date -u +%FT%TZ) no answer (curl exit $1) from $2"
+		if command -v docker >/dev/null 2>&1; then
+			for c in estavo-frontend-admin-1 estavo-frontend-1 estavo-backend-console-1 estavo-backend-1; do
+				echo "-- $c (last 60 s, up to 15 lines)"
+				docker logs --since 60s --tail 15 "$c" 2>&1 | cut -c1-300
+			done
+		fi
+	} >> "$RETRY_LOG" 2>/dev/null || true
+}
 _http() {
 	local code rc
 	: > "$W/body"
 	code=$("$@" -o "$W/body" -w '%{http_code}'); rc=$?
 	if [ "$code" = 000 ]; then
 		echo "check_stack: no response (curl exit $rc) from ${*: -1}; trying once more" >&2
+		_log_no_answer "$rc" "${*: -1}"
 		sleep 3; : > "$W/body"
 		code=$("$@" -o "$W/body" -w '%{http_code}'); rc=$?
 	fi
