@@ -8,6 +8,11 @@ def state(token: str) -> dict:
 	return reviews.page_state(token)
 
 
+def opened(token: str):
+	"""Showing the page is the evidence that the notice reached the renter."""
+	reviews.mark_opened(token)
+
+
 def _flash(token: str, text: str):
 	frappe.cache.set_value(f"rent_review_flash:{reviews._hash(token)[:16]}", text, expires_in_sec=120)
 

@@ -100,6 +100,8 @@
   "rent_review_notice_months_monthly",
   "rent_review_notice_months_longer",
   "rent_review_notice_text",
+  "rent_review_silence_accepts",
+  "notice_unopened_alert_days",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -1303,10 +1305,24 @@
    "fieldtype": "Text Editor",
    "label": "Wording of the rent review notice",
    "description": "Leave blank for the standard wording. Words you may use: {renter} {unit} {old_rent} {new_rent} {effective_date} {reason} {estate}. Have a lawyer review the wording."
+  },
+  {
+   "fieldname": "rent_review_silence_accepts",
+   "fieldtype": "Check",
+   "label": "Silence after a delivered notice counts as acceptance",
+   "default": "1",
+   "description": "On: if the renter opened the notice (or you recorded that it was served by hand or post, with a scan) and says nothing, the new rent applies. Off: the new rent needs the renter's explicit Accept, or you recording their written acceptance."
+  },
+  {
+   "fieldname": "notice_unopened_alert_days",
+   "fieldtype": "Int",
+   "label": "Alert the office when a notice is still unopened after (days)",
+   "default": "3",
+   "description": "The office and the building's owner are e-mailed, and the renter is sent a fresh link."
   }
  ],
  "links": [],
- "modified": "2026-12-30 09:00:00.000000",
+ "modified": "2026-12-30 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

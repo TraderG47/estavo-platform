@@ -25,7 +25,7 @@ BINDING = (ACCEPTED, EFFECTIVE)
 STAFF = leases.STAFF
 DEFAULT_TEXT = ("<p>Dear {renter},</p><p>This is notice that the rent for {unit} will change. The rent is now {old_rent}. From {effective_date} it will be {new_rent}.</p>"
                 "<p>Reason: {reason}</p><p>If you agree, choose Accept on the page we e-mailed to you. If you do not, choose Object and tell us why; the estate office will contact you before the change takes effect. "
-                "If we do not hear from you, the change takes effect on {effective_date}.</p><p>{estate}</p>")
+                "If we do not hear from you, the change takes effect on {effective_date} once this notice has reached you.</p><p>{estate}</p>")
 
 
 def _staff():
@@ -241,7 +241,8 @@ def respond(token: str, answer: str, note: str = "", via: str = "Portal") -> str
 	return review.status
 
 
-def _alert_objection(review, lease):
+def _alert(review, lease, subject, body, extra=""):
+	"""E-mail the office staff and the building's owner. A failure to send is logged and never stops the job."""
 	try:
 		to = [r for r in frappe.get_all("Has Role", filters={"role": ["in", STAFF], "parenttype": "User"}, pluck="parent") if r not in ("Administrator", "Guest")]
 		emails = {frappe.db.get_value("User", u, "email") for u in set(to) if frappe.db.get_value("User", u, "enabled")}
@@ -251,11 +252,102 @@ def _alert_objection(review, lease):
 		emails.discard(None)
 		unit = frappe.db.get_value("Unit", lease.unit, "unit_name") or lease.unit
 		if emails:
-			frappe.sendmail(recipients=sorted(emails), subject=_("The renter objects to a rent change at {0}").format(unit),
-				message=_("<p>The renter of {0} objects to review {1}: {2}</p><p>The new rent does not start until the estate office confirms or withdraws the review.</p>").format(
-					frappe.utils.escape_html(unit), review.name, frappe.utils.escape_html(review.response_note or "")))
+			frappe.sendmail(recipients=sorted(emails), subject=subject.format(unit=unit), message="<p>" + frappe.utils.escape_html(body.format(unit=unit, name=review.name) + extra) + "</p>")
 	except Exception:
-		frappe.log_error(title="Rent review objection alert was not sent", message=review.name)
+		frappe.log_error(title="Rent review alert was not sent", message=review.name)
+
+
+def _alert_objection(review, lease):
+	_alert(review, lease, _("The renter objects to a rent change at {unit}"), _("The renter of {unit} objects to review {name}: "),
+	       extra=(review.response_note or "") + _(" The new rent does not start until the estate office confirms or withdraws the review."))
+
+
+# -- evidence of delivery (spec 9, Gabriel 30 Dec) ------------------------------------------------------------------------------------
+def silence_accepts(company: str) -> bool:
+	value = frappe.db.get_value("Estate Settings", company, "rent_review_silence_accepts")
+	return True if value is None else bool(int(value))
+
+
+def evidence_date(review):
+	"""The first day delivery is shown: the renter opened the notice through their link, or staff recorded service by hand or post (with the scan). None: not shown."""
+	days = [getdate(d) for d in (review.opened_on, review.served_on) if d]
+	return min(days) if days else None
+
+
+def _threshold(review, lease):
+	"""The day the first affected rent is due to be invoiced (the day before, for safety): after it a rent has gone out, so a notice must already be binding or it cannot be."""
+	return getdate(add_days(review.effective_date, -(leases.lead_days(lease) + 1)))
+
+
+def _move_for_late_delivery(review, lease):
+	"""Delivery was shown only after the first affected rent was due to be invoiced: that rent went out at the old figure, and the new rent starts at the first period that is both
+	after the evidence and the notice period away from it."""
+	shown = evidence_date(review)
+	if not shown or review.status not in (SERVED,) or getdate(shown) <= _threshold(review, lease):
+		return
+	new = suggest_date(lease, shown)
+	if not new:
+		review.db_set({"status": WITHDRAWN, "decision_note": "Delivery was shown too late: no rent period is left for a new rent", "decided_by": frappe.session.user})
+		return
+	if getdate(new) != getdate(review.effective_date):
+		review.db_set({"effective_date": new, "moved_note": f"Delivered {shown}: the new rent starts {new}, the first period after delivery and the notice period"})
+
+
+def mark_opened(token: str):
+	"""The renter's page was opened: the first time is the evidence. Counts every opening."""
+	try:
+		review = by_token(token)
+	except frappe.PermissionError:
+		return
+	if review.status in (WITHDRAWN, EFFECTIVE):
+		return
+	first = not review.opened_on
+	review.db_set({"open_count": int(review.open_count or 0) + 1, **({"opened_on": now_datetime()} if first else {})}, update_modified=False)
+	if first:
+		review.reload()
+		_move_for_late_delivery(review, frappe.get_doc(LEASE, review.lease))
+
+
+@frappe.whitelist(methods=["POST"])
+def record_service(name: str, how: str, served_on: str, scan: str) -> str:
+	"""Staff record that the notice was served by hand or by post, with a scan of the signed copy: that is evidence of delivery."""
+	_staff()
+	if how not in ("By hand", "By post"):
+		frappe.throw(_("Say whether it was served by hand or by post."))
+	if not (scan or "").strip():
+		frappe.throw(_("Attach the scan of the served copy: without it service is not recorded."))
+	if getdate(served_on) > getdate(today()):
+		frappe.throw(_("The service date cannot be in the future."))
+	review = frappe.get_doc(REVIEW, name)
+	if review.status != SERVED:
+		frappe.throw(_("Only a notice that has been served and not yet answered takes a record of service."))
+	review.db_set({"served_how": how, "served_on": getdate(served_on), "service_scan": scan})
+	review.reload()
+	_move_for_late_delivery(review, frappe.get_doc(LEASE, review.lease))
+	_log(review.lease, "Rent review", review.name, f"Served {how.lower()} on {served_on}", review.reason)
+	return review.name
+
+
+@frappe.whitelist(methods=["POST"])
+def record_acceptance(name: str, note: str, scan: str = "") -> str:
+	"""Staff record the renter's written acceptance (a signed letter, a message): the review is binding."""
+	_staff()
+	review = frappe.get_doc(REVIEW, name)
+	if review.status != SERVED:
+		frappe.throw(_("Only a notice that has been served and not yet answered takes a recorded acceptance."))
+	if len((note or "").strip()) < 3:
+		frappe.throw(_("Say how the renter accepted (who, when, how)."))
+	review.db_set({"status": ACCEPTED, "response": "Accepted", "responded_on": now_datetime(), "response_via": "Recorded by staff", "response_note": note.strip(), "decided_by": frappe.session.user,
+	               **({"service_scan": review.service_scan or scan} if scan else {})})
+	schedule.rebuild(frappe.get_doc(LEASE, review.lease))
+	return ACCEPTED
+
+
+def resend(review, lease):
+	"""A fresh link (the old one stops working: only a hash is kept) mailed to the renter."""
+	token = secrets.token_urlsafe(32)
+	review.db_set("token_hash", _hash(token))
+	_tell_renter(review, lease, token)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -288,18 +380,40 @@ def withdraw(name: str, reason: str) -> str:
 
 
 def daily(company: str | None = None) -> dict:
-	"""Run before rent is invoiced: (1) a notice nobody answered becomes binding on the day before its first rent would be invoiced; (2) a binding review whose date has come
-	is marked Effective and recorded on the lease. Both only ever make unbilled rows follow, never touch an invoiced one."""
-	accepted = effective = 0
-	for r in frappe.get_all(REVIEW, filters={"status": SERVED, **({"company": company} if company else {})}, fields=["name", "lease", "effective_date"]):
-		lease = frappe.get_doc(LEASE, r.lease)
-		if lease.status in LIVE and getdate(add_days(r.effective_date, -(leases.lead_days(lease) + 1))) <= getdate(today()):
-			frappe.db.set_value(REVIEW, r.name, {"status": ACCEPTED, "response_via": "No objection", "decision_note": "No objection before the rent was due to be invoiced"})
+	"""Run before rent is invoiced.
+	(1) An unopened notice: after `notice_unopened_alert_days` the office and the owner are alerted once and the renter gets a fresh link.
+	(2) On the day before the first affected rent would be invoiced: with delivery shown and silence counting as acceptance, the notice becomes binding. With no delivery shown the rent goes
+	    out at the old figure, and the office and the owner are alerted once to serve by hand; the review moves later when delivery is shown. With silence not counting, the office is alerted once.
+	(3) A binding review whose date has come is marked Effective and recorded on the lease."""
+	out = {"accepted": 0, "effective": 0, "alerted": 0, "resent": 0}
+	for r in frappe.get_all(REVIEW, filters={"status": SERVED, **({"company": company} if company else {})}, pluck="name"):
+		review = frappe.get_doc(REVIEW, r)
+		lease = frappe.get_doc(LEASE, review.lease)
+		if lease.status not in LIVE:
+			continue
+		days = frappe.db.get_value("Estate Settings", lease.company, "notice_unopened_alert_days")
+		days = 3 if days in (None, "") else int(days)
+		if not evidence_date(review) and not review.unopened_alert_on and getdate(add_days(review.notice_date, days)) <= getdate(today()):
+			review.db_set("unopened_alert_on", today())
+			_alert(review, lease, _("A rent notice for {unit} has not been opened"), _("The renter of {unit} has not opened rent review {name}. A fresh link has been sent; consider serving it by hand."))
+			resend(review, lease)
+			out["alerted"] += 1
+			out["resent"] += 1
+		if _threshold(review, lease) > getdate(today()):
+			continue
+		if evidence_date(review) and silence_accepts(lease.company):
+			frappe.db.set_value(REVIEW, r, {"status": ACCEPTED, "response_via": "No objection after delivery", "decision_note": "Delivery shown and no objection before the rent was due to be invoiced"})
 			schedule.rebuild(lease)
-			accepted += 1
+			out["accepted"] += 1
+		elif not review.hand_alert_on:
+			review.db_set("hand_alert_on", today())
+			text = (_("Rent review {name} for {unit} was not opened and no service by hand or post is recorded, so the first affected rent goes out at the old figure. Serve the notice by hand or post and record it (with a scan): the new rent then starts from the first period after delivery.")
+			        if not evidence_date(review) else _("Rent review {name} for {unit} needs the renter's explicit Accept, or a recorded written acceptance: silence does not count in this estate's settings."))
+			_alert(review, lease, _("Rent review for {unit} needs action"), text)
+			out["alerted"] += 1
 	for r in frappe.get_all(REVIEW, filters={"status": ACCEPTED, "effective_date": ["<=", today()], **({"company": company} if company else {})},
 	                        fields=["name", "lease", "effective_date", "current_rent", "new_rent", "reason"]):
 		frappe.db.set_value(REVIEW, r.name, {"status": EFFECTIVE, "effective_on_record": today()})
 		_log(r.lease, "Rent", r.current_rent, r.new_rent, f"{r.name}: {r.reason}")
-		effective += 1
-	return {"accepted": accepted, "effective": effective}
+		out["effective"] += 1
+	return out
