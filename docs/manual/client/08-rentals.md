@@ -89,3 +89,11 @@ The renter sees only that an offer is waiting until they sign in to their portal
 - **Money still owed**: by default the certificate is **held back**. Come back to the move-out and choose *Issue the certificate* once the balance is paid. To issue it anyway, **marked with the balance**, you give a reason and **ask for approval**: the Estate President decides (in a rental business, the building's primary owner decides in their owner portal). The settlement stays recorded meanwhile. When it is approved the certificate is issued with the reason recorded and the building's primary owner is told; if it is rejected the certificate stays held back.
 - A certificate issued by mistake is **withdrawn**: its public page then says it can no longer be confirmed.
 
+### Reminders
+
+A daily job sends **e-mail** reminders (WhatsApp follows when the rental templates are approved), each to the renter with a copy worded for the building's primary owner. They are switched on by default (*Rent and lease reminders* in the settings):
+- **Rent due**: before the due date (monthly rent 3 and 1 days, other frequencies 14, 7 and 1 days) and on the due date, while the invoice is unpaid.
+- **Overdue**: when the lease's grace days have passed, then every 7 days, at most 4 times.
+- **Lease ending**: monthly leases 14 and 7 days before the end, the others 90, 60 and 30 days. The renter and the primary owner are told, and each Estate Administrator gets a task to decide on renewal.
+All the day counts are settings. A reminder is sent once for each step: if the job starts late, the nearest step that applies is sent, not all of them.
+

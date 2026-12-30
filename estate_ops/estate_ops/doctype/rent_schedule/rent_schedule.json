@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-29 08:00:00.000000",
+ "modified": "2026-12-31 10:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "period_start",
@@ -22,7 +22,10 @@
   "due_date",
   "rent_amount",
   "status",
-  "invoice"
+  "invoice",
+  "reminded_days",
+  "overdue_reminders",
+  "last_overdue_reminder_on"
  ],
  "fields": [
   {
@@ -103,6 +106,25 @@
    "read_only": 1,
    "options": "Sales Invoice",
    "no_copy": 1
+  },
+  {
+   "fieldname": "reminded_days",
+   "fieldtype": "Data",
+   "label": "Due-date reminders sent (days before)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "overdue_reminders",
+   "fieldtype": "Int",
+   "label": "Overdue reminders sent",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "last_overdue_reminder_on",
+   "fieldtype": "Date",
+   "label": "Last overdue reminder",
+   "read_only": 1
   }
  ],
  "permissions": [
