@@ -34,7 +34,7 @@ REPORTS = (
 	"General Ledger", "Trial Balance", "Profit and Loss Statement", "Balance Sheet", "Accounts Receivable",
 	"Collections vs Billed", "Bank Reconciliation Statement", "Refunds Due", "Announcement reach",
 	"Income Excluding LAWMA", "Vacant units", "LAWMA Defaulters",
-	"Occupancy board", "Vacancy report", "Rent roll", "Rent arrears", "Lease calendar", "Occupancy rate",  # 31 Dec: the rental reports are about money and tenancies, so the auditor opens them  # 26 Dec: the estate's finance and unit reports
+	"Occupancy board", "Vacancy report", "Rent roll", "Rent arrears", "Lease calendar", "Occupancy rate", "Owner statement",  # 31 Dec: the rental reports are about money and tenancies, so the auditor opens them  # 26 Dec: the estate's finance and unit reports
 	"Subscriber Payment Log", "Staff actions on related accounts",  # Gabriel's rule (Q64): everything about money or staff conduct, even where it names people
 )
 # Reports the auditor does NOT open (Gabriel's rule, Q64, 26 Dec): the auditor opens everything about money or staff conduct, even where it names people,

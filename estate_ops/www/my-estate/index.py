@@ -1,4 +1,5 @@
 import frappe
+from frappe.utils import today
 
 from estate_ops import services
 
@@ -28,4 +29,21 @@ def get_context(context):
 	from estate_ops.portal import moveout
 
 	context.move_out = moveout.household_notice(context.customer) if services.service_enabled(company, "move_out") else None
+	context.rental_links = rental_links()
 	return context
+
+
+def rental_links() -> list:
+	"""Links to the rental pages that apply to this person: the tenancy of a renter, the statement of an owner of a rented building. A failure here never breaks the home page."""
+	try:
+		from estate_ops.rentals import owners, statements
+
+		mine = statements.my_customers()
+		links = []
+		if mine and frappe.db.exists("Lease Renter", {"customer": ["in", list(mine)], "parenttype": "Lease"}):
+			links.append(("/my-estate/tenancy", "My tenancy"))
+		if mine and any(statements.buildings_of(c, today(), today()) for c in mine) and any(owners.enabled(frappe.db.get_value("Building", b, "company")) for c in mine for b in statements.buildings_of(c, today(), today())):
+			links.append(("/my-estate/owner-statement", "Owner statement"))
+		return links
+	except Exception:
+		return []

@@ -97,3 +97,9 @@ A daily job sends **e-mail** reminders (WhatsApp follows when the rental templat
 - **Lease ending**: monthly leases 14 and 7 days before the end, the others 90, 60 and 30 days. The renter and the primary owner are told, and each Estate Administrator gets a task to decide on renewal.
 All the day counts are settings. A reminder is sent once for each step: if the job starts late, the nearest step that applies is sent, not all of them.
 
+### Owner statements and the portal
+
+**Owner statement** (Reports) shows one owner's share for a period: the rent invoiced, what renters paid **online straight to the owner's account**, what the estate **collected offline**, what the office **handed over**, what the estate **still holds** for the owner, and the deposits recorded for the building. Shares apply on the date of each invoice and payment. The ESTAVO fee is not deducted from rent yet, and the statement says so.
+
+An owner of a rented building also sees it themselves: **Owner statement** on their portal home (a month at a time, with a PDF), only for their own buildings. A **renter** sees **My tenancy**: the lease, the rent now, the next due date, every rent period with its status, and any notice to quit running. Nobody sees another person's statement or tenancy.
+

@@ -1,0 +1,14 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<h1>My tenancy</h1>
+{% for t in tenancies %}
+<section class="card">
+	<h2>{{ t.unit }} <span class="muted">({{ t.status }})</span></h2>
+	<p>Rent: <strong>{{ naira(t.rent) }}</strong>, paid {{ t.frequency | lower }}. The lease runs from {{ frappe.utils.formatdate(t.starts, "d MMM yyyy") }} to {{ frappe.utils.formatdate(t.ends, "d MMM yyyy") }}.
+	{% if t.next_due %}Next rent due: {{ frappe.utils.formatdate(t.next_due, "d MMM yyyy") }}.{% endif %}</p>
+	{% if t.quit %}<p><strong>Notice to quit:</strong> you are to leave by {{ frappe.utils.formatdate(t.quit.quit_date, "d MMM yyyy") }}.</p>{% endif %}
+	<table class="simple-table"><tr><th>Period</th><th>Due</th><th>Rent</th><th>Status</th></tr>
+	{% for p in t.periods %}<tr><td>{{ frappe.utils.formatdate(p["from"], "d MMM yyyy") }} to {{ frappe.utils.formatdate(p["to"], "d MMM yyyy") }}</td><td>{{ frappe.utils.formatdate(p["due"], "d MMM yyyy") }}</td><td>{{ naira(p["rent"]) }}</td><td>{{ p["status"] }}</td></tr>{% endfor %}</table>
+</section>
+{% else %}<p class="muted">You have no tenancy on this account.</p>{% endfor %}
+{% endblock %}

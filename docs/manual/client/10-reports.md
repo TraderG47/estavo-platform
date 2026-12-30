@@ -31,6 +31,7 @@ _Status: **Live**_ (the roles below are read from each report's own permissions)
 | Rent arrears | Unpaid rent past its due date, by renter and unit, in age bands (0-30, 31-60, 61-90, over 90 days) | Estate President, Estate Administrator, Estate Office, Finance Office, Auditor |
 | Lease calendar | The next 120 days: leases ending, quit dates, new rents taking effect, renewal offers closing | Estate President, Estate Administrator, Estate Office, Finance Office, Auditor |
 | Occupancy rate | Let units over lettable units, per building today and at each month end (a snapshot is kept on the last day of every month) | Estate President, Estate Administrator, Estate Office, Finance Office, Auditor |
+| Owner statement | For one owner and a period: their share of the rent invoiced, paid online to their account, collected by the estate, handed over, still held, and the deposits recorded | Estate President, Estate Administrator, Estate Office, Finance Office, Auditor |
 
 Finance statements from the accounting side (**Profit and Loss**, **Balance Sheet**, **Accounts Receivable ageing**, **Bank Reconciliation**, **Statement of Account**) are available to the Finance Office, the Estate Administrator and, to read, the Estate President and Auditor.
 
