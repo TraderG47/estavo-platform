@@ -8,7 +8,11 @@ import unittest
 from pathlib import Path
 
 SCRIPT = (Path(__file__).resolve().parents[2] / "ops" / "check_stack.sh").read_text()
+LOGFUNC = re.search(r"^_log_no_answer\(\) \{.*?^\}\n", SCRIPT, re.S | re.M).group(0)
 FUNC = re.search(r"^_http\(\) \{.*?^\}\n", SCRIPT, re.S | re.M).group(0)
+
+
+LAST = {}
 
 
 def run(calls):
@@ -28,8 +32,9 @@ def run(calls):
 		stub.chmod(0o755)
 		(d / "w").mkdir()
 		(d / "w" / "body").write_text("STALE: Invalid login credentials")
-		script = f'W={d}/w\n{FUNC}\nsleep() {{ :; }}\ncode=$(_http curl -s http://x/y)\necho "code=$code"\ncat "$W/body"\n'
+		script = f'W={d}/w\nRETRY_LOG={d}/retries.log\n{LOGFUNC}\n{FUNC}\nsleep() {{ :; }}\ncode=$(_http curl -s http://x/y)\necho "code=$code"\ncat "$W/body"\n'
 		r = subprocess.run(["bash", "-c", script], env={**os.environ, "PATH": f"{d}/bin:{os.environ['PATH']}"}, capture_output=True, text=True)
+		LAST["log"] = (d / "retries.log").read_text() if (d / "retries.log").exists() else ""
 		return r.stdout, r.stderr, (d / "n").read_text().strip()
 
 
@@ -51,6 +56,11 @@ class TestHttp(unittest.TestCase):
 		self.assertIn("body-of-call-2", out)
 		self.assertEqual(calls, "2")
 		self.assertIn("no response (curl exit 7)", err)
+		self.assertRegex(LAST["log"], r"== \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ no answer \(curl exit 7\) from http://x/y")  # kept, with its time
+
+	def test_a_normal_answer_leaves_no_retry_log(self):
+		run(["200"])
+		self.assertEqual(LAST["log"], "")
 
 	def test_no_answer_twice_is_000_with_an_empty_body_never_the_previous_one(self):
 		out, err, calls = run(["drop", "drop"])

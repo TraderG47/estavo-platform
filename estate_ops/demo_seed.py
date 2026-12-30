@@ -281,6 +281,22 @@ def page_links(seed: int = 0) -> dict:
 				missing.append("rent review link: no lettable unit with a resident (run with seed)")
 		except Exception as error:
 			missing.append(f"rent review link: {str(error)[:120]}")
+
+		try:
+			offer = frappe.db.get_value("Renewal Offer", {"company": company, "reason": "Demo renewal offer (check)"})
+			demo_lease = frappe.db.get_value("Rent Review", {"company": company, "reason": "Demo rent review (check)"}, "lease")
+			if not offer and seed and demo_lease:
+				offer = frappe.get_doc({"doctype": "Renewal Offer", "lease": demo_lease, "company": company, "unit": frappe.db.get_value("Lease", demo_lease, "unit"), "status": "Offered",
+					"start_date": add_days(add_months(today(), 13), 1), "end_date": add_days(add_months(today(), 25), 0), "rent_amount": 120000, "rent_frequency": "Monthly",
+					"reason": "Demo renewal offer (check)", "offered_on": today(), "valid_until": add_days(today(), 30), "issued_by": "Administrator"}).insert(ignore_permissions=True).name
+			if offer:
+				token = secrets.token_urlsafe(32)
+				frappe.db.set_value("Renewal Offer", offer, {"status": "Offered", "valid_until": add_days(today(), 30), "token_hash": hashlib.sha256(token.encode()).hexdigest()}, update_modified=False)
+				out["renewal offer link"] = "/renewal-offer/" + token
+			else:
+				missing.append("renewal offer link: no demo lease (run with seed)")
+		except Exception as error:
+			missing.append(f"renewal offer link: {str(error)[:120]}")
 	finally:
 		frappe.flags.estavo_onboarding = False
 	frappe.db.commit()

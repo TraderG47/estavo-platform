@@ -215,6 +215,9 @@ def daily(company=None):
 	from estate_ops.rentals import reviews
 
 	reviews.daily(company)  # a rent review that has become binding is applied to the rows before they are invoiced
+	from estate_ops.rentals import offers
+
+	offers.daily(company)
 	for name in due_rows(company=company):
 		try:
 			frappe.db.savepoint("rent_invoice")

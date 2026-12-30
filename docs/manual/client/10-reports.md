@@ -9,7 +9,7 @@ _Status: **Live**_ (the roles below are read from each report's own permissions)
 |---|---|---|
 | Access Code History | What happened to each visitor code: used, expired, cancelled, by whom | Estate Administrator, Estate President, Estate Office |
 | Access Holds | Units whose access is on hold, and why | Estate Administrator, Estate President, Estate Office, Finance Office, Auditor |
-| Announcement reach | Per notice: share delivered, opened and acknowledged (counts kept after archiving) | Estate Office, Estate Administrator, Estate President, Finance Office, Auditor |
+| Announcement reach | Per notice: share delivered, opened (may include automatic e-mail scanners) and acknowledged, the reliable figure (counts kept after archiving) | Estate Office, Estate Administrator, Estate President, Finance Office, Auditor |
 | Collections and Fees | Per month: collected online, fees, your net | Finance Office, Estate Administrator, Estate President, Auditor |
 | Collections vs Billed | What was billed against what was collected, by month | Finance Office, Estate Administrator, Estate President, Auditor |
 | Former Residents | People who have left, kept for the retention period | Estate Administrator, Estate President |

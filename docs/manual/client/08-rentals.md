@@ -56,3 +56,13 @@ The rent on a lease never changes by editing it. On the lease choose **Actions >
 
 Only one review is open on a lease at a time. **Rent history** on the lease lists the rent it began with and each review with its date. A renewal continues at the rent in force unless you give a different rent. The words of the notice are in the settings and should be reviewed by a lawyer. WhatsApp replies (ACCEPT or OBJECT) wait for the approved templates.
 
+### Renewal offers
+
+When a lease is coming to its end, choose **Actions > Offer a renewal** on it: give the date the new term ends (it starts the day after the lease ends unless you say otherwise), the rent (the rent now, after any rent change, unless you give one) and a note. The new term must be a whole number of rent periods. The offer starts as a **Draft**; **Send the offer** on its form e-mails the renter a personal link, open for 14 days (never beyond the start of the new term).
+
+The renter sees only that an offer is waiting until they sign in to their portal or confirm the code we e-mail them (the same check as for a rent notice); then they see the terms and choose **I accept** or **I decline**. There is no acceptance by silence.
+- **Accepted** (by the renter, or by you recording their written acceptance): the renewal lease is made as a **Draft** for you to check and activate. The old lease becomes *Renewed* only when you activate the new one.
+- **Declined**: you are e-mailed, to decide whether to start a quit notice or a move-out.
+- **Not opened** after a few days: you are e-mailed once and the renter gets a fresh link. **Record service by hand or post** (with a scan) works as for rent reviews.
+- **Not answered** by the date it was open until: the offer lapses and you are e-mailed once. **Withdraw** works until it is answered.
+

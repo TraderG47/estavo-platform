@@ -121,12 +121,15 @@ class TestPageLinks(IntegrationTestCase):
 	def test_the_three_links_are_made_and_each_renders_for_a_guest(self):
 		result = demo_seed.page_links(seed=1)
 		self.assertEqual(result["missing"], [])
-		self.assertEqual(sorted(result["links"]), ["notice link", "pay link", "rent registration link", "rent review link"])
-		for label, marker in (("pay link", "this link works for payments until"), ("notice link", "demo published announcement"), ("rent registration link", "send me a code"), ("rent review link", "view my notice")):
+		self.assertEqual(sorted(result["links"]), ["notice link", "pay link", "renewal offer link", "rent registration link", "rent review link"])
+		for label, marker in (("pay link", "this link works for payments until"), ("notice link", "demo published announcement"), ("rent registration link", "send me a code"), ("rent review link", "view my notice"), ("renewal offer link", "view my notice")):
 			status, body = self.render(result["links"][label])
 			self.assertEqual(status, 200, label)
 			self.assertIn(marker, body, label)
 			self.assertNotIn("traceback", body, label)
+			if label == "renewal offer link":
+				self.assertNotIn("i accept", body)
+				self.assertNotIn("120,000", body)
 			if label == "rent review link":
 				self.assertNotIn("i accept the new rent", body)  # a bare visit shows no figures and takes no answer
 				self.assertNotIn("110,000", body)
