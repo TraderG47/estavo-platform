@@ -73,6 +73,11 @@ def rebuild(lease) -> dict:
 
 	quit_day = quits.quit_date_of(lease.name)  # no rent period begins after the quit date (the one it falls in is kept: rent is billed in advance)
 	last = min(getdate(lease.end_date), getdate(quit_day)) if quit_day else lease.end_date
+	from estate_ops.rentals import moveout
+
+	gone = moveout.move_out_date_of(lease.name)  # the renter has left: no period begins after that day
+	if gone:
+		last = min(getdate(last), getdate(gone))
 	target = {seq: (a, b) for seq, a, b in periods(lease.start_date, last, lease.rent_frequency)}
 	for seq, (begin, finish) in target.items():
 		row = have.get(seq)

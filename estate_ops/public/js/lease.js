@@ -15,6 +15,12 @@ frappe.ui.form.on("Lease", {
 			title: __("Rent history"), message: "<table class='table'>" + r.message.map((h) => `<tr><td>${h.from}</td><td>${format_currency(h.rent, "NGN")}</td><td>${h.review ? `<a href="/app/rent-review/${h.review}">${h.review}</a> (${h.status})` : __("the lease")}</td></tr>`).join("") + "</table>" })));
 		frm.add_custom_button(__("Rent reviews"), () => frappe.set_route("List", "Rent Review", { lease: frm.doc.name }));
 		if (["Renewed", "Ended"].includes(s)) return;
+		button("Record the move-out", () => frappe.prompt([
+			{ fieldname: "move_out_date", fieldtype: "Date", label: __("Moved out on"), reqd: 1, default: frappe.datetime.get_today() },
+			{ fieldname: "condition_notes", fieldtype: "Text", label: __("Condition of the unit") },
+			{ fieldname: "keys_returned", fieldtype: "Check", label: __("Keys returned") },
+			{ fieldname: "keys_note", fieldtype: "Small Text", label: __("Keys note") },
+		], (v) => frappe.call({ method: "estate_ops.rentals.moveout.record", args: Object.assign({ lease: frm.doc.name }, v) }).then((r) => frappe.set_route("Form", "Lease Move Out", r.message)), __("Record the move-out")), "Actions");
 		if (["Active", "Expiring"].includes(s)) {
 			button("Give notice to quit", () => frappe.prompt([
 				{ fieldname: "quit_date", fieldtype: "Date", label: __("The renter must have left by (blank: the earliest the notice period allows)") },

@@ -312,6 +312,21 @@ def page_links(seed: int = 0) -> dict:
 				missing.append("quit notice link: no demo lease (run with seed)")
 		except Exception as error:
 			missing.append(f"quit notice link: {str(error)[:120]}")
+
+		try:
+			cert = frappe.db.get_value("Exit Certificate", {"company": company, "renter_name": "Demo renter (check)"}, ["name", "check_code"], as_dict=True)
+			if not cert and seed and demo_lease:
+				doc = frappe.get_doc({"doctype": "Exit Certificate", "lease": demo_lease, "company": company, "unit": frappe.db.get_value("Lease", demo_lease, "unit"), "status": "Issued",
+					"renter_name": "Demo renter (check)", "unit_name": "Demo unit", "tenancy_start": add_days(today(), -400), "tenancy_end": add_days(today(), -35), "move_out_date": add_days(today(), -35),
+					"check_code": secrets.token_urlsafe(9), "issued_by": "Administrator"}).insert(ignore_permissions=True)
+				cert = frappe._dict(name=doc.name, check_code=doc.check_code)
+			if cert:
+				frappe.db.set_value("Exit Certificate", cert.name, "status", "Issued", update_modified=False)
+				out["exit certificate link"] = "/exit-check/" + cert.check_code
+			else:
+				missing.append("exit certificate link: no demo lease (run with seed)")
+		except Exception as error:
+			missing.append(f"exit certificate link: {str(error)[:120]}")
 	finally:
 		frappe.flags.estavo_onboarding = False
 	frappe.db.commit()

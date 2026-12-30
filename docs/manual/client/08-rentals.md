@@ -78,3 +78,12 @@ The renter sees only that an offer is waiting until they sign in to their portal
 
 **Arrears alert.** When a monthly lease is 6 months' rent in arrears, or a quarterly or half-yearly lease a year's, the office and the owner are e-mailed once: *the tenancy may have lapsed under s.13; take legal advice*. ESTAVO changes nothing on the lease by itself.
 
+### Moving out, the settlement statement and the exit certificate
+
+**Actions > Record the move-out** on the lease takes the day the renter left, the condition of the unit and whether the keys came back. Recording it **ends the lease**, the unit shows as vacant from the next day, no rent period is made after that day (anything already invoiced stays), and a running quit notice is marked completed. It also makes the **settlement statement**: the rent, late fees and levies still owed, **less the deposit held** (as recorded on the lease), **plus the deductions you agree** (damage, unpaid utilities, each with a note). **Net** above zero means the renter owes; below zero means it is refundable to the renter. *Refresh the figures* recalculates from the books, *Agree deductions* sets the deductions, and *Statement (PDF)* makes the document to give the renter. The deposit itself is settled offline by whoever holds it.
+
+**Mark as settled and issue the certificate** records how it was settled and issues the **Certificate of Exit** (a PDF with a unique number, e-mailed to the renter and kept with the lease documents). Its QR code and link open a public page that confirms only that the certificate is genuine: number, name, unit and dates, never an amount.
+- **Nothing owed**, or the renter has paid the balance (tick it): the certificate is issued at once.
+- **Money still owed**: by default the certificate is **held back**. Come back to the move-out and choose *Issue the certificate* once the balance is paid, or issue it anyway **marked with the balance**, with a reason that is recorded.
+- A certificate issued by mistake is **withdrawn**: its public page then says it can no longer be confirmed.
+
