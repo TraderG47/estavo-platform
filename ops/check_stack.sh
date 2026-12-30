@@ -20,10 +20,25 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 fails=0
 ok() { echo "  ok    $*"; }
 bad() { echo "  FAIL  $*"; fails=$((fails + 1)); }
-req() { curl -s -g --max-time 30 -o "$W/body" -w '%{http_code}' -H "Host: $1" "${@:3}" "$BASE$2"; }
+# One request. The body file is emptied first, so a request that gets no answer never shows the PREVIOUS request's body (that made a connection failure on 30 Dec read
+# "Invalid login credentials"). Code 000 is curl's "no HTTP answer at all" (curl exit code in $W/rc): it is retried once after 3 seconds, said out loud on stderr, and if
+# it happens again the failure line says "no response (curl exit N)". An HTTP error is never retried.
+_http() {
+	local code rc
+	: > "$W/body"
+	code=$("$@" -o "$W/body" -w '%{http_code}'); rc=$?
+	if [ "$code" = 000 ]; then
+		echo "check_stack: no response (curl exit $rc) from ${*: -1}; trying once more" >&2
+		sleep 3; : > "$W/body"
+		code=$("$@" -o "$W/body" -w '%{http_code}'); rc=$?
+	fi
+	echo "$rc" > "$W/rc"
+	echo "$code"
+}
+req() { _http curl -s -g --max-time 30 -H "Host: $1" "${@:3}" "$BASE$2"; }
 # the admin channel (spec 4.3): https://<tenant-id>.admin.flexsource.internal on ESTAVO_ADMIN_BIND:ESTAVO_ADMIN_PORT, TLS unverified here
 ENFORCED=${ESTAVO_ADMIN_ENFORCE:-0}
-areq() { curl -sk -g --max-time 30 -o "$W/body" -w '%{http_code}' -H "Host: $1.admin.flexsource.internal" "${@:3}" "https://$ESTAVO_ADMIN_BIND:${ESTAVO_ADMIN_PORT:-8044}$2"; }
+areq() { _http curl -sk -g --max-time 30 -H "Host: $1.admin.flexsource.internal" "${@:3}" "https://$ESTAVO_ADMIN_BIND:${ESTAVO_ADMIN_PORT:-8044}$2"; }
 
 mapfile -t SITES < <(python3 "$REPO/ops/registry.py" list --bench "$ESTAVO_BENCH" | awk -F'\t' '$6 == "active" {print $2}')
 [ "${#SITES[@]}" -ge 1 ] || { echo "no active tenants on $ESTAVO_BENCH"; exit 1; }
@@ -72,7 +87,7 @@ for site in "${SITES[@]}"; do
 	pubcheck="$code $(cat "$W/body")"
 	[ "${pubcheck%% *}" != 200 ] && ! awk '$6 == "sid" && $7 != "Guest" {f = 1} END {exit !f}' "$W/public.jar" 2>/dev/null && ok "the check account is refused on the public path" || bad "the check account on the public path -> $code"
 	code=$(areq "$tenant" /api/method/login --data-urlencode usr=$CHK --data-urlencode "pwd@$chk" -c "$jar")
-	[ "$code" = 200 ] && grep -q sid "$jar" && ok "the check account opens a session on the admin channel" || { bad "check account sign-in on the admin channel -> $code $(head -c 160 "$W/body")"; continue; }
+	[ "$code" = 200 ] && grep -q sid "$jar" && ok "the check account opens a session on the admin channel" || { bad "check account sign-in on the admin channel -> $code $([ "$code" = 000 ] && echo "no response (curl exit $(cat "$W/rc"))" || head -c 160 "$W/body")"; continue; }
 	req "$site" /api/method/frappe.auth.get_logged_user -b "$jar" >/dev/null
 	grep -q "$CHK" "$W/body" && bad "the check account's session works on the public path" || ok "the check account's session is refused on the public path"
 	code=$(areq "$tenant" '/api/resource/Company?fields=["name"]' -b "$jar")
