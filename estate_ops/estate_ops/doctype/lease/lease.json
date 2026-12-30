@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-30 18:00:00.000000",
+ "modified": "2026-12-31 10:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -26,6 +26,7 @@
   "grace_days",
   "quit_notice_months",
   "arrears_alert_on",
+  "expiry_reminded",
   "auto_renew",
   "renters_section",
   "renters",
@@ -286,6 +287,13 @@
    "label": "Dispute note",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "expiry_reminded",
+   "fieldtype": "Data",
+   "label": "Expiry reminders sent (days before)",
+   "read_only": 1,
+   "hidden": 1
   }
  ],
  "permissions": [

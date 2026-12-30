@@ -248,6 +248,41 @@
  },
  {
   "dt": "Sales Invoice",
+  "fieldname": "use_and_occupation",
+  "label": "Use and occupation (holding over)",
+  "fieldtype": "Check",
+  "default": "0",
+  "insert_after": "rent_late_fee",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-use_and_occupation"
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "uo_notice",
+  "label": "Quit notice (use and occupation)",
+  "fieldtype": "Link",
+  "options": "Quit Notice",
+  "insert_after": "use_and_occupation",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-uo_notice"
+ },
+ {
+  "dt": "Sales Invoice",
+  "fieldname": "uo_period",
+  "label": "Use and occupation period starts",
+  "fieldtype": "Date",
+  "insert_after": "uo_notice",
+  "read_only": 1,
+  "no_copy": 1,
+  "doctype": "Custom Field",
+  "name": "Sales Invoice-uo_period"
+ },
+ {
+  "dt": "Sales Invoice",
   "fieldname": "infraction",
   "label": "Infraction",
   "fieldtype": "Data",

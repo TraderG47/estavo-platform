@@ -33,7 +33,8 @@ IN_DOCTYPE_JSON = ("Gateway Transaction", "Gateway Event", "Levy Run", "Infracti
 REPORTS = (
 	"General Ledger", "Trial Balance", "Profit and Loss Statement", "Balance Sheet", "Accounts Receivable",
 	"Collections vs Billed", "Bank Reconciliation Statement", "Refunds Due", "Announcement reach",
-	"Income Excluding LAWMA", "Vacant units", "LAWMA Defaulters",  # 26 Dec: the estate's finance and unit reports
+	"Income Excluding LAWMA", "Vacant units", "LAWMA Defaulters",
+	"Occupancy board", "Vacancy report", "Rent roll", "Rent arrears", "Lease calendar", "Occupancy rate", "Owner statement",  # 31 Dec: the rental reports are about money and tenancies, so the auditor opens them  # 26 Dec: the estate's finance and unit reports
 	"Subscriber Payment Log", "Staff actions on related accounts",  # Gabriel's rule (Q64): everything about money or staff conduct, even where it names people
 )
 # Reports the auditor does NOT open (Gabriel's rule, Q64, 26 Dec): the auditor opens everything about money or staff conduct, even where it names people,
@@ -60,7 +61,7 @@ READ_ONLY_FOR_EVERYONE = ("Staff Action Log", "Gateway Event", "Gateway Change L
 	"Access Hold", "Move Out Request", "Ownership Change Request",
 	"WhatsApp Status Event",
 	"Gate Key", "Gate Session", "Gate Guard Action Log", "Gate Exit Check", "Manual Gate Entry",
-	"Approval Request", "Master Action Log", "Building Payee Change", "Lease Change Log", "Rent Schedule", "Rent Handover", "Rent Review", "Renewal Offer", "Quit Notice", "Lease Move Out", "Exit Certificate", "Renter Application", "Renter ID File", "Renter ID View")  # the Meta delivery receipts; Move Out and Ownership Change Request change only through their actions
+	"Approval Request", "Master Action Log", "Building Payee Change", "Lease Change Log", "Rent Schedule", "Rent Handover", "Rent Review", "Renewal Offer", "Quit Notice", "Lease Move Out", "Exit Certificate", "Occupancy Snapshot", "Renter Application", "Renter ID File", "Renter ID View")  # the Meta delivery receipts; Move Out and Ownership Change Request change only through their actions
 
 CUSTOMER_PRIVATE_FIELDS = ("mobile_no", "email_id")  # mirrored from the primary Contact; moved to permission level 1
 NOT_GIVEN_PRIVATE_FIELDS = {ROLE, "Customer", "Payment Gateway Service", "Guest", "All"}

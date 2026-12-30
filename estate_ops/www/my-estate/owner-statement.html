@@ -1,0 +1,18 @@
+{% extends "templates/estate_page.html" %}
+{% block estate_body %}
+<h1>Owner statement</h1>
+{% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+<section class="card"><form method="get"><label>From<input type="date" name="start" value="{{ start }}"></label><label>To<input type="date" name="end" value="{{ end }}"></label><button class="btn btn-primary" type="submit">Show</button></form></section>
+{% for s in statements %}
+<section class="card">
+	<h2>{{ s.owner_name }}</h2>
+	<p class="muted">Every figure is your share of the building's rent. {{ s.fee_note }}</p>
+	<table class="simple-table">
+		<tr><th>Building</th><th>Rent invoiced</th><th>Paid online to your account</th><th>Collected by the estate</th><th>Handed over to you</th><th>Still held for you</th><th>Deposits recorded</th></tr>
+		{% for b in s.buildings %}<tr><td>{{ b.building_name }}</td><td>{{ naira(b.invoiced) }}</td><td>{{ naira(b.received_online) }}</td><td>{{ naira(b.received_offline) }}</td><td>{{ naira(b.handed_over) }}</td><td>{{ naira(b.held) }}</td><td>{{ naira(b.deposits) }}</td></tr>{% endfor %}
+		<tr><td><strong>Total</strong></td><td>{{ naira(s.totals.invoiced) }}</td><td>{{ naira(s.totals.received_online) }}</td><td>{{ naira(s.totals.received_offline) }}</td><td>{{ naira(s.totals.handed_over) }}</td><td>{{ naira(s.totals.held) }}</td><td></td></tr>
+	</table>
+	<p><a href="/api/method/estate_ops.rentals.statements.owner_statement_pdf?owner={{ s.owner | urlencode }}&start={{ start }}&end={{ end }}">Download as PDF</a></p>
+</section>
+{% else %}<p class="muted">There is no rent for your buildings in this period.</p>{% endfor %}
+{% endblock %}

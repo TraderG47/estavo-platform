@@ -74,6 +74,18 @@ Defaults follow the Lagos Tenancy Law 2011, which doesn't apply in Apapa, Ikeja 
 | Quit notice: yearly tenancy (months) | 6 | Estate Administrator | The same for a yearly tenancy. |
 | Wording of the Notice to Quit | - | Estate Administrator | The words of the Notice to Quit that the renter receives as a PDF and an e-mail. Leave it blank for the standard wording. The words in curly brackets are filled in for each notice. Have a lawyer review the wording. |
 
+## Rent and lease reminders
+
+| Setting | Default | Who may change | What it does |
+|---|---|---|---|
+| Send rent and lease reminders | On | Estate Administrator | On by default. E-mail reminders go to the renter, with a copy worded for the building's primary owner, before rent is due, when it is overdue and before a lease ends. Switching it off stops them; the invoice e-mail and every notice you serve still go. |
+| Before rent is due: monthly rent (days) | 3,1 | Estate Administrator | How many days before a monthly rent falls due a reminder is sent, as numbers separated by commas. One more goes on the due date. |
+| Before rent is due: quarterly, half-yearly and yearly rent (days) | 14,7,1 | Estate Administrator | The same for quarterly, half-yearly and yearly rent. |
+| Overdue reminders: repeat every (days) | 7 | Estate Administrator | Once the lease's grace days have passed and the rent is still unpaid, a reminder goes, then another this many days later. |
+| Overdue reminders: at most | 4 | Estate Administrator | The most overdue reminders sent for one unpaid rent. |
+| Before a lease ends: monthly rent (days) | 14,7 | Estate Administrator | How many days before a monthly lease ends the renter and the primary owner are told, as numbers separated by commas. |
+| Before a lease ends: quarterly, half-yearly and yearly rent (days) | 90,60,30 | Estate Administrator | The same for quarterly, half-yearly and yearly leases. An Estate Administrator also gets a task to decide on renewal. |
+
 ## Access codes
 
 | Setting | Default | Who may change | What it does |

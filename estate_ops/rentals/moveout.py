@@ -28,18 +28,20 @@ def move_out_date_of(lease_name: str):
 def outstanding(lease) -> dict:
 	"""What the lease's renters still owe on this unit, in kobo-exact figures: rent, late fees, and levies and other charges."""
 	renters = [r.customer for r in lease.renters]
-	rent = fees = levies = 0.0
+	rent = fees = levies = occupation = 0.0
 	if renters:
 		for inv in frappe.get_all("Sales Invoice", filters={"docstatus": 1, "company": lease.company, "unit": lease.unit, "customer": ["in", renters], "outstanding_amount": [">", 0]},
-		                          fields=["charge_kind", "outstanding_amount", "rent_late_fee"]):
+		                          fields=["charge_kind", "outstanding_amount", "rent_late_fee", "use_and_occupation"]):
 			amount = flt(inv.outstanding_amount)
-			if inv.charge_kind == "Rent" and inv.rent_late_fee:
+			if inv.charge_kind == "Rent" and inv.use_and_occupation:
+				occupation += amount  # holding over: not rent, and shown apart from it
+			elif inv.charge_kind == "Rent" and inv.rent_late_fee:
 				fees += amount
 			elif inv.charge_kind == "Rent":
 				rent += amount
 			else:
 				levies += amount
-	return {"outstanding_rent": round(rent, 2), "outstanding_late_fees": round(fees, 2), "outstanding_levies": round(levies, 2)}
+	return {"outstanding_rent": round(rent, 2), "outstanding_late_fees": round(fees, 2), "outstanding_use_occupation": round(occupation, 2), "outstanding_levies": round(levies, 2)}
 
 
 def refresh(doc):
@@ -119,7 +121,7 @@ def statement_html(doc) -> str:
 	estate = frappe.db.get_value("Estate Settings", lease.company, "estate_display_name") or lease.company
 	renter = frappe.db.get_value("Customer", lease.billing_customer, "customer_name") or lease.billing_customer
 	money = lambda v: fmt_money(v, currency="NGN")  # noqa: E731
-	lines = [("Rent still owed", doc.outstanding_rent), ("Late fees still owed", doc.outstanding_late_fees), ("Levies and other charges still owed", doc.outstanding_levies)]
+	lines = [("Rent still owed", doc.outstanding_rent), ("Late fees still owed", doc.outstanding_late_fees), ("Use and occupation still owed (holding over; not rent)", doc.outstanding_use_occupation), ("Levies and other charges still owed", doc.outstanding_levies)]
 	lines += [(f"Deduction: {d.description}", d.amount) for d in doc.deductions]
 	lines.append((f"Less: deposit held{' by ' + doc.deposit_held_by if doc.deposit_held_by else ''}", -flt(doc.deposit_held)))
 	rows = "".join(f"<tr><td>{e(str(a))}</td><td style='text-align:right'>{money(b)}</td></tr>" for a, b in lines)

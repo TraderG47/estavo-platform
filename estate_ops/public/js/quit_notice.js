@@ -18,6 +18,15 @@ frappe.ui.form.on("Quit Notice", {
 		if (frm.doc.status === "Served") {
 			frm.add_custom_button(__("Record that the renter received it"), () => frappe.prompt({ fieldname: "note", label: __("Who, when, and how"), fieldtype: "Small Text", reqd: 1 }, (v) => call("record_acknowledgement", { note: v.note })));
 		}
+		if (frm.doc.status === "Holding over") {
+			frm.add_custom_button(frm.doc.uo_enabled ? __("Stop charging use and occupation") : __("Charge use and occupation"), () => {
+				if (frm.doc.uo_enabled) return call("set_use_and_occupation", { on: 0 });
+				frappe.prompt([
+					{ fieldname: "amount", fieldtype: "Currency", label: __("Per rent period (blank: the last rent)") },
+					{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason (needed if the amount is not the last rent)") },
+				], (v) => call("set_use_and_occupation", { on: 1, amount: v.amount, reason: v.reason }), __("Charge use and occupation"));
+			});
+		}
 		if (["Draft", "Served", "Acknowledged", "Holding over"].includes(frm.doc.status)) {
 			frm.add_custom_button(__("Withdraw"), () => frappe.prompt({ fieldname: "reason", label: __("Why"), fieldtype: "Small Text", reqd: 1 }, (v) => call("withdraw", { reason: v.reason })));
 		}

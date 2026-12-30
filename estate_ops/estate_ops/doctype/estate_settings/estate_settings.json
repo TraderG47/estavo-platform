@@ -108,6 +108,14 @@
   "quit_notice_months_half_yearly",
   "quit_notice_months_yearly",
   "quit_notice_text",
+  "rent_reminders_section",
+  "rent_reminders_enabled",
+  "rent_due_days_monthly",
+  "rent_due_days_longer",
+  "rent_overdue_every_days",
+  "rent_overdue_max",
+  "lease_expiry_days_monthly",
+  "lease_expiry_days_longer",
   "branding_section",
   "brand_color",
   "estate_display_name",
@@ -1362,10 +1370,61 @@
    "fieldtype": "Text Editor",
    "label": "Wording of the Notice to Quit",
    "description": "Leave blank for the standard wording. Words you may use: {renter} {unit} {quit_date} {served_on} {reason} {estate}. Have a lawyer review the wording."
+  },
+  {
+   "fieldname": "rent_reminders_section",
+   "fieldtype": "Section Break",
+   "label": "Rent and lease reminders"
+  },
+  {
+   "fieldname": "rent_reminders_enabled",
+   "fieldtype": "Check",
+   "label": "Send rent and lease reminders",
+   "default": "1",
+   "description": "E-mail reminders to the renter, with a copy to the building's primary owner, before rent is due, when it is overdue and before a lease ends."
+  },
+  {
+   "fieldname": "rent_due_days_monthly",
+   "fieldtype": "Data",
+   "label": "Before rent is due: monthly rent (days)",
+   "default": "3,1",
+   "description": "Days before the due date, separated by commas. A reminder also goes on the due date."
+  },
+  {
+   "fieldname": "rent_due_days_longer",
+   "fieldtype": "Data",
+   "label": "Before rent is due: quarterly, half-yearly and yearly rent (days)",
+   "default": "14,7,1"
+  },
+  {
+   "fieldname": "rent_overdue_every_days",
+   "fieldtype": "Int",
+   "label": "Overdue reminders: repeat every (days)",
+   "default": "7",
+   "description": "The first goes when the grace days have passed."
+  },
+  {
+   "fieldname": "rent_overdue_max",
+   "fieldtype": "Int",
+   "label": "Overdue reminders: at most",
+   "default": "4"
+  },
+  {
+   "fieldname": "lease_expiry_days_monthly",
+   "fieldtype": "Data",
+   "label": "Before a lease ends: monthly rent (days)",
+   "default": "14,7"
+  },
+  {
+   "fieldname": "lease_expiry_days_longer",
+   "fieldtype": "Data",
+   "label": "Before a lease ends: quarterly, half-yearly and yearly rent (days)",
+   "default": "90,60,30",
+   "description": "The renter and the primary owner are told, and an Estate Administrator gets a task to decide on renewal."
   }
  ],
  "links": [],
- "modified": "2026-12-30 18:00:00.000000",
+ "modified": "2026-12-31 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

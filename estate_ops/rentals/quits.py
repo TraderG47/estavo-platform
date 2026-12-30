@@ -9,6 +9,7 @@ R5b) or Holding over (the quit date passed with the renter still there).
 * A landlord's notice opens through the same confirmed-opening gate as the other notices (`notice_gate`); delivery by hand or post is recorded with a scan.
 * While a notice runs the lease shows Notice served and **no rent period is made after the quit date** (`schedule.rebuild` reads `quit_date_of`); withdrawing it restores them.
 * 30, 7 and 1 days before the quit date the renter and the office are reminded; if the date passes with the renter still there the notice becomes Holding over and the office and the owner are alerted.
+* **Use and occupation**: while Holding over, staff may switch on a per-period charge (off by default; the last rent, or another amount with a reason), invoiced like rent but labelled use and occupation, stopping at move-out.
 * **Arrears alert**: a monthly lease with 6 months' rent in arrears, or a quarterly or half-yearly lease with a year's, alerts the office and the owner once. ESTAVO changes nothing on the lease."""
 import secrets
 
@@ -16,7 +17,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, flt, fmt_money, formatdate, getdate, now_datetime, today
 
-from estate_ops.rentals import leases, notice_gate, reviews, schedule
+from estate_ops.rentals import invoicing, leases, notice_gate, reviews, schedule
 from estate_ops.rentals.leases import LEASE
 
 QUIT = "Quit Notice"
@@ -318,6 +319,8 @@ def daily(company: str | None = None) -> dict:
 		if quit_day < day and notice.status in (SERVED, ACKNOWLEDGED):
 			notice.db_set("status", HOLDING)
 			notice.reload()
+		if notice.status == HOLDING and notice.uo_enabled:
+			out["use_and_occupation"] = out.get("use_and_occupation", 0) + raise_use_and_occupation(notice)
 		if notice.status == HOLDING and not notice.holding_alert_on:
 			notice.db_set("holding_alert_on", today())
 			reviews._alert(notice, lease, _("{unit}: the renter is holding over"), _("The quit date {until} has passed and the renter of {unit} has not moved out (notice {name}). Any further legal step is recorded as a document on the lease.").replace("{until}", str(notice.quit_date)))
@@ -333,6 +336,68 @@ def daily(company: str | None = None) -> dict:
 				out["unopened"] += 1
 	out["arrears"] = arrears_alerts(company)
 	return out
+
+
+# -- use and occupation (holding over) -----------------------------------------------------------------------------------------------------------
+UO_ITEM = "Use and occupation"
+
+
+def last_rent(notice) -> float:
+	"""The rent of the last period before the quit date: the default use-and-occupation amount."""
+	lease = frappe.get_doc(LEASE, notice.lease)
+	return flt(reviews.rent_for(lease, notice.quit_date))
+
+
+@frappe.whitelist(methods=["POST"])
+def set_use_and_occupation(name: str, on: int, amount: float | None = None, reason: str = "") -> dict:
+	"""While a notice is Holding over, staff may switch on a per-period charge for use and occupation (off by default). The amount is the last rent; another amount needs a reason.
+	It is invoiced like rent, labelled use and occupation (not rent), credited to Rent Payable to Owners, and stops at move-out. Invoices already raised stay."""
+	_staff()
+	notice = frappe.get_doc(QUIT, name)
+	if not int(on or 0):
+		notice.db_set({"uo_enabled": 0})
+		reviews._log(notice.lease, "Use and occupation", notice.name, "Switched off", reason or "-")
+		return {"enabled": False}
+	if notice.status != HOLDING:
+		frappe.throw(_("Use and occupation can be charged only while the renter is holding over, past the quit date."))
+	default = last_rent(notice)
+	value = round(flt(amount), 2) if amount else default
+	if value <= 0:
+		frappe.throw(_("The amount must be above zero."))
+	if abs(value - default) > 0.005 and len((reason or "").strip()) < 3:
+		frappe.throw(_("The last rent was {0}: give a reason for charging another amount.").format(fmt_money(default, currency="NGN")))
+	notice.db_set({"uo_enabled": 1, "uo_amount": value, "uo_reason": (reason or "").strip() if abs(value - default) > 0.005 else "", "uo_by": frappe.session.user, "uo_on": today()})
+	reviews._log(notice.lease, "Use and occupation", notice.name, f"Switched on at {value} per rent period", reason or "the last rent")
+	return {"enabled": True, "amount": value, "default": default}
+
+
+def raise_use_and_occupation(notice) -> int:
+	"""One invoice for each rent period that begins after the quit date (the periods stay anchored to the lease start), once its invoice date has come. Booked like rent."""
+	from estate_ops.billing import monthly
+
+	lease = frappe.get_doc(LEASE, notice.lease)
+	invoicing.ensure_rent_item(lease.company, UO_ITEM)
+	unit = frappe.get_doc("Unit", lease.unit)
+	made, day = 0, getdate(today())
+	for _seq, begin, finish in schedule.periods(lease.start_date, add_days(day, leases.lead_days(lease)), lease.rent_frequency):
+		if getdate(begin) <= getdate(notice.quit_date) or getdate(add_days(begin, -leases.lead_days(lease))) > day:
+			continue
+		if frappe.db.exists("Sales Invoice", {"uo_notice": notice.name, "uo_period": begin, "docstatus": ["!=", 2]}):
+			continue
+		label = _("Use and occupation (not rent) for {0} to {1}").format(formatdate(begin, "d MMM yyyy"), formatdate(finish, "d MMM yyyy"))
+		invoice = monthly.make_invoice(lease.company, unit, lease.billing_customer, invoicing.KIND, [{"item": UO_ITEM, "amount": notice.uo_amount, "description": f"{label} ({unit.name})"}],
+		                               begin, max(getdate(begin), day), label=label, posting_date=day)
+		frappe.db.set_value("Sales Invoice", invoice.name, {"use_and_occupation": 1, "uo_notice": notice.name, "uo_period": begin})
+		made += 1
+		try:
+			email = reviews.renter_email(notice)
+			if email:
+				frappe.sendmail(recipients=[email], subject=_("Use and occupation charge for {0}").format(unit.unit_name or unit.name),
+					message=_("<p>You are still in occupation after the date you were to leave. A charge of {0} for use and occupation (this is not rent) has been raised for {1} to {2}: invoice {3}.</p>").format(
+						fmt_money(notice.uo_amount, currency="NGN"), formatdate(begin, "d MMM yyyy"), formatdate(finish, "d MMM yyyy"), invoice.name))
+		except Exception:
+			frappe.log_error(title="Use and occupation e-mail was not sent", message=invoice.name)
+	return made
 
 
 def arrears_months(lease) -> float:

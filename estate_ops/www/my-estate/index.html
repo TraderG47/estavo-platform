@@ -10,6 +10,8 @@
 	</div>
 </header>
 
+{% if rental_links %}<section class="card">{% for url, label in rental_links %}<a class="btn btn-outline" href="{{ url }}">{{ label }}</a> {% endfor %}</section>{% endif %}
+
 {% if notices %}
 <section class="card"><h2>Notices</h2>
 	{% for n in notices %}<p><strong>{{ n.subject }}</strong><br>{{ n.detail }}<br><span class="muted">{{ frappe.utils.format_datetime(n.posted_on, "d MMM yyyy") }}</span></p>{% endfor %}

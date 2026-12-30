@@ -76,6 +76,8 @@ The renter sees only that an offer is waiting until they sign in to their portal
 
 **While the notice runs** the lease shows *Notice served* and **no rent period is made after the quit date** (the period the date falls in is kept: rent is billed in advance, and nothing already invoiced changes). The renter and the office are reminded at 30, 7 and 1 days before the date. If the date passes with the renter still there the notice becomes *Holding over*, the unit shows it, and the office and the building's owner are e-mailed once; further legal steps are recorded as documents on the lease. **Withdraw** brings the lease back to running and puts the rent periods back.
 
+**Use and occupation (holding over).** When a notice has reached *Holding over*, you can choose **Charge use and occupation** on it. It is off unless you switch it on. Each rent period that begins after the quit date is then invoiced (like rent, credited to Rent Payable to Owners and payable the same way) at **the last rent**, or at another amount if you give a reason. The invoice and the settlement statement call it **use and occupation, not rent**. It stops when you record the move-out; **Stop charging use and occupation** switches it off earlier, and invoices already raised stay.
+
 **Arrears alert.** When a monthly lease is 6 months' rent in arrears, or a quarterly or half-yearly lease a year's, the office and the owner are e-mailed once: *the tenancy may have lapsed under s.13; take legal advice*. ESTAVO changes nothing on the lease by itself.
 
 ### Moving out, the settlement statement and the exit certificate
@@ -84,6 +86,20 @@ The renter sees only that an offer is waiting until they sign in to their portal
 
 **Mark as settled and issue the certificate** records how it was settled and issues the **Certificate of Exit** (a PDF with a unique number, e-mailed to the renter and kept with the lease documents). Its QR code and link open a public page that confirms only that the certificate is genuine: number, name, unit and dates, never an amount.
 - **Nothing owed**, or the renter has paid the balance (tick it): the certificate is issued at once.
-- **Money still owed**: by default the certificate is **held back**. Come back to the move-out and choose *Issue the certificate* once the balance is paid, or issue it anyway **marked with the balance**, with a reason that is recorded.
+- **Money still owed**: by default the certificate is **held back**. Come back to the move-out and choose *Issue the certificate* once the balance is paid. To issue it anyway, **marked with the balance**, you give a reason and **ask for approval**: the Estate President decides (in a rental business, the building's primary owner decides in their owner portal). The settlement stays recorded meanwhile. When it is approved the certificate is issued with the reason recorded and the building's primary owner is told; if it is rejected the certificate stays held back.
 - A certificate issued by mistake is **withdrawn**: its public page then says it can no longer be confirmed.
+
+### Reminders
+
+A daily job sends **e-mail** reminders (WhatsApp follows when the rental templates are approved), each to the renter with a copy worded for the building's primary owner. They are switched on by default (*Rent and lease reminders* in the settings):
+- **Rent due**: before the due date (monthly rent 3 and 1 days, other frequencies 14, 7 and 1 days) and on the due date, while the invoice is unpaid.
+- **Overdue**: when the lease's grace days have passed, then every 7 days, at most 4 times.
+- **Lease ending**: monthly leases 14 and 7 days before the end, the others 90, 60 and 30 days. The renter and the primary owner are told, and each Estate Administrator gets a task to decide on renewal.
+All the day counts are settings. A reminder is sent once for each step: if the job starts late, the nearest step that applies is sent, not all of them.
+
+### Owner statements and the portal
+
+**Owner statement** (Reports) shows one owner's share for a period: the rent invoiced, what renters paid **online straight to the owner's account**, what the estate **collected offline**, what the office **handed over**, what the estate **still holds** for the owner, and the deposits recorded for the building. Shares apply on the date of each invoice and payment. The ESTAVO fee is not deducted from rent yet, and the statement says so.
+
+An owner of a rented building also sees it themselves: **Owner statement** on their portal home (a month at a time, with a PDF), only for their own buildings. A **renter** sees **My tenancy**: the lease, the rent now, the next due date, every rent period with its status, and any notice to quit running. Nobody sees another person's statement or tenancy.
 

@@ -8,7 +8,9 @@ from estate_ops.rentals import held, invoicing
 from estate_ops.rentals.test_invoicing import InvoiceBase
 
 
-class TestRentHeld(InvoiceBase):
+class HeldMixin:
+	"""The owners, the cash mode and a paid-for lease that the held tests and the owner statement tests share."""
+
 	def setUp(self):
 		super().setUp()
 		self.building = self.unit.building
@@ -49,6 +51,8 @@ class TestRentHeld(InvoiceBase):
 	def mine(self):
 		return {r["owner"]: r for r in held.held(self.company, self.building)}
 
+
+class TestRentHeld(HeldMixin, InvoiceBase):
 	def test_offline_rent_is_held_for_the_owners_by_share(self):
 		self.pay()
 		rows = self.mine()
