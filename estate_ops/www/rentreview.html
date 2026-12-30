@@ -1,18 +1,29 @@
 {% extends "templates/estate_page.html" %}
 {% block estate_body %}
+{% set post = "/api/method/estate_ops.rentals.review_page.act" %}
 {% if not page.ok %}
 <h1>Rent notice</h1>
 <section class="card"><p>This link is not valid. Ask the estate office for a new one.</p></section>
+{% elif page.stage == "gate" %}
+<h1>A notice about {{ page.unit }}</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+<section class="card"><p>The estate office has sent you a notice about your rent. To keep it private we first confirm it is you: we will send a code to <strong>{{ page.email or "the e-mail the estate holds for you" }}</strong>, or you can sign in to your portal.</p>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="view"><button class="btn btn-primary" type="submit">View my notice</button></form></section>
+{% elif page.stage == "code" %}
+<h1>Enter your code</h1>
+{% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
+<section class="card"><form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="verify">
+	<label>The 6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button class="btn btn-primary" type="submit">View my notice</button></form>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="send_code"><button class="btn btn-outline" type="submit">Send me a new code</button></form></section>
 {% else %}
 <h1>Change in the rent for {{ page.unit }}</h1>
 {% if flash_text %}<div class="flash err">{{ flash_text }}</div>{% endif %}
 <section class="card"><p>The rent is now <strong>{{ page.old_rent }}</strong>. From <strong>{{ page.effective }}</strong> it will be <strong>{{ page.new_rent }}</strong>.</p>
 <p>Reason: {{ page.reason }}</p></section>
 {% if page.open %}
-{% set post = "/api/method/estate_ops.rentals.review_page.act" %}
 <section class="card"><h2>Your answer</h2>
-<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="answer" value="accept"><button class="btn btn-primary" type="submit">I accept the new rent</button></form>
-<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="answer" value="object">
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="accept"><button class="btn btn-primary" type="submit">I accept the new rent</button></form>
+<form method="post" action="{{ post }}"><input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="action" value="object">
 	<label>If you object, tell us why<textarea name="note" rows="3"></textarea></label><button class="btn btn-outline" type="submit">I object</button></form>
 <p>If we do not hear from you, the new rent starts on {{ page.effective }}.</p></section>
 {% elif page.answer %}

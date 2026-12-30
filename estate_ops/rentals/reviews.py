@@ -15,7 +15,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, flt, fmt_money, formatdate, getdate, now_datetime, today
 
-from estate_ops.rentals import leases, schedule
+from estate_ops.rentals import leases, notice_gate, schedule
 from estate_ops.rentals.leases import CHANGE_LOG, LEASE, LIVE
 
 REVIEW = "Rent Review"
@@ -210,15 +210,18 @@ def by_token(token: str | None):
 
 
 def page_state(token: str) -> dict:
-	"""What the guest page shows: nothing but a plain refusal for a wrong link."""
+	"""What the guest page shows. A wrong link: a plain refusal. A link with no confirmation yet (a scanner, or the renter before the click): only that a notice is waiting, no figures.
+	After the renter confirmed (code, or signed in as the renter) in this browser: the notice and the answer buttons."""
 	try:
 		review = by_token(token)
 	except frappe.PermissionError:
 		return {"ok": False}
 	lease = frappe.get_doc(LEASE, review.lease)
-	return {"ok": True, "status": review.status, "unit": frappe.db.get_value("Unit", lease.unit, "unit_name") or lease.unit, "old_rent": fmt_money(review.current_rent, currency="NGN"),
-	        "new_rent": fmt_money(review.new_rent, currency="NGN"), "effective": formatdate(review.effective_date, "d MMMM yyyy"), "reason": review.reason, "open": review.status == SERVED,
-	        "answer": review.response}
+	unit = frappe.db.get_value("Unit", lease.unit, "unit_name") or lease.unit
+	if not notice_gate.has_proof(review):
+		return {"ok": True, "stage": "code" if notice_gate.code_asked(review) else "gate", "unit": unit, "email": notice_gate.masked(renter_email(review))}
+	return {"ok": True, "stage": "notice", "status": review.status, "unit": unit, "old_rent": fmt_money(review.current_rent, currency="NGN"), "new_rent": fmt_money(review.new_rent, currency="NGN"),
+	        "effective": formatdate(review.effective_date, "d MMMM yyyy"), "reason": review.reason, "open": review.status == SERVED, "answer": review.response}
 
 
 def respond(token: str, answer: str, note: str = "", via: str = "Portal") -> str:
@@ -293,19 +296,46 @@ def _move_for_late_delivery(review, lease):
 		review.db_set({"effective_date": new, "moved_note": f"Delivered {shown}: the new rent starts {new}, the first period after delivery and the notice period"})
 
 
-def mark_opened(token: str):
-	"""The renter's page was opened: the first time is the evidence. Counts every opening."""
-	try:
-		review = by_token(token)
-	except frappe.PermissionError:
-		return
+def confirm_opening(token: str, via: str) -> bool:
+	"""The renter confirmed it is them (signed in, or the code): that is the evidence of opening. A bare visit to the link never reaches here (notice_gate)."""
+	review = by_token(token)
 	if review.status in (WITHDRAWN, EFFECTIVE):
-		return
-	first = not review.opened_on
-	review.db_set({"open_count": int(review.open_count or 0) + 1, **({"opened_on": now_datetime()} if first else {})}, update_modified=False)
+		return False
+	first = notice_gate.confirm_opening(review, via)
 	if first:
-		review.reload()
 		_move_for_late_delivery(review, frappe.get_doc(LEASE, review.lease))
+	return first
+
+
+def deliver_code(review, code: str):
+	"""The seam for the phone channel: today the code goes to the e-mail on record for the billing renter."""
+	lease = frappe.get_doc(LEASE, review.lease)
+	email = frappe.db.get_value("Customer", lease.billing_customer, "email_id")
+	if not email:
+		frappe.throw(_("There is no e-mail address on record for this notice: ask the estate office to serve it by hand."))
+	frappe.sendmail(recipients=[email], subject=_("Your code to view the rent notice"),
+	                message=_("<p>Your code is <b>{0}</b>. It works for {1} minutes. If you did not ask for it, ignore this message.</p>").format(code, notice_gate.CODE_MINUTES))
+
+
+def renter_email(review) -> str:
+	lease = frappe.get_doc(LEASE, review.lease)
+	return frappe.db.get_value("Customer", lease.billing_customer, "email_id") or ""
+
+
+def signed_in_as_renter(review) -> bool:
+	"""The person is signed in to the portal as one of this lease's renters."""
+	user = frappe.session.user
+	if user in (None, "Guest"):
+		return False
+	from estate_ops.portal import landlord
+
+	lease = frappe.get_doc(LEASE, review.lease)
+	renters = {r.customer for r in lease.renters}
+	for contact in landlord.contacts_of_user(user):
+		linked = set(frappe.get_all("Dynamic Link", filters={"parenttype": "Contact", "parent": contact, "link_doctype": "Customer"}, pluck="link_name"))
+		if linked & renters:
+			return True
+	return False
 
 
 @frappe.whitelist(methods=["POST"])
