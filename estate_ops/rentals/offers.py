@@ -9,7 +9,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, fmt_money, formatdate, getdate, now_datetime, today
 
-from estate_ops.rentals import leases, notice_gate, reviews, schedule
+from estate_ops.rentals import leases, messages, notice_gate, reviews, schedule
 from estate_ops.rentals.leases import FREQUENCIES, LEASE
 
 OFFER = "Renewal Offer"
@@ -87,7 +87,7 @@ def _tell_renter(doc, token):
 		if not email:
 			return
 		unit = frappe.db.get_value("Unit", lease.unit, "unit_name") or lease.unit
-		frappe.sendmail(recipients=[email], subject=_("An offer to renew your tenancy of {0}").format(unit),
+		messages.send(lease.company, recipients=[email], subject=_("An offer to renew your tenancy of {0}").format(unit),
 			message=_("<p>The estate offers to renew your tenancy of {0}. You can see the terms and answer here, until {1}: <a href='{2}'>{2}</a></p>").format(
 				frappe.utils.escape_html(unit), formatdate(doc.valid_until, "d MMM yyyy"), link(token)))
 	except Exception:
@@ -189,7 +189,7 @@ def daily(company: str | None = None) -> dict:
 		lease = frappe.get_doc(LEASE, doc.lease)
 		days = frappe.db.get_value("Estate Settings", lease.company, "notice_unopened_alert_days")
 		days = 3 if days in (None, "") else int(days)
-		if not doc.opened_on and not doc.served_on and not doc.unopened_alert_on and getdate(add_days(doc.offered_on, days)) <= getdate(today()):
+		if not doc.opened_on and not doc.served_on and not doc.unopened_alert_on and getdate(add_days(doc.offered_on, days)) <= getdate(today()) and not messages.held(lease.company):
 			doc.db_set("unopened_alert_on", today())
 			reviews._alert(doc, lease, _("A renewal offer for {unit} has not been opened"), _("The renter of {unit} has not opened renewal offer {name}. A fresh link has been sent; consider serving it by hand."))
 			token = secrets.token_urlsafe(32)
@@ -197,7 +197,12 @@ def daily(company: str | None = None) -> dict:
 			_tell_renter(doc, token)
 			out["alerted"] += 1
 		if getdate(doc.valid_until) < getdate(today()):
-			doc.db_set({"status": LAPSED, "lapse_alert_on": today()})
+			doc.db_set("status", LAPSED)  # it lapses on its date whatever the master switch; the alert follows when messages are on (below)
+	for name in frappe.get_all(OFFER, filters={"status": LAPSED, "lapse_alert_on": ["is", "not set"], **({"company": company} if company else {})}, pluck="name"):
+		doc = frappe.get_doc(OFFER, name)
+		lease = frappe.get_doc(LEASE, doc.lease)
+		if not messages.held(lease.company):
+			doc.db_set("lapse_alert_on", today())
 			reviews._alert(doc, lease, _("The renewal offer for {unit} lapsed"), _("Renewal offer {name} for {unit} was not answered by {until}. Decide whether to offer again, serve a quit notice, or let the lease run out.").replace("{until}", str(doc.valid_until)))
 			out["lapsed"] += 1
 	return out

@@ -17,7 +17,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, flt, fmt_money, formatdate, getdate, now_datetime, today
 
-from estate_ops.rentals import invoicing, leases, notice_gate, reviews, schedule
+from estate_ops.rentals import invoicing, leases, messages, notice_gate, reviews, schedule
 from estate_ops.rentals.leases import LEASE
 
 QUIT = "Quit Notice"
@@ -171,7 +171,7 @@ def _tell_renter(notice, lease, token):
 			return
 		pdf = frappe.get_doc("File", {"attached_to_doctype": QUIT, "attached_to_name": notice.name, "attached_to_field": "notice_file"})
 		unit = frappe.db.get_value("Unit", lease.unit, "unit_name") or lease.unit
-		frappe.sendmail(recipients=[email], subject=_("Notice to quit {0}").format(unit), attachments=[{"fname": pdf.file_name, "fcontent": pdf.get_content()}],
+		messages.send(lease.company, recipients=[email], subject=_("Notice to quit {0}").format(unit), attachments=[{"fname": pdf.file_name, "fcontent": pdf.get_content()}],
 			message=_("<p>A notice to quit {0}, with the date you must leave ({1}), is attached. You can see it and confirm you have received it here: <a href='{2}'>{2}</a></p>").format(
 				frappe.utils.escape_html(unit), formatdate(notice.quit_date, "d MMM yyyy"), link(token)))
 	except Exception:
@@ -292,7 +292,7 @@ def _remind(notice, lease, days: int):
 	try:
 		email = reviews.renter_email(notice)
 		if email:
-			frappe.sendmail(recipients=[email], subject=_("Reminder: you are to leave {0} in {1} day(s)").format(unit, days),
+			messages.send(lease.company, recipients=[email], subject=_("Reminder: you are to leave {0} in {1} day(s)").format(unit, days),
 				message=_("<p>This is a reminder that the notice to quit {0} ends on {1}. Please arrange your move-out with the estate office.</p>").format(frappe.utils.escape_html(unit), formatdate(notice.quit_date, "d MMM yyyy")))
 	except Exception:
 		frappe.log_error(title="Quit notice reminder was not sent", message=notice.name)
@@ -308,7 +308,7 @@ def daily(company: str | None = None) -> dict:
 		quit_day = getdate(notice.quit_date)
 		left = (quit_day - day).days
 		due = [(d, f) for d, f in REMINDERS if 0 <= left <= d]
-		if notice.status != HOLDING and due:
+		if notice.status != HOLDING and due and not messages.held(lease.company):
 			d, f = min(due)  # the nearest threshold that applies: a notice served 5 days before the date is reminded once now (the 7-day one), then at 1 day, never daily
 			if not notice.get(f):
 				for bigger, field in REMINDERS:
@@ -321,11 +321,11 @@ def daily(company: str | None = None) -> dict:
 			notice.reload()
 		if notice.status == HOLDING and notice.uo_enabled:
 			out["use_and_occupation"] = out.get("use_and_occupation", 0) + raise_use_and_occupation(notice)
-		if notice.status == HOLDING and not notice.holding_alert_on:
+		if notice.status == HOLDING and not notice.holding_alert_on and not messages.held(lease.company):
 			notice.db_set("holding_alert_on", today())
 			reviews._alert(notice, lease, _("{unit}: the renter is holding over"), _("The quit date {until} has passed and the renter of {unit} has not moved out (notice {name}). Any further legal step is recorded as a document on the lease.").replace("{until}", str(notice.quit_date)))
 			out["holding"] += 1
-		if notice.given_by == "Landlord" and notice.status == SERVED and not notice.opened_on and not notice.unopened_alert_on and notice.served_how == "E-mail":
+		if notice.given_by == "Landlord" and notice.status == SERVED and not notice.opened_on and not notice.unopened_alert_on and notice.served_how == "E-mail" and not messages.held(lease.company):
 			days_set = frappe.db.get_value("Estate Settings", lease.company, "notice_unopened_alert_days")
 			if getdate(add_days(notice.served_on, 3 if days_set in (None, "") else int(days_set))) <= day:
 				notice.db_set("unopened_alert_on", today())
@@ -392,7 +392,7 @@ def raise_use_and_occupation(notice) -> int:
 		try:
 			email = reviews.renter_email(notice)
 			if email:
-				frappe.sendmail(recipients=[email], subject=_("Use and occupation charge for {0}").format(unit.unit_name or unit.name),
+				messages.send(lease.company, recipients=[email], subject=_("Use and occupation charge for {0}").format(unit.unit_name or unit.name),
 					message=_("<p>You are still in occupation after the date you were to leave. A charge of {0} for use and occupation (this is not rent) has been raised for {1} to {2}: invoice {3}.</p>").format(
 						fmt_money(notice.uo_amount, currency="NGN"), formatdate(begin, "d MMM yyyy"), formatdate(finish, "d MMM yyyy"), invoice.name))
 		except Exception:
@@ -416,7 +416,7 @@ def arrears_alerts(company: str | None = None) -> int:
 	for name in frappe.get_all(LEASE, filters={"status": ["in", leases.LIVE], "arrears_alert_on": ["is", "not set"], **({"company": company} if company else {})}, pluck="name"):
 		lease = frappe.get_doc(LEASE, name)
 		limit = ARREARS_MONTHS.get(lease.rent_frequency)
-		if limit and arrears_months(lease) >= limit:
+		if limit and not messages.held(lease.company) and arrears_months(lease) >= limit:
 			frappe.db.set_value(LEASE, name, "arrears_alert_on", today(), update_modified=False)
 			reviews._alert(lease, lease, _("{unit}: rent arrears of {0} months").replace("{0}", str(limit)),
 			               _("The renter of {unit} is {0} months' rent in arrears ({name}): the tenancy may have lapsed under s.13; take legal advice. ESTAVO has changed nothing on the lease.").replace("{0}", str(limit)))

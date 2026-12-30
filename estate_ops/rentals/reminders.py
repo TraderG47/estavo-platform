@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, flt, fmt_money, formatdate, getdate, today
 
-from estate_ops.rentals import leases, owners, schedule
+from estate_ops.rentals import leases, messages, owners, schedule
 
 DEFAULTS = {"rent_due_days_monthly": "3,1", "rent_due_days_longer": "14,7,1", "lease_expiry_days_monthly": "14,7", "lease_expiry_days_longer": "90,60,30"}
 
@@ -45,18 +45,18 @@ def _owner_email(lease):
 	return owner and frappe.db.get_value("Customer", owner, "email_id")
 
 
-def _mail(to, subject, body):
+def _mail(company, to, subject, body):
 	try:
 		if to:
-			frappe.sendmail(recipients=[to], subject=subject, message="<p>" + frappe.utils.escape_html(body) + "</p>")
+			messages.send(company, recipients=[to], subject=subject, message="<p>" + frappe.utils.escape_html(body) + "</p>")
 	except Exception:
 		frappe.log_error(title="Rent reminder was not sent", message=subject)
 
 
 def _both(lease, subject, renter_text, owner_text):
 	"""The renter's reminder and the primary owner's copy (worded for the owner)."""
-	_mail(frappe.db.get_value("Customer", lease.billing_customer, "email_id"), subject, renter_text)
-	_mail(_owner_email(lease), subject, owner_text)
+	_mail(lease.company, frappe.db.get_value("Customer", lease.billing_customer, "email_id"), subject, renter_text)
+	_mail(lease.company, _owner_email(lease), subject, owner_text)
 
 
 def _outstanding(row) -> float:
@@ -137,8 +137,8 @@ def _task(lease, text: str):
 def daily(company: str | None = None) -> dict:
 	out = {"due": 0, "overdue": 0, "expiring": 0}
 	for co in ([company] if company else frappe.get_all("Company", pluck="name")):
-		if not enabled(co) or not owners.enabled(co):
-			continue
+		if not enabled(co) or not owners.enabled(co) or messages.held(co):
+			continue  # switched off, rentals off, or the master switch is off: nothing is sent and nothing is marked sent, so it all goes once it is on
 		out["due"] += rent_due(co)
 		out["overdue"] += overdue(co)
 		out["expiring"] += expiring(co)

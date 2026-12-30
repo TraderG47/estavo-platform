@@ -49,7 +49,18 @@ def statement(owner: str, start, end) -> dict:
 		for k, v in (("invoiced", invoiced), ("received_online", online), ("received_offline", offline), ("handed_over", handed), ("held", still)):
 			total[k] += v
 	return {"owner": owner, "owner_name": frappe.db.get_value("Customer", owner, "customer_name") or owner, "start": str(start), "end": str(end), "buildings": lines,
-	        "totals": {k: round(v, 2) for k, v in total.items()}, "fee": 0.0, "fee_note": _("The ESTAVO fee is not deducted from rent yet.")}
+	        "totals": {k: round(v, 2) for k, v in total.items()}, "fee_note": fee_note()}
+
+
+def fee_note():
+	"""Nothing to say about the ESTAVO fee until the client's rent fee terms are set (no "0, not deducted yet" shown to owners). Once they are: the fee is the estate's, charged to its licence
+	credit, and is not deducted from the owner's share."""
+	from estate_ops.licensing import units
+
+	plan, terms = units.terms()
+	if plan == "flow" and terms and terms.get("billing_basis") == "percent_of_rent" and float(terms.get("rent_fee_percent") or 0) > 0:
+		return _("The ESTAVO fee ({0}% of rent) is paid by the estate from its licence credit. It is not deducted from your share.").format(terms["rent_fee_percent"])
+	return ""
 
 
 def statement_html(data: dict) -> str:
@@ -61,7 +72,7 @@ def statement_html(data: dict) -> str:
 	foot = f"<tr><td><b>Total</b></td>" + "".join(f"<td align='right'><b>{money(t[k])}</b></td>" for k in ("invoiced", "received_online", "received_offline", "handed_over", "held")) + "<td></td></tr>"
 	return (f"<html><body style='font-family:sans-serif;font-size:12px'><h2>Owner statement</h2><p>{e(data['owner_name'])}<br>{formatdate(data['start'], 'd MMM yyyy')} to {formatdate(data['end'], 'd MMM yyyy')}</p>"
 	        f"<p>Every figure is your share of the building's rent.</p><table width='100%' border='1' cellspacing='0' cellpadding='4'>{head}{rows}{foot}</table>"
-	        f"<p>{e(data['fee_note'])}</p><p>Prepared {formatdate(today(), 'd MMM yyyy')}.</p></body></html>")
+	        f"{'<p>' + e(data['fee_note']) + '</p>' if data.get('fee_note') else ''}<p>Prepared {formatdate(today(), 'd MMM yyyy')}.</p></body></html>")
 
 
 def my_customers(user: str | None = None) -> set:

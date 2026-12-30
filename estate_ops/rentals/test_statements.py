@@ -47,8 +47,18 @@ class TestOwnerStatement(HeldMixin, InvoiceBase):
 		self.pay()
 		html = statements.statement_html(self.stmt(self.owners[0]))
 		self.assertIn("Owner statement", html)
-		self.assertIn("not deducted", html)
+		self.assertNotIn("fee", html.lower())  # no fee line until the client's rent fee terms are set
 		self.assertIn("150,000.00", html)
+
+	def test_the_fee_note_appears_only_once_the_rent_fee_terms_are_set(self):
+		self.assertEqual(statements.fee_note(), "")
+		with patch("estate_ops.licensing.units.terms", return_value=("flow", {"billing_basis": "percent_of_rent", "rent_fee_percent": 4})):
+			note = statements.fee_note()
+			self.assertIn("4%", note)
+			self.assertIn("not deducted from your share", note)
+			self.assertIn(note, statements.statement_html(self.stmt(self.owners[0])))
+		with patch("estate_ops.licensing.units.terms", return_value=("flow", {"billing_basis": "per_unit", "unit_price": 100})):
+			self.assertEqual(statements.fee_note(), "")
 
 	def test_an_owner_opens_only_their_own_statement_and_staff_open_any(self):
 		from estate_ops.utils.role_users import make_user
