@@ -45,6 +45,8 @@ CONFIRM_TTL = 300  # seconds a confirmation token stays valid
 TIMEOUT = 1800     # seconds an action may run
 
 sys.path.insert(0, str(REPO / "ops"))
+sys.path.insert(0, str(REPO))
+WABA_OWNERS = ("flexsource", "estate")  # the same as registry.WABA_OWNERS (a test holds them together)
 
 SETTING_KEYS = ("vat_registered", "prices_include_vat", "vat_rate", "flexsource_tax_id", "bank_name", "bank_account_name", "bank_account_number",
                 "wa_rate_utility", "wa_rate_authentication", "wa_rate_marketing", "wa_rate_service", "usd_ngn_rate")
@@ -148,6 +150,123 @@ ACTIONS = {
 }
 
 
+def v_pattern(rx, what):
+	def check(v):
+		if not re.fullmatch(rx, str(v)):
+			raise Refused(what)
+		return str(v)
+	return check
+
+
+def v_terms(v):
+	"""NAME=VALUE pairs for a plan's licence terms, separated by commas: only letters, digits, underscores and dots, nothing a shell or an option could use."""
+	pairs = [p for p in str(v).replace(" ", "").split(",") if p]
+	if not pairs or not all(re.fullmatch(r"[a-z_]{3,40}=[0-9.]{1,12}", p) for p in pairs):
+		raise Refused("terms like unit_price=500,sweep_cap_percent=10")
+	return ",".join(pairs)
+
+
+def v_keys(v):
+	"""Feature keys (spec 8.3): letters and underscores, comma separated, each a real feature."""
+	from estate_ops.feature_list import FEATURES
+
+	keys = [k for k in str(v).replace(" ", "").split(",") if k]
+	if not keys or any(k not in FEATURES for k in keys):
+		raise Refused("feature keys from the release's list (ops/features.py list), separated by commas")
+	return ",".join(keys)
+
+
+def staging(tenant: str) -> bool:
+	import registry
+
+	return bool(registry.load()[tenant].get("staging"))
+
+
+def confirm_words(*parts) -> str:
+	return " ".join(str(p) for p in parts)
+
+
+def cross_check(action: str, args: dict):
+	"""Rules that need several arguments together. A REAL client's licence, payment environment or entitlements change only when the operator types the exact words
+	(the tenant, what and for how long): the console's form of 'Gabriel names tenant, mode and period' (CLAUDE.md). A staging tenant needs no words."""
+	if action == "licence_issue":
+		kind, period = args["kind"], args.get("period")
+		if kind in ("demo", "term") and not period:
+			raise Refused("a demo or a term licence needs its period")
+		if not staging(args["tenant"]) and args.get("confirm_text") != confirm_words(args["tenant"], kind, period or "none"):
+			raise Refused(f"a real client's licence needs the words: {confirm_words(args['tenant'], kind, period or 'none')}")
+	elif action == "licence_renew":
+		if not staging(args["tenant"]) and args.get("confirm_text") != confirm_words(args["tenant"], "renew", args["years"]):
+			raise Refused(f"a real client's licence needs the words: {confirm_words(args['tenant'], 'renew', args['years'])}")
+	elif action == "paystack_environment":
+		if args["environment"] == "live" and args.get("confirm_text") != confirm_words("LIVE", args["tenant"]):
+			raise Refused(f"going live needs the words: {confirm_words('LIVE', args['tenant'])} (after the Paystack KYC, and only when Gabriel has named the client)")
+	elif action == "features_change":
+		if not staging(args["tenant"]) and args.get("confirm_text") != confirm_words(args["tenant"], args["change"]):
+			raise Refused(f"a real client's entitlements need the words: {confirm_words(args['tenant'], args['change'])}")
+
+
+ACTIONS.update({
+	"licence_show": ("Show a client's licence (what is installed and every one issued)", "read", {"tenant": v_tenant()}, ("tenant",), lambda a, op: ["license.py", "show", a["tenant"]]),
+	"licence_issue": (
+		"Issue a licence: a demo (1 to 3 months), a term (1 to 5 years), a perpetual one, or a plan (flow, annual, perpetual) with its units and terms", "signs a licence",
+		{"tenant": v_tenant(), "kind": v_choice("demo", "term", "perpetual", "flow", "annual", "perpetual_plan"), "period": optional(v_int(1, 5)), "units": optional(v_int(1, 100000)),
+		 "terms": optional(v_terms), "grace_weeks": optional(v_int(1, 4)), "confirm_text": optional(v_text(3, 120))}, ("tenant", "kind"),
+		lambda a, op: licence_issue_argv(a, op)),
+	"licence_renew": (
+		"Renew a licence for 1 to 5 years", "signs a licence",
+		{"tenant": v_tenant(), "years": v_int(1, 5), "grace_weeks": optional(v_int(1, 4)), "confirm_text": optional(v_text(3, 120))}, ("tenant", "years"),
+		lambda a, op: ["license.py", "renew", a["tenant"], "--years", str(a["years"]), *(["--grace-weeks", str(a["grace_weeks"])] if a.get("grace_weeks") is not None else []), "--confirm", "--requested-by", op]),
+	"paystack_environment": (
+		"Switch a client's payments between test and live (live needs the KYC and the words LIVE <client>)", "changes where payments go",
+		{"tenant": v_tenant(), "environment": v_choice("test", "live"), "confirm_text": optional(v_text(3, 120))}, ("tenant", "environment"),
+		lambda a, op: ["tenant.py", "paystack-environment", a["tenant"], a["environment"], "--confirm", "--requested-by", op]),
+	"whatsapp_assign": (
+		"Assign a WhatsApp number to a client", "assigns a number",
+		{"tenant": v_tenant(), "phone_number_id": v_pattern(r"\d{6,20}", "Meta's phone number id (digits)"), "phone_number": v_pattern(r"\+\d{8,15}", "the number with its country code, like +2347000000000"),
+		 "waba": v_choice(*WABA_OWNERS), "waba_id": optional(v_pattern(r"\d{6,20}", "the WABA id (digits)")), "kind": v_choice("customer", "test_number", "staging_real_number", "reassign"), "reason": v_text(3, 200)},
+		("tenant", "phone_number_id", "phone_number", "waba", "kind", "reason"), lambda a, op: whatsapp_assign_argv(a, op)),
+	"whatsapp_release": (
+		"Release a client's WhatsApp number", "frees a number",
+		{"tenant": v_tenant(), "reason": v_text(3, 200)}, ("tenant", "reason"), lambda a, op: ["tenant.py", "whatsapp-release", a["tenant"], "--requested-by", op, "--reason", a["reason"]]),
+	"whatsapp_transfer": (
+		"Move a WhatsApp number from one client to another", "moves a number",
+		{"tenant": v_tenant(), "to": v_tenant(), "reason": v_text(3, 200)}, ("tenant", "to", "reason"), lambda a, op: ["tenant.py", "whatsapp-transfer", a["tenant"], a["to"], "--requested-by", op, "--reason", a["reason"]]),
+	"features_show": ("Show a client's entitlements (the registry's and what the site verifies)", "read", {"tenant": v_tenant()}, ("tenant",), lambda a, op: ["features.py", "show", a["tenant"]]),
+	"features_change": (
+		"Grant or revoke features for a client (the data is kept; granting again resumes)", "changes what a client may use",
+		{"tenant": v_tenant(), "change": v_choice("grant", "revoke"), "keys": v_keys, "confirm_text": optional(v_text(3, 120))}, ("tenant", "change", "keys"),
+		lambda a, op: ["features.py", a["change"], a["tenant"], *a["keys"].split(","), "--confirm", "--requested-by", op]),
+	"new_client": (
+		"Make a new client: its registry file (a real client, on Paystack test, no licence, no WhatsApp number) and its site", "makes a site",
+		{"id": v_pattern(r"[a-z][a-z0-9-]{2,30}", "a lower-case id of letters, digits and hyphens"), "name": v_text(3, 80), "code": v_pattern(r"[A-Z]{3,4}", "3 or 4 capital letters"),
+		 "type": v_choice("estate", "rental"), "site": v_pattern(r"[a-z0-9][a-z0-9.-]{3,80}\.[a-z]{2,}", "a host name like client.flexsourceltd.com")},
+		("id", "name", "code", "type", "site"),
+		lambda a, op: ["tenant.py", "new-client", a["id"], "--name", a["name"], "--code", a["code"], "--type", a["type"], "--site", a["site"], "--requested-by", op, "--provision"]),
+})
+
+
+def licence_issue_argv(a: dict, op: str) -> list:
+	"""ops/license.py issue ..., always with --confirm and the operator's name (a staging tenant ignores them; a real client's licence needs them)."""
+	kind, argv = a["kind"], ["license.py", "issue", a["tenant"]]
+	if kind in ("demo", "term", "perpetual"):
+		argv += ["--mode", kind] + (["--months" if kind == "demo" else "--years", str(a["period"])] if kind != "perpetual" else [])
+	else:
+		argv += ["--plan", "perpetual" if kind == "perpetual_plan" else kind, "--licensed-units", str(a.get("units") or 1)]
+		for pair in (a.get("terms") or "").split(","):
+			if pair:
+				argv += ["--term", pair]
+	if a.get("grace_weeks") is not None:
+		argv += ["--grace-weeks", str(a["grace_weeks"])]
+	return argv + ["--confirm", "--requested-by", op]
+
+
+def whatsapp_assign_argv(a: dict, op: str) -> list:
+	flag = {"test_number": ["--test-number"], "staging_real_number": ["--staging-real-number"], "reassign": ["--confirm"], "customer": []}[a["kind"]]
+	return ["tenant.py", "whatsapp-assign", a["tenant"], "--phone-number-id", a["phone_number_id"], "--phone-number", a["phone_number"], "--waba", a["waba"],
+	        *(["--waba-id", a["waba_id"]] if a.get("waba_id") else []), *flag, "--requested-by", op, "--reason", a["reason"]]
+
+
 def clean_args(action: str, args: dict) -> dict:
 	if action not in ACTIONS:
 		raise Refused(f"no such action {action!r}")
@@ -167,6 +286,7 @@ def clean_args(action: str, args: dict) -> dict:
 				out[key] = check(args[key])
 			except Refused as e:
 				raise Refused(f"{key}: {e}") from None
+	cross_check(action, out)
 	return out
 
 
@@ -228,7 +348,7 @@ def audit(entry: dict):
 
 
 _lock = threading.Lock()
-LONG = frozenset({"backup_run"})  # actions that can outlast a web request: started in the background, then asked after with {"action": "job", "args": {"id": ...}}
+LONG = frozenset({"backup_run", "new_client"})  # actions that can outlast a web request: started in the background, then asked after with {"action": "job", "args": {"id": ...}}
 JOBS = {}
 
 

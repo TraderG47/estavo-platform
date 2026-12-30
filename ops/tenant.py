@@ -6,6 +6,7 @@
     ops/tenant.py reset-link <tenant> --email E [--lan]     a one-time password-reset link (no e-mail; staff only)
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
     ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer, quit notice, exit certificate) for ops/clickthrough.sh; staging only, written to the file, never printed
+    ops/tenant.py new-client <id> --name N --code ABC --type estate|rental --site HOST [--provision]   a new client's registry file (a real client, on Paystack test) and, with --provision, its site
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
         (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
@@ -59,6 +60,7 @@ import getpass
 import json
 import os
 import pathlib
+import re
 import secrets
 import subprocess
 import sys
@@ -116,6 +118,41 @@ def hooks_credential(t, rotate: bool):
 	os.chmod(site_file, 0o640)  # the backend reads it as uid 1000 through the read-only mount
 	bench_execute(site, "estate_ops.payments.hooks_client.install_token", {})
 	print(json.dumps({"tenant": t["id"], "site": site, "credential": "installed" if not rotate else "rotated"}))
+
+
+ID_RE = re.compile(r"^[a-z][a-z0-9-]{2,30}$")
+SITE_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{3,80}\.[a-z]{2,}$")
+
+
+def new_client(tid: str, name: str, code: str, tenant_type: str, site: str, requested_by: str = "", provision: bool = False, tenants_dir=None, run=None) -> dict:
+	"""A new client's registry file, written in the shape of the others: a REAL client (not staging), active, on Paystack TEST (every client stays on test until Gabriel names it live, after the
+	KYC), no WhatsApp number, no licence (a licence is a separate, confirmed step). Refused when the id, site or prefix is already taken or the registry would not validate. Never deletes or
+	overwrites a file. With `provision`, the site is made by ops/provision_tenant.sh (idempotent)."""
+	tenants_dir = pathlib.Path(tenants_dir or REPO / "ops/tenants")
+	if not ID_RE.match(tid):
+		raise SystemExit("the id is lower-case letters, digits and hyphens, starting with a letter (3-31 characters)")
+	if not SITE_RE.match(site):
+		raise SystemExit("the site name must be a host name, e.g. client.flexsourceltd.com")
+	path = tenants_dir / f"{tid}.yaml"
+	if path.exists():
+		raise SystemExit(f"{tid} already exists: a client file is never overwritten")
+	text = "\n".join([f"# A real client, made by the console's New client on {datetime.date.today()} (requested by {requested_by or 'the ops host'}). On Paystack TEST until Gabriel names it live.",
+	                  f"id: {tid}", f"display_name: {json.dumps(name)}", f"short_code: {code}", f"tenant_type: {tenant_type}", "bench: billing-main", f"site_name: {site}", "extra_domains: []",
+	                  "status: active", "staging: false", "company:", f"  name: {json.dumps(name)}", "whatsapp:", "  phone_number_id: null", "  waba_id: null",
+	                  "payments:", "  provider: paystack", "  environment: test", "backup:", f"  r2_prefix: {tid}", ""])
+	path.write_text(text)
+	try:
+		registry.load(tenants_dir)
+	except registry.RegistryError as e:
+		path.unlink()  # the file this call made, and nothing else
+		raise SystemExit("the registry would not accept it, nothing was written:\n" + str(e))
+	out = {"tenant": tid, "file": f"ops/tenants/{tid}.yaml", "committed": False, "next": "commit this file, then: ops/license.py issue (a separate, confirmed step), ops/stack.sh admin-hosts, the first accounts"}
+	if provision:
+		result = (run or subprocess.run)([str(REPO / "ops/provision_tenant.sh"), tid], capture_output=True, text=True)
+		out["provisioned"] = result.returncode == 0
+		if result.returncode != 0:
+			out["error"] = (result.stderr or result.stdout)[-400:]
+	return out
 
 
 def check_account(t, rotate: bool, checks_dir=None, runner=None):
@@ -459,6 +496,14 @@ def main(argv=None):
 	h = sub.add_parser("hooks-credential")
 	h.add_argument("tenant")
 	h.add_argument("--rotate", action="store_true")
+	nc = sub.add_parser("new-client", help="write a new client's registry file (and provision it)")
+	nc.add_argument("id")
+	nc.add_argument("--name", required=True, help="the company's name")
+	nc.add_argument("--code", required=True, help="3-4 capital letters: the payment reference prefix")
+	nc.add_argument("--type", dest="tenant_type", choices=["estate", "rental"], required=True)
+	nc.add_argument("--site", required=True, help="the client's site name, e.g. client.flexsourceltd.com")
+	nc.add_argument("--requested-by", default="")
+	nc.add_argument("--provision", action="store_true", help="then run ops/provision_tenant.sh (makes the site: several minutes)")
 	ca = sub.add_parser("check-account")
 	ca.add_argument("tenant")
 	ca.add_argument("--rotate", action="store_true")
@@ -611,6 +656,8 @@ def main(argv=None):
 		return None
 	if args.cmd == "hooks-credential":
 		return hooks_credential(t, args.rotate)
+	if args.cmd == "new-client":
+		return print(json.dumps(new_client(args.id, args.name, args.code, args.tenant_type, args.site, args.requested_by, args.provision)))
 	if args.cmd == "check-account":
 		return check_account(t, args.rotate)
 	if args.cmd == "page-links":
