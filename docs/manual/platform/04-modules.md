@@ -1,6 +1,6 @@
 # A4 · Modules and switchable functions
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 ## The module table
 _Status: derived from the code on main (`estate_ops/services.py`, Estate Settings JSON, hooks)._
@@ -73,3 +73,7 @@ _Status: **Live**_
 
 Nothing is deleted. Records stay but are hidden (permission hooks refuse, workspace links and portal pages go), its charge Items are not raised, its WhatsApp commands answer as unknown, its endpoints and jobs refuse or return. The only exception is active access codes, which are expired (after the confirmation above) when the access-codes service is switched off.
 
+## Entitlements from the console
+_Status: **Live**_
+
+Console > Actions > **Entitlements: show / grant or revoke**. Features are chosen from the release's own list, comma separated; a revoked feature's data is kept and granting it again resumes. For a real client you type `<client> grant` or `<client> revoke` first (A1).

@@ -1,6 +1,6 @@
 # A2 · Tenants
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 The complete end-to-end procedure, with every command, is **`docs/onboarding-new-client.md`** (run once on a throwaway tenant on 25 Dec 2026; its section 12 lists what the run found). This chapter explains the parts and the other lifecycle actions.
 
@@ -67,3 +67,14 @@ Never by a script and never without Gabriel's OK. Order: take a final backup (`o
 
 ## New client from the console (console v2)
 _Status: **Coming**_
+
+## New client from the console
+_Status: **Live**_
+
+**When to do this:** a client has signed and you are ready to make their site. **Who:** Gabriel. The rest of the onboarding (the accounts, the licence, the first invoice run) is in `docs/go-live-runbook.md`.
+
+Console > Actions > **New client**: the client's id (lower-case letters, digits and hyphens), company name, a 3 or 4 letter payment prefix that starts like the company name, the type (estate or rental) and the site name (like `client.flexsourceltd.com`). It writes the client's registry file as a **real** client: active, **Paystack test**, **no WhatsApp number, no licence**. It never overwrites a file and refuses an id, site name or prefix already in use. Then it makes the site (several minutes; the screen follows the job).
+
+**What it does not do:** it does not commit the registry file (the result tells you to), it does not issue a licence, and it does not put anything live. Those are separate steps you confirm yourself.
+
+**What you should see:** the job ends `provisioned: true`. `ops/registry.py list` shows the client; open the site through **Open** in the console.

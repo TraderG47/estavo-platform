@@ -1,6 +1,6 @@
 # A11 · Security
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 ## Where every secret lives and how it is created (umask, nano, chmod 600)
 _Status: **Live**_
@@ -86,3 +86,8 @@ It clears the person's authenticator secret, e-mails the person (so an unexpecte
 _Status: **Live** (process; not legal advice)_
 
 ESTAVO holds residents' names, contacts, payment history and, for rentals, NINs. Under the Nigeria Data Protection Act the estate (or landlord) is the data controller and Flexsource the processor; a client's contract should say so. Practical rules: keep only what is needed (how NINs are held is decided with the rentals module, **Coming**); backups are encrypted (A8); access is by role (B1) and every operator action is logged; **a personal-data breach must be reported to the regulator within 72 hours** of becoming aware, and to the affected people where there is a high risk to them; and at the end of a contract personal data is deleted after the agreed retention period (A2, *Deprovisioning*). Have the client's DPO or Flexsource's counsel confirm the wording of the contracts.
+
+## Notices and evidence (rentals)
+_Status: **Live**_
+
+A GET never records evidence: a delivery, acceptance or consent is recorded only by a POST after the person confirmed who they are (a code, or a portal sign-in). Hand or post service needs a scan. The public check page for an exit certificate shows only that it is genuine (number, name, unit, dates) and never an amount; its link carries a random code, because the certificate number is sequential. Every rental job message is held by the client's notifications switch.

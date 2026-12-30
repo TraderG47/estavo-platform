@@ -1,6 +1,6 @@
 # A1 · Access
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 Everything an operator does to a client goes through the **admin channel**: a private frontend on `10.100.56.12:8044`, never through NPM or Cloudflare. Estate staff and residents are unaffected.
 
@@ -73,3 +73,16 @@ ops/master.py link --all --reason "…" [--lan | --admin]
 A link is one-time, valid 60 seconds, signed with the Master key and good for one client's site only. Using it opens that client's desk as its Master user (or as `--as`). **The alert it raises:** Frappe shows an in-app alert and sends a "Security Alert" e-mail to the impersonated user with your reason, and the use is logged in `~/estavo-stack/master-actions.jsonl` and in the site's Master Action Log. Once `admin-enforce` is on, links always point at `https://<tenant-id>.admin.flexsource.internal:<port>`.
 
 **Master links are for people only.** Every use mails the alert, and nothing suppresses it by reason text or by source address. The automated checks (`ops/check_stack.sh`, `ops/clickthrough.sh`) therefore never use one: they sign in as the tenant's **check account**, `estavo-check@estavo.example`, a System Manager user that exists **only on staging tenants** (an admin-only account: refused on the public path, accepted on the admin channel). It is created at migrate on a staging site, never created on any other site and disabled if it is found there. Set it up once per staging tenant: `ops/tenant.py check-account <tenant>` (refused for a customer tenant; `--rotate` makes a new password). The password is made on the host, kept in `~/estavo-stack/secrets/checks/<site>.check` (mode 600, a folder the shared backend does not mount) and given to the site on standard input; it is never printed. A check never opens a customer tenant's desk: `check_stack` reads such a tenant through `bench`, read-only. If a "Master link used" mail ever arrives with the reason `check_stack.sh` or `clickthrough.sh`, something has gone back to using a link: treat it as a fault to fix, not as noise.
+
+## The console's Actions screen
+_Status: **Live**_
+
+**When to do this:** any change to a client that you would otherwise type on billing-main. **Who:** Gabriel (Master).
+
+Open the console (`https://master.admin.flexsource.internal:8044/`), then **Actions**. Pick an action, fill its form and choose **Preview**: the screen shows the exact command and a confirmation token, valid for five minutes in this session only. **Confirm** runs it. Every request, whether refused or run, is appended to `master-actions.jsonl` (sensitive values masked); that file is the audit trail and is never edited or emptied.
+
+The actions: platform settings (show, change), back up now, WhatsApp usage, acknowledge a payment alert, reset a staff member's two-factor (asks for your own current code), **licence** (show, issue, renew), **payments** (test or live), **WhatsApp number** (assign, release, move), **entitlements** (show, grant, revoke), and **New client**. Each runs the same `ops/` command you could run by hand, so that command's own rules still apply.
+
+**The words.** For a real client (not a staging one) the screen asks you to type, in a field, the exact words naming the client and what you are doing, shown in the form's help: `<client> <kind> <period>` for a licence, `<client> renew <years>`, `<client> grant` or `revoke`. A client's licence is signed only when you name the client, the kind and the period. Going live on Paystack needs `LIVE <client>`.
+
+**If it goes wrong:** a refusal names the rule it broke (a price term missing or zero, no billing approval on record, a number another client still holds). Nothing is changed by a refused request. The runner is kept up by a cron watchdog; `ops/runner.py status` tells you whether it answers.

@@ -1,6 +1,6 @@
 # A3 · Licences
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 1)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 A licence is a signed document stored in the client's `site_config.json` and logged in its registry file. Only `ops/license.py` signs one. Plans: **Flow** (prepaid licence credit, no expiry), **Annual** (a 12 or 24 month term), **Own** (perpetual with yearly maintenance). The signed values below are the plan's terms; the defaults apply unless you set a term.
 
@@ -90,3 +90,8 @@ The private key is `~/.config/estavo/licence/<kid>.key` (mode 600) on billing-ma
 _Status: **Live**_
 
 `ops/license.py show <tenant>` prints what a site holds; the site checks the signature against the public keys in the code. `ops/license.py digest` lists tenants needing attention (expiring, on hold, unlicensed).
+
+## Licences from the console
+_Status: **Live**_
+
+**When to do this:** issuing or renewing a licence without the command line. Console > Actions > **Licence: show / issue / renew**. For a real client you type the confirming words (A1), and the command's own rules apply: **a real client's price terms must all be given and above zero** (a rent fee minimum may be an explicit 0), and the client's billing approval must be on record. A staging client is signed without the words. Nothing here ever shows key material; only `ops/license.py` opens the signing key.
