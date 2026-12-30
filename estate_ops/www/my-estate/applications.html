@@ -12,5 +12,16 @@
 		<button class="btn btn-primary" name="decision" value="Approve" type="submit">I agree</button>
 		<button class="btn btn-outline" name="decision" value="Reject" type="submit">I do not agree</button></form>
 </section>
-{% else %}<p class="muted">Nobody is waiting for your agreement.</p>{% endfor %}
+{% else %}{% if not exit_requests %}<p class="muted">Nobody is waiting for your agreement.</p>{% endif %}{% endfor %}
+{% if exit_requests %}<h1>Certificates of exit waiting for you</h1>{% endif %}
+{% for r in exit_requests %}
+<section class="card">
+	<h2>{{ r.summary }}</h2>
+	<p class="muted">The renter has moved out and still owes money. The office asks to issue the certificate of exit with the balance marked on it. Reason: {{ r.reason }}</p>
+	<form method="post" action="/api/method/estate_ops.rentals.apply_page.owner_exit_act"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="name" value="{{ r.name }}">
+		<label>Reason (needed if you do not agree)<textarea name="reason" rows="2"></textarea></label>
+		<button class="btn btn-primary" name="decision" value="Approve" type="submit">I approve</button>
+		<button class="btn btn-outline" name="decision" value="Reject" type="submit">I do not approve</button></form>
+</section>
+{% endfor %}
 {% endblock %}

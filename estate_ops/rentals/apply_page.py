@@ -94,6 +94,19 @@ def waiting_for(user: str | None = None) -> list:
 
 
 @frappe.whitelist()
+def owner_exit_act(name, decision=None, reason=None):
+	"""The primary owner's decision on issuing a certificate of exit with a balance (rental businesses)."""
+	from estate_ops.rentals import exits
+
+	try:
+		exits.owner_decide(name, decision, reason or "")
+	except (frappe.ValidationError, frappe.PermissionError) as e:
+		frappe.cache.set_value(f"rent_owner_flash:{frappe.session.user}", frappe.utils.strip_html(str(e)), expires_in_sec=60)
+	frappe.local.response["type"] = "redirect"
+	frappe.local.response["location"] = "/my-estate/applications"
+
+
+@frappe.whitelist()
 def owner_act(name, decision=None, reason=None):
 	try:
 		apps.owner_decide(name, decision, reason or "")

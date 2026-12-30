@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-30 21:00:00.000000",
+ "modified": "2026-12-30 22:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -25,6 +25,7 @@
   "statement_section",
   "outstanding_rent",
   "outstanding_late_fees",
+  "outstanding_use_occupation",
   "outstanding_levies",
   "deductions",
   "deductions_total",
@@ -200,6 +201,12 @@
    "label": "Exit certificate",
    "read_only": 1,
    "options": "Exit Certificate"
+  },
+  {
+   "fieldname": "outstanding_use_occupation",
+   "fieldtype": "Currency",
+   "label": "Use and occupation still owed (not rent)",
+   "read_only": 1
   }
  ],
  "permissions": [

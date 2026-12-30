@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-30 18:00:00.000000",
+ "modified": "2026-12-30 22:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -45,6 +45,11 @@
   "reminded_7_on",
   "reminded_1_on",
   "holding_alert_on",
+  "uo_enabled",
+  "uo_amount",
+  "uo_reason",
+  "uo_by",
+  "uo_on",
   "decided_by",
   "decision_note"
  ],
@@ -272,6 +277,37 @@
    "fieldname": "decision_note",
    "fieldtype": "Small Text",
    "label": "Why withdrawn",
+   "read_only": 1
+  },
+  {
+   "fieldname": "uo_enabled",
+   "fieldtype": "Check",
+   "label": "Charging use and occupation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "uo_amount",
+   "fieldtype": "Currency",
+   "label": "Use and occupation per rent period",
+   "read_only": 1
+  },
+  {
+   "fieldname": "uo_reason",
+   "fieldtype": "Small Text",
+   "label": "Why this amount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "uo_by",
+   "fieldtype": "Link",
+   "label": "Switched on by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "uo_on",
+   "fieldtype": "Date",
+   "label": "Switched on",
    "read_only": 1
   }
  ],

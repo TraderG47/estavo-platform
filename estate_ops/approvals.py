@@ -24,6 +24,7 @@ from estate_ops import roles
 DOCTYPE = "Approval Request"
 WAIVER, WRITE_OFF, REFUND, CHARGE = "Waiver or discount", "Write-off", "Refund", "Charge change"
 RENT_PAYEE = "Rent payee"  # where a building's rent is paid: applied (the subaccount made) only on approval, by estate_ops.rentals.payee
+EXIT_BALANCE = "Exit certificate with a balance"  # a certificate of exit issued while money is owed: the Estate President decides, and for a rental business the building's primary owner (rentals/exits.py)
 RULES = "Approval rules"  # a change that lets more through without approval (a higher limit, announcement approval switched off)
 THRESHOLD_FIELD = {WAIVER: "approval_threshold_waiver", WRITE_OFF: "approval_threshold_write_off", REFUND: "approval_threshold_refund"}
 RULE_LIMITS = tuple(THRESHOLD_FIELD.values())
@@ -155,9 +156,18 @@ def _told_to_flexsource(req, basis: str, outcome: str, reason: str):
 
 @frappe.whitelist(methods=["POST"])
 def approve(name: str, reason: str = "") -> str:
+	if frappe.db.get_value(DOCTYPE, name, "kind") == EXIT_BALANCE:
+		from estate_ops.rentals import exits
+
+		exits.staff_may_decide()  # in a rental business only the primary owner decides: refused here, with the way to the owner's screen
 	req, basis = _decider(name, reason)
 	req.decided_by, req.decided_on, req.decision_reason, req.decided_as = frappe.session.user, now_datetime(), (reason or "")[:500], basis
-	if req.kind == RENT_PAYEE:  # a payment instruction, not a document change: the subaccount is made now, or this fails and the request stays pending
+	if req.kind == EXIT_BALANCE:  # the certificate is issued now, with the balance and the recorded reason, or this fails and the request stays pending
+		from estate_ops.rentals import exits
+
+		exits.apply_approved(req)
+		req.status = APPLIED
+	elif req.kind == RENT_PAYEE:  # a payment instruction, not a document change: the subaccount is made now, or this fails and the request stays pending
 		from estate_ops.rentals import payee
 
 		payee.apply_approved(req)

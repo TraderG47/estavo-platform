@@ -9,7 +9,8 @@ import frappe
 from frappe import _
 from frappe.utils import flt, fmt_money, formatdate, getdate, now_datetime, today
 
-from estate_ops.rentals import leases, moveout, reviews
+from estate_ops import approvals
+from estate_ops.rentals import leases, moveout, owners, reviews
 from estate_ops.rentals.leases import LEASE
 
 CERT = "Exit Certificate"
@@ -30,13 +31,13 @@ def owed(move) -> float:
 
 
 def decide(move, issue_with_balance: bool, reason: str) -> str:
-	"""'issue', 'issue with a balance' or 'block' for a settled move-out."""
+	"""'issue', 'ask' (issue with the balance, once approved) or 'block' for a settled move-out."""
 	if owed(move) <= 0:
 		return "issue"
 	if issue_with_balance:
 		if len((reason or "").strip()) < 3:
 			frappe.throw(_("Give the reason for issuing the certificate with a balance still owed."))
-		return "issue with a balance"
+		return "ask"  # issuing while money is owed needs an approval (below)
 	return "block"
 
 
@@ -61,7 +62,7 @@ def certificate_html(cert, url: str) -> str:
 	        f"{'<img src=' + chr(34) + qr + chr(34) + ' width=120>' if qr else ''}</body></html>")
 
 
-def issue(move, with_balance: bool, reason: str = "") -> str:
+def issue(move, with_balance: bool = False, reason: str = "") -> str:
 	"""Make the certificate for a settled move-out (and send it)."""
 	from frappe.utils.pdf import get_pdf
 
@@ -108,9 +109,11 @@ def settle_and_certify(name: str, how: str, balance_cleared: int = 0, issue_with
 	choice = decide(move, bool(int(issue_with_balance or 0)), reason)
 	moveout.settle(name, how)
 	move.reload()
+	if choice == "ask":
+		return {"status": "Settled", "certificate": None, "blocked": True, "pending": ask(move, reason), "owed": owed(move)}
 	if choice == "block":
 		return {"status": "Settled", "certificate": None, "blocked": True, "owed": owed(move)}
-	return {"status": "Settled", "certificate": issue(move, choice == "issue with a balance", reason), "blocked": False, "owed": owed(move)}
+	return {"status": "Settled", "certificate": issue(move), "blocked": False, "owed": owed(move)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -125,8 +128,10 @@ def issue_certificate(name: str, balance_cleared: int = 0, issue_with_balance: i
 		move.reload()
 	choice = decide(move, bool(int(issue_with_balance or 0)), reason)
 	if choice == "block":
-		frappe.throw(_("{0} is still owed: record that it was paid, or issue the certificate with the balance and a reason.").format(fmt_money(owed(move), currency="NGN")))
-	return issue(move, choice == "issue with a balance", reason)
+		frappe.throw(_("{0} is still owed: record that it was paid, or ask for the certificate to be issued with the balance (with a reason).").format(fmt_money(owed(move), currency="NGN")))
+	if choice == "ask":
+		return ask(move, reason)
+	return issue(move)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -152,3 +157,117 @@ def verify(code: str) -> dict:
 		return {"ok": True, "genuine": False}
 	return {"ok": True, "genuine": True, "number": c.name, "renter": c.renter_name, "unit": c.unit_name, "from": formatdate(c.tenancy_start, "d MMMM yyyy"), "to": formatdate(c.tenancy_end, "d MMMM yyyy"),
 	        "moved_out": formatdate(c.move_out_date, "d MMMM yyyy")}
+
+
+# -- issuing while money is owed needs an approval ------------------------------------------------------------------------------------------------
+def rental_business() -> bool:
+	from estate_ops import features
+
+	return features.tenant_type() == "rental"
+
+
+def primary_owner_of(lease_name: str):
+	lease = frappe.get_doc(LEASE, lease_name)
+	building = frappe.db.get_value("Unit", lease.unit, "building")
+	return next((o["owner"] for o in owners.owners_of(building, today()) if o["role"] == "primary"), None) if building else None
+
+
+def staff_may_decide():
+	"""For a rental business the primary owner decides (on their own screen); the Estate President's approval screen refuses it."""
+	if rental_business():
+		frappe.throw(_("In a rental business the building's primary owner approves this, in their owner portal."), frappe.PermissionError)
+
+
+def ask(move, reason: str) -> str:
+	"""A request to issue the certificate with the balance. Only one at a time; the settlement stays recorded and the certificate waits."""
+	if frappe.db.exists(approvals.DOCTYPE, {"reference_doctype": moveout.MOVE, "reference_name": move.name, "kind": approvals.EXIT_BALANCE, "status": approvals.PENDING}):
+		frappe.throw(_("A request to issue this certificate with a balance is already waiting for a decision."))
+	amount = owed(move)
+	unit = frappe.db.get_value("Unit", move.unit, "unit_name") or move.unit
+	who = _("the building's primary owner") if rental_business() else _("the Estate President")
+	name = approvals._create(approvals.EXIT_BALANCE, move.company, move, amount, f"Issue the certificate of exit for {unit} with {fmt_money(amount, currency='NGN')} still owed: {(reason or '').strip()}",
+	                         payload={"move_out": move.name, "reason": (reason or "").strip(), "owed": amount, "owner": primary_owner_of(move.lease), "decider": "owner" if rental_business() else "president"}, commit=False)
+	if rental_business():
+		_tell_owner_to_decide(move, amount, reason)
+	frappe.msgprint(_("Sent to {0} for approval. The certificate is issued only when it is approved.").format(who), alert=True)
+	return name
+
+
+def _tell_owner_to_decide(move, amount, reason):
+	owner = primary_owner_of(move.lease)
+	to = owner and frappe.db.get_value("Customer", owner, "email_id")
+	unit = frappe.db.get_value("Unit", move.unit, "unit_name") or move.unit
+	try:
+		if to:
+			frappe.sendmail(recipients=[to], subject=_("A certificate of exit for {0} needs your approval").format(unit),
+				message=_("<p>The renter of {0} has moved out with {1} still owed. The estate office asks to issue the certificate of exit with the balance marked on it. Reason: {2}. Please decide in your owner portal.</p>").format(
+					frappe.utils.escape_html(unit), fmt_money(amount, currency="NGN"), frappe.utils.escape_html(reason or "")))
+	except Exception:
+		frappe.log_error(title="Exit certificate: the owner could not be told to decide", message=move.name)
+
+
+def apply_approved(req):
+	"""The request was approved: issue the certificate with the balance and the recorded reason, and tell the primary owner."""
+	data = frappe.parse_json(req.payload) or {}
+	move = frappe.get_doc(moveout.MOVE, data["move_out"])
+	if move.certificate:
+		frappe.throw(_("This move-out already has a certificate."))
+	cert = issue(move, True, data.get("reason") or "")
+	frappe.db.set_value("Exit Certificate", cert, "balance_reason", f"{data.get('reason') or ''} (approved by {frappe.session.user})"[:500])
+	_tell_owner_issued(move, cert, data)
+	return cert
+
+
+def _tell_owner_issued(move, cert, data):
+	owner = data.get("owner") or primary_owner_of(move.lease)
+	to = owner and frappe.db.get_value("Customer", owner, "email_id")
+	unit = frappe.db.get_value("Unit", move.unit, "unit_name") or move.unit
+	try:
+		if to:
+			frappe.sendmail(recipients=[to], subject=_("A certificate of exit was issued for {0} with a balance owed").format(unit),
+				message=_("<p>Certificate {0} for {1} was issued with {2} still owed, approved by {3}. Reason: {4}.</p>").format(
+					cert, frappe.utils.escape_html(unit), fmt_money(data.get("owed") or 0, currency="NGN"), frappe.utils.escape_html(frappe.session.user), frappe.utils.escape_html(data.get("reason") or "")))
+	except Exception:
+		frappe.log_error(title="Exit certificate: the owner could not be told", message=cert)
+
+
+def waiting_for_owner(user: str | None = None) -> list:
+	"""Requests to issue a certificate with a balance that wait for this user as primary owner (rental businesses)."""
+	if not rental_business():
+		return []
+	from estate_ops.portal import landlord, self_dealing
+
+	user = user or frappe.session.user
+	mine = set()
+	for contact in landlord.contacts_of_user(user):
+		mine |= self_dealing.customers_of_contact(contact)
+	rows = []
+	for r in frappe.get_all(approvals.DOCTYPE, filters={"kind": approvals.EXIT_BALANCE, "status": approvals.PENDING}, fields=["name", "summary", "amount", "payload", "requested_on"]):
+		data = frappe.parse_json(r.payload) or {}
+		if data.get("owner") in mine:
+			rows.append({"name": r.name, "summary": r.summary, "amount": r.amount, "reason": data.get("reason"), "requested_on": r.requested_on})
+	return rows
+
+
+@frappe.whitelist()
+def owner_decide(name: str, decision: str, reason: str = ""):
+	"""The building's primary owner approves or rejects issuing the certificate with the balance."""
+	req = frappe.get_doc(approvals.DOCTYPE, name, for_update=True)
+	if req.kind != approvals.EXIT_BALANCE or req.status != approvals.PENDING:
+		frappe.throw(_("This request is not waiting for a decision."))
+	if req.name not in {r["name"] for r in waiting_for_owner()}:
+		frappe.throw(_("Only the primary owner of this property can decide."), frappe.PermissionError)
+	if decision not in ("Approve", "Reject"):
+		frappe.throw(_("Choose Approve or Reject."))
+	if decision == "Reject" and len((reason or "").strip()) < 3:
+		frappe.throw(_("Give the reason."))
+	req.decided_by, req.decided_on, req.decision_reason, req.decided_as = frappe.session.user, now_datetime(), (reason or "")[:500], "Primary owner"
+	if decision == "Approve":
+		apply_approved(req)
+		req.status = approvals.APPLIED
+	else:
+		req.status = approvals.REJECTED
+	req.flags.ignore_permissions = True
+	req.save()
+	approvals._tell(req)
+	return req.status

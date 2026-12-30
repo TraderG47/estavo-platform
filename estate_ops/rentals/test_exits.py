@@ -45,15 +45,80 @@ class TestIssuing(MoveBase):
 		cert = frappe.get_doc("Exit Certificate", exits.issue_certificate(name, balance_cleared=1))
 		self.assertEqual((cert.status, cert.balance_amount), ("Issued", 0))
 
-	def test_issuing_with_the_balance_needs_a_reason_and_marks_the_certificate(self):
+	def test_issuing_with_the_balance_needs_a_reason_and_then_waits_for_approval(self):
 		name = self.moved(owe=True)
 		with self.assertRaisesRegex(frappe.ValidationError, "reason"):
 			exits.settle_and_certify(name, "Deposit applied", issue_with_balance=1, reason="")
 		self.assertEqual(frappe.db.get_value("Lease Move Out", name, "status"), "Recorded")  # nothing was settled by the refused call
 		out = exits.settle_and_certify(name, "Deposit applied", issue_with_balance=1, reason="The renter is emigrating; the landlord agreed to pursue the balance")
-		cert = frappe.get_doc("Exit Certificate", out["certificate"])
+		self.assertEqual((out["certificate"], out["blocked"], frappe.db.get_value("Lease Move Out", name, "status")), (None, True, "Settled"))
+		req = frappe.get_doc("Approval Request", out["pending"])
+		self.assertEqual((req.kind, req.status, req.amount, req.reference_name), ("Exit certificate with a balance", "Pending", 150000.0, name))
+		self.assertIn("emigrating", req.payload)
+		with self.assertRaisesRegex(frappe.ValidationError, "already waiting"):
+			exits.issue_certificate(name, issue_with_balance=1, reason="asking again")
+
+	def test_the_estate_president_approves_and_the_certificate_is_issued_with_the_balance_and_the_owner_is_told(self):
+		from estate_ops import approvals
+		from estate_ops.utils.role_users import make_user
+
+		name = self.moved(owe=True)
+		out = exits.settle_and_certify(name, "Deposit applied", issue_with_balance=1, reason="The landlord agreed to pursue the balance")
+		self.mail.reset_mock()
+		with patch.object(exits, "primary_owner_of", return_value=self.renters[1]):
+			frappe.db.set_value("Customer", self.renters[1], "email_id", "owner@estavo.example")
+			frappe.set_user(make_user("Estate President"))
+			self.assertEqual(approvals.approve(out["pending"]), "Applied")
+			frappe.set_user("Administrator")
+		cert = frappe.get_doc("Exit Certificate", frappe.db.get_value("Lease Move Out", name, "certificate"))
 		self.assertEqual((cert.status, cert.balance_amount), ("Issued with a balance", 150000.0))
+		self.assertIn("The landlord agreed to pursue the balance", cert.balance_reason)
 		self.assertIn("Outstanding balance", exits.certificate_html(cert, "https://x/exit-check/y"))
+		self.assertTrue(any("owner@estavo.example" in (c.kwargs.get("recipients") or []) for c in self.mail.call_args_list))  # the owner is told
+
+	def test_a_rejected_request_leaves_the_certificate_blocked_and_it_can_still_be_released_when_paid(self):
+		from estate_ops import approvals
+		from estate_ops.utils.role_users import make_user
+
+		name = self.moved(owe=True)
+		out = exits.settle_and_certify(name, "Deposit applied", issue_with_balance=1, reason="please")
+		frappe.set_user(make_user("Estate President"))
+		self.assertEqual(approvals.reject(out["pending"], "Not while rent is owed"), "Rejected")
+		frappe.set_user("Administrator")
+		self.assertFalse(frappe.db.get_value("Lease Move Out", name, "certificate"))
+		self.assertEqual(frappe.db.get_value("Exit Certificate", {"move_out": name}), None)
+		self.assertTrue(exits.issue_certificate(name, balance_cleared=1))
+
+	def test_in_a_rental_business_only_the_primary_owner_decides(self):
+		from estate_ops import approvals
+		from estate_ops.utils.role_users import make_user
+
+		name = self.moved(owe=True)
+		with patch.object(exits, "rental_business", return_value=True), patch.object(exits, "_tell_owner_to_decide") as told:
+			out = exits.settle_and_certify(name, "Deposit applied", issue_with_balance=1, reason="The owner agreed")
+			self.assertTrue(told.called)
+			frappe.set_user(make_user("Estate President"))
+			with self.assertRaisesRegex(frappe.PermissionError, "primary owner"):
+				approvals.approve(out["pending"])  # the President's screen refuses it
+			frappe.set_user("Administrator")
+			with patch.object(exits, "waiting_for_owner", return_value=[]):
+				with self.assertRaisesRegex(frappe.PermissionError, "primary owner"):
+					exits.owner_decide(out["pending"], "Approve")  # somebody who is not the owner
+			with patch.object(exits, "waiting_for_owner", return_value=[{"name": out["pending"]}]), patch.object(exits, "_tell_owner_issued") as told_issued:
+				self.assertEqual(exits.owner_decide(out["pending"], "Approve"), "Applied")
+			self.assertTrue(told_issued.called)
+		cert = frappe.get_doc("Exit Certificate", frappe.db.get_value("Lease Move Out", name, "certificate"))
+		self.assertEqual((cert.status, frappe.db.get_value("Approval Request", out["pending"], "decided_as")), ("Issued with a balance", "Primary owner"))
+
+	def test_the_owner_may_reject_but_must_say_why(self):
+		name = self.moved(owe=True)
+		with patch.object(exits, "rental_business", return_value=True), patch.object(exits, "_tell_owner_to_decide"):
+			out = exits.settle_and_certify(name, "Deposit applied", issue_with_balance=1, reason="The owner agreed")
+			with patch.object(exits, "waiting_for_owner", return_value=[{"name": out["pending"]}]):
+				with self.assertRaises(frappe.ValidationError):
+					exits.owner_decide(out["pending"], "Reject", "")
+				self.assertEqual(exits.owner_decide(out["pending"], "Reject", "I want the rent first"), "Rejected")
+		self.assertFalse(frappe.db.get_value("Lease Move Out", name, "certificate"))
 
 	def test_a_certificate_is_issued_only_once_and_only_after_settlement(self):
 		name = self.moved()

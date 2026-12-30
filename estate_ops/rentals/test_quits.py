@@ -206,3 +206,82 @@ class TestTheArrearsAlert(QuitBase):
 		first = [r for r in self.rows(self.doc) if r.invoice][0]
 		frappe.db.set_value("Rent Schedule", first.name, {"due_date": add_days(today(), -5), "status": "Invoiced"})
 		self.assertAlmostEqual(quits.arrears_months(frappe.get_doc("Lease", self.doc.name)), flt(frappe.db.get_value("Sales Invoice", first.invoice, "outstanding_amount")) / 250000.0, places=3)
+
+
+class TestUseAndOccupation(QuitBase):
+	"""Gabriel 30 Dec: while holding over, staff may switch on a per-period use-and-occupation charge (off by default), invoiced like rent, labelled as such."""
+
+	def holding(self):
+		name = self.served(quit_date=str(add_days(today(), 5)))
+		frappe.db.set_value("Quit Notice", name, "quit_date", add_days(today(), -40))
+		with patch.object(reviews, "_alert"):
+			quits.daily(self.company)
+		self.assertEqual(self.status(name), "Holding over")
+		return name
+
+	def made(self, name):
+		return frappe.get_all("Sales Invoice", filters={"uo_notice": name, "docstatus": 1}, fields=["name", "grand_total", "charge_kind", "use_and_occupation", "uo_period"])
+
+	def test_it_is_off_by_default_and_the_daily_job_raises_nothing(self):
+		name = self.holding()
+		with patch.object(reviews, "_alert"):
+			out = quits.daily(self.company)
+		self.assertEqual((out.get("use_and_occupation", 0), self.made(name)), (0, []))
+
+	def test_it_can_be_switched_on_only_while_holding_over(self):
+		name = self.served()
+		with self.assertRaisesRegex(frappe.ValidationError, "holding over"):
+			quits.set_use_and_occupation(name, 1)
+
+	def test_the_default_amount_is_the_last_rent_and_another_amount_needs_a_reason(self):
+		name = self.holding()
+		with self.assertRaisesRegex(frappe.ValidationError, "reason"):
+			quits.set_use_and_occupation(name, 1, 400000)
+		out = quits.set_use_and_occupation(name, 1)
+		self.assertEqual((out["amount"], frappe.db.get_value("Quit Notice", name, "uo_enabled")), (250000.0, 1))
+		quits.set_use_and_occupation(name, 1, 300000, "Market rent is higher now")
+		self.assertEqual(flt(frappe.db.get_value("Quit Notice", name, "uo_amount")), 300000.0)
+
+	def test_each_period_after_the_quit_date_is_invoiced_once_as_use_and_occupation_booked_like_rent(self):
+		name = self.holding()
+		quits.set_use_and_occupation(name, 1)
+		with patch.object(reviews, "_alert"), patch.object(frappe, "sendmail"):
+			first = quits.daily(self.company)
+			second = quits.daily(self.company)
+		invoices = self.made(name)
+		self.assertGreaterEqual(first["use_and_occupation"], 1)
+		self.assertEqual(second.get("use_and_occupation", 0), 0)
+		self.assertEqual(len({i.uo_period for i in invoices}), len(invoices))  # one per period
+		inv = frappe.get_doc("Sales Invoice", invoices[0].name)
+		self.assertEqual((inv.charge_kind, inv.use_and_occupation, inv.items[0].item_code, flt(inv.grand_total)), ("Rent", 1, "Use and occupation", 250000.0))
+		self.assertIn("not rent", inv.items[0].description)
+		self.assertEqual(frappe.db.get_value("Account", inv.items[0].income_account, "root_type"), "Liability")  # Rent Payable to Owners
+		self.assertTrue(all(getdate(i.uo_period) > getdate(add_days(today(), -40)) for i in invoices))
+
+	def test_the_statement_shows_it_apart_from_rent_and_move_out_stops_it(self):
+		from estate_ops.rentals import moveout
+
+		name = self.holding()
+		quits.set_use_and_occupation(name, 1)
+		with patch.object(reviews, "_alert"), patch.object(frappe, "sendmail"):
+			quits.daily(self.company)
+		owed = sum(flt(frappe.db.get_value("Sales Invoice", i.name, "outstanding_amount")) for i in self.made(name))
+		move = moveout.record(self.doc.name, today())
+		doc = frappe.get_doc("Lease Move Out", move)
+		self.assertEqual((flt(doc.outstanding_use_occupation), flt(doc.outstanding_rent) >= 0), (owed, True))
+		self.assertIn("Use and occupation still owed (holding over; not rent)", moveout.statement_html(doc))
+		before = len(self.made(name))
+		with patch.object(reviews, "_alert"), patch.object(frappe, "sendmail"):
+			quits.daily(self.company)
+		self.assertEqual(len(self.made(name)), before)  # the notice is Completed: nothing more is charged
+
+	def test_switching_it_off_keeps_the_invoices_already_raised(self):
+		name = self.holding()
+		quits.set_use_and_occupation(name, 1)
+		with patch.object(reviews, "_alert"), patch.object(frappe, "sendmail"):
+			quits.daily(self.company)
+		count = len(self.made(name))
+		quits.set_use_and_occupation(name, 0)
+		with patch.object(reviews, "_alert"), patch.object(frappe, "sendmail"):
+			quits.daily(self.company)
+		self.assertEqual((len(self.made(name)), frappe.db.get_value("Quit Notice", name, "uo_enabled")), (count, 0))
