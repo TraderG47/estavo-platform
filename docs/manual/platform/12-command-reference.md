@@ -1556,6 +1556,20 @@ smoke check through the frontend -> print the webhook URLs to register.
 Secrets are files under ~/estavo-stack/secrets (mode 600), read inside the container, never printed or logged.
 ```
 
+## `ops/rotate_logs.sh`
+
+```
+Rotate the ESTAVO logs (weekly, from cron). Keeps at least 90 days of the ordinary logs and EVERYTHING of the audit log.
+
+ops/rotate_logs.sh            write the configuration into the stack folder and rotate what is due
+ops/rotate_logs.sh --dry-run  say what it would do, change nothing
+ops/rotate_logs.sh --force    rotate everything now
+
+runner.log, check-stack-retries.log, cron.log, renew-paid.log and admin-cert.log: weekly, 14 rotations (98 days), compressed; the running process keeps its file
+(copy then truncate), so a log that a process holds open is never lost. master-actions.jsonl is the audit trail: it is NEVER deleted and never truncated: it is rotated only
+when it grows past 100 MB, by renaming it to a compressed, dated copy (a new file takes its place at once), and every rotated copy is kept for ever.
+```
+
 ## `ops/stack.sh`
 
 ```
