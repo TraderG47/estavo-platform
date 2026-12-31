@@ -19,11 +19,11 @@ app_license = "mit"
 after_install = "estate_ops.install.after_install"
 
 doctype_js = {"Contact": "public/js/contact.js", "Estate Settings": "public/js/estate_settings.js", "Estate Notice": "public/js/estate_notice.js",
-	"Lease": "public/js/lease.js", "Renter Application": "public/js/renter_application.js", "Sales Invoice": "public/js/sales_invoice_rent.js", "Rent Handover": "public/js/rent_handover.js", "Rent Review": "public/js/rent_review.js", "Renewal Offer": "public/js/renewal_offer.js", "Quit Notice": "public/js/quit_notice.js", "Lease Move Out": "public/js/lease_move_out.js", "Exit Certificate": "public/js/exit_certificate.js"}
+	"Lease": "public/js/lease.js", "Renter Application": "public/js/renter_application.js", "Sales Invoice": "public/js/sales_invoice_rent.js", "Rent Handover": "public/js/rent_handover.js", "Rent Review": "public/js/rent_review.js", "Renewal Offer": "public/js/renewal_offer.js", "Quit Notice": "public/js/quit_notice.js", "Lease Move Out": "public/js/lease_move_out.js", "Exit Certificate": "public/js/exit_certificate.js", "Unit": "public/js/unit_internet.js"}
 doctype_list_js = {"Contact": "public/js/contact_list.js", "Renter Application": "public/js/renter_application_list.js"}
 
 before_tests = "estate_ops.utils.test_guard.before_tests"
-after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.sso.console_after_migrate", "estate_ops.branding.ensure_mail_defaults", "estate_ops.master.ensure_master_user", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.staff_2fa.apply", "estate_ops.script_lockdown.apply", "estate_ops.check_account.apply", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image", "estate_ops.services.apply_visibility"]
+after_migrate = ["estate_ops.utils.fixture_perms.remove_duplicate_rows", "estate_ops.utils.fiscal.ensure", "estate_ops.sso.console_after_migrate", "estate_ops.branding.ensure_mail_defaults", "estate_ops.master.ensure_master_user", "estate_ops.utils.system_user.ensure", "estate_ops.payments.setup.after_migrate", "estate_ops.whatsapp.template_api.after_migrate", "estate_ops.portal.resident_site.disable_default_portal_menu", "estate_ops.portal.issues.backfill_customers", "estate_ops.auditor.setup.after_migrate", "estate_ops.staff_2fa.apply", "estate_ops.script_lockdown.apply", "estate_ops.check_account.apply", "estate_ops.portal.workspaces.apply_to_all_staff", "estate_ops.access.guard_keys.check_session_expiry", "estate_ops.portal.brand.set_splash_image", "estate_ops.services.apply_visibility"]
 
 scheduler_events = {
 	"hourly": [
@@ -32,8 +32,10 @@ scheduler_events = {
 		"estate_ops.whatsapp.verification.check_verification_timeouts",
 	],
 	"daily": [
+		"estate_ops.utils.fiscal.ensure",
 		"estate_ops.licensing.jobs.daily",
 		"estate_ops.rentals.leases.daily",
+		"estate_ops.netavo.service.daily",
 		"estate_ops.rentals.applications.daily",
 		"estate_ops.rentals.invoicing.daily",
 		"estate_ops.licensing.units.daily",
@@ -358,6 +360,10 @@ permission_query_conditions = {
 	"Lease Move Out": "estate_ops.services.query_rentals",
 	"Exit Certificate": "estate_ops.services.query_rentals",
 	"Occupancy Snapshot": "estate_ops.services.query_rentals",
+	"ISP Service Link": "estate_ops.services.query_isp_netavo",
+	"ISP Hold": "estate_ops.services.query_isp_netavo",
+	"ISP Outbox": "estate_ops.services.query_isp_netavo",
+	"ISP Call Log": "estate_ops.services.query_isp_netavo",
 	"Renter Application": "estate_ops.services.query_rentals",
 	"Renter ID File": "estate_ops.services.query_rentals",
 	"Renter ID View": "estate_ops.services.query_rentals",
@@ -399,6 +405,10 @@ has_permission = {
 	"Lease Move Out": "estate_ops.services.has_permission",
 	"Exit Certificate": "estate_ops.services.has_permission",
 	"Occupancy Snapshot": "estate_ops.services.has_permission",
+	"ISP Service Link": "estate_ops.services.has_permission",
+	"ISP Hold": "estate_ops.services.has_permission",
+	"ISP Outbox": "estate_ops.services.has_permission",
+	"ISP Call Log": "estate_ops.services.has_permission",
 	"Renter Application": "estate_ops.services.has_permission",
 	"Renter ID File": "estate_ops.services.has_permission",
 	"Renter ID View": "estate_ops.services.has_permission",

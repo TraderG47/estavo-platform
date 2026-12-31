@@ -1,0 +1,190 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 14:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-31 14:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "ISP Service Link",
+ "autoname": "format:ISL-{#####}",
+ "track_changes": 1,
+ "field_order": [
+  "unit",
+  "company",
+  "service_id",
+  "active",
+  "customer_name",
+  "username",
+  "plan",
+  "status",
+  "effective_status",
+  "suspension_reasons",
+  "paid_until",
+  "online",
+  "last_seen",
+  "last_synced",
+  "linked_by",
+  "linked_on",
+  "unlinked_on",
+  "unlink_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "read_only": 1,
+   "options": "Unit",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "read_only": 1,
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "service_id",
+   "fieldtype": "Data",
+   "label": "NETAVO service id",
+   "read_only": 1,
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "Linked",
+   "read_only": 1,
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Customer (as NETAVO holds it)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "username",
+   "fieldtype": "Data",
+   "label": "Username",
+   "read_only": 1
+  },
+  {
+   "fieldname": "plan",
+   "fieldtype": "Data",
+   "label": "Plan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "label": "Status",
+   "read_only": 1
+  },
+  {
+   "fieldname": "effective_status",
+   "fieldtype": "Data",
+   "label": "Effective status",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "suspension_reasons",
+   "fieldtype": "Small Text",
+   "label": "Why it is off (every reason)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paid_until",
+   "fieldtype": "Data",
+   "label": "Paid until",
+   "read_only": 1
+  },
+  {
+   "fieldname": "online",
+   "fieldtype": "Check",
+   "label": "Online",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_seen",
+   "fieldtype": "Data",
+   "label": "Last seen",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_synced",
+   "fieldtype": "Datetime",
+   "label": "Last refreshed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "linked_by",
+   "fieldtype": "Link",
+   "label": "Linked by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "linked_on",
+   "fieldtype": "Datetime",
+   "label": "Linked on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unlinked_on",
+   "fieldtype": "Datetime",
+   "label": "Unlinked on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unlink_reason",
+   "fieldtype": "Small Text",
+   "label": "Why unlinked",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

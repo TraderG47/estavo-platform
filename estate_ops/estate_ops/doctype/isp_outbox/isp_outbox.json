@@ -1,0 +1,124 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 14:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-31 14:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "ISP Outbox",
+ "autoname": "hash",
+ "track_changes": 1,
+ "field_order": [
+  "action",
+  "hold",
+  "company",
+  "payload",
+  "idempotency_key",
+  "state",
+  "attempts",
+  "next_try",
+  "last_error"
+ ],
+ "fields": [
+  {
+   "fieldname": "action",
+   "fieldtype": "Select",
+   "label": "Action",
+   "read_only": 1,
+   "options": "place\nrelease",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "hold",
+   "fieldtype": "Link",
+   "label": "Hold",
+   "read_only": 1,
+   "options": "ISP Hold",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "read_only": 1,
+   "options": "Company"
+  },
+  {
+   "fieldname": "payload",
+   "fieldtype": "Code",
+   "label": "Request",
+   "read_only": 1
+  },
+  {
+   "fieldname": "idempotency_key",
+   "fieldtype": "Data",
+   "label": "Idempotency key",
+   "read_only": 1
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "label": "State",
+   "read_only": 1,
+   "options": "Pending\nSent\nGave up",
+   "default": "Pending",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "attempts",
+   "fieldtype": "Int",
+   "label": "Tries",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "next_try",
+   "fieldtype": "Datetime",
+   "label": "Next try",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_error",
+   "fieldtype": "Small Text",
+   "label": "Last error",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

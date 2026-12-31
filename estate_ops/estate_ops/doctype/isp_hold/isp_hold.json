@@ -1,0 +1,211 @@
+{
+ "actions": [],
+ "creation": "2026-12-31 14:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Estate Ops",
+ "modified": "2026-12-31 14:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "name": "ISP Hold",
+ "autoname": "format:ISH-{#####}",
+ "track_changes": 1,
+ "field_order": [
+  "link",
+  "unit",
+  "company",
+  "service_id",
+  "hold_id",
+  "hold_type",
+  "mode",
+  "reason_code",
+  "reason",
+  "attachment",
+  "ends_at",
+  "state",
+  "network_state",
+  "source",
+  "requested_by",
+  "placed_on",
+  "released_by",
+  "released_on",
+  "release_note",
+  "problem"
+ ],
+ "fields": [
+  {
+   "fieldname": "link",
+   "fieldtype": "Link",
+   "label": "Service link",
+   "read_only": 1,
+   "options": "ISP Service Link",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "label": "Unit",
+   "read_only": 1,
+   "options": "Unit",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "read_only": 1,
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "service_id",
+   "fieldtype": "Data",
+   "label": "NETAVO service id",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hold_id",
+   "fieldtype": "Data",
+   "label": "NETAVO hold id",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hold_type",
+   "fieldtype": "Select",
+   "label": "Type",
+   "read_only": 1,
+   "options": "pause\nsuspend\nterminate",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "mode",
+   "fieldtype": "Select",
+   "label": "Mode",
+   "read_only": 1,
+   "options": "full_suspend\nwalled_garden\nreduced_speed"
+  },
+  {
+   "fieldname": "reason_code",
+   "fieldtype": "Data",
+   "label": "Reason code",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "attachment",
+   "fieldtype": "Attach",
+   "label": "Attachment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ends_at",
+   "fieldtype": "Datetime",
+   "label": "Ends at",
+   "read_only": 1
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "label": "State",
+   "read_only": 1,
+   "options": "Pending\nActive\nReleased\nRefused\nFailed",
+   "default": "Pending",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "network_state",
+   "fieldtype": "Data",
+   "label": "Network state",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Placed by",
+   "read_only": 1,
+   "options": "Manual\nRule",
+   "default": "Manual"
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Link",
+   "label": "Requested by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "placed_on",
+   "fieldtype": "Datetime",
+   "label": "Placed on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "released_by",
+   "fieldtype": "Link",
+   "label": "Released by",
+   "read_only": 1,
+   "options": "User"
+  },
+  {
+   "fieldname": "released_on",
+   "fieldtype": "Datetime",
+   "label": "Released on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "release_note",
+   "fieldtype": "Small Text",
+   "label": "Why released",
+   "read_only": 1
+  },
+  {
+   "fieldname": "problem",
+   "fieldtype": "Small Text",
+   "label": "What NETAVO said",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Estate President",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Administrator",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Estate Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance Office",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Auditor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

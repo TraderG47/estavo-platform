@@ -7,6 +7,8 @@
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
     ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer, quit notice, exit certificate) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py new-client <id> --name N --code ABC --type estate|rental --site HOST [--provision]   a new client's registry file (a real client, on Paystack test) and, with --provision, its site
+    ops/tenant.py netavo-connect <tenant> --base-url URL --client-id ID --secret-file F [--mode sandbox|live]   Flexsource connects a client to NETAVO (the secret is read from the file, never printed)
+    ops/tenant.py netavo-pause <tenant> on|off      the Master's kill switch for a client's NETAVO holds (releases still go through)
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
         (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
@@ -153,6 +155,23 @@ def new_client(tid: str, name: str, code: str, tenant_type: str, site: str, requ
 		if result.returncode != 0:
 			out["error"] = (result.stderr or result.stdout)[-400:]
 	return out
+
+
+def netavo_connect(t, base_url: str, client_id: str, secret_file: str, mode: str, scopes: str):
+	"""Write the NETAVO connection into the client's site configuration. The secret comes from a file (mode 600, made by Flexsource), goes to the site on standard input of one bench command and
+	is never printed or logged. A live connection needs the tenant's registry to be a real client only if Gabriel has named it; this command does not decide that."""
+	if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d+)?", base_url) and not base_url.startswith("http://127.0.0.1"):
+		die("the base URL is https://host (a plain http address only on this machine)")
+	if not re.fullmatch(r"[A-Za-z0-9._-]{3,80}", client_id):
+		die("the client id has letters, digits, dots, hyphens and underscores only")
+	secret = pathlib.Path(secret_file).read_text().strip()
+	if len(secret) < 12:
+		die("the secret file holds no usable secret")
+	site = t["site_name"]
+	for key, value in (("netavo_base_url", base_url), ("netavo_client_id", client_id), ("netavo_mode", mode), ("netavo_scopes", scopes)):
+		stack("exec", "-T", "backend", "bench", "--site", site, "set-config", key, value)
+	subprocess.run([str(REPO / "ops/stack.sh"), "exec", "-T", "backend", "bash", "-c", f"bench --site {site} set-config netavo_client_secret \"$(cat)\""], input=secret, text=True, capture_output=True, check=True)
+	print(f"{t['id']}: connected to NETAVO ({mode}) at {base_url}; the secret is stored on the site and was not printed")
 
 
 def check_account(t, rotate: bool, checks_dir=None, runner=None):
@@ -504,6 +523,16 @@ def main(argv=None):
 	nc.add_argument("--site", required=True, help="the client's site name, e.g. client.flexsourceltd.com")
 	nc.add_argument("--requested-by", default="")
 	nc.add_argument("--provision", action="store_true", help="then run ops/provision_tenant.sh (makes the site: several minutes)")
+	nco = sub.add_parser("netavo-connect", help="Flexsource: connect a client's site to NETAVO (the secret is read from a file, never printed)")
+	nco.add_argument("tenant")
+	nco.add_argument("--base-url", required=True)
+	nco.add_argument("--client-id", required=True)
+	nco.add_argument("--secret-file", required=True)
+	nco.add_argument("--mode", choices=["sandbox", "live"], default="sandbox")
+	nco.add_argument("--scopes", default="services:read services:control")
+	npz = sub.add_parser("netavo-pause", help="the Master's kill switch for a client's NETAVO holds: no new holds, releases still go through")
+	npz.add_argument("tenant")
+	npz.add_argument("state", choices=["on", "off"])
 	ca = sub.add_parser("check-account")
 	ca.add_argument("tenant")
 	ca.add_argument("--rotate", action="store_true")
@@ -634,6 +663,8 @@ def main(argv=None):
 		extra = ["--ack", str(args.ack), "--note", args.note] if args.ack is not None else []
 		print(hooks_cli("alerts", *extra).strip())
 		return None
+	if args.cmd == "new-client":
+		return print(json.dumps(new_client(args.id, args.name, args.code, args.tenant_type, args.site, args.requested_by, args.provision)))
 	tenants = registry.load()
 	if args.cmd == "lock-prefixes":
 		return lock_prefixes(tenants)
@@ -656,8 +687,12 @@ def main(argv=None):
 		return None
 	if args.cmd == "hooks-credential":
 		return hooks_credential(t, args.rotate)
-	if args.cmd == "new-client":
-		return print(json.dumps(new_client(args.id, args.name, args.code, args.tenant_type, args.site, args.requested_by, args.provision)))
+	if args.cmd == "netavo-connect":
+		return netavo_connect(t, args.base_url, args.client_id, args.secret_file, args.mode, args.scopes)
+	if args.cmd == "netavo-pause":
+		stack("exec", "-T", "backend", "bench", "--site", t["site_name"], "set-config", "netavo_paused", "1" if args.state == "on" else "0", "-p")
+		print(f"{t['id']}: NETAVO holds {'paused (no new holds; releases still go through)' if args.state == 'on' else 'resumed'}")
+		return None
 	if args.cmd == "check-account":
 		return check_account(t, args.rotate)
 	if args.cmd == "page-links":

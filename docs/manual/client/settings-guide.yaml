@@ -21,6 +21,9 @@ groups:
         effect: >
           The Rent module: buildings with dated owners and shares, units that can be let, and the rent agreements, schedules and statements that follow.
           Off: it is hidden and nothing is raised for it; everything already recorded is kept. Only shown where your subscription includes it.
+      service_isp_netavo:
+        effect: >
+          Internet services (NETAVO). Link each unit to its resident's internet service, see whether it is on, and place or release your own holds with a reason. Flexsource assigns and connects it first; until then it shows as not connected.
   - title: Rent agreements
     fields:
       rent_offer_monthly:

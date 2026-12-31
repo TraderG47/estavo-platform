@@ -1,6 +1,6 @@
 # A9 · Monitoring and routine checks
 
-Applies to: main @ fb6ad5c, 26 Dec 2026  ·  Status: DRAFT for review (batch 3)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
 
 ## Alerts: every type, what it means, what to do
 _Status: **Live**_
@@ -42,3 +42,8 @@ All cron lines run from `~/estavo-cron`. If a job stops running after a deploy, 
 4. Disk: `df -h /` and Docker's reclaimable space (`docker system df`, read-only) before it matters.
 5. Once a month: the `RCT-`/`FLX-` documents of the month just closed are listed for each client (`ops/tenant.py statements`), and the platform's books look right (`ops/tenant.py platform-ledger YYYY-MM`).
 6. Once a quarter: test-decrypt a backup on the Mac (A8).
+
+## Log rotation
+_Status: **Live** once the weekly cron line is installed (A10)_
+
+`ops/rotate_logs.sh` (weekly, Sunday 03:10, from `~/estavo-cron`) rotates `run/runner.log`, `check-stack-retries.log`, `backups/cron.log`, `backups/renew-paid.log` and `backups/admin-cert.log`: **14 weekly rotations, compressed, so at least 90 days are kept**. `master-actions.jsonl` is the audit trail and is **never deleted or truncated**: it is rotated only when it passes 100 MB, by renaming it to a compressed, dated copy (a new file takes its place at once), and every copy is kept for ever. `ops/rotate_logs.sh --dry-run` shows what it would do; `--force` rotates now. Backups (`*.tar.age`, `*.sha256`), the licence copies and everything under `secrets/` are not touched by it.

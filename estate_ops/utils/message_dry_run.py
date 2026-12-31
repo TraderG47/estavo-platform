@@ -53,6 +53,7 @@ JOBS = (
 
 # Every other scheduled job, and why it is not run. The retention jobs delete records and write to R2: they are never run here.
 EXCLUDED = {
+	"estate_ops.utils.fiscal.ensure": "makes the next fiscal year, sends nothing",
 	"estate_ops.announcements.service.archive_old": "retention: deletes bodies, attachments and recipient rows",
 	"estate_ops.access.code_retention.purge": "retention: archives to R2 and deletes",
 	"estate_ops.access.guard_admin.purge": "retention: archives to R2 and deletes",
@@ -64,6 +65,7 @@ EXCLUDED = {
 	"estate_ops.whatsapp.template_api.sync_statuses": "asks Meta for template status",
 	"estate_ops.portal.moveout.apply_due": "applies move-outs",
 	"estate_ops.access.service.expire_codes": "expires codes, sends nothing",
+	"estate_ops.netavo.service.daily": "retries NETAVO calls, reconciles holds and refreshes statuses; sends no message (resident notices come with the rules engine)",
 	"estate_ops.rentals.leases.daily": "moves leases to Expiring or Expired, sends nothing (renter notices come with R3)",
 	"estate_ops.rentals.applications.daily": "retries NIN checks, expires invitations, deletes rejected applications after 90 days; sends nothing",
 	"estate_ops.payments.jobs.scheduled_reconcile": "verifies open sessions through estavo-hooks",

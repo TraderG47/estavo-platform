@@ -69,3 +69,8 @@ billing-main is shared with other production services. Claude Code works **only 
 _Status: **Live**_
 
 See the section above: one command from `~/estavo-main`, any failing step stops it, `--plan` lists the steps. Run it only for a commit whose CI is green on that exact head, and read `docs/known-pitfalls.md` first.
+
+## The cron lines
+_Status: **Live**_
+
+Besides the nightly backup (01:30), `renew-paid` (hourly), the admin certificate check (06:15) and the runner watchdog (every minute), a weekly line rotates the logs: `10 3 * * 0 cd /home/gabriel/estavo-cron && ops/rotate_logs.sh >> /home/gabriel/estavo-stack/run/rotate.log 2>&1`. All of them run from `~/estavo-cron`, which `ops/deploy.sh` moves to the released commit.

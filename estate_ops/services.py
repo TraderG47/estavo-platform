@@ -91,6 +91,18 @@ SERVICES = {
 		pages=(),
 		commands=(),
 	),
+	"isp_netavo": frappe._dict(
+		label="ISP integration (NETAVO)",
+		field="service_isp_netavo",
+		default={"estate": 0, "rental": 0},  # assigned by the Master, connected by Flexsource, then switched on by the estate
+		doctypes=("ISP Service Link", "ISP Hold", "ISP Outbox", "ISP Call Log"),
+		reports=(),
+		number_cards=(),
+		modules=("estate_ops.netavo.service",),
+		methods=(),
+		pages=(),
+		commands=(),
+	),
 	"ownership_change": frappe._dict(
 		label="Change of ownership",
 		field="enable_ownership_change",  # the existing lifecycle switch
