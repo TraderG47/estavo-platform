@@ -78,6 +78,7 @@
   "service_move_out",
   "service_levies",
   "service_rentals",
+  "service_isp_netavo",
   "rent_agreements_section",
   "rent_offer_monthly",
   "rent_offer_quarterly",
@@ -1178,6 +1179,13 @@
    "description": "Rent agreements, rent schedules, owner statements and the rest of the Rent module. Only shown where the subscription includes it."
   },
   {
+   "fieldname": "service_isp_netavo",
+   "fieldtype": "Check",
+   "label": "ISP integration (NETAVO)",
+   "default": "0",
+   "description": "Link units to residents' internet services, see their status and place your own holds. Only shown where the subscription includes it, and works only once Flexsource has connected it."
+  },
+  {
    "fieldname": "rent_agreements_section",
    "fieldtype": "Section Break",
    "label": "Rent agreements",
@@ -1424,7 +1432,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-31 10:00:00.000000",
+ "modified": "2026-12-31 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

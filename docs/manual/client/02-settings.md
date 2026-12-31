@@ -21,6 +21,7 @@ The services your estate has. A service that is not in your plan cannot be switc
 | Move-out workflow | On | Estate Administrator | The move-out workflow, with its exit form. |
 | Levies | On | Estate Administrator | Levy runs. Off: no levy run can be started; levy invoices already raised stay. |
 | Rent module | Off | Estate Administrator | The Rent module: buildings with dated owners and shares, units that can be let, and the rent agreements, schedules and statements that follow. Off: it is hidden and nothing is raised for it; everything already recorded is kept. Only shown where your subscription includes it. |
+| ISP integration (NETAVO) | Off | Estate Administrator | Internet services (NETAVO). Link each unit to its resident's internet service, see whether it is on, and place or release your own holds with a reason. Flexsource assigns and connects it first; until then it shows as not connected. |
 
 ## Rent agreements
 

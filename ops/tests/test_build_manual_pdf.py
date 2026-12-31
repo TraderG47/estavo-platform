@@ -13,9 +13,9 @@ class TestBooks(unittest.TestCase):
 	def ids(self, name):
 		return [cid for _, cid, _ in bm.chapters(bm.BOOKS[name])]
 
-	def test_the_platform_manual_is_a0_to_a12_and_the_client_manual_b0_to_b12(self):
+	def test_the_platform_manual_is_a0_to_a12_and_the_client_manual_b0_to_b13(self):
 		self.assertEqual(self.ids("ESTAVO-Platform-Manual.pdf"), [f"A{n}" for n in range(13)])
-		self.assertEqual(self.ids("ESTAVO-Client-Manual.pdf"), [f"B{n}" for n in range(13)])
+		self.assertEqual(self.ids("ESTAVO-Client-Manual.pdf"), [f"B{n}" for n in range(14)])
 
 	def test_the_resident_guide_is_b11_alone(self):
 		self.assertEqual(self.ids("ESTAVO-Resident-Guide.pdf"), ["B11"])

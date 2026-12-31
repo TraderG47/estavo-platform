@@ -893,7 +893,7 @@ options:
 
 ```
 usage: tenant.py [-h]
-                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-pause,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
                  ...
 
 Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until the Master console exists.
@@ -904,6 +904,8 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
     ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer, quit notice, exit certificate) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py new-client <id> --name N --code ABC --type estate|rental --site HOST [--provision]   a new client's registry file (a real client, on Paystack test) and, with --provision, its site
+    ops/tenant.py netavo-connect <tenant> --base-url URL --client-id ID --secret-file F [--mode sandbox|live]   Flexsource connects a client to NETAVO (the secret is read from the file, never printed)
+    ops/tenant.py netavo-pause <tenant> on|off      the Master's kill switch for a client's NETAVO holds (releases still go through)
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
         (first without --confirm-name: the bank says who holds the account, nothing is created; then with it)
@@ -952,8 +954,12 @@ again only with --confirm, so an old estate's residents are not written to by a 
 ops/tenants/ and ops/platform.yaml afterwards.
 
 positional arguments:
-  {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+  {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-pause,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
     new-client          write a new client's registry file (and provision it)
+    netavo-connect      Flexsource: connect a client's site to NETAVO (the
+                        secret is read from a file, never printed)
+    netavo-pause        the Master's kill switch for a client's NETAVO holds:
+                        no new holds, releases still go through
 
 options:
   -h, --help            show this help message and exit
@@ -1046,6 +1052,39 @@ options:
   --requested-by REQUESTED_BY
   --provision           then run ops/provision_tenant.sh (makes the site:
                         several minutes)
+```
+
+### `ops/tenant.py netavo-connect`
+
+```
+usage: tenant.py netavo-connect [-h] --base-url BASE_URL --client-id CLIENT_ID
+                                --secret-file SECRET_FILE
+                                [--mode {sandbox,live}] [--scopes SCOPES]
+                                tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help            show this help message and exit
+  --base-url BASE_URL
+  --client-id CLIENT_ID
+  --secret-file SECRET_FILE
+  --mode {sandbox,live}
+  --scopes SCOPES
+```
+
+### `ops/tenant.py netavo-pause`
+
+```
+usage: tenant.py netavo-pause [-h] tenant {on,off}
+
+positional arguments:
+  tenant
+  {on,off}
+
+options:
+  -h, --help  show this help message and exit
 ```
 
 ### `ops/tenant.py check-account`

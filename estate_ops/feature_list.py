@@ -11,6 +11,7 @@ FEATURES = {
 	"move_out": {"description": "The move-out workflow", "release": "phase-5r", "service": True},
 	"ownership_change": {"description": "The change-of-ownership workflow", "release": "phase-5", "service": True},
 	"short_let": {"description": "Short-let units", "release": "phase-5", "service": True},
+	"isp_netavo": {"description": "ISP integration (NETAVO): link units to internet services, see status, place your own holds", "release": "netavo-r1", "service": True},
 	"rentals": {"description": "The Rent module: owners, leases, rent schedules and statements", "release": "rent-R1", "service": True},
 }
 
