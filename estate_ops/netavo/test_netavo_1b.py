@@ -59,17 +59,22 @@ class TestSignatureAndDedupe(WebhookBase):
 		self.assertEqual(webhook.handle(*args), (200, "duplicate"))
 		self.assertEqual(frappe.db.count("ISP Event", {"event_id": "evt_dup"}), 1)
 
-	def test_an_event_that_fails_is_recorded_answered_500_and_tried_again_from_the_retry(self):
+	def test_an_event_that_fails_is_recorded_undone_answered_500_and_run_again_on_the_retry(self):
 		hold = self.placed()
 		args = forward({"event_id": "evt_fail", "type": "hold.applied", "client_reference": hold.name, "data": {}})
-		def boom(payload, data):
+
+		def half_done_then_boom(payload, data):
+			frappe.db.set_value("ISP Hold", hold.name, "problem", "half done")
 			raise RuntimeError("boom")
 
-		with patch.dict(webhook.HANDLERS, {"hold.applied": boom}):
+		with patch.dict(webhook.HANDLERS, {"hold.applied": half_done_then_boom}):
 			self.assertEqual(webhook.handle(*args)[0], 500)
 		self.assertEqual(frappe.db.get_value("ISP Event", "evt_fail", "status"), "Failed")
-		self.assertEqual(webhook.handle(*args), (200, "ok"))
+		self.assertIn("boom", frappe.db.get_value("ISP Event", "evt_fail", "note"))
+		self.assertEqual(frappe.db.get_value("ISP Hold", hold.name, ["problem", "network_applied_on"]), ("", None))  # the half-done work was undone, the hold is still there
+		self.assertEqual(webhook.handle(*args), (200, "ok"))  # the retry runs the real handler
 		self.assertEqual(frappe.db.get_value("ISP Event", "evt_fail", "status"), "Processed")
+		self.assertTrue(frappe.db.get_value("ISP Hold", hold.name, "network_applied_on"))
 
 	def test_an_unknown_event_is_kept_and_ignored(self):
 		(code, _), p = self.ev("outage.started")

@@ -64,18 +64,18 @@ def handle(raw: bytes, ts: str, sig: str, replay: str = "") -> tuple:
 	if not row:
 		frappe.get_doc({"doctype": EVENT, "event_id": event_id, "company": company, "event_type": kind, "received_on": now_datetime(), "replay": replay[:80], "payload": raw.decode("utf-8", "replace"),
 		                "status": "Processed"}).insert(ignore_permissions=True)
+	frappe.db.savepoint("isp_event")  # what a failing handler half-did is undone; the inbox row (and its Failed status) is kept
 	try:
 		handler = HANDLERS.get(kind)
 		note = handler(payload, payload.get("data") if isinstance(payload.get("data"), dict) else {}) if handler else "ignored: not an event ESTAVO acts on"
 		frappe.db.set_value(EVENT, event_id, {"status": "Processed" if handler else "Ignored", "note": (note or "")[:500]}, update_modified=False)
 		return 200, "ok"
 	except Exception as e:
-		frappe.db.rollback()
-		if not frappe.db.exists(EVENT, event_id):
-			frappe.get_doc({"doctype": EVENT, "event_id": event_id, "company": company, "event_type": kind, "received_on": now_datetime(), "payload": raw.decode("utf-8", "replace")}).insert(ignore_permissions=True)
+		frappe.db.rollback(save_point="isp_event")
 		frappe.db.set_value(EVENT, event_id, {"status": "Failed", "note": f"{type(e).__name__}: {e}"[:500]}, update_modified=False)
-		frappe.log_error(title="NETAVO event could not be processed", message=f"{event_id} {kind}")
-		frappe.db.commit()
+		frappe.log_error(title="NETAVO event could not be processed", message=f"{event_id} {kind}\n{frappe.get_traceback()}")
+		if not frappe.flags.in_test:  # a 500 is answered, so the request would roll back: the Failed row must survive for the retry
+			frappe.db.commit()
 		return 500, "failed"
 
 
