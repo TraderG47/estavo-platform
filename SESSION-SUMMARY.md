@@ -189,3 +189,4 @@ Merge `feature/batch1-review` then `feature/console-v1` when CI is green; deploy
 2. Q57 (NIN verification provider), Q50 (accountant: VAT on receipt of prepayment or on charge; the build assumes on charge), Q44, Q12, Q9, Q8; the tax number (`flexsource_tax_id`).
 3. Paystack KYC; R2 credentials; Meta app secret; WhatsApp template review (Q12).
 4. Public DNS/NPM for demo-estate (no record) and rent-portal (Cloudflare 525: no NPM host/cert).
+- **Review of the queue run, 31 Dec (feature/netavo-1b):** Q67 accepted; NETAVO release 1b (webhooks through estavo-hooks, resident notices, terminate as an Approval Request, `ops/features.py` refuses the grant until the merge), the balance message at first switch-on, `check_stack` warns on uncommitted registry files, the old worktrees and branches archived as `archive/<branch>-2026-12-31` and removed. See Q68.

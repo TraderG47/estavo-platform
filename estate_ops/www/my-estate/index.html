@@ -18,6 +18,9 @@
 </section>
 {% endif %}
 
+{% if internet_notice %}<section class="card internet-notice"><h2>Internet</h2><p>{{ internet_notice.text }}</p>
+	{% if internet_notice.pay_url %}<p><a class="btn btn-primary" href="{{ internet_notice.pay_url }}">Pay estate dues: {{ naira(internet_notice.amount) }}</a></p>{% endif %}</section>{% endif %}
+
 {% if move_out %}<section class="card"><p>{{ move_out }}</p></section>{% endif %}
 <section class="card status-card status-{{ status | lower }}">
 	<div class="status-label">{{ status }}</div>

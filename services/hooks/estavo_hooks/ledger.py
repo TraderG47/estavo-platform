@@ -137,6 +137,14 @@ create trigger if not exists wa_events_no_delete before delete on wa_events begi
 create trigger if not exists wa_forwards_no_delete before delete on wa_forwards begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_update before update on shares begin select raise(abort, 'append-only'); end;
 create trigger if not exists shares_no_delete before delete on shares begin select raise(abort, 'append-only'); end;
+create table if not exists netavo_events (
+	event_id text primary key, received_at real not null, connection text not null, tenant text not null, event text, raw text not null,
+	replay text, forwarded integer not null default 0, error text, at real);
+create table if not exists netavo_rejects (id integer primary key, at real not null, connection text, ip text, reason text);
+create trigger if not exists netavo_events_only_forwarding before update on netavo_events
+	when new.raw is not old.raw or new.event_id is not old.event_id or new.tenant is not old.tenant begin select raise(abort, 'append-only'); end;
+create trigger if not exists netavo_rejects_no_update before update on netavo_rejects begin select raise(abort, 'append-only'); end;
+create trigger if not exists netavo_rejects_no_delete before delete on netavo_rejects begin select raise(abort, 'append-only'); end;
 create table if not exists building_payees (
 	id integer primary key, tenant text not null, building text not null, environment text not null, code text not null,
 	verified integer not null, status text not null default 'active', bank_code text not null, account_number text not null,
@@ -406,6 +414,34 @@ class Ledger:
 		"""[{day, category, billable, n}] for a month YYYY-MM, oldest day first."""
 		return self.query("select day, category, billable, count(*) as n from wa_usage where tenant = ? and environment = ? and day like ? "
 		                  "group by day, category, billable order by day, category", (tenant, environment, period + "-%"))
+
+	# -- NETAVO events (spec netavo section 7): deduplicated on event_id, forwarded to the tenant's site ---------------------------------------
+	def add_netavo_event(self, *, event_id: str, connection: str, tenant: str, event: str, raw: str, replay: str = "") -> bool:
+		"""True when the event is new; False when this event_id was already stored (a retry or a replay: acknowledged, never acted on twice)."""
+		with self._lock, self._use() as c:
+			return c.execute("insert or ignore into netavo_events (event_id, received_at, connection, tenant, event, raw, replay) values (?,?,?,?,?,?,?)",
+			                 (event_id, time.time(), connection, tenant, event, raw, replay)).rowcount == 1
+
+	def mark_netavo_forwarded(self, event_id: str, ok: bool, error: str = ""):
+		self._write("update netavo_events set forwarded = ?, error = ?, at = ? where event_id = ?", (1 if ok else 0, error[:300], time.time(), event_id))
+
+	def pending_netavo_forwards(self, limit=100):
+		return self.query("select * from netavo_events where forwarded = 0 order by received_at limit ?", (limit,))
+
+	def add_netavo_reject(self, connection: str, ip: str, reason: str) -> int:
+		return self._write("insert into netavo_rejects (at, connection, ip, reason) values (?,?,?,?)", (time.time(), connection[:80], ip, reason))
+
+	def netavo_rejects_since(self, connection: str, seconds: int = 3600) -> int:
+		return self.query("select count(*) as n from netavo_rejects where connection = ? and at >= ?", (connection[:80], time.time() - seconds))[0]["n"]
+
+	def last_netavo_event(self, connection: str):
+		rows = self.query("select max(received_at) as t from netavo_events where connection = ?", (connection,))
+		return rows[0]["t"] if rows else None
+
+	def prune_netavo(self, days: int = 30) -> int:
+		"""Forwarded events older than NETAVO's own retention (30 days) are dropped: the deduplication window matches theirs."""
+		with self._lock, self._use() as c:
+			return c.execute("delete from netavo_events where forwarded = 1 and received_at < ?", (time.time() - days * 86400,)).rowcount
 
 	def alert_once(self, kind: str, tenant: str, environment: str, reference: str, detail: str) -> bool:
 		"""An alert for something that persists (a held invoice), raised once however often the job looks again."""

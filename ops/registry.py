@@ -47,6 +47,7 @@ SCHEMA = {
 	             "staging_real_number": "optional", "note": "optional"},
 	"payments": {"provider": "optional", "environment": "optional", "allow_no_subaccount": "optional", "environment_log": "optional"},
 	"backup": {"r2_prefix": "optional"},
+	"netavo": {"connection_id": "optional"},
 	"billing_approval": {"approver": "optional", "date": "optional", "document": "optional"},
 }
 TENANT_TYPES = ("estate", "rental")
@@ -145,6 +146,9 @@ def _check_one(t: dict, stem: str) -> list:
 		company_name = (t.get("company") or {}).get("name") or t.get("display_name")
 		if isinstance(company_name, str) and not related(sc, company_name):
 			p.append(f"short_code {sc!r} must relate to the company {company_name!r}: its first letter, then letters in order from the name")
+	cid = (t.get("netavo") or {}).get("connection_id") if isinstance(t.get("netavo"), dict) else None
+	if cid is not None and not (isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9_-]{3,80}", cid)):
+		p.append("netavo.connection_id is the webhook subscription id NETAVO gave: letters, digits, dashes and underscores (3-80), written in quotes")
 	if t.get("prefix_locked") is not None and not isinstance(t["prefix_locked"], bool):
 		p.append("prefix_locked must be true or false")
 	if t.get("tenant_type") is not None and t["tenant_type"] not in TENANT_TYPES:
@@ -539,6 +543,7 @@ def _check_across(tenants: dict, platform: dict) -> list:
 			claim("WhatsApp estate WABA", wa.get("waba_id"), tid)
 		elif wa.get("waba") == "flexsource" and wa.get("waba_id"):
 			flex_wabas.add(str(wa["waba_id"]))
+		claim("NETAVO connection id", (t.get("netavo") or {}).get("connection_id"), tid)
 		claim("R2 backup prefix", (t.get("backup") or {}).get("r2_prefix") or tid, tid)  # the default prefix is the id
 	p += _check_reuse(tenants, platform)
 	if len(flex_wabas) > 1:

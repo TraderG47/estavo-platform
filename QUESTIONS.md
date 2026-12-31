@@ -1,14 +1,12 @@
 ## OPEN — needs Gabriel
 
-**Q67** · raised 31 Dec · **Decisions I made while running the queue, for you to review** (each is in the spec log, 31 Dec entries; none is irreversible, and everything is a setting or a small change):
-1. **Held rental messages** (the first fix): a message a daily job sends is held while notifications are off and is NOT marked sent, so it goes once they are on. The one exception is the rent invoice e-mail, which is not re-sent later (the invoice is still raised). A source-scan test fails the build if a new rental e-mail skips the gate.
-2. **Owner statement fee line:** hidden until the client's rent fee terms are set; once set it says the fee is paid by the estate from its licence credit and is not deducted from the owner's share.
-3. **Console v2 slice 2:** a real client's licence, renewal, entitlement change and going live need the exact words typed (`<client> <kind> <period>`, `<client> renew <years>`, `<client> grant|revoke`, `LIVE <client>`); *New client* writes a real client (Paystack test, no licence, no number) and does NOT commit its registry file.
-4. **NETAVO release 1 scope:** manual holds and status only. Not built: webhooks (a daily poll reconciles instead), the rules engine (automatic holds), resident notices, collection. Terminate is President-only with an attachment but has no Approval Request yet.
-5. **Fiscal years:** every site now keeps this year's and next year's fiscal year (found in the rehearsal: a new site could not bill January). The shared test household is now an occupant from the previous month (a test failed on the 31st).
-6. **Log rotation:** 14 weekly compressed rotations (98 days) of runner, check-stack-retries, cron, renew-paid and admin-cert logs; `master-actions.jsonl` only by size (100 MB), by rename and compression, every copy kept. The weekly cron line is installed.
-7. **Go-live rehearsal:** done on a throwaway staging client; the restore drill took 57 minutes for a 1.2 MB backup (plan an hour; do not deploy during it). Provisioning took about 25 minutes, not 5 to 10.
-8. **Cleanup I did not do, or did differently:** the Docker build cache was not pruned (it cannot be limited to ESTAVO on this shared host); worktrees `estavo-2`, `-3a`, `-4`, `-5r` were left because their branches are not merged into main; two local branches (`feature/console-v1`, `feature/rent-r2a`) were left because git would not delete them as merged; `~/A-1-1.png` and `~/A-1-2.png` were left because they are not byte-identical to the repo's cropped copies (they are the uncropped originals); `feature/restore-commands` was already gone from the remote.
+**Q68** · raised 31 Dec · **Decisions I made in NETAVO release 1b and the review fixes, for you to review** (spec log, 31 Dec, "NETAVO release 1b"; none is irreversible):
+1. **Guard:** `ops/features.py grant isp_netavo` refuses while `FEATURES["isp_netavo"]["blocked"]` is set; I removed it in the 1b merge commit, so from that merge the entitlement can be granted (by you, naming the client). Nothing is granted to anyone.
+2. **Webhooks:** the connection id is stored in the client's registry file (`netavo.connection_id`, not a secret) and the signing secret in estavo-hooks' secrets, set by `ops/tenant.py netavo-webhook`. Not built: `netavo-catchup` and the webhook-health read (the daily poll reconciles).
+3. **Resident notices are e-mail only for now** (to the Primary Resident and the Deputy); WhatsApp needs two approved templates, "your internet is paused" and "your internet is back" (added to Q12 with "your current balance"). The estate's contact in the notice is the Estate Settings e-mail: there is no office-phone setting.
+4. **Balance message:** the first time notifications go on for an estate, every household gets one "your current balance" e-mail, **including a household that owes nothing** ("your account is up to date"). Say if you want only those who owe.
+5. **Terminate:** an Approval Request, same rule as everything else (nobody approves their own; a sole President is approved by an Administrator with a reason).
+6. **Cleanup:** the four old worktrees and branches and `feature/console-v1` and `feature/rent-r2a` are tagged `archive/<branch>-2026-12-31` (pushed) and removed. `console-v1` had only a superseded session summary, which is why it was not "in main". `check_stack` now warns on an uncommitted registry file.
 Blocks: nothing. Say if you want any of these changed.
 
 **Q50** · reopened 24 Dec · Accountant to confirm: is VAT due on **receipt of a prepayment** (top-up, onboarding prepayment) or **on the charge** when it is debited? The build assumes on charge: VAT is debited with each charge and shown on the monthly Tax Invoice; a top-up gets a "Receipt for licence credit", not a tax invoice. Changing the answer would mean a tax invoice per prepayment.
@@ -56,7 +54,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **Paystack KYC** (you're on it with Paystack): until it clears, POST /subaccount answers 403 "Sorry, We cannot add subaccount at the moment" (the test subaccount you made on the dashboard works, see Q54). Meanwhile the staging tenants take test payments without a subaccount (3b step 2). Blocks: creating subaccounts from ESTAVO, and live payments.
 - **Hooks ledger test-decrypt**: test-decrypt the newest `hooks/ledger-*.tar.age` from R2 with `age -d -i ~/.estavo/backup-age.key` (the same check you did for the site backup).
 - **Monnify sign-up** (Q57, 25 Dec): you will sign up after the holidays. Monnify stays the first real NIN adapter (Dojah the alternative; final once you have signed up). The build continues against the provider interface with the test-mode provider. Not blocking anything until rentals R2 goes live.
-- **WhatsApp template set** (Q12): you review `docs/whatsapp-template-set.md` separately; nothing is submitted to Meta until you approve.
+- **WhatsApp template set** (Q12): you review `docs/whatsapp-template-set.md` separately; nothing is submitted to Meta until you approve. Three more are wanted once it is approved: "your internet is paused", "your internet is back" and "your current balance" (they go by e-mail only until then).
 - **Meta app secret**: put it in `~/estavo-stack/secrets/hooks/whatsapp_app_secret` (mode 600). Then run `ops/tenant.py whatsapp <tenant>` per tenant, which asks for the token and never prints it. When ready, point the Meta webhook to `https://hooks.flexsourceltd.com/whatsapp/webhook`. Blocks: phase 2 on real numbers.
 - **Optional, `sudo apt install age`**: replaces the copy unpacked without root in `~/estavo-stack/tools/age`.
 
@@ -65,6 +63,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **support@flexsourceltd.com** (B0, B12): you confirm the mailbox exists.
 
 ## Answered
+- **Q67, decisions of the queue run** · 31 Dec · Accepted: the confirming words, the fee-line wording, log rotation and the invoice e-mail exception. Added by you: the go-live runbook step (one "your current balance" message per household when notifications are first switched on, in place of the held invoice e-mails; built and in step 9 of the runbook), release 1b before any assignment of NETAVO (built, see Q68), and the cleanup of the old worktrees and branches, the two PNGs, the `check_stack` warning on uncommitted registry files, and the fiscal-year job check (it runs daily and after every migrate; done). The question's text is in the spec log, 31 Dec.
 - **Q66, how rent is booked** · 29 Dec · Accepted: rent is credited to Rent Payable to Owners, online rent is cleared against it, and it is never estate income. The accountant confirms it with Q50. Built: a **Rent held for owners** report (offline rent per owner and building, collected, handed over, still held) and a **Rent Handover** record the Finance Office makes when it pays an owner (it posts Dr Rent Payable / Cr the cash or bank account; a mistake is reversed, never edited).
 - **Your browser checks of 28 Dec: all passed** · 28 Dec · Console > Platform settings: the "In force today" box lists the bank settings (and the WhatsApp rates and `usd_ngn_rate`), values show without quotes, and a no-op change is refused. All six service forms open on demo-estate as Estate Administrator (gate, access code, fine, levy run, access hold, move-out; the announcement form is the seventh the clickthrough opens). A draft lease on rent-portal with an uploaded agreement is visible to the renter in the portal. Closed.
 - **Runner started** · 27 Dec · You made the key at `~/estavo-stack/secrets/runner/runner.key` (the old one in `secrets/sites` is gone); `check_stack` passes with the console's own container; the runner answers and the watchdog line is in your crontab (the ninja line untouched).
@@ -140,7 +139,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 
 ## Status
 
-Updated 29 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is an old working checkout.
+Updated 31 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is an old working checkout.
 
 | Phase | State |
 |---|---|
@@ -171,3 +170,4 @@ Updated 29 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is a
 | Rent R1b (payee box) | **merged and deployed** 27 Dec (tag phase-rent-r1b-2026-12-27) |
 | Rent R2-R6 (next), console v2 further slices, go-live, NETAVO release 1 | queued in that order; NETAVO has design v6, contract v1.0.1 and a mock only |
 | 3a | **retired**, superseded by 3w |
+| NETAVO release 1b (webhooks through estavo-hooks, resident notices, terminate as an Approval Request, the balance message at first switch-on), the review fixes (check_stack warns on uncommitted registry files, archive tags and cleanup) | built on `feature/netavo-1b`; see Q68 and the spec log. Assigned to no client; needs NETAVO's sandbox and a webhook subscription (checklist 12.19) |

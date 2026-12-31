@@ -15,7 +15,7 @@ from frappe import _
 from frappe.utils import add_to_date, getdate, now_datetime
 
 from estate_ops import roles, services
-from estate_ops.netavo import api
+from estate_ops.netavo import api, notices
 
 LINK, HOLD, OUTBOX = "ISP Service Link", "ISP Hold", "ISP Outbox"
 SERVICE = "isp_netavo"
@@ -25,6 +25,8 @@ REASON_CODES = ("estate_dues_unpaid", "estate_fine_unpaid", "estate_access_hold"
 NEEDS_ATTACHMENT = ("legal", "security")
 MANAGE = (roles.PRESIDENT, roles.ADMIN)
 MAX_TRIES = 8
+CLIENT_DEACTIVATED = "netavo_client_deactivated"  # a site default: set by the client.updated event when NETAVO's staff deactivate the client, cleared when they reactivate it
+IN_PROGRESS = ("Pending", "Active", "Awaiting Approval")
 
 
 def _manage():
@@ -44,6 +46,8 @@ def paused_reason() -> str | None:
 	"""Why NEW holds are refused right now, or None. The kill switch is the Master's (site configuration); a licence hold or an empty credit is the one pause rule."""
 	if frappe.conf.get("netavo_paused"):
 		return _("Flexsource has paused holds for this estate. Releases still go through.")
+	if frappe.db.get_default(CLIENT_DEACTIVATED):
+		return _("The internet provider has deactivated this estate's connection, so no new holds can be placed. Releases still go through.")
 	from estate_ops.licensing import api as licence
 
 	st = licence.state()
@@ -77,7 +81,7 @@ def _summary(svc: dict) -> dict:
 
 def _apply_status(link, svc: dict):
 	reasons = "; ".join(f"{r.get('source')}{(' (' + r['reason_code'] + ')') if r.get('reason_code') else ''}" for r in svc.get("suspension_reasons") or [])
-	frappe.db.set_value(LINK, link.name, {"customer_name": svc.get("customer_name") or "", "username": svc.get("pppoe_username") or "", "plan": svc.get("plan") or "", "status": svc.get("status") or "",
+	frappe.db.set_value(LINK, link.name, {"customer_name": svc.get("customer_name") or "", "username": svc.get("pppoe_username") or "", "plan": svc.get("plan") or "", "status": svc.get("status") or "", "estate_code": svc.get("estate_code") or "", "area_code": svc.get("area_code") or "",
 	                    "effective_status": svc.get("effective_status") or svc.get("status") or "", "suspension_reasons": reasons, "paid_until": svc.get("paid_until") or "",
 	                    "online": 1 if svc.get("online") else 0, "last_seen": svc.get("last_seen") or "", "last_synced": now_datetime()}, update_modified=False)
 
@@ -135,7 +139,7 @@ def panel(unit: str) -> dict:
 	if not link:
 		return {"linked": False}
 	holds = frappe.get_all(HOLD, filters={"link": link.name}, fields=["name", "hold_type", "reason_code", "reason", "state", "network_state", "source", "requested_by", "placed_on", "released_by", "released_on", "problem"], order_by="creation desc", limit=50)
-	return {"linked": True, **link, "holds": holds, "paused": paused_reason(), "active_hold": next((h for h in holds if h.state in ("Pending", "Active")), None)}
+	return {"linked": True, **link, "holds": holds, "paused": paused_reason(), "active_hold": next((h for h in holds if h.state in IN_PROGRESS), None)}
 
 
 # -- holds -----------------------------------------------------------------------------------------------------------------------------------
@@ -167,8 +171,8 @@ def place_hold(unit: str, hold_type: str, mode: str, reason_code: str, reason: s
 	why = paused_reason()
 	if why:
 		frappe.throw(why)
-	if frappe.db.exists(HOLD, {"link": link.name, "state": ["in", ("Pending", "Active")]}):
-		frappe.throw(_("ESTAVO already holds this service: release that hold first."))
+	if frappe.db.exists(HOLD, {"link": link.name, "state": ["in", IN_PROGRESS]}):
+		frappe.throw(_("ESTAVO already holds this service, or a hold is waiting for approval: release or settle that first."))
 	body = {"type": hold_type, "mode": mode, "reason_code": reason_code, "reason": reason.strip(), "requested_by": frappe.session.user, "dry_run": bool(int(dry_run or 0))}
 	if ends_at:
 		body["ends_at"] = ends_at
@@ -180,12 +184,45 @@ def place_hold(unit: str, hold_type: str, mode: str, reason_code: str, reason: s
 			frappe.throw(_("NETAVO would refuse it: {0}").format(e.code or e.status))
 		return {"dry_run": True, "network_action": out.get("network_action"), "customer_message": out.get("customer_message"), "cap_remaining": out.get("cap_remaining")}
 	hold = frappe.get_doc({"doctype": HOLD, "link": link.name, "unit": unit, "company": link.company, "service_id": link.service_id, "hold_type": hold_type, "mode": mode, "reason_code": reason_code,
-	                       "reason": reason.strip(), "attachment": attachment or "", "ends_at": ends_at, "state": "Pending", "source": source, "requested_by": frappe.session.user})
+	                       "reason": reason.strip(), "attachment": attachment or "", "ends_at": ends_at, "state": "Awaiting Approval" if hold_type == "terminate" else "Pending", "source": source, "requested_by": frappe.session.user})
 	hold.insert(ignore_permissions=True)
 	body["client_reference"] = hold.name  # the reference is ours, so a hold can always be found and released by it
 	frappe.db.set_value(HOLD, hold.name, "problem", "", update_modified=False)
+	if hold_type == "terminate":  # ending a customer's service is never one person's click: the request waits for the President's approval (Administrator for a sole President)
+		return _ask_approval(hold, body)
 	_send_place(hold, body)
 	return {"hold": hold.name, "state": frappe.db.get_value(HOLD, hold.name, "state")}
+
+
+def _ask_approval(hold, body: dict) -> dict:
+	"""A termination is an Approval Request for the Estate President, with the attachment (the decision) on the hold. Nothing is sent to NETAVO until it is approved."""
+	from estate_ops import approvals
+
+	summary = f"End the internet service of {hold.unit} ({hold.reason_code}): {hold.reason[:200]}"
+	name = approvals._create(approvals.TERMINATE, hold.company, hold, 0, summary, payload={"hold": hold.name, "body": body, "attachment": hold.attachment}, commit=False)
+	frappe.db.set_value(HOLD, hold.name, "approval_request", name, update_modified=False)
+	return {"hold": hold.name, "state": "Awaiting Approval", "pending": name, "message": _("Sent to the Estate President for approval. Nothing is sent to the internet provider until it is approved.")}
+
+
+def apply_approved(req):
+	"""Called by approvals.approve: the termination is sent now (this raises, and the request stays pending, if it cannot be placed)."""
+	data = json.loads(req.payload or "{}")
+	hold = frappe.get_doc(HOLD, data["hold"])
+	if hold.state != "Awaiting Approval":
+		frappe.throw(_("This termination is no longer waiting for approval."))
+	why = paused_reason()
+	if why:
+		frappe.throw(why)
+	body = {**data["body"], "approved_by": req.decided_by}
+	frappe.db.set_value(HOLD, hold.name, "state", "Pending", update_modified=False)
+	_send_place(hold, body)
+
+
+def discard(req):
+	"""A rejected request: the hold is closed, never sent."""
+	data = json.loads(req.payload or "{}")
+	if data.get("hold") and frappe.db.get_value(HOLD, data["hold"], "state") == "Awaiting Approval":
+		frappe.db.set_value(HOLD, data["hold"], {"state": "Refused", "problem": f"The termination was rejected by {req.decided_by}: {(req.decision_reason or '')[:300]}"}, update_modified=False)
 
 
 def _send_place(hold, body: dict):
@@ -215,6 +252,8 @@ def release_hold(name: str, note: str) -> str:
 	hold = frappe.get_doc(HOLD, name)
 	if hold.state not in ("Pending", "Active"):
 		frappe.throw(_("This hold is not active."))
+	if hold.not_ours_since:
+		frappe.throw(_("NETAVO's staff have taken over this hold: it is theirs now, and ESTAVO does not release it."))
 	if len((note or "").strip()) < 3:
 		frappe.throw(_("Give a reason for releasing it."))
 	return _release(hold, note.strip(), frappe.session.user)
@@ -253,7 +292,7 @@ def _refresh_link(link_name: str):
 
 # -- the daily job ------------------------------------------------------------------------------------------------------------------------------
 def daily(company: str | None = None) -> dict:
-	"""Outbox retries, reconciliation of active holds, status refresh, and wind-down for an estate whose service is off. Sends no message."""
+	"""Outbox retries, reconciliation of active holds, status refresh, and wind-down for an estate whose service is off. Tells residents what NETAVO has confirmed and they have not yet been told (held while notifications are off)."""
 	out = {"retried": 0, "gave_up": 0, "reconciled": 0, "refreshed": 0, "wound_down": 0}
 	for name in frappe.get_all(OUTBOX, filters={"state": "Pending", "next_try": ["<=", now_datetime()], **({"company": company} if company else {})}, pluck="name"):
 		item = frappe.get_doc(OUTBOX, name)
@@ -302,6 +341,7 @@ def daily(company: str | None = None) -> dict:
 						frappe.db.set_value(HOLD, hn.name, "network_state", h.get("network_state") or "", update_modified=False)
 			except api.NetavoError:
 				continue
+	out["told"] = notices.send_pending(company)
 	return out
 
 

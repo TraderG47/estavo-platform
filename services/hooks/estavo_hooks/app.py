@@ -37,6 +37,7 @@ from estate_ops.licensing import billing
 from estavo_hooks.config import ENVIRONMENTS, Config, key_kind, load_tenants
 from estavo_hooks.ledger import Ledger, dumps
 from estavo_hooks.paystack import Paystack, PaystackError, signature_ok
+from estavo_hooks.netavo import Netavo
 from estavo_hooks.whatsapp import WhatsApp
 
 log = logging.getLogger("estavo_hooks")
@@ -82,6 +83,7 @@ class Hooks:
 		self.today = today  # tests pin the date
 		self._tenants, self._loaded = {}, 0.0
 		self.whatsapp = WhatsApp(self)
+		self.netavo = Netavo(self)
 
 	# -- tenants --------------------------------------------------------------------------------------------------
 	def tenants(self) -> dict:
@@ -132,6 +134,8 @@ class Hooks:
 		request = Request(environ)
 		if request.path == "/whatsapp/webhook" and request.method in ("GET", "POST"):
 			return self.whatsapp.handle(request)(environ, start_response)
+		if request.path.startswith("/netavo/webhook/") and request.method == "POST":
+			return self.netavo.handle(request, request.path[len("/netavo/webhook/"):])(environ, start_response)
 		if request.path not in WEBHOOK_PATHS or request.method != "POST":
 			return not_found()(environ, start_response)
 		return self.paystack_webhook(request, WEBHOOK_PATHS[request.path])(environ, start_response)
@@ -1134,6 +1138,10 @@ def build():
 					hooks.whatsapp.retry_forwards()
 				except Exception:
 					log.exception("retrying WhatsApp forwards failed")
+				try:
+					hooks.netavo.retry_forwards()
+				except Exception:
+					log.exception("retrying NETAVO forwards failed")
 				try:
 					hooks.cancel_stale_sweeps()
 				except Exception:

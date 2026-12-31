@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-31 14:00:00.000000",
+ "modified": "2026-12-31 20:05:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -18,9 +18,14 @@
   "company",
   "service_id",
   "active",
+  "out_of_scope",
+  "needs_review",
+  "review_note",
   "customer_name",
   "username",
   "plan",
+  "estate_code",
+  "area_code",
   "status",
   "effective_status",
   "suspension_reasons",
@@ -152,6 +157,37 @@
    "fieldname": "unlink_reason",
    "fieldtype": "Small Text",
    "label": "Why unlinked",
+   "read_only": 1
+  },
+  {
+   "fieldname": "out_of_scope",
+   "fieldtype": "Check",
+   "label": "Out of scope",
+   "read_only": 1,
+   "description": "The ISP took this service out of the estate's scope: no rules, no payments, no holds."
+  },
+  {
+   "fieldname": "needs_review",
+   "fieldtype": "Check",
+   "label": "Needs review",
+   "read_only": 1
+  },
+  {
+   "fieldname": "review_note",
+   "fieldtype": "Small Text",
+   "label": "Review note",
+   "read_only": 1
+  },
+  {
+   "fieldname": "estate_code",
+   "fieldtype": "Data",
+   "label": "Estate code",
+   "read_only": 1
+  },
+  {
+   "fieldname": "area_code",
+   "fieldtype": "Data",
+   "label": "Area or block code",
    "read_only": 1
   }
  ],
