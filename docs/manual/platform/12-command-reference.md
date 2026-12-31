@@ -1584,7 +1584,7 @@ Secrets are files under ~/estavo-stack/secrets (mode 600), read inside the conta
 
 ```
 Prints each registry file with changes that are not committed (ops/tenants/*.yaml, ops/platform.yaml), one per line, for check_stack to warn about.
-A client made with New client, or a webhook set with netavo-webhook, exists only on this host's disk until the file is committed. Exit 0 always.
+A client made with New client, or a webhook set with netavo-webhook, exists only on this host's disk until its registry file is committed. Always exits 0.
 ops/registry_dirty.sh [repo]
 ```
 

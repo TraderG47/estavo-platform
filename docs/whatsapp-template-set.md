@@ -1,9 +1,9 @@
 # The generic estavo_* WhatsApp template set: DRAFT for Gabriel's review (decision 1)
 
-Not submitted to Meta. Generated from `estate_ops/whatsapp/template_api.py` (`TEMPLATES`) on 19 Dec; the code is the
+Not submitted to Meta. Generated from `estate_ops/whatsapp/template_api.py` (`TEMPLATES`) on 19 Dec (templates 31 to 33 added 31 Dec); the code is the
 source, so any wording change you make here is applied there and this file regenerated.
 
-- **30 templates**, all category **Utility**, language **English (`en`)**, no header.
+- **33 templates**, all category **Utility**, language **English (`en`)**, no header.
 - Footer **Powered by ESTAVO** on every template except `estavo_number_confirmation` (footer "Estate office").
 - On Flexsource's WABA these are **one shared pool** for every estate on it: neutral wording, no estate name in the text
   (the estate is known from the number the message comes from). An estate on its own WABA gets the same set.
@@ -25,7 +25,13 @@ source, so any wording change you make here is applied there and this file regen
    link `/p/{{1}}` (no login). Proposal: the pay-only link everywhere.
 5. **Rental set without the number confirmation.** `estavo_number_confirmation` is not in the rental starter set, so a
    number staff add on rent-portal is never asked to confirm by template. Proposal: add it to the rental set.
-6. **After a rejection** the code resubmits the same template as `<name>_v2`, then `_v3`; nothing to decide now.
+6. **Internet and balance messages (31 Dec, templates 31 to 33).** Today these three go by e-mail only (Q68): the code
+   has no WhatsApp mapping for them, so approving the templates changes nothing until that is wired. Decide: (a) is
+   `estavo_internet_paused` sent by WhatsApp only when the pause is for unpaid estate dues (it carries the Pay button)?
+   Other reasons stay on e-mail. (b) `estavo_current_balance` goes to every household once, when notifications are first
+   switched on; a household that owes nothing gets "₦0.00" and the e-mail's "you owe nothing" wording stays on e-mail.
+   (c) all three are estate set only; add `estavo_current_balance` to the rental set if rent-portal tenants should get it.
+7. **After a rejection** the code resubmits the same template as `<name>_v2`, then `_v3`; nothing to decide now.
 
 ## Summary
 
@@ -61,6 +67,9 @@ source, so any wording change you make here is applied there and this file regen
 | 28 | `estavo_new_owner_welcome` | new owner welcome | 2 | - |  |
 | 29 | `estavo_owner_changed_tenant_notice` | owner changed tenant notice | 1 | - |  |
 | 30 | `estavo_new_notice` | new notice | 1 | Read notice | R |
+| 31 | `estavo_internet_paused` | internet paused | 2 | Pay now |  |
+| 32 | `estavo_internet_restored` | internet back | 1 | - |  |
+| 33 | `estavo_current_balance` | current balance | 2 | Pay now |  |
 
 ## Templates
 
@@ -542,3 +551,48 @@ source, so any wording change you make here is applied there and this file regen
 - Buttons: URL "Read notice" → `{PORTAL}/n/{{1}}`
 - Footer: Powered by ESTAVO
 
+### 31. `estavo_internet_paused`
+
+- Category: Utility. Language: en. Starter set: estate.
+- Body:
+
+  > Internet notice: the internet service for {{1}} has been paused. {{2}} Use the button below to pay.
+
+- Variables:
+
+  | Var | Meaning | Sample |
+  |-----|---------|--------|
+  | `{{1}}` | unit address | House 17, Unit 2 |
+  | `{{2}}` | one sentence giving the reason and the amount owed | Your estate account has an unpaid balance of ₦24,000. |
+- Buttons: URL "Pay now" → `{PORTAL}/p/{{1}}`
+- Footer: Powered by ESTAVO
+
+### 32. `estavo_internet_restored`
+
+- Category: Utility. Language: en. Starter set: estate.
+- Body:
+
+  > Internet update: the internet service for {{1}} is back on. Thank you.
+
+- Variables:
+
+  | Var | Meaning | Sample |
+  |-----|---------|--------|
+  | `{{1}}` | unit address | House 17, Unit 2 |
+- Footer: Powered by ESTAVO
+
+### 33. `estavo_current_balance`
+
+- Category: Utility. Language: en. Starter set: estate.
+- Body:
+
+  > Estate update: the current balance on your account for {{1}} is {{2}}. Use the button below to pay any amount owed.
+
+- Variables:
+
+  | Var | Meaning | Sample |
+  |-----|---------|--------|
+  | `{{1}}` | unit address | House 17, Unit 2 |
+  | `{{2}}` | balance owed | ₦24,000 |
+- Buttons: URL "Pay now" → `{PORTAL}/p/{{1}}`
+- Footer: Powered by ESTAVO

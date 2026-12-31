@@ -22,7 +22,7 @@ ORDER = [
 	"estavo_access_hold", "estavo_access_hold_payment", "estavo_access_hold_lifted",
 	"estavo_moveout_clearance_request", "estavo_moveout_cleared", "estavo_moveout_override_notice", "estavo_moveout_debt_transfer",
 	"estavo_ownership_change_submitted", "estavo_ownership_change_approved", "estavo_new_owner_welcome", "estavo_owner_changed_tenant_notice",
-	"estavo_new_notice",
+	"estavo_new_notice", "estavo_internet_paused", "estavo_internet_restored", "estavo_current_balance",
 ]
 
 
@@ -150,8 +150,8 @@ class TestSubmission(TemplateApiBase):
 		self.assertEqual([s[1]["name"] for s in sent], [n + "_v2" if n == "estavo_account_suspended" else n for n in ORDER])
 		self.assertTrue(all("/999000111/message_templates" in s[0] for s in sent))
 		self.assertEqual(sent[0][2]["Authorization"], "Bearer test-token")
-		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:30]))
-		self.assertEqual(len(sent), 30)
+		self.assertTrue(all(r["submitted"] and r["status"] == "PENDING" for r in results[:33]))
+		self.assertEqual(len(sent), 33)
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "meta_template_id"), "id-1")
 
 	def test_existing_template_is_not_resubmitted(self):
@@ -162,7 +162,7 @@ class TestSubmission(TemplateApiBase):
 
 		with patch(GET, return_value=response(remote)), patch(POST, side_effect=post) as posted:
 			results = api.submit_all()
-		self.assertEqual(posted.call_count, 29)  # all but the existing one
+		self.assertEqual(posted.call_count, 32)  # all but the existing one
 		self.assertNotIn(ORDER[0], [c.kwargs["json"]["name"] for c in posted.call_args_list])
 		self.assertEqual((results[0]["submitted"], results[0]["status"]), (False, "APPROVED"))
 		self.assertEqual(frappe.db.get_value(DT, ORDER[0], "status"), "APPROVED")
