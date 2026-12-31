@@ -3,7 +3,7 @@
 import secrets
 
 import frappe
-from frappe.utils import add_days, today
+from frappe.utils import add_days, add_months, get_first_day, today
 
 def make_company(name="Test Estate Co 2"):
 	# Company.create_default_warehouses() hardcodes a Warehouse Type "Transit"
@@ -136,7 +136,7 @@ def add_occupant(unit, contact, customer, **overrides):
 		"contact": contact.name,
 		"customer": customer.name,
 		"role": "Household",
-		"active_from": add_days(today(), -30),
+		"active_from": add_months(get_first_day(today()), -1),  # always the previous month: 30 days ago is the same month on the 31st, which made every test household an arrival (arrival grace) and failed the billing tests on 31 Dec 2026
 		"whatsapp_verified": 1,
 	}
 	row.update(overrides)
