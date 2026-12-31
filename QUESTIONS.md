@@ -1,7 +1,7 @@
 ## OPEN — needs Gabriel
 
 **Q68** · raised 31 Dec · **Decisions I made in NETAVO release 1b and the review fixes, for you to review** (spec log, 31 Dec, "NETAVO release 1b"; none is irreversible):
-1. **Guard:** `ops/features.py grant isp_netavo` refuses while `FEATURES["isp_netavo"]["blocked"]` is set; I removed it in the 1b merge commit, so from that merge the entitlement can be granted (by you, naming the client). Nothing is granted to anyone.
+1. **Guard:** `ops/features.py grant isp_netavo` refuses while `FEATURES["isp_netavo"]["blocked"]` is set; I removed it in the last commit of the 1b branch, so since the merge (tag phase-netavo-r1b-2026-12-31) the entitlement can be granted, by you naming the client. Nothing is granted to anyone.
 2. **Webhooks:** the connection id is stored in the client's registry file (`netavo.connection_id`, not a secret) and the signing secret in estavo-hooks' secrets, set by `ops/tenant.py netavo-webhook`. Not built: `netavo-catchup` and the webhook-health read (the daily poll reconciles).
 3. **Resident notices are e-mail only for now** (to the Primary Resident and the Deputy); WhatsApp needs two approved templates, "your internet is paused" and "your internet is back" (added to Q12 with "your current balance"). The estate's contact in the notice is the Estate Settings e-mail: there is no office-phone setting.
 4. **Balance message:** the first time notifications go on for an estate, every household gets one "your current balance" e-mail, **including a household that owes nothing** ("your account is up to date"). Say if you want only those who owe.
@@ -170,4 +170,4 @@ Updated 31 Dec. Read this file in `~/estavo-main` (always main); `~/estavo` is a
 | Rent R1b (payee box) | **merged and deployed** 27 Dec (tag phase-rent-r1b-2026-12-27) |
 | Rent R2-R6 (next), console v2 further slices, go-live, NETAVO release 1 | queued in that order; NETAVO has design v6, contract v1.0.1 and a mock only |
 | 3a | **retired**, superseded by 3w |
-| NETAVO release 1b (webhooks through estavo-hooks, resident notices, terminate as an Approval Request, the balance message at first switch-on), the review fixes (check_stack warns on uncommitted registry files, archive tags and cleanup) | built on `feature/netavo-1b`; see Q68 and the spec log. Assigned to no client; needs NETAVO's sandbox and a webhook subscription (checklist 12.19) |
+| NETAVO release 1b (webhooks through estavo-hooks, resident notices, terminate as an Approval Request, the balance message at first switch-on), the review fixes (check_stack warns on uncommitted registry files, archive tags and cleanup) | **merged and deployed** 31 Dec (tag phase-netavo-r1b-2026-12-31); clean deploy, ALL CHECKS PASSED, 17 public pages; the hooks receiver answers the bare 404 for an unknown connection. See Q68 and the spec log. Assigned to no client; needs NETAVO's sandbox and a webhook subscription (checklist 12.19) |
