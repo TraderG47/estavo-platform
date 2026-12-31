@@ -65,6 +65,9 @@
   "wa_template_overdue",
   "wa_template_suspended",
   "wa_template_new_notice",
+  "wa_template_internet_paused",
+  "wa_template_internet_restored",
+  "wa_template_current_balance",
   "wa_template_restored",
   "wa_template_lawma",
   "wa_template_credit_low",
@@ -668,6 +671,24 @@
    "fieldname": "wa_template_new_notice",
    "fieldtype": "Data",
    "label": "New notice (template name)",
+   "permlevel": 2
+  },
+  {
+   "fieldname": "wa_template_internet_paused",
+   "fieldtype": "Data",
+   "label": "Internet paused (template name)",
+   "permlevel": 2
+  },
+  {
+   "fieldname": "wa_template_internet_restored",
+   "fieldtype": "Data",
+   "label": "Internet back (template name)",
+   "permlevel": 2
+  },
+  {
+   "fieldname": "wa_template_current_balance",
+   "fieldtype": "Data",
+   "label": "Current balance (template name)",
    "permlevel": 2
   },
   {
@@ -1432,7 +1453,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-31 14:00:00.000000",
+ "modified": "2026-12-31 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Estate Ops",
  "name": "Estate Settings",

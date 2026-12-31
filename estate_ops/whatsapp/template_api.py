@@ -224,6 +224,24 @@ TEMPLATES = [
 		"samples": ["Water supply maintenance on Saturday"],
 		"buttons": [{"type": "URL", "text": "Read notice", "url": f"{PORTAL}/n/{{{{1}}}}", "example": [f"{PORTAL}/n/abc123.def456"]}],
 	},
+	{
+		"key": "internet_paused", "name": "estavo_internet_paused", "field": "wa_template_internet_paused",
+		"body": "Internet notice: the internet service for {{1}} has been paused. {{2}} Use the button below to pay.",
+		"samples": ["House 17, Unit 2", "Your estate account has an unpaid balance of ₦24,000."],
+		"buttons": [PAY_BUTTON],
+	},
+	{
+		"key": "internet_restored", "name": "estavo_internet_restored", "field": "wa_template_internet_restored",
+		"body": "Internet update: the internet service for {{1}} is back on. Thank you.",
+		"samples": ["House 17, Unit 2"],
+		"buttons": [],
+	},
+	{
+		"key": "current_balance", "name": "estavo_current_balance", "field": "wa_template_current_balance",
+		"body": "Estate update: the current balance on your account for {{1}} is {{2}}. Use the button below to pay any amount owed.",
+		"samples": ["House 17, Unit 2", "₦24,000"],
+		"buttons": [PAY_BUTTON],
+	},
 ]
 BY_KEY = {t["key"]: t for t in TEMPLATES}
 

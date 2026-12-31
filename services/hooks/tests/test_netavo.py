@@ -48,6 +48,18 @@ class NetavoWebhook(HooksBase):
 		self.assertEqual(headers["X-Estavo-Signature"], want)
 		self.assertEqual(self.h.ledger.query("select forwarded from netavo_events")[0]["forwarded"], 1)
 
+	def test_the_paystack_ip_allowlist_does_not_apply_here_only_the_signature_does(self):
+		"""Design 7: NETAVO's addresses are not Paystack's. A signed event from any source is taken; a bad signature is refused from any source, Paystack's own addresses included."""
+		paystack_ip = self.h.cfg.webhook_ips[0]
+		for n, remote in enumerate(("203.0.113.9", paystack_ip)):
+			raw = event(f"evt_ip_{n}")
+			r = self.public.post("/netavo/webhook/conn_alpha", data=raw, headers={"X-Netavo-Signature": sign(raw), "Content-Type": "application/json"}, environ_overrides={"REMOTE_ADDR": remote})
+			self.assertEqual(r.status_code, 200, remote)
+		raw = event("evt_ip_bad")
+		r = self.public.post("/netavo/webhook/conn_alpha", data=raw, headers={"X-Netavo-Signature": sign(raw, secret="wrong"), "Content-Type": "application/json"}, environ_overrides={"REMOTE_ADDR": paystack_ip})
+		self.assertEqual(r.status_code, 404)
+		self.assertEqual(self.h.ledger.query("select count(*) n from netavo_events")[0]["n"], 2)
+
 	def test_an_unknown_connection_gets_the_bare_404(self):
 		self.assertEqual(self.post(event(), cid="conn_nobody").status_code, 404)
 		self.assertEqual(self.post(event(), cid="..").status_code, 404)

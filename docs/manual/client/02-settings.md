@@ -283,3 +283,6 @@ WhatsApp messages are sent only as approved templates. The template name in each
 | new owner welcome | New owner welcome | `estavo_new_owner_welcome` | 2 | Welcome to the estate. You are now on record as an owner of {{1}} from {{2}}. Send LOGIN to this number to see your account. |
 | owner changed tenant notice | Owner changed (tenant notice) | `estavo_owner_changed_tenant_notice` | 1 | Estate update: the owner of {{1}} has changed. Your household and your account with the estate stay as they are. |
 | new notice | New notice (template name) | `estavo_new_notice` | 1 | Your estate has posted a new notice for you: {{1}}. Tap below to read it. |
+| internet paused | Internet paused (template name) | `estavo_internet_paused` | 2 | Internet notice: the internet service for {{1}} has been paused. {{2}} Use the button below to pay. |
+| internet restored | Internet back (template name) | `estavo_internet_restored` | 1 | Internet update: the internet service for {{1}} is back on. Thank you. |
+| current balance | Current balance (template name) | `estavo_current_balance` | 2 | Estate update: the current balance on your account for {{1}} is {{2}}. Use the button below to pay any amount owed. |
