@@ -11,8 +11,7 @@ FEATURES = {
 	"move_out": {"description": "The move-out workflow", "release": "phase-5r", "service": True},
 	"ownership_change": {"description": "The change-of-ownership workflow", "release": "phase-5", "service": True},
 	"short_let": {"description": "Short-let units", "release": "phase-5", "service": True},
-	"isp_netavo": {"description": "ISP integration (NETAVO): link units to internet services, see status, place your own holds", "release": "netavo-r1", "service": True,
-	                "blocked": "NETAVO release 1b (webhooks, resident notices, terminate as an Approval Request) is not merged yet: release 1 is assigned to no client until it is"},
+	"isp_netavo": {"description": "ISP integration (NETAVO): link units to internet services, see status, place your own holds", "release": "netavo-r1b", "service": True},
 	"rentals": {"description": "The Rent module: owners, leases, rent schedules and statements", "release": "rent-R1", "service": True},
 }
 
