@@ -166,3 +166,52 @@ class TestNewClient(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestNetavoWebhook(unittest.TestCase):
+	def setUp(self):
+		self.d = tempfile.TemporaryDirectory()
+		self.addCleanup(self.d.cleanup)
+		self.dir = pathlib.Path(self.d.name) / "tenants"
+		self.dir.mkdir()
+		self.sec = pathlib.Path(self.d.name) / "secrets"
+		for f in (REPO / "ops/tenants").glob("*.yaml"):
+			(self.dir / f.name).write_text(f.read_text())
+		self.tid = sorted(registry.load(self.dir))[0]
+		self.t = registry.load(self.dir)[self.tid]
+		self.file = pathlib.Path(self.d.name) / "s.txt"
+		self.file.write_text("signing-secret-one-1234\n")
+
+	def run_cmd(self, cid="sub_abc123", end=False):
+		import contextlib
+		import io
+		with contextlib.redirect_stdout(io.StringIO()) as out:
+			tenant_cli.netavo_webhook(self.t, cid, str(self.file), end, tenants_dir=self.dir, secrets_dir=self.sec)
+		return out.getvalue()
+
+	def test_it_writes_the_id_to_the_registry_and_the_secret_to_a_private_file_never_printing_it(self):
+		out = self.run_cmd()
+		self.assertNotIn("signing-secret", out)
+		self.assertEqual(registry.load(self.dir)[self.tid]["netavo"]["connection_id"], "sub_abc123")
+		f = self.sec / "sub_abc123.secret"
+		self.assertEqual((f.read_text(), oct(f.stat().st_mode & 0o777)), ("signing-secret-one-1234", "0o600"))
+
+	def test_a_new_secret_keeps_the_old_as_previous_until_the_overlap_is_ended(self):
+		self.run_cmd()
+		self.file.write_text("signing-secret-two-5678\n")
+		self.run_cmd()
+		self.assertEqual((self.sec / "sub_abc123.previous").read_text(), "signing-secret-one-1234")
+		self.assertEqual((self.sec / "sub_abc123.secret").read_text(), "signing-secret-two-5678")
+		self.run_cmd(end=True)
+		self.assertFalse((self.sec / "sub_abc123.previous").exists())
+
+	def test_a_bad_id_is_refused_and_a_connection_id_belongs_to_one_client(self):
+		with self.assertRaises(SystemExit):
+			self.run_cmd(cid="../x")
+		self.run_cmd()
+		others = [k for k in registry.load(self.dir) if k != self.tid]
+		if others:
+			path = self.dir / f"{others[0]}.yaml"
+			path.write_text(path.read_text() + 'netavo:\n  connection_id: "sub_abc123"\n')
+			with self.assertRaises(registry.RegistryError):
+				registry.load(self.dir)

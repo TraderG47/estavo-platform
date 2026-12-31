@@ -4,7 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Estate Ops",
- "modified": "2026-12-31 14:00:00.000000",
+ "modified": "2026-12-31 20:00:00.000000",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "sort_field": "creation",
@@ -32,6 +32,12 @@
   "placed_on",
   "released_by",
   "released_on",
+  "network_applied_on",
+  "release_network",
+  "placed_notice_on",
+  "restored_notice_on",
+  "approval_request",
+  "not_ours_since",
   "release_note",
   "problem"
  ],
@@ -118,7 +124,7 @@
    "fieldtype": "Select",
    "label": "State",
    "read_only": 1,
-   "options": "Pending\nActive\nReleased\nRefused\nFailed",
+   "options": "Pending\nActive\nReleased\nRefused\nFailed\nAwaiting Approval",
    "default": "Pending",
    "in_list_view": 1,
    "in_standard_filter": 1
@@ -174,6 +180,45 @@
    "fieldtype": "Small Text",
    "label": "What NETAVO said",
    "read_only": 1
+  },
+  {
+   "fieldname": "network_applied_on",
+   "fieldtype": "Datetime",
+   "label": "Applied on the network",
+   "read_only": 1
+  },
+  {
+   "fieldname": "release_network",
+   "fieldtype": "Select",
+   "label": "Release on the network",
+   "options": "\nApplied\nNot yet applied",
+   "read_only": 1
+  },
+  {
+   "fieldname": "placed_notice_on",
+   "fieldtype": "Datetime",
+   "label": "Resident told it is off",
+   "read_only": 1
+  },
+  {
+   "fieldname": "restored_notice_on",
+   "fieldtype": "Datetime",
+   "label": "Resident told it is back",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approval_request",
+   "fieldtype": "Link",
+   "label": "Approval Request",
+   "options": "Approval Request",
+   "read_only": 1
+  },
+  {
+   "fieldname": "not_ours_since",
+   "fieldtype": "Datetime",
+   "label": "No longer ESTAVO's since",
+   "read_only": 1,
+   "description": "NETAVO staff turned it into their own hold: ESTAVO never tries to release it."
   }
  ],
  "permissions": [

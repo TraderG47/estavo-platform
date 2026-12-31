@@ -30,7 +30,18 @@ def get_context(context):
 
 	context.move_out = moveout.household_notice(context.customer) if services.service_enabled(company, "move_out") else None
 	context.rental_links = rental_links()
+	context.internet_notice = internet_notice(company, context.unit)
 	return context
+
+
+def internet_notice(company, unit):
+	"""What NETAVO has confirmed about this household's internet, in plain words (spec netavo section 6), or None. A failure here never breaks the home page."""
+	try:
+		from estate_ops.netavo import notices, service
+
+		return notices.resident_notice(unit) if unit and service.enabled(company) else None
+	except Exception:
+		return None
 
 
 def rental_links() -> list:

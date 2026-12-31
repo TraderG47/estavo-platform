@@ -1,9 +1,9 @@
 # B13 · Internet services (NETAVO)
 
-Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4)
+Applies to: main, 31 Dec 2026  ·  Status: DRAFT for review (batch 4, updated for release 1b)
 
 ## What it does for the estate
-_Status: **Built and tested against NETAVO's published contract; not connected to any estate yet** (NETAVO's sandbox is not available to us yet)._
+_Status: **Release 1b built and tested against NETAVO's published contract; not connected to any estate yet** (NETAVO's sandbox is not available to us yet)._
 
 If your estate's internet is provided by an ISP that uses NETAVO, ESTAVO can show each unit's internet service on the unit and let you place and release **your own holds** on it, always with a reason. ESTAVO never switches internet on, never talks to network equipment, and never builds in a username format: it asks NETAVO. An ESTAVO licence problem never cuts a resident's internet.
 
@@ -24,5 +24,16 @@ Open the **unit**. Under **Internet**, choose *Link to an internet service* and 
 ## When holds are paused
 Flexsource can **pause** holds for your estate (a kill switch), and an ESTAVO licence on hold or an empty prepaid credit pauses them too. While paused, **no new hold can be placed; releases still go through**. If the service is switched off for your estate, every hold is released.
 
+## What the resident sees and is told
+ESTAVO tells a resident their internet is off **only after NETAVO confirms it on the network**, never before; if the network could not apply it, the estate office and Flexsource are alerted and the resident is told nothing. The resident's home page then says: *"Your internet service has been paused by the Estate Office because of <the reason in plain words>."* For unpaid dues it adds the amount and the same **Pay** button as everywhere in ESTAVO; otherwise it asks the resident to contact the estate office (the e-mail in your estate settings). The same words go by **e-mail** to the Primary Resident and the Deputy; WhatsApp follows when Meta has approved a template for it. Like every automatic message, it waits while *Automatic notifications* are off and goes at the next daily run once they are on.
+
+The resident is told **"your internet is back" only when the service is really on again**, not when you release your hold: if the internet provider's own bill is unpaid the service stays off, and the page says *"Your internet provider also needs payment. Please pay your provider directly."* (ESTAVO never shows the provider's account numbers.)
+
+## Ending a service (terminate)
+Only the **Estate President** can ask to end a service, with the decision attached. It is **not sent** to the provider: it waits as an **Approval Request** for another President, or, if yours is the only one, for an Estate Administrator who must give a reason. Nobody approves their own request. A rejection closes it; nothing was sent.
+
+## What the provider can tell ESTAVO
+NETAVO sends ESTAVO notices through Flexsource's receiver (never straight to your estate): that a hold was applied or failed on the network, that a service came back, was cancelled or changed customer, and that the provider changed your estate's connection (for example took a block out of your scope, or deactivated the connection). ESTAVO keeps every one of them (*ISP Event*, never deleted). A unit the provider took out of scope is marked so and no hold touches it; a service the provider's own staff took over is marked *no longer ESTAVO's* and ESTAVO never releases it. A changed customer on a service is flagged on the unit for you to check.
+
 ## The record
-Every hold, release and call to NETAVO is recorded: who asked, why, the reference, the answer. Nothing is ever deleted. **Not in this release:** automatic holds by rule (for example unpaid dues), resident notices about a hold, and collecting internet bills; they come later.
+Every hold, release and call to NETAVO is recorded: who asked, why, the reference, the answer. Nothing is ever deleted. **Not in this release:** automatic holds by rule (for example unpaid dues) and collecting internet bills; they come later.

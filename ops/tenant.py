@@ -8,6 +8,7 @@
     ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer, quit notice, exit certificate) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py new-client <id> --name N --code ABC --type estate|rental --site HOST [--provision]   a new client's registry file (a real client, on Paystack test) and, with --provision, its site
     ops/tenant.py netavo-connect <tenant> --base-url URL --client-id ID --secret-file F [--mode sandbox|live]   Flexsource connects a client to NETAVO (the secret is read from the file, never printed)
+    ops/tenant.py netavo-webhook <tenant> --connection-id ID --secret-file F | --end-overlap   Flexsource sets a client's NETAVO webhook for estavo-hooks (secret from a file, never printed)
     ops/tenant.py netavo-pause <tenant> on|off      the Master's kill switch for a client's NETAVO holds (releases still go through)
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
@@ -148,7 +149,7 @@ def new_client(tid: str, name: str, code: str, tenant_type: str, site: str, requ
 	except registry.RegistryError as e:
 		path.unlink()  # the file this call made, and nothing else
 		raise SystemExit("the registry would not accept it, nothing was written:\n" + str(e))
-	out = {"tenant": tid, "file": f"ops/tenants/{tid}.yaml", "committed": False, "next": "commit this file, then: ops/license.py issue (a separate, confirmed step), ops/stack.sh admin-hosts, the first accounts"}
+	out = {"tenant": tid, "file": f"ops/tenants/{tid}.yaml", "committed": False, "next": f"COMMIT ops/tenants/{tid}.yaml TO GIT NOW (check_stack warns until it is committed), then: ops/license.py issue (a separate, confirmed step), ops/stack.sh admin-hosts, the first accounts"}
 	if provision:
 		result = (run or subprocess.run)([str(REPO / "ops/provision_tenant.sh"), tid], capture_output=True, text=True)
 		out["provisioned"] = result.returncode == 0
@@ -172,6 +173,32 @@ def netavo_connect(t, base_url: str, client_id: str, secret_file: str, mode: str
 		stack("exec", "-T", "backend", "bench", "--site", site, "set-config", key, value)
 	subprocess.run([str(REPO / "ops/stack.sh"), "exec", "-T", "backend", "bash", "-c", f"bench --site {site} set-config netavo_client_secret \"$(cat)\""], input=secret, text=True, capture_output=True, check=True)
 	print(f"{t['id']}: connected to NETAVO ({mode}) at {base_url}; the secret is stored on the site and was not printed")
+
+
+def netavo_webhook(t, connection_id: str, secret_file: str, end_overlap: bool, tenants_dir=None, secrets_dir=None):
+	"""The tenant's NETAVO webhook for estavo-hooks: the subscription id goes in the registry (it is not a secret), the signing secret in secrets/hooks/netavo/<id>.secret (mode 600, never printed).
+	A new secret for the same id keeps the old one as `.previous`, so hooks accepts both while NETAVO's rotation overlaps; `--end-overlap` removes it once the overlap has ended."""
+	secrets_dir = secrets_dir or STACK / "secrets/hooks/netavo"
+	if not re.fullmatch(r"[A-Za-z0-9_-]{3,80}", connection_id):
+		die("the connection id is the subscription id NETAVO gave: letters, digits, dashes and underscores")
+	current, previous = secrets_dir / f"{connection_id}.secret", secrets_dir / f"{connection_id}.previous"
+	if end_overlap:
+		if previous.exists():
+			previous.unlink()
+		print(json.dumps({"tenant": t["id"], "connection_id": connection_id, "overlap": "ended"}))
+		return
+	secret = pathlib.Path(secret_file).read_text().strip()
+	if len(secret) < 12:
+		die("the secret file holds no usable secret")
+	if current.exists() and current.read_text().strip() != secret:
+		write_secret(previous, current.read_text().strip())
+	write_secret(current, secret)
+	path = (tenants_dir or REPO / "ops/tenants") / f"{t['id']}.yaml"
+	text = registry.set_section(path.read_text(), "netavo", f"netavo:\n  connection_id: \"{connection_id}\"\n")
+	path.write_text(text)
+	registry.load(tenants_dir or REPO / "ops/tenants")  # the file must still be accepted; a problem raises
+	print(json.dumps({"tenant": t["id"], "connection_id": connection_id, "webhook_url": f"https://hooks.flexsourceltd.com/netavo/webhook/{connection_id}", "registry": f"ops/tenants/{t['id']}.yaml",
+	                  "next": "commit the registry file; the secret was stored and not printed"}))
 
 
 def check_account(t, rotate: bool, checks_dir=None, runner=None):
@@ -530,6 +557,11 @@ def main(argv=None):
 	nco.add_argument("--secret-file", required=True)
 	nco.add_argument("--mode", choices=["sandbox", "live"], default="sandbox")
 	nco.add_argument("--scopes", default="services:read services:control")
+	nwh = sub.add_parser("netavo-webhook", help="Flexsource: set a client's NETAVO webhook for estavo-hooks (the signing secret is read from a file, never printed)")
+	nwh.add_argument("tenant")
+	nwh.add_argument("--connection-id", required=True, help="the subscription id NETAVO gave (it is in the webhook URL)")
+	nwh.add_argument("--secret-file", default="")
+	nwh.add_argument("--end-overlap", action="store_true", help="a secret rotation is over: stop accepting the previous secret")
 	npz = sub.add_parser("netavo-pause", help="the Master's kill switch for a client's NETAVO holds: no new holds, releases still go through")
 	npz.add_argument("tenant")
 	npz.add_argument("state", choices=["on", "off"])
@@ -689,6 +721,10 @@ def main(argv=None):
 		return hooks_credential(t, args.rotate)
 	if args.cmd == "netavo-connect":
 		return netavo_connect(t, args.base_url, args.client_id, args.secret_file, args.mode, args.scopes)
+	if args.cmd == "netavo-webhook":
+		if not args.end_overlap and not args.secret_file:
+			die("--secret-file is needed (or --end-overlap)")
+		return netavo_webhook(t, args.connection_id, args.secret_file, args.end_overlap)
 	if args.cmd == "netavo-pause":
 		stack("exec", "-T", "backend", "bench", "--site", t["site_name"], "set-config", "netavo_paused", "1" if args.state == "on" else "0", "-p")
 		print(f"{t['id']}: NETAVO holds {'paused (no new holds; releases still go through)' if args.state == 'on' else 'resumed'}")

@@ -25,6 +25,7 @@ DOCTYPE = "Approval Request"
 WAIVER, WRITE_OFF, REFUND, CHARGE = "Waiver or discount", "Write-off", "Refund", "Charge change"
 RENT_PAYEE = "Rent payee"  # where a building's rent is paid: applied (the subaccount made) only on approval, by estate_ops.rentals.payee
 EXIT_BALANCE = "Exit certificate with a balance"  # a certificate of exit issued while money is owed: the Estate President decides, and for a rental business the building's primary owner (rentals/exits.py)
+TERMINATE = "Terminate internet service"  # ending a resident's internet service: sent to NETAVO only on approval (netavo/service.py)
 RULES = "Approval rules"  # a change that lets more through without approval (a higher limit, announcement approval switched off)
 THRESHOLD_FIELD = {WAIVER: "approval_threshold_waiver", WRITE_OFF: "approval_threshold_write_off", REFUND: "approval_threshold_refund"}
 RULE_LIMITS = tuple(THRESHOLD_FIELD.values())
@@ -167,6 +168,11 @@ def approve(name: str, reason: str = "") -> str:
 
 		exits.apply_approved(req)
 		req.status = APPLIED
+	elif req.kind == TERMINATE:  # the termination is sent to NETAVO now, or this fails and the request stays pending
+		from estate_ops.netavo import service as netavo
+
+		netavo.apply_approved(req)
+		req.status = APPLIED
 	elif req.kind == RENT_PAYEE:  # a payment instruction, not a document change: the subaccount is made now, or this fails and the request stays pending
 		from estate_ops.rentals import payee
 
@@ -202,6 +208,10 @@ def reject(name: str, reason: str) -> str:
 		from estate_ops.rentals import payee
 
 		payee.discard(req)
+	elif req.kind == TERMINATE:
+		from estate_ops.netavo import service as netavo
+
+		netavo.discard(req)
 	req.flags.ignore_permissions = True
 	req.save()
 	_told_to_flexsource(req, basis, "rejected", reason)

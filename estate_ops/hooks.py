@@ -124,7 +124,7 @@ doc_events = {
 	# a guard's number never belongs to a resident or landlord (browser addendum §3.12)
 	"Unit": {"validate": ["estate_ops.access.guard_keys.on_unit_validate", "estate_ops.approvals.unit_validate"],
 	         "after_insert": "estate_ops.licensing.units.on_unit_change", "on_update": "estate_ops.licensing.units.on_unit_change"},
-	"Estate Settings": {"validate": ["estate_ops.approvals.estate_settings_validate", "estate_ops.services.validate_settings"], "on_update": ["estate_ops.branding.sync_site", "estate_ops.services.on_settings_update"]},
+	"Estate Settings": {"validate": ["estate_ops.approvals.estate_settings_validate", "estate_ops.services.validate_settings"], "on_update": ["estate_ops.branding.sync_site", "estate_ops.services.on_settings_update", "estate_ops.whatsapp.balance_catchup.on_settings_update"]},
 	"Building": {"validate": "estate_ops.access.guard_keys.on_building_validate"},
 	"System Settings": {"validate": "estate_ops.access.guard_keys.on_system_settings_validate"},
 	"Email Queue": {
@@ -364,6 +364,7 @@ permission_query_conditions = {
 	"ISP Hold": "estate_ops.services.query_isp_netavo",
 	"ISP Outbox": "estate_ops.services.query_isp_netavo",
 	"ISP Call Log": "estate_ops.services.query_isp_netavo",
+	"ISP Event": "estate_ops.services.query_isp_netavo",
 	"Renter Application": "estate_ops.services.query_rentals",
 	"Renter ID File": "estate_ops.services.query_rentals",
 	"Renter ID View": "estate_ops.services.query_rentals",
@@ -409,6 +410,7 @@ has_permission = {
 	"ISP Hold": "estate_ops.services.has_permission",
 	"ISP Outbox": "estate_ops.services.has_permission",
 	"ISP Call Log": "estate_ops.services.has_permission",
+	"ISP Event": "estate_ops.services.has_permission",
 	"Renter Application": "estate_ops.services.has_permission",
 	"Renter ID File": "estate_ops.services.has_permission",
 	"Renter ID View": "estate_ops.services.has_permission",

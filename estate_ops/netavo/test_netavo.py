@@ -135,7 +135,8 @@ class TestHolds(Base):
 		frappe.set_user(make_user("Estate President"))
 		with self.assertRaisesRegex(frappe.ValidationError, "attachment"):
 			self.hold(hold_type="terminate")
-		self.assertEqual(frappe.db.get_value("ISP Hold", self.hold(hold_type="terminate", attachment="/private/files/decision.pdf")["hold"], "hold_type"), "terminate")
+		out = self.hold(hold_type="terminate", attachment="/private/files/decision.pdf")  # release 1b: it waits for approval (test_netavo_1b)
+		self.assertEqual((frappe.db.get_value("ISP Hold", out["hold"], "hold_type"), out["state"]), ("terminate", "Awaiting Approval"))
 
 	def test_a_resident_or_an_estate_office_user_cannot_place_or_link(self):
 		frappe.set_user(make_user("Resident"))

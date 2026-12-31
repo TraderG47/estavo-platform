@@ -893,7 +893,7 @@ options:
 
 ```
 usage: tenant.py [-h]
-                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-pause,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-webhook,netavo-pause,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
                  ...
 
 Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until the Master console exists.
@@ -905,6 +905,7 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer, quit notice, exit certificate) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py new-client <id> --name N --code ABC --type estate|rental --site HOST [--provision]   a new client's registry file (a real client, on Paystack test) and, with --provision, its site
     ops/tenant.py netavo-connect <tenant> --base-url URL --client-id ID --secret-file F [--mode sandbox|live]   Flexsource connects a client to NETAVO (the secret is read from the file, never printed)
+    ops/tenant.py netavo-webhook <tenant> --connection-id ID --secret-file F | --end-overlap   Flexsource sets a client's NETAVO webhook for estavo-hooks (secret from a file, never printed)
     ops/tenant.py netavo-pause <tenant> on|off      the Master's kill switch for a client's NETAVO holds (releases still go through)
     ops/tenant.py check-account <tenant> [--rotate]         the staging tenant's sign-in for ops/check_stack.sh and ops/clickthrough.sh (never printed; refused on a customer tenant)
     ops/tenant.py paystack-subaccount create <tenant> --business-name N --bank-code C --account-number A [--confirm-name NAME]
@@ -954,10 +955,13 @@ again only with --confirm, so an old estate's residents are not written to by a 
 ops/tenants/ and ops/platform.yaml afterwards.
 
 positional arguments:
-  {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-pause,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+  {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-webhook,netavo-pause,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
     new-client          write a new client's registry file (and provision it)
     netavo-connect      Flexsource: connect a client's site to NETAVO (the
                         secret is read from a file, never printed)
+    netavo-webhook      Flexsource: set a client's NETAVO webhook for estavo-
+                        hooks (the signing secret is read from a file, never
+                        printed)
     netavo-pause        the Master's kill switch for a client's NETAVO holds:
                         no new holds, releases still go through
 
@@ -1072,6 +1076,26 @@ options:
   --secret-file SECRET_FILE
   --mode {sandbox,live}
   --scopes SCOPES
+```
+
+### `ops/tenant.py netavo-webhook`
+
+```
+usage: tenant.py netavo-webhook [-h] --connection-id CONNECTION_ID
+                                [--secret-file SECRET_FILE] [--end-overlap]
+                                tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help            show this help message and exit
+  --connection-id CONNECTION_ID
+                        the subscription id NETAVO gave (it is in the webhook
+                        URL)
+  --secret-file SECRET_FILE
+  --end-overlap         a secret rotation is over: stop accepting the previous
+                        secret
 ```
 
 ### `ops/tenant.py netavo-pause`
@@ -1554,6 +1578,14 @@ ESTAVO app (only if the site doesn't exist) -> Company and Estate Settings from 
 headless) -> host_name and maintenance mode from the registry -> regenerate the domain map and reload nginx ->
 smoke check through the frontend -> print the webhook URLs to register.
 Secrets are files under ~/estavo-stack/secrets (mode 600), read inside the container, never printed or logged.
+```
+
+## `ops/registry_dirty.sh`
+
+```
+Prints each registry file with changes that are not committed (ops/tenants/*.yaml, ops/platform.yaml), one per line, for check_stack to warn about.
+A client made with New client, or a webhook set with netavo-webhook, exists only on this host's disk until the file is committed. Exit 0 always.
+ops/registry_dirty.sh [repo]
 ```
 
 ## `ops/rotate_logs.sh`

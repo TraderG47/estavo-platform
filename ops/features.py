@@ -65,6 +65,10 @@ def change(args, add: bool):
 	unknown = [k for k in args.keys if k not in FEATURES]
 	if unknown:
 		die(f"unknown feature(s): {', '.join(unknown)} (see ops/features.py list)")
+	if add:
+		blocked = [f"{k}: {FEATURES[k]['blocked']}" for k in args.keys if FEATURES[k].get("blocked")]
+		if blocked:
+			die("not granted:\n  " + "\n  ".join(blocked))
 	before = set(current(t))
 	after = before | set(args.keys) if add else before - set(args.keys)
 	if after == before and registry.current_grants(t) is not None:

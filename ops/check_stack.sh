@@ -20,6 +20,7 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 fails=0
 ok() { echo "  ok    $*"; }
 bad() { echo "  FAIL  $*"; fails=$((fails + 1)); }
+warn() { echo "  WARN  $*"; }
 # One request. The body file is emptied first, so a request that gets no answer never shows the PREVIOUS request's body (that made a connection failure on 30 Dec read
 # "Invalid login credentials"). Code 000 is curl's "no HTTP answer at all" (curl exit code in $W/rc): it is retried once after 3 seconds, said out loud on stderr, and if
 # it happens again the failure line says "no response (curl exit N)". An HTTP error is never retried.
@@ -175,6 +176,14 @@ sys.exit(0 if forms and public and all(f.get("ok") for f in forms + public) else
 PY
 		fi
 	fi
+fi
+
+# A registry file that is not committed exists only on this disk: a restore of the checkout, or a deploy from a clean one, would lose a client. A warning, not a failure.
+DIRTY=$("$REPO/ops/registry_dirty.sh" "$REPO")
+if [ -n "$DIRTY" ]; then
+	warn "registry file(s) with uncommitted changes: $(echo "$DIRTY" | tr '\n' ' ')- commit them (git add, commit, push to main)"
+else
+	ok "registry files are committed"
 fi
 
 echo
