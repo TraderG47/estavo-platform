@@ -821,7 +821,7 @@ def _make_invoice(company, customer):
 		if not frappe.db.exists(dt, vals.get("item_group_name") or vals.get("uom_name")):
 			frappe.get_doc({"doctype": dt, **vals}).insert(ignore_permissions=True)
 	if not frappe.db.exists("Item", "Service charge"):
-		frappe.get_doc({"doctype": "Item", "item_code": "Service charge", "item_name": "Service charge", "item_group": "All Item Groups", "is_stock_item": 0, "stock_uom": "Nos"}).insert(ignore_permissions=True)
+		frappe.get_doc({"doctype": "Item", "item_code": "Service charge", "item_name": "Service charge", "item_group": "All Item Groups", "is_stock_item": 0, "is_sales_item": 1, "stock_uom": "Nos"}).insert(ignore_permissions=True)  # explicit: in import mode Frappe sets no defaults
 	income = frappe.db.get_value("Company", company, "default_income_account")
 	invoice = frappe.get_doc(
 		{
