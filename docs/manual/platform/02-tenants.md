@@ -58,6 +58,13 @@ _Status: **Live**_
 - **Suspend** (administrative): set `status: suspended` in the registry, commit, run `ops/provision_tenant.sh <id>`: the site goes into maintenance mode. **Resume:** set `status: active`, same command.
 - **Hold** (licence): not a command; it follows from the licence (A3): an expired licence and its grace, or an unpaid credit. Paying or renewing lifts it.
 
+## Practice sites for staff training
+_Status: **Live** (built 1 Jan 2027; not yet used for a real client)_
+
+`ops/tenant.py training-site <tenant>` makes **`<tenant>-training`**: a staging copy with the made-up residents of every staging tenant (never the client's own), the client's type and services (except the internet link), payments on Paystack test, no WhatsApp number, notifications off and e-mail muted on the site. It is written as a registry file with `training_of: <tenant>` (and `staging: true`, which the registry insists on), must be committed, and gets a demo licence. After it is made, and after every reset, `estate_ops.training.audit` checks that no resident contact has a deliverable address or a phone number and that notifications are off; the reference copy is taken only when that is clean. The nightly backup leaves practice sites out.
+
+**Reset nightly:** cron runs `ops/tenant.py training-reset --all` at 03:40 from the cron checkout: each practice site is put in maintenance mode, its reference copy (`sites/<site>/private/golden/database.sql.gz`) is restored, it is migrated, the audit runs again, and maintenance mode is lifted even if something failed. **Removal:** `training-remove <tenant>-training --confirm <full site name>` refuses anything that is not a practice site and anything whose registry file is not in git; it drops the site with no backup, removes the file (commit the deletion) and keeps the site's admin password file under `secrets`. Run it only when training is finished.
+
 ## Deprovisioning
 _Status: **Live (manual, never automatic)**_
 

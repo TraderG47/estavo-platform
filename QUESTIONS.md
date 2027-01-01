@@ -1,5 +1,13 @@
 ## OPEN — needs Gabriel
 
+**Q69** · raised 1 Jan · **Training material: what I decided** (spec log, 1 Jan; none is irreversible):
+1. **Quick-start cards** say only what the manual says. Menu paths like "Reports → Access Code History" are the manual's wording, not read off the screen: please walk each card (checklist 12.20) and tell me what does not match.
+2. **Practice site** has no WhatsApp number at all (e-mail only, and e-mail is muted on the site), so trainers can never message a real person; payments are on Paystack test. Say if you want Meta's test number on it.
+3. **Reset time** is 03:40 every night, and the reset restores a reference copy taken when the site was made, so **a trainer's work never survives a night**. Say if you want a different hour, or a way to keep a site for a few days.
+4. **Removal drops the site with no backup** (it is disposable), but only after you type its full site name, and it keeps the admin password file under `secrets`.
+5. The site's name is `<client id>-training.<client's domain>`, so it needs DNS and a proxy entry like any client site (runbook 5a).
+Blocks: nothing. Say if you want any of these changed.
+
 **Q50** · reopened 24 Dec · Accountant to confirm: is VAT due on **receipt of a prepayment** (top-up, onboarding prepayment) or **on the charge** when it is debited? The build assumes on charge: VAT is debited with each charge and shown on the monthly Tax Invoice; a top-up gets a "Receipt for licence credit", not a tax invoice. Changing the answer would mean a tax invoice per prepayment.
 Blocks: nothing now; the first real invoice.
 

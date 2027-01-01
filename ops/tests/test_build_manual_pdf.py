@@ -30,6 +30,26 @@ class TestBooks(unittest.TestCase):
 		self.assertEqual(bm.BOOKS["ESTAVO-Client-Manual.pdf"]["title"], "ESTAVO Client Manual")
 
 
+class TestQuickStartCards(unittest.TestCase):
+	ROLES = ["Estate Administrator", "Estate Office", "Finance Office", "Estate President", "Security Gate", "Landlord", "Renter"]
+	BOOK = "ESTAVO-Quick-Start-Cards.pdf"
+
+	def test_there_is_one_card_per_role_in_this_order(self):
+		titles = [t for _, _, t in bm.chapters(bm.BOOKS[self.BOOK])]
+		self.assertEqual(titles, ["Quick-start card: " + r for r in self.ROLES])
+
+	def test_a_card_is_free_of_internal_terms_and_has_the_sections_a_reader_needs(self):
+		banned = bm.banned_terms()
+		for path, _, title in bm.chapters(bm.BOOKS[self.BOOK]):
+			text = path.read_text()
+			self.assertEqual(bm.internal_terms_in(text, banned), [], title)
+			self.assertIn("Your daily tasks, step by step", text, title)
+			self.assertIn("When something looks wrong", text, title)
+
+	def test_the_cards_are_a_client_facing_book_with_its_own_builder(self):
+		self.assertTrue(bm.BOOKS[self.BOOK]["check_terms"] and bm.BOOKS[self.BOOK]["cards"])
+
+
 class TestTheInternalTermsCheck(unittest.TestCase):
 	def test_it_trips_on_an_internal_term_and_not_on_plain_text(self):
 		banned = bm.banned_terms()

@@ -7,6 +7,9 @@
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
     ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer, quit notice, exit certificate) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py new-client <id> --name N --code ABC --type estate|rental --site HOST [--provision]   a new client's registry file (a real client, on Paystack test) and, with --provision, its site
+    ops/tenant.py training-site <tenant>                    a practice copy of a client for staff training (<tenant>-training: made-up data, test payments, notifications off, reset nightly)
+    ops/tenant.py training-reset <tenant>|--all             put a practice site back to its reference copy (the nightly cron runs --all)
+    ops/tenant.py training-remove <tenant> --confirm SITE   drop a practice site (type its full site name) and remove its registry file
     ops/tenant.py netavo-connect <tenant> --base-url URL --client-id ID --secret-file F [--mode sandbox|live]   Flexsource connects a client to NETAVO (the secret is read from the file, never printed)
     ops/tenant.py netavo-webhook <tenant> --connection-id ID --secret-file F | --end-overlap   Flexsource sets a client's NETAVO webhook for estavo-hooks (secret from a file, never printed)
     ops/tenant.py netavo-pause <tenant> on|off      the Master's kill switch for a client's NETAVO holds (releases still go through)
@@ -565,6 +568,14 @@ def main(argv=None):
 	npz = sub.add_parser("netavo-pause", help="the Master's kill switch for a client's NETAVO holds: no new holds, releases still go through")
 	npz.add_argument("tenant")
 	npz.add_argument("state", choices=["on", "off"])
+	ts = sub.add_parser("training-site", help="make the client's practice site for staff training")
+	ts.add_argument("tenant")
+	tr_ = sub.add_parser("training-reset", help="restore a practice site's reference copy")
+	tr_.add_argument("tenant", nargs="?")
+	tr_.add_argument("--all", action="store_true")
+	trm = sub.add_parser("training-remove", help="drop a practice site")
+	trm.add_argument("tenant")
+	trm.add_argument("--confirm", default="", help="the practice site's full site name")
 	ca = sub.add_parser("check-account")
 	ca.add_argument("tenant")
 	ca.add_argument("--rotate", action="store_true")
@@ -697,12 +708,28 @@ def main(argv=None):
 		return None
 	if args.cmd == "new-client":
 		return print(json.dumps(new_client(args.id, args.name, args.code, args.tenant_type, args.site, args.requested_by, args.provision)))
+	if args.cmd == "training-reset" and (args.all or not args.tenant):
+		import training
+
+		results = training.training_reset_all()
+		print(json.dumps(results))
+		return 1 if any(not r.get("reset") for r in results) else None
 	tenants = registry.load()
 	if args.cmd == "lock-prefixes":
 		return lock_prefixes(tenants)
 	if args.tenant not in tenants:
 		die(f"unknown tenant {args.tenant!r}")
 	t = tenants[args.tenant]
+	if args.cmd in ("training-site", "training-reset", "training-remove"):
+		import training
+
+		if args.cmd == "training-site":
+			print(json.dumps(training.training_site(t)))
+		elif args.cmd == "training-reset":
+			print(json.dumps(training.training_reset(t["id"])))
+		else:
+			print(json.dumps(training.training_remove(t, args.confirm)))
+		return None
 	if args.cmd == "maintenance":
 		import restore
 
