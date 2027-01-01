@@ -226,8 +226,8 @@ TEMPLATES = [
 	},
 	{
 		"key": "internet_paused", "name": "estavo_internet_paused", "field": "wa_template_internet_paused",
-		"body": "Internet notice: the internet service for {{1}} has been paused. {{2}} Use the button below to pay.",
-		"samples": ["House 17, Unit 2", "Your estate account has an unpaid balance of ₦24,000."],
+		"body": "Internet notice: the internet service for {{1}} has been paused. Reason: {{2}} If you owe a balance, use the button below to pay.",
+		"samples": ["House 17, Unit 2", "your estate account has an unpaid balance of ₦24,000."],
 		"buttons": [PAY_BUTTON],
 	},
 	{
@@ -250,7 +250,7 @@ BY_KEY = {t["key"]: t for t in TEMPLATES}
 # here never changes an existing estate's chosen names.
 RENTAL_KEYS = frozenset({
 	"invoice_issued", "payment_receipt", "payment_reminder", "household_invite", "landlord_escalation", "issue_update",
-	"monthly_statement", "pre_due_reminder", "overdue_notice", "credit_low", "role_change", "new_notice",
+	"monthly_statement", "pre_due_reminder", "overdue_notice", "credit_low", "role_change", "new_notice", "current_balance",
 })
 STARTER_KEYS = {"estate": frozenset(BY_KEY), "rental": RENTAL_KEYS & frozenset(BY_KEY)}
 

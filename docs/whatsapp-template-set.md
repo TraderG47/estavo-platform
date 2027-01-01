@@ -9,7 +9,7 @@ source, so any wording change you make here is applied there and this file regen
   (the estate is known from the number the message comes from). An estate on its own WABA gets the same set.
 - `{{1}}`, `{{2}}`… are Meta's variables. `{PORTAL}` in a button URL is the tenant's own portal address, filled in per
   site at submission.
-- **Starter sets** (spec 5): an estate tenant gets all of them; a rental tenant gets the 12 marked R.
+- **Starter sets** (spec 5): an estate tenant gets all of them; a rental tenant gets the 13 marked R.
 
 ## Points to decide before submission
 
@@ -25,12 +25,12 @@ source, so any wording change you make here is applied there and this file regen
    link `/p/{{1}}` (no login). Proposal: the pay-only link everywhere.
 5. **Rental set without the number confirmation.** `estavo_number_confirmation` is not in the rental starter set, so a
    number staff add on rent-portal is never asked to confirm by template. Proposal: add it to the rental set.
-6. **Internet and balance messages (31 Dec, templates 31 to 33).** Today these three go by e-mail only (Q68): the code
-   has no WhatsApp mapping for them, so approving the templates changes nothing until that is wired. Decide: (a) is
-   `estavo_internet_paused` sent by WhatsApp only when the pause is for unpaid estate dues (it carries the Pay button)?
-   Other reasons stay on e-mail. (b) `estavo_current_balance` goes to every household once, when notifications are first
-   switched on; a household that owes nothing gets "₦0.00" and the e-mail's "you owe nothing" wording stays on e-mail.
-   (c) all three are estate set only; add `estavo_current_balance` to the rental set if rent-portal tenants should get it.
+6. **Internet and balance messages (templates 31 to 33): decided 1 Jan by Gabriel.** `estavo_internet_paused` goes by
+   WhatsApp for every ESTAVO hold, whatever the reason; the reason is in the message in plain words (for unpaid dues it
+   includes the amount), and the Pay button is there for anyone who owes. `estavo_current_balance` is in the rental set
+   too: the one-off balance message goes to each renter when a rental client goes live, as it does to each estate
+   household. The paused and back messages are estate set only. All three stay e-mail only until Q12 is approved and the
+   send path is wired.
 7. **After a rejection** the code resubmits the same template as `<name>_v2`, then `_v3`; nothing to decide now.
 
 ## Summary
@@ -69,7 +69,7 @@ source, so any wording change you make here is applied there and this file regen
 | 30 | `estavo_new_notice` | new notice | 1 | Read notice | R |
 | 31 | `estavo_internet_paused` | internet paused | 2 | Pay now |  |
 | 32 | `estavo_internet_restored` | internet back | 1 | - |  |
-| 33 | `estavo_current_balance` | current balance | 2 | Pay now |  |
+| 33 | `estavo_current_balance` | current balance | 2 | Pay now | R |
 
 ## Templates
 
@@ -556,14 +556,14 @@ source, so any wording change you make here is applied there and this file regen
 - Category: Utility. Language: en. Starter set: estate.
 - Body:
 
-  > Internet notice: the internet service for {{1}} has been paused. {{2}} Use the button below to pay.
+  > Internet notice: the internet service for {{1}} has been paused. Reason: {{2}} If you owe a balance, use the button below to pay.
 
 - Variables:
 
   | Var | Meaning | Sample |
   |-----|---------|--------|
   | `{{1}}` | unit address | House 17, Unit 2 |
-  | `{{2}}` | one sentence giving the reason and the amount owed | Your estate account has an unpaid balance of ₦24,000. |
+  | `{{2}}` | the reason in plain words (with the amount, when it is unpaid dues) | your estate account has an unpaid balance of ₦24,000. |
 - Buttons: URL "Pay now" → `{PORTAL}/p/{{1}}`
 - Footer: Powered by ESTAVO
 
@@ -583,7 +583,7 @@ source, so any wording change you make here is applied there and this file regen
 
 ### 33. `estavo_current_balance`
 
-- Category: Utility. Language: en. Starter set: estate.
+- Category: Utility. Language: en. Starter set: estate and rental.
 - Body:
 
   > Estate update: the current balance on your account for {{1}} is {{2}}. Use the button below to pay any amount owed.
