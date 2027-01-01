@@ -1,5 +1,13 @@
 ## OPEN — needs Gabriel
 
+**Q69** · raised 1 Jan · **Training material: what I decided** (spec log, 1 Jan; none is irreversible):
+1. **Quick-start cards** say only what the manual says. Menu paths like "Reports → Access Code History" are the manual's wording, not read off the screen: please walk each card (checklist 12.20) and tell me what does not match.
+2. **Practice site** has no WhatsApp number at all (e-mail only, and e-mail is muted on the site), so trainers can never message a real person; payments are on Paystack test. Say if you want Meta's test number on it.
+3. **Reset time** is 03:40 every night, and the reset restores a reference copy taken when the site was made, so **a trainer's work never survives a night**. Say if you want a different hour, or a way to keep a site for a few days.
+4. **Removal drops the site with no backup** (it is disposable), but only after you type its full site name, and it keeps the admin password file under `secrets`.
+5. The site's name is `<client id>-training.<client's domain>`, so it needs DNS and a proxy entry like any client site (runbook 5a).
+Blocks: nothing. Say if you want any of these changed.
+
 **Q50** · reopened 24 Dec · Accountant to confirm: is VAT due on **receipt of a prepayment** (top-up, onboarding prepayment) or **on the charge** when it is debited? The build assumes on charge: VAT is debited with each charge and shown on the monthly Tax Invoice; a top-up gets a "Receipt for licence credit", not a tax invoice. Changing the answer would mean a tax invoice per prepayment.
 Blocks: nothing now; the first real invoice.
 
@@ -46,7 +54,7 @@ Total about 17–23.5 d (R3 shrank by 2–3 d with the licence wallet).
 - **Hooks ledger test-decrypt**: test-decrypt the newest `hooks/ledger-*.tar.age` from R2 with `age -d -i ~/.estavo/backup-age.key` (the same check you did for the site backup).
 - **Monnify sign-up** (Q57, 25 Dec): you will sign up after the holidays. Monnify stays the first real NIN adapter (Dojah the alternative; final once you have signed up). The build continues against the provider interface with the test-mode provider. Not blocking anything until rentals R2 goes live.
 - **Cloudflare skip rule** (31 Dec): add `/netavo/webhook` to it before the first live NETAVO connection, then repeat the outside probe (a 9-byte text/plain 404, not a challenge). The probe through Cloudflare and NPM already passed, from your Mac and from docker-server.
-- **WhatsApp template set** (Q12): you review `docs/whatsapp-template-set.md` separately; nothing is submitted to Meta until you approve. Three more are in the set now (templates 31 to 33: internet paused, internet back, current balance), with points to decide (item 6 in the file); they go by e-mail only until approved and wired.
+- **WhatsApp template set** (Q12): you review `docs/whatsapp-template-set.md` separately; nothing is submitted to Meta until you approve. Three more are in the set now (templates 31 to 33: internet paused, internet back, current balance), decided 1 Jan (item 6 in the file: paused goes by WhatsApp for every hold, balance also in the rental set); they go by e-mail only until approved and wired.
 - **Meta app secret**: put it in `~/estavo-stack/secrets/hooks/whatsapp_app_secret` (mode 600). Then run `ops/tenant.py whatsapp <tenant>` per tenant, which asks for the token and never prints it. When ready, point the Meta webhook to `https://hooks.flexsourceltd.com/whatsapp/webhook`. Blocks: phase 2 on real numbers.
 - **Optional, `sudo apt install age`**: replaces the copy unpacked without root in `~/estavo-stack/tools/age`.
 

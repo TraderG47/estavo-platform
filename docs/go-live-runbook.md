@@ -55,6 +55,15 @@ ops/tenant.py staff-2fa <id> on
 In the site, Estate Settings: the **office e-mail** (replies go there), the payment prefix is already set, VAT and the charge amounts per unit type, and the services the client uses. **Leave "Automatic notifications" OFF and "Monthly billing" OFF** until step 8. A rental client: the rent settings (frequencies offered, late fees off, quit notice periods, reminder days).
 **Check:** `ops/check_stack.sh`; Estate Settings shows `notifications_enabled` 0 and `billing_enabled` 0. **Rollback:** every setting is changed back in the same form (changes to levies and charges wait for the President).
 
+## 5a. A practice site, before the staff are trained  [cmd; takes about half an hour]
+Staff learn on a copy that cannot hurt anyone, never on the client's own site. From the client's registry file:
+```
+ops/tenant.py training-site <id>            # makes <id>-training: staging, made-up residents, Paystack test, no WhatsApp number, notifications off, e-mail muted
+```
+Commit `ops/tenants/<id>-training.yaml` (check_stack warns until it is committed), then do for it what step 6 does for any site (Cloudflare and NPM for its site name, `<id>-training.<client's domain>`). Add each trainer as a staff user with their own e-mail (`create-estate-admin`, or `--reset-link`), with the roles they will have for real. It has the client's services except the internet link. **Check:** sign in as a trainer and walk the Quick-Start Card for their role (`ESTAVO-Quick-Start-Cards.pdf`); the command's own check reports that no contact could be reached (`ok: true`).
+
+Every night at 03:40 the site is put back to its reference copy (`ops/tenant.py training-reset --all`), so anything the trainers did is gone by morning: tell them so. To reset it by hand, `ops/tenant.py training-reset <id>-training`. **When training is over:** `ops/tenant.py training-remove <id>-training --confirm <its full site name>` drops the site (the client's own site is never touched), then commit the deletion of its registry file.
+
 ## 6. The domain, the subaccount and the credit  [you + cmd]
 1. **[you]** Cloudflare: `<site>` proxied to the webcontrol VPS. **[you]** NPM: proxy host to `http://10.100.56.12:8042`, Force SSL, WebSockets. Then `ops/stack.sh admin-hosts` and add the new line to each admin machine's hosts file. **Check:** `https://<site>/api/method/ping` and `https://<id>.admin.flexsource.internal:8044/api/method/ping`.
 2. Paystack **test** subaccount: `ops/tenant.py paystack-subaccount create <id> ...` (see `docs/onboarding-new-client.md` section 6; while the KYC is pending record the dashboard-made one with `set`). **Check:** `paystack-subaccount status <id>`; the environment is still **test**.

@@ -40,7 +40,7 @@ SECRET_VALUE = re.compile(r"^(EAA[A-Za-z0-9]{20,}|sk_(live|test)_|pk_(live|test)
 SCHEMA = {
 	"id": "required", "display_name": "required", "short_code": "required", "tenant_type": "required",
 	"bench": "required", "site_name": "required", "extra_domains": "optional", "status": "required",
-	"staging": "optional", "notes": "optional", "prefix_locked": "optional", "licences": "optional", "licence_auto_renew": "optional", "entitlements": "optional",
+	"staging": "optional", "training_of": "optional", "notes": "optional", "prefix_locked": "optional", "licences": "optional", "licence_auto_renew": "optional", "entitlements": "optional",
 	"whatsapp_log": "optional",
 	"company": {"name": "optional", "country": "optional", "currency": "optional", "time_zone": "optional"},
 	"whatsapp": {"phone_number_id": "optional", "phone_number": "optional", "waba_id": "optional", "waba": "optional", "test_number": "optional",
@@ -149,6 +149,14 @@ def _check_one(t: dict, stem: str) -> list:
 	cid = (t.get("netavo") or {}).get("connection_id") if isinstance(t.get("netavo"), dict) else None
 	if cid is not None and not (isinstance(cid, str) and re.fullmatch(r"[A-Za-z0-9_-]{3,80}", cid)):
 		p.append("netavo.connection_id is the webhook subscription id NETAVO gave: letters, digits, dashes and underscores (3-80), written in quotes")
+	if t.get("training_of") is not None:
+		src = t["training_of"]
+		if not (isinstance(src, str) and ID.match(src)):
+			p.append("training_of is the id of the client this practice site copies")
+		elif t.get("id") != f"{src}-training":
+			p.append(f"training_of {src!r}: a practice site's id is {src}-training")
+		if t.get("staging") is not True:
+			p.append("training_of: a practice site is always staging: true")
 	if t.get("prefix_locked") is not None and not isinstance(t["prefix_locked"], bool):
 		p.append("prefix_locked must be true or false")
 	if t.get("tenant_type") is not None and t["tenant_type"] not in TENANT_TYPES:

@@ -893,7 +893,7 @@ options:
 
 ```
 usage: tenant.py [-h]
-                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-webhook,netavo-pause,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+                 {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-webhook,netavo-pause,training-site,training-reset,training-remove,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
                  ...
 
 Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until the Master console exists.
@@ -904,6 +904,9 @@ Tenant actions of ESTAVO Master on the ops host (spec sections 6 and 10), until 
     ops/tenant.py hooks-credential <tenant> [--rotate]      the site's credential for estavo-hooks (never printed)
     ops/tenant.py page-links <tenant> --out <file> [--seed]  real guest links (pay, notice, rent registration, rent review, renewal offer, quit notice, exit certificate) for ops/clickthrough.sh; staging only, written to the file, never printed
     ops/tenant.py new-client <id> --name N --code ABC --type estate|rental --site HOST [--provision]   a new client's registry file (a real client, on Paystack test) and, with --provision, its site
+    ops/tenant.py training-site <tenant>                    a practice copy of a client for staff training (<tenant>-training: made-up data, test payments, notifications off, reset nightly)
+    ops/tenant.py training-reset <tenant>|--all             put a practice site back to its reference copy (the nightly cron runs --all)
+    ops/tenant.py training-remove <tenant> --confirm SITE   drop a practice site (type its full site name) and remove its registry file
     ops/tenant.py netavo-connect <tenant> --base-url URL --client-id ID --secret-file F [--mode sandbox|live]   Flexsource connects a client to NETAVO (the secret is read from the file, never printed)
     ops/tenant.py netavo-webhook <tenant> --connection-id ID --secret-file F | --end-overlap   Flexsource sets a client's NETAVO webhook for estavo-hooks (secret from a file, never printed)
     ops/tenant.py netavo-pause <tenant> on|off      the Master's kill switch for a client's NETAVO holds (releases still go through)
@@ -955,7 +958,7 @@ again only with --confirm, so an old estate's residents are not written to by a 
 ops/tenants/ and ops/platform.yaml afterwards.
 
 positional arguments:
-  {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-webhook,netavo-pause,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
+  {create-estate-president,create-estate-admin,reset-link,hooks-credential,new-client,netavo-connect,netavo-webhook,netavo-pause,training-site,training-reset,training-remove,check-account,page-links,paystack-subaccount,wallet,wallet-credit,wallet-debit,paystack-reconcile,maintenance,staff-2fa,staff-2fa-reset,payment-alerts,lock-prefixes,platform-settings,platform-setting,invoice-paid,wa-usage,statements,platform-ledger,paystack-key,paystack-environment,whatsapp,whatsapp-assign,whatsapp-release,whatsapp-transfer}
     new-client          write a new client's registry file (and provision it)
     netavo-connect      Flexsource: connect a client's site to NETAVO (the
                         secret is read from a file, never printed)
@@ -964,6 +967,9 @@ positional arguments:
                         printed)
     netavo-pause        the Master's kill switch for a client's NETAVO holds:
                         no new holds, releases still go through
+    training-site       make the client's practice site for staff training
+    training-reset      restore a practice site's reference copy
+    training-remove     drop a practice site
 
 options:
   -h, --help            show this help message and exit
@@ -1109,6 +1115,44 @@ positional arguments:
 
 options:
   -h, --help  show this help message and exit
+```
+
+### `ops/tenant.py training-site`
+
+```
+usage: tenant.py training-site [-h] tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `ops/tenant.py training-reset`
+
+```
+usage: tenant.py training-reset [-h] [--all] [tenant]
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help  show this help message and exit
+  --all
+```
+
+### `ops/tenant.py training-remove`
+
+```
+usage: tenant.py training-remove [-h] [--confirm CONFIRM] tenant
+
+positional arguments:
+  tenant
+
+options:
+  -h, --help         show this help message and exit
+  --confirm CONFIRM  the practice site's full site name
 ```
 
 ### `ops/tenant.py check-account`
@@ -1472,6 +1516,23 @@ options:
   -h, --help            show this help message and exit
   --requested-by REQUESTED_BY
   --reason REASON
+```
+
+## `ops/training.py`
+
+```
+Practice (training) sites for onboarding (Gabriel, 1 Jan): a staging copy of a client with made-up data, for staff to learn on.
+
+    ops/tenant.py training-site <tenant>                    make <tenant>-training (takes a while: a new site)
+    ops/tenant.py training-reset <tenant>|--all             put it back to its reference copy (cron runs --all every night)
+    ops/tenant.py training-remove <tenant> --confirm SITE   drop the site (type its full name) and remove its registry file
+
+What the practice site is: `staging: true` (so the same made-up estate as every staging tenant, no real people), the client's
+type and the same services (except the internet link), payments on Paystack TEST, no WhatsApp number, notifications off and
+e-mail muted on the site, a demo licence. Right after it is made, and after every reset, `estate_ops.training.audit` checks that
+nothing could reach a real person; a reference copy is taken only when that check is clean. The nightly reset restores that copy,
+migrates, and checks again. Trainers are added as staff users with the usual commands (create-estate-admin, reset-link), never
+with real residents' data. Never touches the client's own site.
 ```
 
 ## `ops/build_image.sh`

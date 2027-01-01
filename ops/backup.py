@@ -284,7 +284,7 @@ def prune(tid: str, keep: int) -> int:
 
 def active_here() -> list:
 	bench = env().get("ESTAVO_BENCH", "billing-main")
-	found = [tid for tid, t in registry.load().items() if t.get("bench") == bench and t.get("status") == "active"]
+	found = [tid for tid, t in registry.load().items() if t.get("bench") == bench and t.get("status") == "active" and not t.get("training_of")]  # a practice site is reset nightly: nothing to back up
 	return found + ([CONSOLE] if console_site() else []) + [HOOKS]
 
 

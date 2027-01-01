@@ -4,6 +4,7 @@
   ESTAVO-Platform-Manual.pdf   chapters A0 to A12, cover "ESTAVO Platform Manual - Flexsource internal"
   ESTAVO-Client-Manual.pdf     chapters B0 to B13, cover "ESTAVO Client Manual"
   ESTAVO-Resident-Guide.pdf    B11 alone, short and printable
+  ESTAVO-Quick-Start-Cards.pdf one printable card per role (docs/manual/quickstart), each on exactly one page; no cover, no contents
 
     python3 tools/build_manual_pdf.py [--out ~/estavo-stack/manual]
 
@@ -34,6 +35,7 @@ BOOKS = {
 	"ESTAVO-Platform-Manual.pdf": {"title": "ESTAVO Platform Manual", "subtitle": "Flexsource internal", "dir": "platform", "label": "A", "check_terms": False},
 	"ESTAVO-Client-Manual.pdf": {"title": "ESTAVO Client Manual", "subtitle": "", "dir": "client", "label": "B", "check_terms": True},
 	"ESTAVO-Resident-Guide.pdf": {"title": "ESTAVO Resident Guide", "subtitle": "", "dir": "client", "label": "B", "check_terms": True, "only": "11-resident-guide.md"},
+	"ESTAVO-Quick-Start-Cards.pdf": {"title": "ESTAVO Quick-Start Cards", "subtitle": "", "dir": "quickstart", "label": "Q", "check_terms": True, "cards": True},
 }
 
 CSS = """
@@ -86,6 +88,9 @@ def chapters(book: dict) -> list:
 	out = []
 	for f in files:
 		first = f.read_text().split("\n", 1)[0]
+		if book.get("cards"):
+			out.append((f, f.stem.split("-", 1)[0], re.sub(r"^#\s+", "", first).strip()))
+			continue
 		m = re.match(r"#\s+([AB]\d+)\s+·\s+(.*)", first)
 		out.append((f, m.group(1) if m else f.stem, m.group(2).strip() if m else f.stem))
 	return out
@@ -192,6 +197,8 @@ def build_book(name: str, book: dict, out_dir: pathlib.Path, commit: str, branch
 			trips += [f"{cid}: {w!r}" for w in internal_terms_in(path.read_text(), banned)]
 		if trips:
 			raise SystemExit(f"{name}: BUILD FAILED, internal terms in a client-facing book:\n  " + "\n  ".join(trips))
+	if book.get("cards"):
+		return build_cards(name, book, chs, md, out_dir, commit, branch, date)
 	parts, toc, missing = [], [], []
 	for n, (path, cid, title) in enumerate(chs):
 		chapter_html, heads, miss = render_chapter(path, cid, n, md)
@@ -210,6 +217,39 @@ def build_book(name: str, book: dict, out_dir: pathlib.Path, commit: str, branch
 	print(f"{name}: {len(rendered.pages)} pages" + (f"; {len(over)} box(es) run past the page edge on pages {sorted({p for p, _ in over})}" if over else "; nothing runs off the page"))
 	if over:
 		raise SystemExit(f"{name}: BUILD FAILED, content runs off the page: {over[:5]}")
+	return missing
+
+
+CARD_CSS = """
+section.card { page-break-before: always; font-size: 10pt; line-height: 1.35; }
+section.card:first-of-type { page-break-before: auto; }
+section.card h1 { font-size: 17pt; }
+section.card h2 { font-size: 11.5pt; margin-top: 4mm; margin-bottom: 1.5mm; }
+section.card ol, section.card ul { margin: 1mm 0; padding-left: 6mm; }
+section.card li { margin: 0.8mm 0; }
+"""
+
+
+def build_cards(name: str, book: dict, chs: list, md, out_dir: pathlib.Path, commit: str, branch: str, date: str) -> list:
+	"""One printable card per file, each on exactly one page (a card that runs to a second page fails the build: shorten it)."""
+	from weasyprint import HTML
+
+	parts, missing = [], []
+	for n, (path, cid, title) in enumerate(chs):
+		body, _heads, miss = render_chapter(path, cid, n, md)
+		parts.append(body.replace('<section class="chapter">', '<section class="card">', 1))
+		missing += [(cid, m) for m in miss]
+	css = (CSS + CARD_CSS).replace("%(footer)s", footer_text(commit, branch, date).replace(chr(34), ""))
+	doc = f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(book["title"])}</title><style>{css}</style></head><body>{"".join(parts)}</body></html>'
+	out_dir.mkdir(parents=True, exist_ok=True)
+	rendered = HTML(string=doc, base_url=str(MANUAL / book["dir"])).render()
+	rendered.write_pdf(str(out_dir / name))
+	print(f"{name}: {len(rendered.pages)} pages for {len(chs)} cards")
+	over = overflowing(rendered)
+	if over:
+		raise SystemExit(f"{name}: BUILD FAILED, content runs off the page: {over[:5]}")
+	if len(rendered.pages) != len(chs):
+		raise SystemExit(f"{name}: BUILD FAILED, {len(chs)} cards made {len(rendered.pages)} pages: every card must fit on one page")
 	return missing
 
 
